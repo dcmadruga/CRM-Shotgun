@@ -103,8 +103,8 @@ const estadosDe = uid => (uid === perfil.uid && Array.isArray(perfil.estados) ? 
 const meu = x => (!fUser || x.owner === fUser) && (!fUf || ufDe(x) === fUf);
 const leads = () => docs.filter(d => d.tipo === 'lead' && meu(d));
 const notasCli = () => docs.filter(d => d.tipo === 'cliente');
-// Contrato aceito vale mais que qualquer marcação de perdida (antiga ou feita por engano)
-const etapaProp = p => p.ctAceitoEm ? 'contrato' : p.crmPerdida ? 'perdido' : p.status === 'aprovada' ? 'aprovada' : p.pendenteEnvio === true ? 'salva' : 'enviada';
+// Proposta aprovada e contrato aceito valem mais que qualquer marcação de perdida (antiga ou feita por engano)
+const etapaProp = p => p.ctAceitoEm ? 'contrato' : p.status === 'aprovada' ? 'aprovada' : p.crmPerdida ? 'perdido' : p.pendenteEnvio === true ? 'salva' : 'enviada';
 // Proposta que nasceu do lead (pelo vínculo gravado, pelo CNPJ ou pelo nome)
 function propDoLead(l) {
   const k = chave(l.cnpj, l.empresa);
@@ -481,13 +481,13 @@ function verProposta(p) {
 }
 
 function formProp(p) {
-  const et = etapaProp(p), aceito = et === 'contrato', perdida = et === 'perdido';
+  const et = etapaProp(p), aceito = et === 'contrato' || et === 'aprovada', perdida = et === 'perdido';
   abrirDlg(p.cliente || 'Proposta', `
     <div class="crmresumo">
       <p><b>Proposta nº ${esc(p.numero)}</b> · ${esc(ETAPAS.find(e => e.id === et).nome)}</p>
       <p><small>${esc([fmtCnpj(p.cnpj), p.cidade, p.contato].filter(Boolean).join(' · '))}</small></p>
       <p><small>Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}/mês${p.vendedor ? ' · ' + esc(p.vendedor) : ''}</small></p>
-      ${perdida ? `<p class="crmaviso">Marcada como perdida${p.crmMotivo ? ': ' + esc(p.crmMotivo) : ''}.</p>` : aceito ? '<p class="hint">Contrato aceito: este cliente já é da casa e não pode ser marcado como perdido.</p>' : '<p class="hint">As etapas da proposta mudam sozinhas quando o cliente aprova e quando aceita o contrato.</p>'}
+      ${perdida ? `<p class="crmaviso">Marcada como perdida${p.crmMotivo ? ': ' + esc(p.crmMotivo) : ''}.</p>` : aceito ? `<p class="hint">${et === 'contrato' ? 'Contrato aceito: este cliente já é da casa' : 'Proposta aprovada pelo cliente'} e não pode ser marcada como perdida.</p>` : '<p class="hint">As etapas da proposta mudam sozinhas quando o cliente aprova e quando aceita o contrato.</p>'}
     </div>
     ${perdida || aceito ? '' : `<label>Motivo da perda<select id="crmPMot"><option value="">Escolha…</option>${MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select></label>`}
     <div class="tools crmacts">
@@ -499,7 +499,7 @@ function formProp(p) {
 
 async function marcarProp(id, perdida, motivo) {
   const p = props.find(x => x.id === id);
-  if (perdida && p && p.ctAceitoEm) { msg(AVISO_ACEITO); dmsg(AVISO_ACEITO); return false; }
+  if (perdida && p && (p.ctAceitoEm || p.status === 'aprovada')) { msg(AVISO_ACEITO); dmsg(AVISO_ACEITO); return false; }
   try {
     await F.updateDoc(F.doc(db, 'propostas', id), perdida ? { crmPerdida: true, crmMotivo: motivo || '', crmPerdidaEm: F.serverTimestamp() } : { crmPerdida: false, crmMotivo: '' });
     return true;
@@ -581,7 +581,7 @@ async function anotar() {
   } catch (e) { dmsg('Não foi possível anotar (' + (e.code || e.message) + ').'); }
 }
 
-const AVISO_ACEITO = 'Contrato aceito não pode ser marcado como perdido.';
+const AVISO_ACEITO = 'Proposta aprovada ou com contrato aceito não pode ser marcada como perdida.';
 
 /* ---------- Motivo da perda (ao arrastar para Perdido) ---------- */
 function pedirMotivo(nome, fn) {
@@ -604,7 +604,7 @@ async function mover(tipo, id, destino) {
   const p = props.find(x => x.id === id); if (!p) return;
   const atual = etapaProp(p);
   if (destino === atual) return;
-  if (destino === 'perdido' && atual === 'contrato') { msg(AVISO_ACEITO); return; }
+  if (destino === 'perdido' && (atual === 'contrato' || atual === 'aprovada')) { msg(AVISO_ACEITO); return; }
   if (destino === 'perdido') { pedirMotivo(p.cliente, m => marcarProp(id, true, m)); return; }
   const natural = etapaProp({ ...p, crmPerdida: false });
   if (atual === 'perdido' && destino === natural) { marcarProp(id, false); return; }
