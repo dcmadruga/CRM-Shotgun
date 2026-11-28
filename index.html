@@ -100,6 +100,10 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .pcenfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .pcenfil input,.pcenfil select{width:100%;font:inherit;font-size:13px;font-weight:400;color:var(--fg)}
 .pcenfil td.cod{width:70px}.pcenfil td.tp{width:110px}.pcenfil td.cn{width:170px}
+.pcenfil .del{width:40px;text-align:center}.pcenfil .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pcenfil td.del button{width:32px;height:32px;min-height:0;padding:0;border-radius:999px;font-size:14px;line-height:1;color:var(--muted)}
+.pcenfil td.del button:hover{color:var(--danger);border-color:var(--danger)}
+.pcenadd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px}.pcenadd button{font-weight:600}.pcenadd small{color:var(--muted);font-weight:400}
 .pcennote{font-size:12.5px;color:var(--muted);font-weight:400;margin:6px 0 0}
 .tplseg{display:flex;flex-wrap:wrap;gap:8px}
 .tplseg button{font:inherit;font-size:14px;font-weight:600;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg);cursor:pointer}
@@ -1072,9 +1076,9 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="anpInfo" hidden></div>
     <div class="pcen" id="propCentral" hidden><h5>Central <small id="cenRes"></small></h5><div class="pcengrid">
       <label class="pcenf"><span>Nome da Central <b>*</b></span><input id="cenNome" placeholder="Ex.: Central Rapadura" autocomplete="off"></label>
-      <label class="pcenf"><span>Quantidade de Filiais <b>*</b></span><input id="cenQtd" type="number" min="1" max="60" inputmode="numeric"></label>
       <div class="pcenf full"><span class="anpacao"><button type="button" id="cenAnp"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar Cliente ANP</button><small>preenche a primeira filial sem CNPJ, ou acrescenta uma filial</small></span><div id="cenAnpBusca" hidden></div></div>
-      <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th></tr></thead><tbody id="cenFil"></tbody></table></div>
+      <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th><th class="del"><span class="sr">Remover</span></th></tr></thead><tbody id="cenFil"></tbody></table></div>
+        <div class="pcenadd"><button type="button" id="cenAdd">+ Adicionar filial</button><small>opcional nesta etapa: as demais filiais podem ser lançadas aqui ou depois, no Pré TASK</small></div>
         <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK.</p></div>
     </div></div>
   </div></section>
@@ -2047,12 +2051,13 @@ function renderCentral(){
   box.hidden=!on; if(!on) return;
   const C=cenGarantir();
   if(document.activeElement!==$('cenNome')) $('cenNome').value=C.nome;
-  $('cenQtd').value=C.filiais.length;
   $('cenFil').innerHTML=C.filiais.map((f,i)=>`<tr data-ci="${i}"><td class="cod"><input data-cf="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i+1}"></td>
     <td class="tp"><select data-cf="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto','Loja'].map(o=>`<option${f.tipo===o?' selected':''}>${o}</option>`).join('')}</select></td>
     <td class="cn"><input data-cf="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ da filial ${i+1}"></td>
     <td><input data-cf="razao" placeholder="Vem da consulta do CNPJ" value="${esc(f.razao)}" aria-label="Razão social da filial ${i+1}"></td>
-    <td><input data-cf="cidade" placeholder="Cidade - UF" value="${esc(cenCid(f))}" aria-label="Cidade da filial ${i+1}"></td></tr>`).join('');
+    <td><input data-cf="cidade" placeholder="Cidade - UF" value="${esc(cenCid(f))}" aria-label="Cidade da filial ${i+1}"></td>
+    <td class="del">${i?`<button type="button" data-cdel="${i}" aria-label="Remover a filial ${esc(f.cod)}" title="Remover esta filial">✕</button>`:''}</td></tr>`).join('');
+  $('cenAdd').disabled=C.filiais.length>=CEN_MAX;
   cenResumo();
 }
 function cenResumo(){ const C=S.central||{filiais:[]}, ok=C.filiais.filter(f=>cnpjOk(f.cnpj)).length; $('cenRes').textContent=`${C.filiais.length} filia${C.filiais.length===1?'l':'is'}${C.filiais.length?` · ${ok} com CNPJ`:''}` }
@@ -2068,11 +2073,17 @@ async function cenBuscar(i, d){
   save();
 }
 $('cenNome').addEventListener('input',e=>{ cenGarantir().nome=e.target.value; e.target.classList.remove('erro'); save() });
-$('cenQtd').addEventListener('change',e=>{
-  const C=cenGarantir(), n=Math.min(CEN_MAX, Math.max(1, parseInt(e.target.value,10)||1));
-  if(n===C.filiais.length){ e.target.value=n; return } // sem mudança: não redesenha (não tira o foco de quem já foi para a tabela)
-  while(C.filiais.length<n) C.filiais.push(cenNova(C.filiais.length+1));
-  C.filiais.length=n; save(); renderCentral();
+// Demais filiais são opcionais nesta etapa: o vendedor acrescenta (ou tira) conforme souber
+$('cenAdd').addEventListener('click',()=>{
+  const C=cenGarantir(); if(C.filiais.length>=CEN_MAX){ msg('A Central já tem 60 filiais.'); return }
+  const usados=new Set(C.filiais.map(f=>f.cod)); let n=C.filiais.length+1; while(usados.has('F'+n)) n++;
+  C.filiais.push(cenNova(n)); save(); renderCentral();
+  const novo=document.querySelector(`#cenFil tr[data-ci="${C.filiais.length-1}"] [data-cf="cnpj"]`); if(novo) novo.focus();
+});
+$('cenFil').addEventListener('click',e=>{
+  const b=e.target.closest('[data-cdel]'); if(!b) return;
+  const C=cenGarantir(), i=+b.dataset.cdel; if(!i || !C.filiais[i]) return;
+  C.filiais.splice(i,1); cenAuto.clear(); save(); renderCentral();
 });
 $('cenFil').addEventListener('input',e=>{
   const el=e.target.closest('[data-cf]'); if(!el) return;
