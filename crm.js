@@ -103,7 +103,8 @@ const estadosDe = uid => (uid === perfil.uid && Array.isArray(perfil.estados) ? 
 const meu = x => (!fUser || x.owner === fUser) && (!fUf || ufDe(x) === fUf);
 const leads = () => docs.filter(d => d.tipo === 'lead' && meu(d));
 const notasCli = () => docs.filter(d => d.tipo === 'cliente');
-const etapaProp = p => p.crmPerdida ? 'perdido' : p.ctAceitoEm ? 'contrato' : p.status === 'aprovada' ? 'aprovada' : p.pendenteEnvio === true ? 'salva' : 'enviada';
+// Contrato aceito vale mais que qualquer marcação de perdida (antiga ou feita por engano)
+const etapaProp = p => p.ctAceitoEm ? 'contrato' : p.crmPerdida ? 'perdido' : p.status === 'aprovada' ? 'aprovada' : p.pendenteEnvio === true ? 'salva' : 'enviada';
 // Proposta que nasceu do lead (pelo vínculo gravado, pelo CNPJ ou pelo nome)
 function propDoLead(l) {
   const k = chave(l.cnpj, l.empresa);
@@ -196,7 +197,7 @@ function desenharFunil() {
         <b>${esc(c.titulo)}</b>${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small>${esc(c.sub)}</small>
         ${c.tipo === 'lead' && c.prox ? `<small class="crmprox">Próximo contato: ${fmtD(c.prox)}</small>` : ''}
         ${c.tipo === 'lead' && window.agendaProxima && window.agendaProxima(c.ref) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(c.ref)))}</small>` : ''}
-        ${c.tipo === 'prop' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
+        ${c.tipo === 'prop' && c.etapa === 'perdido' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
         ${admin && c.dono ? `<small class="crmdono">${esc(c.dono)}</small>` : ''}
       </button>`).join('') || '<p class="vazio">Nada aqui</p>'}</div>`;
   }).join('');
@@ -480,23 +481,25 @@ function verProposta(p) {
 }
 
 function formProp(p) {
-  const et = etapaProp(p);
+  const et = etapaProp(p), aceito = et === 'contrato', perdida = et === 'perdido';
   abrirDlg(p.cliente || 'Proposta', `
     <div class="crmresumo">
       <p><b>Proposta nº ${esc(p.numero)}</b> · ${esc(ETAPAS.find(e => e.id === et).nome)}</p>
       <p><small>${esc([fmtCnpj(p.cnpj), p.cidade, p.contato].filter(Boolean).join(' · '))}</small></p>
       <p><small>Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}/mês${p.vendedor ? ' · ' + esc(p.vendedor) : ''}</small></p>
-      ${p.crmPerdida ? `<p class="crmaviso">Marcada como perdida${p.crmMotivo ? ': ' + esc(p.crmMotivo) : ''}.</p>` : '<p class="hint">As etapas da proposta mudam sozinhas quando o cliente aprova e quando aceita o contrato.</p>'}
+      ${perdida ? `<p class="crmaviso">Marcada como perdida${p.crmMotivo ? ': ' + esc(p.crmMotivo) : ''}.</p>` : aceito ? '<p class="hint">Contrato aceito: este cliente já é da casa e não pode ser marcado como perdido.</p>' : '<p class="hint">As etapas da proposta mudam sozinhas quando o cliente aprova e quando aceita o contrato.</p>'}
     </div>
-    ${p.crmPerdida ? '' : `<label>Motivo da perda<select id="crmPMot"><option value="">Escolha…</option>${MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select></label>`}
+    ${perdida || aceito ? '' : `<label>Motivo da perda<select id="crmPMot"><option value="">Escolha…</option>${MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select></label>`}
     <div class="tools crmacts">
       <button type="button" class="primary" data-a="verprop" data-id="${esc(p.id)}">Abrir em Propostas</button>
-      ${p.crmPerdida ? `<button type="button" data-a="reabrir" data-id="${esc(p.id)}">Reabrir no funil</button>` : `<button type="button" class="danger" data-a="perder" data-id="${esc(p.id)}">Marcar como perdida</button>`}
+      ${perdida ? `<button type="button" data-a="reabrir" data-id="${esc(p.id)}">Reabrir no funil</button>` : aceito ? '' : `<button type="button" class="danger" data-a="perder" data-id="${esc(p.id)}">Marcar como perdida</button>`}
     </div>`);
   dlg().dataset.modo = 'prop';
 }
 
 async function marcarProp(id, perdida, motivo) {
+  const p = props.find(x => x.id === id);
+  if (perdida && p && p.ctAceitoEm) { msg(AVISO_ACEITO); dmsg(AVISO_ACEITO); return false; }
   try {
     await F.updateDoc(F.doc(db, 'propostas', id), perdida ? { crmPerdida: true, crmMotivo: motivo || '', crmPerdidaEm: F.serverTimestamp() } : { crmPerdida: false, crmMotivo: '' });
     return true;
@@ -578,6 +581,8 @@ async function anotar() {
   } catch (e) { dmsg('Não foi possível anotar (' + (e.code || e.message) + ').'); }
 }
 
+const AVISO_ACEITO = 'Contrato aceito não pode ser marcado como perdido.';
+
 /* ---------- Motivo da perda (ao arrastar para Perdido) ---------- */
 function pedirMotivo(nome, fn) {
   abrirDlg('Perdido: ' + nome, `<label>Motivo da perda<select id="crmPMot"><option value="">Escolha…</option>${MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select></label>
@@ -599,6 +604,7 @@ async function mover(tipo, id, destino) {
   const p = props.find(x => x.id === id); if (!p) return;
   const atual = etapaProp(p);
   if (destino === atual) return;
+  if (destino === 'perdido' && atual === 'contrato') { msg(AVISO_ACEITO); return; }
   if (destino === 'perdido') { pedirMotivo(p.cliente, m => marcarProp(id, true, m)); return; }
   const natural = etapaProp({ ...p, crmPerdida: false });
   if (atual === 'perdido' && destino === natural) { marcarProp(id, false); return; }
