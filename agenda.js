@@ -110,19 +110,23 @@
     const b = (a, t) => `<button type="button" class="agq agq-${a}" data-qst="${a}" data-lead="${esc(l.id)}" data-demo="${esc(d.id)}">${t}</button>`;
     return `<div class="agqbar" role="group" aria-label="Status da demonstração">${d.data <= hoje() ? b('realizada', 'Realizada') : ''}${b('reagendar', 'Reagendada')}${b('cancelar', 'Cancelada')}</div>`;
   }
+  // Na visão semana o card fica compacto (horário + nome em uma linha). O 1º toque abre os detalhes no próprio card (um por vez); o 2º abre a demonstração.
+  const abertos = new Set();
+  const cmp = (largo, chave) => largo ? { c: '', a: '' } : { c: ' compacto' + (abertos.has(chave) ? ' aberto' : ''), a: ` data-chave="${esc(chave)}" aria-expanded="${abertos.has(chave)}"` };
   function itemHtml(x, largo) {
-    const l = x.l, dono = admin && l.vendedor ? `<small class="agdono">${esc(l.vendedor)}</small>` : '';
+    const l = x.l, dono = admin && l.vendedor ? `<small class="agdono">${esc(l.vendedor)}</small>` : '', nome = esc(l.empresa || '(sem nome)');
     if (x.k === 'prox') {
-      const atras = x.data < hoje(), c0 = contatosDe(l)[0] || {};
-      return `<div class="agwrap prox"><button type="button" class="agit prox${atras ? ' atras' : ''}" data-lead="${esc(l.id)}">
-        <span class="aghora">${atras ? 'Atrasado · ' + fmtDC(x.data) : 'Próximo contato'}</span><b>${esc(l.empresa || '(sem nome)')}</b>${cidAg(l)}
+      const atras = x.data < hoje(), c0 = contatosDe(l)[0] || {}, k = cmp(largo, 'p:' + l.id);
+      return `<div class="agwrap prox${k.c}"><button type="button" class="agit prox${atras ? ' atras' : ''}" data-lead="${esc(l.id)}"${k.a}>
+        <span class="aghora">${atras ? 'Atrasado · ' + fmtDC(x.data) : 'Próximo contato'}</span><b title="${nome}">${nome}</b>${cidAg(l)}
         ${largo && (c0.nome || c0.fone) ? `<small>${esc([c0.nome, c0.fone].filter(Boolean).join(' · '))}</small>` : ''}${dono}</button>
         <div class="agqbar" role="group" aria-label="Próximo contato"><button type="button" class="agq" data-qprox="reagendar" data-lead="${esc(l.id)}">Reagendar</button><button type="button" class="agq agq-realizada" data-qprox="feito" data-lead="${esc(l.id)}">Feito</button></div></div>`;
     }
     const d = x.d, on = d.formato !== 'presencial', parts = (d.participantes || []).filter(Boolean), st = stVis(d);
     const nova = st === 'remarcada' && d.remarcadaPara ? (l.demos || []).find(y => y.id === d.remarcadaPara) : null;
-    return `<div class="agwrap st-${st}"><button type="button" class="agit demo st-${st}${x.data < hoje() && !semResultado(d) ? ' passou' : ''}" data-lead="${esc(l.id)}" data-demo="${esc(d.id)}">
-      <span class="aghora">${esc(d.hora)} – ${esc(fimDe(d))}</span><b>${esc(l.empresa || '(sem nome)')}</b>${cidAg(l)}${pillSt(d)}
+    const k = cmp(largo, 'd:' + d.id);
+    return `<div class="agwrap st-${st}${k.c}"><button type="button" class="agit demo st-${st}${x.data < hoje() && !semResultado(d) ? ' passou' : ''}" data-lead="${esc(l.id)}" data-demo="${esc(d.id)}"${k.a}>
+      <span class="aghora">${esc(d.hora)} – ${esc(fimDe(d))}</span><b title="${nome}">${nome}</b>${cidAg(l)}${pillSt(d)}
       ${nova ? `<small class="agnova">Nova data: ${esc(fmtDC(nova.data))} às ${esc(nova.hora)}</small>` : ''}
       ${largo ? planoReal(l, d).map(t => `<small class="agplano">${esc(t)}</small>`).join('') : ''}
       <small class="agfmt">${on ? IC.video + 'Online' : IC.pin + 'Presencial'} · ${durTxt(Number(d.dur) || 60)}</small>
@@ -717,6 +721,11 @@
       const q = e.target.closest('[data-qst]');
       if (q) { statusRapido(q.dataset.qst, q.dataset.lead, q.dataset.demo); return; }
       const it = e.target.closest('[data-lead]'); if (!it) return;
+      const w = it.closest('.agwrap.compacto');
+      if (w && !w.classList.contains('aberto') && it.dataset.chave) { // um card aberto por vez: fecha o anterior
+        abertos.clear(); $('agArea').querySelectorAll('.agwrap.compacto.aberto').forEach(o => { o.classList.remove('aberto'); o.querySelector('.agit').setAttribute('aria-expanded', 'false'); });
+        abertos.add(it.dataset.chave); w.classList.add('aberto'); it.setAttribute('aria-expanded', 'true'); return;
+      }
       if (it.dataset.demo) form(it.dataset.lead, it.dataset.demo, {});
       else if (window.crmAbrirLead) window.crmAbrirLead(it.dataset.lead);
     });

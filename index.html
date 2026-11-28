@@ -856,6 +856,11 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .agit.prox .aghora{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:10.5px;letter-spacing:.06em}
 .agit.prox.atras{border-left-color:var(--danger)}.agit.prox.atras .aghora{color:var(--danger)}
 .agit.passou{opacity:.7}
+/* Semana: card compacto (horário + nome em uma linha); o resto aparece ao tocar */
+.agwrap.compacto:not(.aberto) .agit>:not(.aghora):not(b),.agwrap.compacto:not(.aberto) .agqbar{display:none}
+.agwrap.compacto:not(.aberto) .agit{padding:6px 8px}
+.agwrap.compacto:not(.aberto) .agit b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.agwrap.compacto.aberto .agit{border-color:var(--accent)}
 .agadd{border:1px dashed var(--line);background:none;color:var(--muted);font-size:16px;padding:2px;min-height:30px;border-radius:8px;opacity:.55;transition:opacity var(--mov) var(--ease),border-color var(--mov) var(--ease)}
 .agcol:hover .agadd,.agadd:focus-visible{opacity:1}.agadd:hover{border-color:var(--accent);color:var(--accent-text)}
 .agadd.largo{font-size:13.5px;opacity:1;padding:10px;min-height:44px}
