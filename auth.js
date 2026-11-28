@@ -588,7 +588,7 @@ async function iniciar() {
     if (!refazer) {
       const cliK = x => String(x.cnpj || '').replace(/\D/g, '') || String(x.cliente || '').trim().toUpperCase();
       const k = cliK(S), lic = sumRows(S.lic), men = sumRows(S.men);
-      const iguais = k ? propsTodas.filter(p => p.owner === perfil.uid && !p.crmPerdida && cliK(p) === k && (Number(p.totLic) || 0) === lic && (Number(p.totMen) || 0) === men) : [];
+      const iguais = k ? propsTodas.filter(p => p.owner === perfil.uid && (!p.crmPerdida || p.ctAceitoEm) && cliK(p) === k && (Number(p.totLic) || 0) === lic && (Number(p.totMen) || 0) === men) : [];
       const apr = iguais.find(p => p.status === 'aprovada');
       if (apr) throw new Error(`o cliente já aprovou a proposta nº ${apr.numero} com os mesmos valores. Siga por ela no quadro de Propostas (se for outra proposta, mude os valores)`);
       const ab = iguais.find(p => p.status === 'enviada');
