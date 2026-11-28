@@ -599,7 +599,7 @@ async function iniciar() {
     const numero = rf ? String(rf.numero || '').replace(/-R\d+$/, '') + '-R' + versao : hojeIso().replace(/-/g, '').slice(2) + '-' + ref.id.slice(0, 4).toUpperCase();
     const meta = {
       numero, status: 'enviada', owner: perfil.uid, vendedor: perfil.nome || '', vendedorFone: dig(perfil.fone),
-      cliente: String(S.cliente || '').trim(), cnpj: S.cnpj || '', contato: String(S.contato || '').trim(), cidade: S.cidade || '',
+      cliente: String(S.cliente || '').trim(), cnpj: S.cnpj || '', contato: String(S.contato || '').trim(), cidade: S.cidade || '', tipoCli: S.tipoCli,
       waCli: n, data: S.data || hojeIso(), validade: S.validade || '',
       totLic: sumRows(S.lic), totMen: sumRows(S.men), totDes: deslocamento(), implantacao: S.implantacao === 'Remota' || S.implantacao === 'Combustível' ? S.implantacao : 'Presencial', arquivo: fileName(),
       dados: JSON.parse(assin), criado: F.serverTimestamp(),
@@ -627,6 +627,7 @@ async function iniciar() {
   function validarEnvio() {
     if (!perfil) return null;
     if (!String(S.cliente || '').trim()) { $('cliente').focus(); aprovMsg('Preencha o cliente antes de enviar.'); return null; }
+    if (!TIPOS_CLI.includes(S.tipoCli)) { const bx = $('tipoCliBox'); bx.classList.add('falta'); bx.scrollIntoView({ behavior: 'smooth', block: 'center' }); bx.querySelector('button').focus({ preventScroll: true }); aprovMsg('Escolha o Tipo de cliente (Posto, Central ou UN nova de Central) no começo da proposta.'); return null; }
     if (!window.jspdf) { aprovMsg('O gerador de PDF não carregou. Recarregue a página.'); return null; }
     const n = waNum($('waAprov').value);
     if (n && n.length < 12) { $('waAprov').focus(); aprovMsg('Confira o WhatsApp do cliente: DDD e número.'); return null; }
@@ -740,7 +741,7 @@ async function iniciar() {
   function desenharQuadro(vis) {
     $('pBoard').innerHTML = COLS.map((t, ci) => {
       const cs = vis.filter(p => passoAtual(p) === ci);
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b>${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${fb.admin && p.vendedor ? ' · ' + esc(p.vendedor) : ''}</small>${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b>${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}${fb.admin && p.vendedor ? ' · ' + esc(p.vendedor) : ''}</small>${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
     }).join('');
   }
   function aplicarModo2() { $('pModoQuadro').setAttribute('aria-pressed', String(modoQuadro)); $('pModoLista').setAttribute('aria-pressed', String(!modoQuadro)); $('pBoard').hidden = !modoQuadro; }
@@ -812,7 +813,7 @@ async function iniciar() {
       const st = statusDe(p), ok = p.status === 'aprovada', pend = ehPend(p);
       const sel = passoSel[p.id] != null ? passoSel[p.id] : passoAtual(p), oc = i => i === sel ? '' : ' hidden';
       return `<div class="pcard" data-id="${esc(p.id)}">
-        <div class="top"><div><b>${esc(p.cliente)}</b><div class="meta">Nº ${esc(p.numero)} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
+        <div class="top"><div><b>${esc(p.cliente)}</b><div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)} · ${p.implantacao === 'Remota' ? 'Implantação remota (sem custo)' : p.implantacao === 'Combustível' ? 'Deslocamento só combustível' + (p.dados && p.dados.km ? ' (' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km)' : '') : 'Deslocamento ' + brl(p.totDes)}</div>
         <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
