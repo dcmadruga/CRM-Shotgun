@@ -628,6 +628,7 @@ async function iniciar() {
     if (!perfil) return null;
     if (!String(S.cliente || '').trim()) { $('cliente').focus(); aprovMsg('Preencha o cliente antes de enviar.'); return null; }
     if (!TIPOS_CLI.includes(S.tipoCli)) { const bx = $('tipoCliBox'); bx.classList.add('falta'); bx.scrollIntoView({ behavior: 'smooth', block: 'center' }); bx.querySelector('button').focus({ preventScroll: true }); aprovMsg('Escolha o Tipo de cliente (Posto, Central ou UN nova de Central) no começo da proposta.'); return null; }
+    if (S.tipoCli === 'Central' && !String((S.central && S.central.nome) || '').trim()) { const i = $('cenNome'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg('Preencha o Nome da Central no bloco Central da proposta.'); return null; }
     if (!window.jspdf) { aprovMsg('O gerador de PDF não carregou. Recarregue a página.'); return null; }
     const n = waNum($('waAprov').value);
     if (n && n.length < 12) { $('waAprov').focus(); aprovMsg('Confira o WhatsApp do cliente: DDD e número.'); return null; }

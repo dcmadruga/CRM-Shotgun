@@ -593,6 +593,16 @@
     { // Tipo de cliente da proposta sugere Tipo de Base e Inclusão, só quando ainda estão vazios (dá para trocar, como num clique)
       const tc = p.tipoCli || (p.dados && p.dados.tipoCli) || '', P = C.pre;
       if (!P.inclusao && tc) P.inclusao = tc === 'UN nova de Central' ? 'Filial Nova em Central' : 'Base Nova';
+      // Central lançada na proposta (nome e filiais, sem F100): vale enquanto o Pré TASK não foi salvo, ou se ainda não tem filiais
+      const cen = tc === 'Central' && p.dados && p.dados.central, cfs = cen && Array.isArray(cen.filiais) ? cen.filiais.filter(f => f && (dig(f.cnpj) || String(f.razao || '').trim())) : [];
+      if (cen && (!(e4 && e4.pre) || !P.filiais.length) && (!P.tipoBase || P.tipoBase === 'Central')) {
+        P.tipoBase = 'Central';
+        if (String(cen.nome || '').trim() && (!(e4 && e4.pre) || !P.nome)) P.nome = String(cen.nome).trim();
+        if (cfs.length || (cen.filiais || []).length > P.filiais.length) {
+          P.filiais = (cen.filiais || []).filter(f => f && typeof f === 'object').slice(0, 60).map((f, i) => ({ cod: String(f.cod || '').trim() || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || '', cidade: f.cidade || '', uf: f.uf || '', info: null, dados: null }));
+          if (!P.filiais.some(f => f.cod === P.f100)) P.f100 = '';
+        }
+      }
       if (!P.tipoBase && (tc === 'Posto' || tc === 'Central')) {
         P.tipoBase = tc === 'Posto' ? 'Simples' : 'Central';
         if (P.tipoBase === 'Simples') { P.filiais = P.filiais.slice(0, 1); P.f100 = ''; if (!P.filiais.length) P.filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: fmtCnpj(C.v2.cnpj || p.cnpj), razao: C.v2.razao || '', cidade: C.v2.cidade || '', uf: C.v2.uf || '' }); }
