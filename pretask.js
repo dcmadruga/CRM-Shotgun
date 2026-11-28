@@ -598,8 +598,8 @@
       if (cen && (!(e4 && e4.pre) || !P.filiais.length) && (!P.tipoBase || P.tipoBase === 'Central')) {
         P.tipoBase = 'Central';
         if (String(cen.nome || '').trim() && (!(e4 && e4.pre) || !P.nome)) P.nome = String(cen.nome).trim();
-        if (cfs.length || (cen.filiais || []).length > P.filiais.length) {
-          P.filiais = (cen.filiais || []).filter(f => f && typeof f === 'object').slice(0, 60).map((f, i) => ({ cod: String(f.cod || '').trim() || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || '', cidade: f.cidade || '', uf: f.uf || '', info: null, dados: null }));
+        if (cfs.length) {
+          P.filiais = (cen.filiais || []).filter((f, i) => f && typeof f === 'object' && (i === 0 || dig(f.cnpj) || String(f.razao || '').trim())).slice(0, 60).map((f, i) => ({ cod: String(f.cod || '').trim() || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || '', cidade: f.cidade || '', uf: f.uf || '', info: null, dados: null }));
           if (!P.filiais.some(f => f.cod === P.f100)) P.f100 = '';
         }
       }
