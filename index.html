@@ -1084,7 +1084,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <div class="pcenf full"><span class="anpacao"><button type="button" id="cenAnp"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar Cliente ANP</button><small>preenche a primeira filial sem CNPJ, ou acrescenta uma filial</small></span><div id="cenAnpBusca" hidden></div></div>
       <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th><th class="del"><span class="sr">Remover</span></th></tr></thead><tbody id="cenFil"></tbody></table></div>
         <div class="pcenadd"><button type="button" id="cenAdd">+ Adicionar filial</button><small>opcional nesta etapa: as demais filiais podem ser lançadas aqui ou depois, no Pré TASK</small></div>
-        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK.</p></div>
+        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK. As mensalidades da proposta acompanham a quantidade de postos e lojas.</p></div>
     </div></div>
   </div></section>
 
@@ -1879,7 +1879,7 @@ $('tplSeg').addEventListener('click',e=>{
   }
   tplArm.id='';
   S.lic=lic; S.men=men; S.template=t.id; save();
-  renderItems('lic'); renderItems('men'); renderTplSeg();
+  renderItems('lic'); renderItems('men'); renderTplSeg(); setTimeout(()=>cenMensalidades(),0); // Central: mensalidades pelas filiais
   tplMsg(lic.length+men.length ? `Template ${t.nome} aplicado: ${lic.length} licença(s) e ${men.length} mensalidade(s). Ajuste o que precisar.` : `O template ${t.nome} ainda não tem itens. O administrador define em Parâmetros Proposta.`);
 });
 // Tipo de cliente já marca o template: Posto → Posto Simples, Central → Central (UN nova de Central não muda nada).
@@ -2077,7 +2077,7 @@ function renderCentral(){
   $('cenAdd').disabled=C.filiais.length>=CEN_MAX;
   cenResumo();
 }
-function cenResumo(){ const C=S.central||{filiais:[]}, ok=C.filiais.filter(f=>cnpjOk(f.cnpj)).length; $('cenRes').textContent=`${C.filiais.length} filia${C.filiais.length===1?'l':'is'}${C.filiais.length?` · ${ok} com CNPJ`:''}` }
+function cenResumo(){ const C=S.central||{filiais:[]}, fs=C.filiais, ok=fs.filter(f=>cnpjOk(f.cnpj)).length, nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length; $('cenRes').textContent=`${nP} posto${nP===1?'':'s'} · ${nL} loja${nL===1?'':'s'} · ${ok} com CNPJ` }
 // Razão social e cidade pela consulta do CNPJ (só completa o que estiver vazio ou veio da consulta anterior)
 const cenAuto=new Set();
 async function cenBuscar(i, d){
@@ -2089,18 +2089,40 @@ async function cenBuscar(i, d){
   if(info.municipio && !f.cidade){ f.cidade=info.municipio; f.uf=info.uf||''; if(cid) cid.value=cenCid(f) }
   save();
 }
+// Mensalidades da Central seguem as filiais: Mensalidade Posto = nº de postos, Mensalidade Loja = nº de lojas,
+// Mensalidade TEF = postos + lojas. Item que falta entra do catálogo (com o preço de lá); tipo sem filial sai.
+// O preço unitário não muda: o valor acompanha a quantidade. Licenças ficam como estão.
+const CEN_MEN=[['mensalidade sistema argo - posto','Posto'],['mensalidade sistema argo - loja','Loja'],['mensalidade tef','Todos']];
+function cenMensalidades(){
+  if(S.tipoCli!=='Central' || !S.central || !Array.isArray(S.men)) return;
+  const fs=S.central.filiais||[], nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length;
+  if(!nP && !nL) return;
+  let mudou=false, ult=-1; // item que entra fica logo depois do anterior da regra (Posto, Loja, TEF)
+  CEN_MEN.forEach(([ini,tp])=>{
+    const n = tp==='Posto' ? nP : tp==='Loja' ? nL : nP+nL, de=r=>String(r&&r.desc||'').trim().toLowerCase().startsWith(ini);
+    let i=S.men.findIndex(de);
+    if(n>0){
+      if(i<0){ const c=(CFG.catMen||[]).find(de); if(!c) return; const {padrao,id,...o}=clone(c); i=ult>=0?ult+1:0; S.men.splice(i,0,o); mudou=true }
+      if(String(S.men[i].qty)!==String(n)){ S.men[i].qty=String(n); mudou=true }
+      ult=i;
+    } else if(i>=0){ S.men.splice(i,1); mudou=true }
+  });
+  if(!mudou) return;
+  save(); renderItems('men'); totals();
+  msg(`Mensalidades ajustadas às filiais: ${nP} posto${nP===1?'':'s'} e ${nL} loja${nL===1?'':'s'}.`);
+}
 $('cenNome').addEventListener('input',e=>{ cenGarantir().nome=e.target.value; e.target.classList.remove('erro'); save() });
 // Demais filiais são opcionais nesta etapa: o vendedor acrescenta (ou tira) conforme souber
 $('cenAdd').addEventListener('click',()=>{
   const C=cenGarantir(); if(C.filiais.length>=CEN_MAX){ msg('A Central já tem 60 filiais.'); return }
   const usados=new Set(C.filiais.map(f=>f.cod)); let n=C.filiais.length+1; while(usados.has('F'+n)) n++;
-  C.filiais.push(cenNova(n)); save(); renderCentral();
+  C.filiais.push(cenNova(n)); save(); renderCentral(); cenMensalidades();
   const novo=document.querySelector(`#cenFil tr[data-ci="${C.filiais.length-1}"] [data-cf="cnpj"]`); if(novo) novo.focus();
 });
 $('cenFil').addEventListener('click',e=>{
   const b=e.target.closest('[data-cdel]'); if(!b) return;
   const C=cenGarantir(), i=+b.dataset.cdel; if(!i || !C.filiais[i]) return;
-  C.filiais.splice(i,1); cenAuto.clear(); save(); renderCentral();
+  C.filiais.splice(i,1); cenAuto.clear(); save(); renderCentral(); cenMensalidades();
 });
 $('cenFil').addEventListener('input',e=>{
   const el=e.target.closest('[data-cf]'); if(!el) return;
@@ -2110,7 +2132,7 @@ $('cenFil').addEventListener('input',e=>{
   else if(k==='razao'){ f.razao=el.value; cenAuto.delete(i) }
   else if(k==='cod'){ f.cod=el.value.trim()||('F'+(i+1)) }
   else f[k]=el.value;
-  save(); cenResumo();
+  save(); cenResumo(); if(k==='tipo') cenMensalidades();
 });
 $('cenFil').addEventListener('change',e=>{ if(e.target.matches('select[data-cf]')) e.target.dispatchEvent(new Event('input',{bubbles:true})) });
 // Pesquisar Cliente ANP: preenche a primeira filial sem CNPJ; com todas preenchidas, acrescenta uma filial
@@ -2124,7 +2146,7 @@ $('cenAnp').addEventListener('click',()=>{
     let i=C.filiais.findIndex(f=>!onlyDigits(f.cnpj));
     if(i<0){ if(C.filiais.length>=CEN_MAX){ msg('A Central já tem 60 filiais.'); return } C.filiais.push(cenNova(C.filiais.length+1)); i=C.filiais.length-1 }
     const f=C.filiais[i]; f.cnpj=fmtCnpj(d); f.razao=(p&&p.razao)||''; f.cidade=(p&&p.municipio)||''; f.uf=(p&&p.uf)||''; if(f.razao) cenAuto.add(i);
-    save(); renderCentral(); msg('Filial '+f.cod+' preenchida com os dados da ANP. Confira.'); cenBuscar(i,d);
+    save(); renderCentral(); msg('Filial '+f.cod+' preenchida com os dados da ANP. Confira.'); cenMensalidades(); cenBuscar(i,d);
   });
 });
 const linkConsulta = d => `<a href="https://receitaws.com.br/v1/cnpj/${d}" target="_blank" rel="noopener">abra a consulta em outra aba</a>`;
