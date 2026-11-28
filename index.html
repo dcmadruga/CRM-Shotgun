@@ -1084,7 +1084,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <div class="pcenf full"><span class="anpacao"><button type="button" id="cenAnp"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar Cliente ANP</button><small>preenche a primeira filial sem CNPJ, ou acrescenta uma filial</small></span><div id="cenAnpBusca" hidden></div></div>
       <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th><th class="del"><span class="sr">Remover</span></th></tr></thead><tbody id="cenFil"></tbody></table></div>
         <div class="pcenadd"><button type="button" id="cenAdd">+ Adicionar filial</button><small>opcional nesta etapa: as demais filiais podem ser lançadas aqui ou depois, no Pré TASK</small></div>
-        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK. As mensalidades da proposta acompanham a quantidade de postos e lojas.</p></div>
+        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK. As licenças e mensalidades da proposta acompanham a quantidade de postos e lojas.</p></div>
     </div></div>
   </div></section>
 
@@ -2066,7 +2066,7 @@ function cenGarantir(){
 function renderCentral(){
   const box=$('propCentral'), on=S.tipoCli==='Central';
   box.hidden=!on; if(!on) return;
-  const C=cenGarantir();
+  const C=cenGarantir(); cenSugerirNome(true);
   if(document.activeElement!==$('cenNome')) $('cenNome').value=C.nome;
   $('cenFil').innerHTML=C.filiais.map((f,i)=>`<tr data-ci="${i}"><td class="cod"><input data-cf="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i+1}"></td>
     <td class="tp"><select data-cf="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto','Loja'].map(o=>`<option${f.tipo===o?' selected':''}>${o}</option>`).join('')}</select></td>
@@ -2085,32 +2085,60 @@ async function cenBuscar(i, d){
   const f=S.central&&S.central.filiais[i]; if(!f || onlyDigits(f.cnpj)!==d) return;
   const tr=document.querySelector(`#cenFil tr[data-ci="${i}"]`), rz=tr&&tr.querySelector('[data-cf="razao"]'), cid=tr&&tr.querySelector('[data-cf="cidade"]');
   if(!info){ if(rz && !rz.value) rz.placeholder='Não encontrada, digite'; return }
-  if(info.razao && (!f.razao || cenAuto.has(i))){ f.razao=info.razao; cenAuto.add(i); if(rz) rz.value=f.razao }
+  if(info.razao && (!f.razao || cenAuto.has(i))){ f.razao=info.razao; cenAuto.add(i); if(rz) rz.value=f.razao; if(!i) cenSugerirNome() }
   if(info.municipio && !f.cidade){ f.cidade=info.municipio; f.uf=info.uf||''; if(cid) cid.value=cenCid(f) }
   save();
 }
 // Mensalidades da Central seguem as filiais: Mensalidade Posto = nº de postos, Mensalidade Loja = nº de lojas,
 // Mensalidade TEF = postos + lojas. Item que falta entra do catálogo (com o preço de lá); tipo sem filial sai.
 // O preço unitário não muda: o valor acompanha a quantidade. Licenças ficam como estão.
-const CEN_MEN=[['mensalidade sistema argo - posto','Posto'],['mensalidade sistema argo - loja','Loja'],['mensalidade tef','Todos']];
+// Licenças e mensalidades da Central seguem as filiais (nº de postos e de lojas). Item que falta entra do catálogo
+// (com o preço de lá); tipo sem filial sai. O preço unitário não muda: o valor acompanha a quantidade.
+//   Licença Sistema Argo - Posto = postos · Licença Sistema Argo (Loja) = lojas · Biblioteca NFE = postos + lojas · TEF = postos + lojas
+//   Mensalidade Posto = postos · Mensalidade Loja = lojas · Mensalidade TEF = postos + lojas · PDV Móvel não muda
+const CEN_REGRAS={
+  lic:{cat:'catLic', regras:[['licença sistema argo - posto','Posto'],['licença sistema argo (loja)','Loja'],['licença biblioteca nfe','Todos'],['licença e implantação de tef','Todos']]},
+  men:{cat:'catMen', regras:[['mensalidade sistema argo - posto','Posto'],['mensalidade sistema argo - loja','Loja'],['mensalidade tef','Todos']]},
+};
 function cenMensalidades(){
-  if(S.tipoCli!=='Central' || !S.central || !Array.isArray(S.men)) return;
+  if(S.tipoCli!=='Central' || !S.central) return;
   const fs=S.central.filiais||[], nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length;
   if(!nP && !nL) return;
-  let mudou=false, ult=-1; // item que entra fica logo depois do anterior da regra (Posto, Loja, TEF)
-  CEN_MEN.forEach(([ini,tp])=>{
-    const n = tp==='Posto' ? nP : tp==='Loja' ? nL : nP+nL, de=r=>String(r&&r.desc||'').trim().toLowerCase().startsWith(ini);
-    let i=S.men.findIndex(de);
-    if(n>0){
-      if(i<0){ const c=(CFG.catMen||[]).find(de); if(!c) return; const {padrao,id,...o}=clone(c); i=ult>=0?ult+1:0; S.men.splice(i,0,o); mudou=true }
-      if(String(S.men[i].qty)!==String(n)){ S.men[i].qty=String(n); mudou=true }
-      ult=i;
-    } else if(i>=0){ S.men.splice(i,1); mudou=true }
+  const mudaram=[];
+  Object.entries(CEN_REGRAS).forEach(([k,{cat,regras}])=>{
+    if(!Array.isArray(S[k])) return;
+    const L=S[k]; let mudou=false, ult=-1; // item que entra fica logo depois do anterior da regra
+    regras.forEach(([ini,tp])=>{
+      const n = tp==='Posto' ? nP : tp==='Loja' ? nL : nP+nL, de=r=>String(r&&r.desc||'').trim().toLowerCase().startsWith(ini);
+      let i=L.findIndex(de);
+      if(n>0){
+        if(i<0){ const c=(CFG[cat]||[]).find(de); if(!c) return; const {padrao,id,...o}=clone(c); i=ult>=0?ult+1:0; L.splice(i,0,o); mudou=true }
+        if(String(L[i].qty)!==String(n)){ L[i].qty=String(n); mudou=true }
+        ult=i;
+      } else if(i>=0){ L.splice(i,1); mudou=true }
+    });
+    if(mudou){ renderItems(k); mudaram.push(k==='lic'?'Licenças':'mensalidades') }
   });
-  if(!mudou) return;
-  save(); renderItems('men'); totals();
-  msg(`Mensalidades ajustadas às filiais: ${nP} posto${nP===1?'':'s'} e ${nL} loja${nL===1?'':'s'}.`);
+  if(!mudaram.length) return;
+  save(); totals();
+  msg(`${mudaram.join(' e ').replace(/^./,c=>c.toUpperCase())} ajustadas às filiais: ${nP} posto${nP===1?'':'s'} e ${nL} loja${nL===1?'':'s'}.`);
 }
+// Sugestão do Nome da Central: "Central " + razão social (do cliente da proposta ou da F1), sem LTDA, ME, EPP, EIRELI, S/A...
+// Preenche só quando o nome está vazio ou ainda é a sugestão anterior; o vendedor pode editar à vontade.
+const SUF_EMPRESA=/(?:[\s,.\-]+(?:LTDA|LIMITADA|EIRELI|EPP|ME|MEI|S\.?\s?\/?A|SS|SLU|CIA))+\.?\s*$/i;
+function cenNomeSug(){
+  const f1=(S.central&&S.central.filiais||[])[0]||{}, raz=String(S.cliente||'').trim()||String(f1.razao||'').trim();
+  let r=raz; for(let k=0;k<3;k++) r=r.replace(SUF_EMPRESA,'').trim();
+  r=r.replace(/[\s,.\-]+$/,'').trim();
+  return r ? (/^central\b/i.test(r) ? r : 'Central '+r) : '';
+}
+function cenSugerirNome(semDesenhar){
+  if(S.tipoCli!=='Central' || !S.central) return;
+  const C=S.central, sug=cenNomeSug();
+  if(!String(C.nome||'').trim() || C.nome===C.nomeSug){ C.nome=sug; if(!semDesenhar && document.activeElement!==$('cenNome')) $('cenNome').value=sug; if(sug) $('cenNome').classList.remove('erro') }
+  C.nomeSug=sug; save();
+}
+$('cliente').addEventListener('input',()=>cenSugerirNome());
 $('cenNome').addEventListener('input',e=>{ cenGarantir().nome=e.target.value; e.target.classList.remove('erro'); save() });
 // Demais filiais são opcionais nesta etapa: o vendedor acrescenta (ou tira) conforme souber
 $('cenAdd').addEventListener('click',()=>{
@@ -2129,7 +2157,7 @@ $('cenFil').addEventListener('input',e=>{
   const i=+el.closest('tr').dataset.ci, f=cenGarantir().filiais[i], k=el.dataset.cf; if(!f) return;
   if(k==='cnpj'){ const d=onlyDigits(el.value).slice(0,14); el.value=d.length===14?fmtCnpj(d):d; f.cnpj=el.value; if(d.length===14) cenBuscar(i,d) }
   else if(k==='cidade'){ const m=el.value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade=(m&&m[1]||'').trim(); f.uf=(m&&m[2]||'').toUpperCase() }
-  else if(k==='razao'){ f.razao=el.value; cenAuto.delete(i) }
+  else if(k==='razao'){ f.razao=el.value; cenAuto.delete(i); if(!i) cenSugerirNome() }
   else if(k==='cod'){ f.cod=el.value.trim()||('F'+(i+1)) }
   else f[k]=el.value;
   save(); cenResumo(); if(k==='tipo') cenMensalidades();
@@ -2237,7 +2265,7 @@ function mostrarSocios(lista){
 $('contatoSug').addEventListener('click',e=>{ const b=e.target.closest('[data-nome]'); if(!b) return; S.contato=b.dataset.nome; $('contato').value=S.contato; save(); $('contato').focus() });
 function aplicarConsulta(j){
   if(j.status==='ERROR' || !j.nome){ cnpjMsg('A Receita não retornou dados para este CNPJ'+(j.message?': '+esc(j.message):'.')); return false }
-  S.cliente=j.nome; $('cliente').value=j.nome;
+  S.cliente=j.nome; $('cliente').value=j.nome; cenSugerirNome();
   mostrarSocios(j.socios || (j.qsa||[]).map(x=>({nome:x.nome||x.nome_socio, qual:x.qual||x.qualificacao_socio})));
   if(j.municipio){ S.cidade=`${j.municipio}${j.uf?' - '+j.uf:''}`; $('cidade').value=S.cidade; setTimeout(()=>calcularKm(),0) }
   save();
