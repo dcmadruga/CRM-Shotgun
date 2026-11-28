@@ -83,6 +83,24 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .tipocli{margin-bottom:14px}.tipocli>span b{color:var(--danger)}
 .tipocli.falta .impseg{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
 .tipocli .impseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Central na proposta: mesmo lançamento do bloco Central do Pré TASK (sem a F100). Os dados seguem para o Pré TASK */
+.pcen{margin-top:16px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.pcen>h5{margin:0;background:var(--accent);color:var(--accent-fg);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pcen>h5 small{font-family:var(--body);font-weight:500;font-size:12px;text-transform:none;opacity:.92}
+.pcengrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:start;padding:14px}
+.pcengrid .full{grid-column:1/-1}
+.pcenf{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+.pcenf>span b{color:var(--danger)}
+.pcenf input{font:inherit;font-weight:400;font-size:14px;color:var(--fg)}
+.pcenf input.erro{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
+.pcen .anpacao{margin-top:0}.pcen .anpbusca{margin:10px 0 0}
+.pcenscroll{overflow-x:auto}
+.pcenfil{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+.pcenfil th{text-align:left;font-weight:600;color:var(--muted);padding:6px;border-bottom:1px solid var(--line)}
+.pcenfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.pcenfil input,.pcenfil select{width:100%;font:inherit;font-size:13px;font-weight:400;color:var(--fg)}
+.pcenfil td.cod{width:70px}.pcenfil td.tp{width:110px}.pcenfil td.cn{width:170px}
+.pcennote{font-size:12.5px;color:var(--muted);font-weight:400;margin:6px 0 0}
 .tplseg{display:flex;flex-wrap:wrap;gap:8px}
 .tplseg button{font:inherit;font-size:14px;font-weight:600;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg);cursor:pointer}
 .tplseg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
@@ -1052,6 +1070,13 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="propAnpBusca" hidden></div>
     <p class="hint" id="cnpjMsg"></p>
     <div id="anpInfo" hidden></div>
+    <div class="pcen" id="propCentral" hidden><h5>Central <small id="cenRes"></small></h5><div class="pcengrid">
+      <label class="pcenf"><span>Nome da Central <b>*</b></span><input id="cenNome" placeholder="Ex.: Central Rapadura" autocomplete="off"></label>
+      <label class="pcenf"><span>Quantidade de Filiais <b>*</b></span><input id="cenQtd" type="number" min="1" max="60" inputmode="numeric"></label>
+      <div class="pcenf full"><span class="anpacao"><button type="button" id="cenAnp"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar Cliente ANP</button><small>preenche a primeira filial sem CNPJ, ou acrescenta uma filial</small></span><div id="cenAnpBusca" hidden></div></div>
+      <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th></tr></thead><tbody id="cenFil"></tbody></table></div>
+        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK.</p></div>
+    </div></div>
   </div></section>
 
   <section class="sec" id="secTpl"><h2>Template <span>preenche licenças e mensalidades</span></h2><div class="body">
@@ -1786,8 +1811,8 @@ document.querySelectorAll('[data-imp]').forEach(b=>b.addEventListener('click',()
 // Tipo de cliente: Posto, Central ou UN nova de Central (unidade nova de uma Central que já é cliente). Vai junto com a proposta salva.
 const TIPOS_CLI=['Posto','Central','UN nova de Central'];
 function renderTipoCli(){ const t=TIPOS_CLI.includes(S.tipoCli)?S.tipoCli:''; document.querySelectorAll('[data-tipocli]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tipocli===t))); if(t) $('tipoCliBox').classList.remove('falta') }
-document.querySelectorAll('[data-tipocli]').forEach(b=>b.addEventListener('click',()=>{ S.tipoCli=b.dataset.tipocli; save(); renderTipoCli() }));
-function renderProp(){ sanearProp(); PROP.forEach(id=>{ if(id!=='base') $(id).value=S[id]??'' }); renderImp(); renderTipoCli(); $('tipoCliBox').classList.remove('falta'); renderTplSeg(); renderBases(); renderItems('lic'); renderItems('men'); setTimeout(()=>anpProposta(),0) }
+document.querySelectorAll('[data-tipocli]').forEach(b=>b.addEventListener('click',()=>{ S.tipoCli=b.dataset.tipocli; save(); renderTipoCli(); renderCentral() }));
+function renderProp(){ sanearProp(); PROP.forEach(id=>{ if(id!=='base') $(id).value=S[id]??'' }); renderImp(); renderTipoCli(); $('tipoCliBox').classList.remove('falta'); setTimeout(()=>renderCentral(),0); renderTplSeg(); renderBases(); renderItems('lic'); renderItems('men'); setTimeout(()=>anpProposta(),0) }
 function aplicarLogo(){ $('logo').src=logoAtual(); $('logoPrev').src=logoAtual();
   const r=CFG.logoRev||''; $('logoRevPrev').hidden=!r; if(r) $('logoRevPrev').src=r; else $('logoRevPrev').removeAttribute('src'); $('logoRevVazio').hidden=!!r; $('btnLogoRevDel').hidden=!r }
 function renderCfg(){ sanearCfg(); sanearProp(); aplicarLogo(); CFG.refs=parseRefs(CFG.refs); garantirIdsCat(); CFGF.forEach(id=>{ $('c-'+id).value=CFG[id]??'' }); renderRefs(); renderItems('catLic'); renderItems('catMen'); renderPickers(); renderTplCfg(); renderTplSeg(); renderBases(); totals() }
@@ -1998,6 +2023,82 @@ function cnpjOk(v){
 }
 const fmtCnpj = v => onlyDigits(v).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2}).*/,'$1.$2.$3/$4-$5');
 const cnpjMsg = h => { $('cnpjMsg').innerHTML=h };
+
+/* ---------- Central na proposta ----------
+   Tipo de cliente Central: Nome da Central, Quantidade de Filiais e a tabela de filiais (Filial, Tipo, CNPJ,
+   Razão social, Cidade), igual ao bloco Central do Pré TASK, sem a F100. Fica em S.central e o Pré TASK
+   começa com esses dados enquanto ainda não foi salvo. */
+const CEN_MAX=60;
+const cenNova = n => ({cod:'F'+n, tipo:'Posto', cnpj:'', razao:'', cidade:'', uf:''});
+const cenCid = f => [f.cidade, f.uf].filter(Boolean).join(' - ');
+function cenGarantir(){
+  if(!S.central || typeof S.central!=='object' || Array.isArray(S.central)) S.central={nome:'', filiais:[]};
+  const C=S.central; C.nome=String(C.nome||''); if(!Array.isArray(C.filiais)) C.filiais=[];
+  C.filiais=C.filiais.filter(f=>f&&typeof f==='object');
+  if(!C.filiais.length){ // F1 começa com o CNPJ da proposta, quando já informado
+    const f=cenNova(1), d=onlyDigits(S.cnpj);
+    if(cnpjOk(d)){ f.cnpj=fmtCnpj(d); f.razao=String(S.cliente||'').trim(); const m=String(S.cidade||'').match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade=(m&&m[1]||'').trim(); f.uf=(m&&m[2]||'').toUpperCase() }
+    C.filiais.push(f);
+  }
+  return C;
+}
+function renderCentral(){
+  const box=$('propCentral'), on=S.tipoCli==='Central';
+  box.hidden=!on; if(!on) return;
+  const C=cenGarantir();
+  if(document.activeElement!==$('cenNome')) $('cenNome').value=C.nome;
+  $('cenQtd').value=C.filiais.length;
+  $('cenFil').innerHTML=C.filiais.map((f,i)=>`<tr data-ci="${i}"><td class="cod"><input data-cf="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i+1}"></td>
+    <td class="tp"><select data-cf="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto','Loja'].map(o=>`<option${f.tipo===o?' selected':''}>${o}</option>`).join('')}</select></td>
+    <td class="cn"><input data-cf="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ da filial ${i+1}"></td>
+    <td><input data-cf="razao" placeholder="Vem da consulta do CNPJ" value="${esc(f.razao)}" aria-label="Razão social da filial ${i+1}"></td>
+    <td><input data-cf="cidade" placeholder="Cidade - UF" value="${esc(cenCid(f))}" aria-label="Cidade da filial ${i+1}"></td></tr>`).join('');
+  cenResumo();
+}
+function cenResumo(){ const C=S.central||{filiais:[]}, ok=C.filiais.filter(f=>cnpjOk(f.cnpj)).length; $('cenRes').textContent=`${C.filiais.length} filia${C.filiais.length===1?'l':'is'}${C.filiais.length?` · ${ok} com CNPJ`:''}` }
+// Razão social e cidade pela consulta do CNPJ (só completa o que estiver vazio ou veio da consulta anterior)
+const cenAuto=new Set();
+async function cenBuscar(i, d){
+  const info = window.cnpjInfo ? await window.cnpjInfo(d).catch(()=>null) : null;
+  const f=S.central&&S.central.filiais[i]; if(!f || onlyDigits(f.cnpj)!==d) return;
+  const tr=document.querySelector(`#cenFil tr[data-ci="${i}"]`), rz=tr&&tr.querySelector('[data-cf="razao"]'), cid=tr&&tr.querySelector('[data-cf="cidade"]');
+  if(!info){ if(rz && !rz.value) rz.placeholder='Não encontrada, digite'; return }
+  if(info.razao && (!f.razao || cenAuto.has(i))){ f.razao=info.razao; cenAuto.add(i); if(rz) rz.value=f.razao }
+  if(info.municipio && !f.cidade){ f.cidade=info.municipio; f.uf=info.uf||''; if(cid) cid.value=cenCid(f) }
+  save();
+}
+$('cenNome').addEventListener('input',e=>{ cenGarantir().nome=e.target.value; e.target.classList.remove('erro'); save() });
+$('cenQtd').addEventListener('change',e=>{
+  const C=cenGarantir(), n=Math.min(CEN_MAX, Math.max(1, parseInt(e.target.value,10)||1));
+  if(n===C.filiais.length){ e.target.value=n; return } // sem mudança: não redesenha (não tira o foco de quem já foi para a tabela)
+  while(C.filiais.length<n) C.filiais.push(cenNova(C.filiais.length+1));
+  C.filiais.length=n; save(); renderCentral();
+});
+$('cenFil').addEventListener('input',e=>{
+  const el=e.target.closest('[data-cf]'); if(!el) return;
+  const i=+el.closest('tr').dataset.ci, f=cenGarantir().filiais[i], k=el.dataset.cf; if(!f) return;
+  if(k==='cnpj'){ const d=onlyDigits(el.value).slice(0,14); el.value=d.length===14?fmtCnpj(d):d; f.cnpj=el.value; if(d.length===14) cenBuscar(i,d) }
+  else if(k==='cidade'){ const m=el.value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade=(m&&m[1]||'').trim(); f.uf=(m&&m[2]||'').toUpperCase() }
+  else if(k==='razao'){ f.razao=el.value; cenAuto.delete(i) }
+  else if(k==='cod'){ f.cod=el.value.trim()||('F'+(i+1)) }
+  else f[k]=el.value;
+  save(); cenResumo();
+});
+$('cenFil').addEventListener('change',e=>{ if(e.target.matches('select[data-cf]')) e.target.dispatchEvent(new Event('input',{bubbles:true})) });
+// Pesquisar Cliente ANP: preenche a primeira filial sem CNPJ; com todas preenchidas, acrescenta uma filial
+$('cenAnp').addEventListener('click',()=>{
+  if(!window.anpPesquisa) return;
+  const C=cenGarantir(), uf=(C.filiais.find(f=>f.uf)||{}).uf || (String(S.cidade||'').match(/\b([A-Za-z]{2})\s*$/)||[])[1];
+  window.anpPesquisa($('cenAnpBusca'), uf, async cnpj=>{
+    const C=cenGarantir(), d=onlyDigits(cnpj);
+    const ja=C.filiais.find(f=>onlyDigits(f.cnpj)===d); if(ja){ msg('Este posto já está na filial '+ja.cod+'.'); return }
+    let p=null; try{ p=await window.anpPosto(d) }catch(e){}
+    let i=C.filiais.findIndex(f=>!onlyDigits(f.cnpj));
+    if(i<0){ if(C.filiais.length>=CEN_MAX){ msg('A Central já tem 60 filiais.'); return } C.filiais.push(cenNova(C.filiais.length+1)); i=C.filiais.length-1 }
+    const f=C.filiais[i]; f.cnpj=fmtCnpj(d); f.razao=(p&&p.razao)||''; f.cidade=(p&&p.municipio)||''; f.uf=(p&&p.uf)||''; if(f.razao) cenAuto.add(i);
+    save(); renderCentral(); msg('Filial '+f.cod+' preenchida com os dados da ANP. Confira.'); cenBuscar(i,d);
+  });
+});
 const linkConsulta = d => `<a href="https://receitaws.com.br/v1/cnpj/${d}" target="_blank" rel="noopener">abra a consulta em outra aba</a>`;
 function syncCnpjLink(){
   const d=onlyDigits(S.cnpj), ok=cnpjOk(d), a=$('btnCnpj');
