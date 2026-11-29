@@ -927,6 +927,10 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .rvmembro button{min-height:0;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center}
 .rvmembro button:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
 .rvmembro button svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.revufchips[hidden]{display:none}.revufchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 10px}
+.revufchips .rot{font-size:12px;font-weight:600;color:var(--muted);margin-right:2px}
+.revufchip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:999px;background:var(--field);font-size:12.5px;font-weight:600;color:var(--fg)}
+.revufchip img{height:16px;width:auto;max-width:26px;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
 .ufband{grid-template-columns:repeat(auto-fill,minmax(60px,1fr));max-width:540px;gap:6px}
 .ufband .uuf span{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 5px}
 .ufband .uuf img{height:16px;width:auto;max-width:28px;object-fit:contain;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
@@ -1274,6 +1278,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec team"><h2>Parâmetros da equipe <span>preços, textos e referências</span></h2><div class="body">
     <p class="hint" id="teamStatus">Carregando os parâmetros da equipe…</p>
+    <div class="revufchips" id="cfgRevUfs" hidden></div>
     <p class="hint noadmin">Os preços e textos são definidos pelo administrador e chegam sozinhos quando você abre o app com internet. Você só preenche os seus dados.</p>
     <details class="noadmin nofb"><summary class="hint">Sou o administrador</summary>
       <div class="body" style="padding-inline:0">
