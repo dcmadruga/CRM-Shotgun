@@ -113,6 +113,21 @@ button.lnk:hover{text-decoration:underline}
 .arq .mini{width:84px;flex:none;aspect-ratio:.75;border-radius:6px;overflow:hidden;background:var(--papel);border:1px solid var(--line);display:grid;place-items:center;color:#5E5E5E}
 .arq .mini img,.arq .mini canvas{width:100%;height:100%;object-fit:cover;display:block}
 .arq .mini .ic{width:28px;height:28px}
+.arq .mini.ver{cursor:zoom-in;position:relative;padding:0;font:inherit;transition:border-color var(--mov),transform var(--mov)}
+.arq .mini.ver:hover{border-color:var(--accent)}
+.arq .mini.ver:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.arq .mini.ver::after{content:"";position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:6px;background:rgba(16,16,16,.75) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E") center/14px no-repeat}
+.arq .tocar{font-size:12px;color:var(--accent-text);font-weight:600}
+/* visualizador de documento em tela */
+#dlgVer{width:min(900px,calc(100vw - 24px));height:min(92dvh,1100px);padding:0;display:none;flex-direction:column;overflow:hidden}
+#dlgVer[open]{display:flex}
+#dlgVer .vtopo{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+#dlgVer .vtopo strong{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dlgVer .vtopo small{color:var(--muted);font-size:12px;white-space:nowrap}
+#dlgVer .vpags{flex:1;overflow:auto;background:#525659;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px;-webkit-overflow-scrolling:touch}
+#dlgVer .vpags canvas,#dlgVer .vpags img{width:100%;max-width:860px;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4);display:block}
+#dlgVer .vpags .vmsg{color:#eee;font-size:14px;padding:24px;text-align:center}
+@media (max-width:640px){#dlgVer{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}#dlgVer .vtopo{padding-top:max(10px,env(safe-area-inset-top,0px))}#dlgVer .vpags{padding:8px}}
 .arq .ad{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .arq .ad strong{color:var(--fg);font-size:14px;font-weight:600;overflow-wrap:anywhere}
 /* Contrato */
@@ -382,6 +397,11 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="camCancelar">Cancelar</button><button type="button" class="b pri" id="camTirar" disabled><span data-i="cam"></span>Tirar foto</button></div>
 </dialog>
 
+<dialog id="dlgVer" aria-labelledby="verTit">
+  <div class="vtopo"><strong id="verTit">Documento</strong><small id="verInfo"></small><button type="button" class="b" id="verFechar" aria-label="Fechar"><span data-i="x"></span>Fechar</button></div>
+  <div class="vpags" id="verPags" tabindex="0" aria-label="Páginas do documento"></div>
+</dialog>
+
 <dialog id="dlgDuvida" aria-labelledby="dTit">
   <form id="dForm" novalidate>
     <h2 id="dTit">Tenho dúvidas</h2>
@@ -640,7 +660,7 @@ function desenharLados(){
   if(digital()){
     const x=d.pdf;
     box.innerHTML=`<div class="lado full${x?' ok':''}" style="grid-column:1/-1"><div class="lt"><span>${esc(NOMES[d.tipo])} · arquivo digital</span>${st(x)}</div>
-      ${x?`<div class="arq"><div class="mini" data-mini></div><div class="ad"><strong>${esc(x.nome)}</strong><span>${tamTxt(x.blob.size)}${x.paginas?' · '+x.paginas+(x.paginas>1?' páginas':' página'):''}</span></div></div>`
+      ${x?`<div class="arq"><button type="button" class="mini ver" data-mini data-ver="doc" aria-label="Abrir o documento em tela" title="Abrir em tela"></button><div class="ad"><strong>${esc(x.nome)}</strong><span>${tamTxt(x.blob.size)}${x.paginas?' · '+x.paginas+(x.paginas>1?' páginas':' página'):''}</span></div></div>`
         :`<div class="drop" data-drop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><small>PDF baixado do app oficial (Carteira Digital de Trânsito ou gov.br) · até 10 MB</small></div>`}
       <div class="bts" style="grid-template-columns:1fr"><button type="button" class="b" data-pdf-sel>${ic('up')}${x?'Trocar arquivo':'Selecionar arquivo'}</button></div>
       <p class="aviso">${esc(x&&x.aviso||'')}</p></div>`;
@@ -732,9 +752,9 @@ async function prepararContratoSocial(){
 function desenharCs(){
   const c=A.cs, box=$('csConteudo');
   if(c.existente){ $('csSub').textContent='Já recebemos o contrato social no Pré-Contrato. Não é preciso enviar de novo.';
-    box.innerHTML=`<div class="arq"><div class="mini" data-csmini>${ic('filetxt')}</div><div class="ad"><strong>${esc(c.existente.nome||'Contrato social')}</strong><span>Enviado no Pré-Contrato${c.existente.tamanho?' · '+tamTxt(c.existente.tamanho):''}</span><span class="st ok" style="align-self:flex-start">${ic('check')}Recebido</span></div></div>`; return }
+    box.innerHTML=`<div class="arq"><button type="button" class="mini ver" data-csmini data-ver="cs" aria-label="Abrir o contrato social em tela" title="Abrir em tela">${ic('filetxt')}</button><div class="ad"><strong>${esc(c.existente.nome||'Contrato social')}</strong><span>Enviado no Pré-Contrato${c.existente.tamanho?' · '+tamTxt(c.existente.tamanho):''}</span><span class="st ok" style="align-self:flex-start">${ic('check')}Recebido</span><span class="tocar">Toque na miniatura para abrir</span></div></div>`; return }
   $('csSub').textContent=A.cs.precisa?'Por se tratar de pessoa jurídica, envie o contrato social da empresa (com a última alteração) em PDF.':'Se ainda não enviou o contrato social da empresa, anexe o PDF aqui (opcional).';
-  if(c.novo){ box.innerHTML=`<div class="arq"><div class="mini" data-csmini></div><div class="ad"><strong>${esc(c.novo.nome)}</strong><span>${tamTxt(c.novo.blob.size)}${c.novo.paginas?' · '+c.novo.paginas+(c.novo.paginas>1?' páginas':' página'):''}</span><button type="button" class="lnk" data-cstroca style="align-self:flex-start">Trocar arquivo</button></div></div>`;
+  if(c.novo){ box.innerHTML=`<div class="arq"><button type="button" class="mini ver" data-csmini data-ver="cs" aria-label="Abrir o contrato social em tela" title="Abrir em tela"></button><div class="ad"><strong>${esc(c.novo.nome)}</strong><span>${tamTxt(c.novo.blob.size)}${c.novo.paginas?' · '+c.novo.paginas+(c.novo.paginas>1?' páginas':' página'):''}</span><button type="button" class="lnk" data-cstroca style="align-self:flex-start">Trocar arquivo</button></div></div>`;
     if(c.novo.canvas) box.querySelector('[data-csmini]').appendChild(c.novo.canvas) }
   else box.innerHTML=`<div class="drop" data-csdrop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><button type="button" class="b" data-cssel>${ic('up')}Selecionar PDF</button><small>Formato aceito: PDF · até 10 MB</small></div>`;
   arrastar(box.querySelector('[data-csdrop]'), usarCs);
@@ -748,9 +768,35 @@ async function usarCs(file){
   catch(e){ $('m2').textContent='Não foi possível abrir esse PDF. Confira o arquivo.'; return }
   desenharCs();
 }
+// Visualizador em tela: PDF renderizado página a página (pdf.js funciona igual no celular e no computador) ou imagem
+let verVez=0;
+async function abrirVisualizador(blob, nome){
+  const dlg=$('dlgVer'), pags=$('verPags'), vez=++verVez; $('verTit').textContent=nome||'Documento'; $('verInfo').textContent=''; pags.innerHTML='<div class="vmsg">Abrindo…</div>'; dlg.showModal(); pags.scrollTop=0;
+  try{
+    if(/^image\//.test(blob.type)){ pags.innerHTML=`<img src="${URL.createObjectURL(blob)}" alt="${esc(nome||'')}">`; return }
+    const lib=await pdfjs(), pdf=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise; if(vez!==verVez) return;
+    $('verInfo').textContent=pdf.numPages+(pdf.numPages>1?' páginas':' página'); pags.innerHTML='';
+    const larg=Math.min(860,pags.clientWidth-16)*Math.min(2,window.devicePixelRatio||1);
+    for(let i=1;i<=Math.min(pdf.numPages,40);i++){
+      if(vez!==verVez||!dlg.open) return;
+      const pg=await pdf.getPage(i), v0=pg.getViewport({scale:1}), vp=pg.getViewport({scale:larg/v0.width});
+      const c=document.createElement('canvas'); c.width=Math.round(vp.width); c.height=Math.round(vp.height); c.setAttribute('aria-label','Página '+i); pags.appendChild(c);
+      await pg.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+    }
+    if(pdf.numPages>40) pags.insertAdjacentHTML('beforeend','<div class="vmsg">Mostrando as 40 primeiras páginas.</div>');
+  }catch(e){ if(vez===verVez) pags.innerHTML='<div class="vmsg">Não foi possível abrir o documento.</div>' }
+}
+$('verFechar').addEventListener('click',()=>$('dlgVer').close());
+$('dlgVer').addEventListener('close',()=>{ verVez++; $('verPags').innerHTML='' });
+$('dlgVer').addEventListener('click',e=>{ if(e.target===$('dlgVer')) $('dlgVer').close() });
+$('csConteudo').addEventListener('click',async e=>{ if(!e.target.closest('[data-ver="cs"]')) return; e.stopPropagation();
+  const c=A.cs, x=c.novo||c.existente; if(!x) return;
+  if(!x.blob&&c.existente&&c.existente.id){ try{ const r=await baixarAnexo(c.existente.id); c.existente.blob=r.blob }catch(err){ $('m2').textContent='Não foi possível abrir o contrato social agora. Tente de novo.'; return } }
+  abrirVisualizador(x.blob, x.nome||'Contrato social') });
+$('lados').addEventListener('click',e=>{ if(!e.target.closest('[data-ver="doc"]')) return; const x=A.doc.pdf; if(x) abrirVisualizador(x.blob, x.nome) },true);
 async function miniaturaCsExistente(){
   const x=A.cs.existente; if(!x||!x.id||(x.tamanho||0)>8*1048576) return;
-  try{ const {blob,meta}=await baixarAnexo(x.id); const mini=$('csConteudo').querySelector('[data-csmini]'); if(!mini) return;
+  try{ const {blob,meta}=await baixarAnexo(x.id); x.blob=blob; x.tipo=meta.tipo; const mini=$('csConteudo').querySelector('[data-csmini]'); if(!mini) return;
     if(/pdf/.test(meta.tipo||'')){ const {canvas}=await miniPdf(blob,200); mini.innerHTML=''; mini.appendChild(canvas) }
     else if(/^image\//.test(meta.tipo||'')){ mini.innerHTML=`<img src="${URL.createObjectURL(blob)}" alt="">` }
   }catch(e){}
