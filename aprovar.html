@@ -153,6 +153,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
   </div>
 </dialog>
 <script src="firebase-config.js"></script>
+<script src="obrigatorio.js"></script>
 <script type="module">
 const $=id=>document.getElementById(id);
 const id=decodeURIComponent(location.hash.slice(1)).trim();
@@ -257,7 +258,7 @@ const vendNum=()=>{ const d=String(P.vendedorFone||'').replace(/\D/g,''); return
       e.preventDefault();
       const nome=$('dNome').value.trim(), texto=$('dTexto').value.trim();
       $('dNome').classList.toggle('bad',!nome); $('dTexto').classList.toggle('bad',!texto);
-      if(!nome||!texto){ $('dMsg').textContent='Informe seu nome e escreva a dúvida.'; return }
+      if(!nome||!texto){ $('dMsg').textContent='Informe seu nome e escreva a dúvida.'; sgFalta(!nome?'dNome':'dTexto'); return }
       const b=$('dEnviar'); b.disabled=true; $('dMsg').textContent='Enviando…';
       try{
         await F.addDoc(F.collection(db,'propostas',id,'duvidas'),{nome:nome.slice(0,120), texto:texto.slice(0,2000), em:F.serverTimestamp()});
@@ -271,8 +272,8 @@ const vendNum=()=>{ const d=String(P.vendedorFone||'').replace(/\D/g,''); return
       e.preventDefault();
       const nome=$('aNome').value.trim(), cargo=$('aCargo').value.trim();
       $('aNome').classList.toggle('bad',!nome); $('aCargo').classList.toggle('bad',!cargo);
-      if(!nome||!cargo){ $('aMsg').textContent='Informe seu nome e cargo.'; return }
-      if(!$('aCiente').checked){ $('aMsg').textContent='Marque a confirmação de que leu e aprova a proposta.'; return }
+      if(!nome||!cargo){ $('aMsg').textContent='Informe seu nome e cargo.'; sgFalta(!nome?'aNome':'aCargo'); return }
+      if(!$('aCiente').checked){ $('aMsg').textContent='Marque a confirmação de que leu e aprova a proposta.'; sgFalta('aCiente',{msg:'Marque esta confirmação para aprovar.'}); return }
       const janela=window.open('','_blank');
       const b=$('btnAprovar'); b.disabled=true; $('aMsg').textContent='Registrando a aprovação…';
       try{

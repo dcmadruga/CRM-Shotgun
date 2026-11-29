@@ -1623,6 +1623,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
 <script src="jspdf.umd.min.js"></script>
 <script src="firebase-config.js"></script>
+<script src="obrigatorio.js"></script>
 <script>
 /* Se o firebase-config.js não chegar (ex.: o GitHub Pages devolve 404 por alguns instantes logo depois de uma publicação),
    o app não pode cair no modo sem login, que esconde o usuário e os menus. Mesma configuração do arquivo (não é segredo). */
@@ -2438,7 +2439,7 @@ async function buscarAuto(d){
 $('btnCnpj').addEventListener('click',async e=>{
   e.preventDefault();
   const d=onlyDigits($('cnpj').value);
-  if(!cnpjOk(d)){ cnpjMsg(d ? 'CNPJ inválido. Confira os 14 números.' : 'Digite o CNPJ primeiro.'); $('cnpj').focus(); return }
+  if(!cnpjOk(d)){ cnpjMsg(d ? 'CNPJ inválido. Confira os 14 números.' : 'Digite o CNPJ primeiro.'); sgFalta('cnpj',{msg:d?'CNPJ inválido. Confira os 14 números.':'Digite o CNPJ primeiro.'}); return }
   if(await buscarAuto(d)) return;
   if(window.open) try{ window.open(`https://receitaws.com.br/v1/cnpj/${d}`,'_blank','noopener') }catch(_){}
 });
@@ -2527,7 +2528,7 @@ const kmMsg = h => { $('kmMsg').innerHTML=h };
 let kmBusy=false;
 async function calcularKm(soBase){
   const cidade=$('cidade').value.trim(); S.cidade=cidade; save();
-  if(!cidade){ kmMsg('Informe a cidade do cliente (ex.: Acorizal - MT) ou busque pelo CNPJ.'); return }
+  if(!cidade){ kmMsg('Informe a cidade do cliente (ex.: Acorizal - MT) ou busque pelo CNPJ.'); sgFalta('cidade',{msg:'Falta preencher: cidade do cliente (ex.: Acorizal - MT).'}); return }
   if(kmBusy) return; kmBusy=true; $('btnKm').disabled=true;
   kmMsg('Calculando a distância pela rota de carro…');
   try{
@@ -2731,7 +2732,7 @@ let downloads=null;
 if(window.claude && claude.use) claude.use('downloads').then(d=>{ downloads=d }).catch(()=>{});
 $('btnPdf').addEventListener('click', async ()=>{
   if(!window.jspdf){ msg('O gerador de PDF não carregou. Recarregue a página e tente de novo.'); return }
-  if(!String(CFG.vNome||'').trim()){ if(FB_ON && !isAdmin()){ msg('Seu nome não está no cadastro. Peça ao administrador para preencher em Usuários.'); return } showTab(true); $('firstRun').hidden=false; $('c-vNome').focus(); msg('Preencha seus dados em Parâmetros antes de gerar o PDF.'); return }
+  if(!String(CFG.vNome||'').trim()){ if(FB_ON && !isAdmin()){ msg('Seu nome não está no cadastro. Peça ao administrador para preencher em Usuários.'); return } showTab(true); $('firstRun').hidden=false; setTimeout(()=>sgFalta('c-vNome'),30); msg('Preencha seus dados em Parâmetros antes de gerar o PDF.'); return }
   let blob;
   try{ blob = buildPdf().output('blob') }catch(e){ msg('Não foi possível montar o PDF: '+e.message); return }
   if(!downloads && !window.claude){
@@ -2908,14 +2909,14 @@ function textoConvite(){
   return `Olá${nome?' '+nome:''}! Obrigado por aprovar a proposta da Argo. Para iniciarmos a implantação, preencha os dados complementares obrigatórios neste link:\n${linkFormulario()}\n\n${String(CFG.vNome||'').trim()} - Argo`;
 }
 function prontoParaForm(){
-  if(digitos(CFG.vFone).length<10){ if(FB_ON && !isAdmin()){ msg('Seu telefone não está no cadastro. Peça ao administrador para preencher em Usuários: é para ele que as respostas do cliente voltam.'); return false } showTab(true); $('c-vFone').focus(); msg('Preencha seu telefone em Parâmetros: é para ele que os dados do cliente voltam.'); return false }
-  if(!String(S.cliente||'').trim()){ $('cliente').focus(); formMsg('Preencha o cliente (ou o CNPJ) antes de enviar o formulário.'); return false }
+  if(digitos(CFG.vFone).length<10){ if(FB_ON && !isAdmin()){ msg('Seu telefone não está no cadastro. Peça ao administrador para preencher em Usuários: é para ele que as respostas do cliente voltam.'); return false } showTab(true); setTimeout(()=>sgFalta('c-vFone'),30); msg('Preencha seu telefone em Parâmetros: é para ele que os dados do cliente voltam.'); return false }
+  if(!String(S.cliente||'').trim()){ sgFalta('cliente'); formMsg('Preencha o cliente (ou o CNPJ) antes de enviar o formulário.'); return false }
   return true;
 }
 $('btnForm').addEventListener('click',()=>{
   if(!prontoParaForm()) return;
   const n=waNum($('waCli').value);
-  if(n && n.length<12){ $('waCli').focus(); formMsg('Confira o WhatsApp do cliente: DDD e número.'); return }
+  if(n && n.length<12){ sgFalta('waCli',{msg:'Confira o WhatsApp: DDD e número.'}); formMsg('Confira o WhatsApp do cliente: DDD e número.'); return }
   const url='https://wa.me/'+n+'?text='+encodeURIComponent(textoConvite());
   window.open(url,'_blank') || (location.href=url);
   formMsg(n ? 'WhatsApp aberto com a mensagem para o cliente. É só tocar em enviar.' : 'WhatsApp aberto: escolha o contato do cliente e envie.');

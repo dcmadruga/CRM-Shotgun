@@ -1379,7 +1379,7 @@
             : [...corpo.querySelectorAll('.ptfil tbody tr')].find(tr => 'CNPJ da ' + (C.pre.filiais[+tr.dataset.fi] || {}).cod === t)?.querySelector('[data-ff="cnpj"]');
           if (el) el.classList.add('erro');
         });
-        const prim = corpo.querySelector('[data-hk="tipoBase"].erro, .ptfil .erro, [data-hk="nome"].erro'); if (prim) { prim.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (prim.focus && prim.tagName === 'INPUT') prim.focus({ preventScroll: true }); }
+        irParaFalta(ess[0][1]);
         msg(faltaTxt(ess) + ' No cadastro direto, o salvar parcial precisa do Tipo de Base e ' + (C.pre.tipoBase === 'Central' ? 'do nome da Central e do CNPJ de cada filial.' : C.pre.tipoBase ? 'do CNPJ e do nome do posto.' : 'do CNPJ e do nome do posto ou da Central.'));
         return;
       }

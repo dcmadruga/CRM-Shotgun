@@ -46,7 +46,7 @@ async function iniciar() {
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault();
     const email = $('l-email').value.trim(), senha = $('l-senha').value;
-    if (!email || !senha) { lmsg('Informe e-mail e senha.', true); return; }
+    if (!email || !senha) { lmsg('Informe e-mail e senha.', true); sgFalta(!email ? 'l-email' : 'l-senha'); return; }
     if (modoCad) {
       // Me cadastrar: cria a conta e segue para a tela de cadastro (nome, estado e selfie), que fica aguardando liberação
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { lmsg('Digite um e-mail válido.', true); return; }
@@ -93,7 +93,7 @@ async function iniciar() {
   $('btnCadastrar').addEventListener('click', () => modoCadastro(!modoCad));
   $('btnEsqueci').addEventListener('click', async () => {
     const email = $('l-email').value.trim();
-    if (!email) { lmsg('Digite seu e-mail acima e toque de novo em "Esqueci minha senha".', true); $('l-email').focus(); return; }
+    if (!email) { lmsg('Digite seu e-mail acima e toque de novo em "Esqueci minha senha".', true); sgFalta('l-email'); return; }
     try { await A.sendPasswordResetEmail(auth, email); lmsg('Se o e-mail estiver cadastrado, chega um link para criar nova senha. Veja também o spam.'); }
     catch (err) { lmsg('Não foi possível enviar (' + (err.code || 'erro') + ').', true); }
   });
@@ -271,9 +271,9 @@ async function iniciar() {
   $('btnFotoSalvar').addEventListener('click', async () => {
     const ctx = cadCtx, u = auth.currentUser; if (!ctx || !u) return;
     const nome = limpaNome($('cadNome').value), estados = cadUfsMarcadas();
-    if (!nomeCompleto(nome)) { fmsg('Digite seu nome completo (nome e sobrenome).'); $('cadNome').focus(); return; }
+    if (!nomeCompleto(nome)) { fmsg('Digite seu nome completo (nome e sobrenome).'); sgFalta('cadNome', { msg: 'Digite o nome completo (nome e sobrenome).' }); return; }
     const fone = foneFmt($('cadFone').value);
-    if (!ctx.perfil && !foneOk(fone)) { fmsg('Digite seu celular com DDD, o número do WhatsApp. Ex.: (51) 99999-9999.'); $('cadFone').focus(); return; }
+    if (!ctx.perfil && !foneOk(fone)) { fmsg('Digite seu celular com DDD, o número do WhatsApp. Ex.: (51) 99999-9999.'); sgFalta('cadFone', { msg: 'Digite o celular com DDD. Ex.: (51) 99999-9999.' }); return; }
     if (!estados.length) { fmsg('Marque pelo menos um estado de atuação.'); return; }
     if (!fotoDado) { fmsg('Tire uma foto do rosto (ou envie uma) para continuar.'); return; }
     if (!$('fotoAceite').checked) { fmsg('Marque a autorização da foto para continuar.'); return; }
@@ -640,13 +640,13 @@ async function iniciar() {
   const marcarEnviada = id => F.updateDoc(F.doc(db, 'propostas', id), { pendenteEnvio: false, enviadaEm: F.serverTimestamp() });
   function validarEnvio() {
     if (!perfil) return null;
-    if (!String(S.cliente || '').trim()) { $('cliente').focus(); aprovMsg('Preencha o cliente antes de enviar.'); return null; }
-    if (!String(S.contato || '').trim()) { const i = $('contato'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg('Preencha o A/C (contato): o nome da pessoa que vai receber a proposta.'); return null; }
-    if (!TIPOS_CLI.includes(S.tipoCli)) { const bx = $('tipoCliBox'); bx.classList.add('falta'); bx.scrollIntoView({ behavior: 'smooth', block: 'center' }); bx.querySelector('button').focus({ preventScroll: true }); aprovMsg('Escolha o Tipo de cliente (Posto, Central ou UN nova de Central) no começo da proposta.'); return null; }
-    if (S.tipoCli === 'Central' && !String((S.central && S.central.nome) || '').trim()) { const i = $('cenNome'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg('Preencha o Nome da Central no bloco Central da proposta.'); return null; }
+    if (!String(S.cliente || '').trim()) { sgFalta('cliente'); aprovMsg('Preencha o cliente antes de enviar.'); return null; }
+    if (!String(S.contato || '').trim()) { sgFalta('contato', { nome: 'A/C (contato)' }); aprovMsg('Preencha o A/C (contato): o nome da pessoa que vai receber a proposta.'); return null; }
+    if (!TIPOS_CLI.includes(S.tipoCli)) { const bx = $('tipoCliBox'); bx.classList.add('falta'); sgFalta(bx, { nome: 'Tipo de cliente' }); aprovMsg('Escolha o Tipo de cliente (Posto, Central ou UN nova de Central) no começo da proposta.'); return null; }
+    if (S.tipoCli === 'Central' && !String((S.central && S.central.nome) || '').trim()) { sgFalta('cenNome', { nome: 'Nome da Central' }); aprovMsg('Preencha o Nome da Central no bloco Central da proposta.'); return null; }
     if (!window.jspdf) { aprovMsg('O gerador de PDF não carregou. Recarregue a página.'); return null; }
     const n = waNum($('waAprov').value);
-    if (!n || n.length < 12) { const i = $('waAprov'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg(n ? 'Confira o WhatsApp do contato do cliente: DDD e número.' : 'Preencha o WhatsApp do contato do cliente (com DDD).'); return null; }
+    if (!n || n.length < 12) { sgFalta('waAprov', n ? { msg: 'Confira o WhatsApp: DDD e número.' } : { nome: 'WhatsApp do contato do cliente' }); aprovMsg(n ? 'Confira o WhatsApp do contato do cliente: DDD e número.' : 'Preencha o WhatsApp do contato do cliente (com DDD).'); return null; }
     return { n };
   }
   $('btnAprov').addEventListener('click', async () => {
@@ -1103,7 +1103,7 @@ async function iniciar() {
       filAtual = null;
     } else secs.forEach(sc => sc.campos.forEach(proc(sc)));
     if (falta) { const pf = falta.closest('.e4pf'); if (pf && pf.hidden) box.querySelector(`.e4tabs [data-fi="${pf.dataset.fi}"]`)?.click(); }
-    if (falta) { box.querySelector('.e4msg').textContent = 'Preencha os campos obrigatórios (CNPJ das filiais com 14 dígitos).'; falta.focus(); return; }
+    if (falta) { box.querySelector('.e4msg').textContent = 'Preencha os campos obrigatórios (CNPJ das filiais com 14 dígitos).'; setTimeout(() => sgFalta(falta), 30); return; }
     bt.disabled = true; box.querySelector('.e4msg').textContent = 'Salvando…';
     try {
       const por = perfil.nome || perfil.email;
@@ -1655,7 +1655,7 @@ async function iniciar() {
   $('btnBandSalvar').addEventListener('click', async () => {
     if (!BAND || !fb.admin) return;
     const lista = BAND.map(b => ({ nome: String(b.nome || '').trim(), img: b.img || '' })).filter(b => b.nome || b.img);
-    if (lista.some(b => !b.nome)) { bandStatus('Informe o nome de cada bandeira.'); return; }
+    if (lista.some(b => !b.nome)) { bandStatus('Informe o nome de cada bandeira.'); const v = [...$('bandLista').querySelectorAll('[data-bn]')].find(i => !i.value.trim()); if (v) sgFalta(v, { msg: 'Falta preencher: nome da bandeira.' }); return; }
     const json = JSON.stringify(lista); if (json.length > 900000) { bandStatus('As imagens ficaram grandes demais. Use imagens menores.'); return; }
     const btn = $('btnBandSalvar'); btn.disabled = true; bandStatus('Publicando…');
     try { const em = new Date().toISOString(); await F.setDoc(BANDDOC, { json, em, por: perfil.nome || perfil.email }); BAND = lista; desenharBand(); bandStatus('Logos publicados em ' + fmtQuando(em) + '.'); }
@@ -2053,7 +2053,7 @@ async function iniciar() {
   }
   $('btnAddRev').addEventListener('click', async () => {
     const nome = $('r-nome').value.trim().replace(/\s+/g, ' ');
-    if (!nome) { rStatus('Informe o nome da revenda.'); $('r-nome').focus(); return; }
+    if (!nome) { rStatus('Informe o nome da revenda.'); sgFalta('r-nome'); return; }
     if (revendas.some(r => String(r.nome).toLowerCase() === nome.toLowerCase())) { rStatus('Já existe uma revenda com esse nome.'); return; }
     const btn = $('btnAddRev'); btn.disabled = true;
     try { await F.addDoc(F.collection(db, 'revendas'), { nome, estados: [], gerente: '', criado: F.serverTimestamp(), atualizado: F.serverTimestamp() }); $('r-nome').value = ''; rStatus(`Revenda ${nome} cadastrada. Agora escolha o gerente, os usuários e os estados de atuação.`); }
@@ -2154,8 +2154,8 @@ async function iniciar() {
   let app2 = null;
   $('btnAddUser').addEventListener('click', async () => {
     const nome = $('u-nome').value.trim(), email = $('u-email').value.trim().toLowerCase(), fone = $('u-fone').value.trim(), senha = $('u-senha').value, papel = $('u-papel').value;
-    if (!nome || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { uStatus('Informe nome e um e-mail válido.'); return; }
-    if (senha.length < 6) { uStatus('A senha inicial precisa ter pelo menos 6 caracteres.'); return; }
+    if (!nome || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { uStatus('Informe nome e um e-mail válido.'); sgFalta(!nome ? 'u-nome' : 'u-email', !nome ? {} : { msg: email ? 'Confira o e-mail.' : 'Falta preencher: e-mail.' }); return; }
+    if (senha.length < 6) { uStatus('A senha inicial precisa ter pelo menos 6 caracteres.'); sgFalta('u-senha', { msg: 'A senha precisa ter pelo menos 6 caracteres.' }); return; }
     const btn = $('btnAddUser'); btn.disabled = true; uStatus('Cadastrando…');
     try {
       app2 = app2 || initializeApp(C, 'cadastro');
