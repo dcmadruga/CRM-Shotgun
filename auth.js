@@ -669,7 +669,11 @@ async function iniciar() {
     } catch (e) { aprovMsg('Não foi possível salvar: ' + (e.code || e.message) + '.'); }
     finally { btn.disabled = false; }
   });
+  // O link só vale para a proposta como foi salva e com os obrigatórios preenchidos: se algo mudou depois, some e pede salvar de novo
+  const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio();
+  $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; });
   $('btnAprovLinkCopy').addEventListener('click', async () => {
+    if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Copiar link da proposta" para salvar e gerar o link de novo.'); return; }
     const i = $('aprovLink'); i.select();
     try { await navigator.clipboard.writeText(i.value); aprovMsg('Link copiado.'); } catch (_) { try { document.execCommand('copy'); aprovMsg('Link copiado.'); } catch (__) { aprovMsg('Selecione o link e copie.'); } }
   });
@@ -1179,6 +1183,8 @@ async function iniciar() {
     if (a === 'e4salvar') return salvarE4(p, card, bt);
     if (a === 'e4cancelar') { card.querySelector('.e4box').hidden = true; return; }
     if (a === 'reenviar' || a === 'copiar') {
+      // Proposta salva antes do A/C e do WhatsApp serem obrigatórios: o link só sai depois de completar
+      if (p.status !== 'aprovada' && (!String(p.contato || '').trim() || dig(p.waCli).length < 12)) { pMsg(`A proposta nº ${p.numero} está sem ${!String(p.contato || '').trim() ? 'A/C (contato)' : 'WhatsApp do contato'}. Toque em "Atualizar / Refazer proposta", preencha e envie de novo.`); return; }
       const era = ehPend(p);
       if (a === 'reenviar') { abrirWa(p.waCli, textoAprov(p)); pMsg(era ? `WhatsApp aberto com o link. A proposta nº ${p.numero} passa para Aguardando aprovação.` : 'WhatsApp aberto com o link da proposta.'); }
       else { try { await navigator.clipboard.writeText(linkAprov(p.id)); pMsg('Link da proposta nº ' + p.numero + ' copiado.' + (era ? ' Ela passa para Aguardando aprovação.' : '')); } catch (_) { pMsg('Link: ' + linkAprov(p.id)); } }
