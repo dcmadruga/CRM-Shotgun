@@ -1,0 +1,3 @@
+Tesseract.js 6.0.1 + tesseract.js-core 6.0.0 (Apache-2.0) e dados "por" 4.0.0_best_int (Apache-2.0, tessdata).
+Leitura do texto do documento no aparelho (RG ou CNH) no aceite (tipo-doc.js). Carrega só quando precisa; não entra no sw.js.
+https://github.com/naptha/tesseract.js
