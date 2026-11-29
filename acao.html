@@ -59,6 +59,7 @@ input:focus{outline:2px solid var(--btn);outline-offset:-1px;border-color:var(--
   </section>
 </main>
 <script src="firebase-config.js"></script>
+<script src="obrigatorio.js"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -88,8 +89,8 @@ try {
     $('vSenha').addEventListener('submit', async e => {
       e.preventDefault();
       const nova = $('sNova').value, conf = $('sConf').value;
-      if (nova.length < 6) { msg('A nova senha precisa ter pelo menos 6 caracteres.'); $('sNova').focus(); return; }
-      if (nova !== conf) { msg('As duas senhas não são iguais. Digite de novo.'); $('sConf').focus(); return; }
+      if (nova.length < 6) { msg('A nova senha precisa ter pelo menos 6 caracteres.'); sgFalta('sNova', { msg: 'A senha precisa ter pelo menos 6 caracteres.' }); return; }
+      if (nova !== conf) { msg('As duas senhas não são iguais. Digite de novo.'); sgFalta('sConf', { msg: 'As duas senhas não são iguais.' }); return; }
       $('sBtn').disabled = true; msg('Salvando…', true);
       try { await A.confirmPasswordReset(auth, codigo, nova); fim('Senha alterada', 'Pronto. Agora entre no Shotgun com o seu e-mail e a nova senha.'); }
       catch (err) { const c = err.code || ''; if (/weak-password/.test(c)) msg('Senha fraca: use pelo menos 6 caracteres.'); else erroGeral(err); }

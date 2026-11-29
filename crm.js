@@ -451,8 +451,8 @@ function lerForm() {
 
 async function salvarLead(depois) {
   const id = $('crmForm').dataset.id, d = lerForm();
-  if (!d.empresa) { dmsg('Preencha o nome da empresa.'); $('crmForm').querySelector('[data-f=empresa]').focus(); return null; }
-  if (d.cnpj && d.cnpj.length !== 14) { dmsg('Confira o CNPJ: são 14 números.'); return null; }
+  if (!d.empresa) { dmsg('Preencha o nome da empresa.'); sgFalta($('crmForm').querySelector('[data-f=empresa]')); return null; }
+  if (d.cnpj && d.cnpj.length !== 14) { dmsg('Confira o CNPJ: são 14 números.'); const c = $('crmForm').querySelector('[data-f=cnpj]'); if (c) sgFalta(c, { msg: 'Confira o CNPJ: são 14 números.' }); return null; }
   dmsg('Salvando…');
   try {
     if (id) { await F.updateDoc(F.doc(db, 'crm', id), { ...d, alterado: F.serverTimestamp(), alteradoPor: quem() }); dmsg('Salvo.'); return id; }
@@ -552,7 +552,7 @@ async function gravarCli(k, campos) {
 }
 async function addContatoCli() {
   const k = dlg().dataset.k, x = { nome: $('crmCliNome').value.trim(), fone: $('crmCliFone').value.trim(), email: $('crmCliEmail').value.trim(), cargo: $('crmCliCargo').value.trim() };
-  if (!x.nome && !x.fone && !x.email) { $('crmCliNome').focus(); dmsg('Preencha o nome, o telefone ou o e-mail do contato.'); return; }
+  if (!x.nome && !x.fone && !x.email) { sgFalta('crmCliNome', { msg: 'Preencha o nome, o telefone ou o e-mail do contato.' }); dmsg('Preencha o nome, o telefone ou o e-mail do contato.'); return; }
   const c = clientes().find(y => y.k === k);
   try { await gravarCli(k, { contatos: [...(c.doc?.contatos || []), x] }); fichaCliente(k); dmsg('Contato adicionado.'); }
   catch (e) { dmsg('Não foi possível salvar o contato (' + (e.code || e.message) + ').'); }
@@ -563,7 +563,7 @@ async function delContatoCli(i) {
   catch (e) { dmsg('Não foi possível tirar o contato (' + (e.code || e.message) + ').'); }
 }
 async function anotar() {
-  const n = novaNota(); if (!n) { $('crmNTexto').focus(); return; }
+  const n = novaNota(); if (!n) { sgFalta('crmNTexto', { msg: 'Escreva o que aconteceu antes de anotar.' }); return; }
   const modo = dlg().dataset.modo;
   try {
     if (modo === 'lead') {
