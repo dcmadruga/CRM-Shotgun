@@ -134,13 +134,17 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .tplit label.chk input{margin-top:2px;flex:none}
 .tplit input[data-tq]{width:64px;text-align:center}
 .tplit .pr{color:var(--muted);white-space:nowrap;text-align:right}
+.tplit .dsw{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tplit input[data-td]{width:100%;font-weight:500}
+.tplit .dscat{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.tplit .dsw:not(.mudou) .dscat{display:none}
+.tplit .dsw.mudou input[data-td]{border-color:var(--accent)}
 .tplit .prw{display:flex;flex-direction:column;gap:2px;min-width:0}
 .tplit input[data-tp]{width:100%;text-align:right}
 .tplit .prcat{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}.tplit .prw:not(.mudou) .prcat{display:none}
 .tplit .prw.mudou input[data-tp]{border-color:var(--accent)}
 .tplhd{display:grid;grid-template-columns:minmax(0,1fr) 128px 64px 32px;gap:12px;padding:2px 0 6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .tplhd span{text-align:center}.tplhd span:first-of-type{text-align:right}
-@media (max-width:560px){.tplit,.tplhd{grid-template-columns:minmax(0,1fr) 64px 32px}.tplit .ds,.tplhd b{grid-column:1/-1}.tplhd b{display:none}.tplit .pr{text-align:left}}
+@media (max-width:560px){.tplit,.tplhd{grid-template-columns:minmax(0,1fr) 64px 32px}.tplit .ds,.tplit .dsw,.tplhd b{grid-column:1/-1}.tplhd b{display:none}.tplit .pr{text-align:left}}
 .imprem{border-left:3px solid #2f8f57;padding-left:8px}
 .impcomb{border-left:3px solid var(--sg-laranja);padding-left:8px}
 </style>
@@ -1286,7 +1290,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <section class="sec admin soadm"><h2>Templates de proposta <span>gerais, para quem não tem revenda</span></h2><div class="body">
     <div id="catTpl"></div>
     <div class="tools"><button type="button" id="addTpl">+ Template</button></div>
-    <p class="hint">Escolha os itens de cada catálogo, o preço e a quantidade. O preço começa igual ao do catálogo acima; se mudar aqui, vale só para este template (apague o valor para voltar ao do catálogo). Observação e isenção vêm do catálogo. Cada revenda pode ter os próprios templates, no cadastro dela em Administração → Revendas.</p>
+    <p class="hint">Escolha os itens de cada catálogo, o texto, o preço e a quantidade. Texto e preço começam iguais aos do catálogo acima; se mudar aqui, vale só para este template (apague o campo para voltar ao do catálogo). Observação e isenção vêm do catálogo. Cada revenda pode ter os próprios templates, no cadastro dela em Administração → Revendas.</p>
   </div></section>
 
   <section class="sec admin soadm"><h2>Referências <span>página 2 do PDF, gerais para quem não tem revenda</span></h2><div class="body">
@@ -1971,7 +1975,7 @@ const tplLista = () => Array.isArray(CFG.templates) ? CFG.templates : templatesP
 const tplEditavel = () => { if(!Array.isArray(CFG.templates)) CFG.templates=templatesPadrao(); return CFG.templates };
 function tplItens(t,k){
   const cat=CFG[k==='lic'?'catLic':'catMen']||[];
-  return (t[k]||[]).map(x=>{ const r=cat.find(c=>c.id===x.ref); if(!r) return null; const {padrao,id,...o}=clone(r); if(x.qty!==undefined) o.qty=x.qty; if(!o.isento && tplPrecoMudou(x,r)) o.price=String(x.price); return o }).filter(Boolean);
+  return (t[k]||[]).map(x=>{ const r=cat.find(c=>c.id===x.ref); if(!r) return null; const {padrao,id,...o}=clone(r); if(x.qty!==undefined) o.qty=x.qty; if(!o.isento && tplPrecoMudou(x,r)) o.price=String(x.price); if(tplTextoMudou(x,r)) o.desc=String(x.desc).trim(); return o }).filter(Boolean);
 }
 const tplMsg = t => { $('tplMsg').textContent=t };
 function renderTplSeg(){
@@ -2014,6 +2018,12 @@ const tplCatDe = k => CFG[k==='lic'?'catLic':'catMen']||[];
 // 1.11.339: o ADM pode mudar o preço de cada item no template. x.price só existe quando difere do catálogo;
 // vazio (ou igual ao catálogo) volta a seguir o preço do catálogo.
 const tplPrecoMudou = (x,c) => x.price!==undefined && x.price!=='' && num(x.price)!==num(c.price);
+// 1.11.340: o texto (descrição) também pode mudar no template. x.desc só existe quando difere do catálogo.
+const tplTextoMudou = (x,c) => x.desc!==undefined && String(x.desc).trim()!=='' && String(x.desc).trim()!==String(c.desc||'').trim();
+function tplTextoHTML(k,x,c){
+  const mud=tplTextoMudou(x,c);
+  return `<span class="dsw${mud?' mudou':''}"><input data-td="${k}" data-ref="${esc(c.id)}" aria-label="Texto de ${esc(c.desc||'item')} neste template" placeholder="${esc(c.desc||'(sem descrição)')}" value="${esc(mud?x.desc:c.desc)}"><small class="dscat">catálogo: ${esc(c.desc||'(sem descrição)')}</small></span>`;
+}
 function tplPrecoHTML(k,x,c){
   if(c.isento) return '<span class="pr">Isento</span>';
   const mud=tplPrecoMudou(x,c), d=esc(c.desc||'item');
@@ -2026,7 +2036,7 @@ function tplEditorHTML(ts,cat,pref){
   const col=(t,ti,k,tit)=>{
     const c0=cat(k), itens=(t[k]||[]).map(x=>({x,c:c0.find(c=>c.id===x.ref)})).filter(o=>o.c), fora=c0.filter(c=>!(t[k]||[]).some(y=>y.ref===c.id));
     const chave=`${pref}-${t.id||ti}-${k}`;
-    return `<details class="tplcol" data-tab="${esc(chave)}"${tplAbertos.has(chave)?' open':''}><summary><h3>${tit} <small>${itens.length} ${itens.length===1?'item':'itens'}</small></h3></summary>${itens.length?`<div class="tplhd" aria-hidden="true"><b>Item</b><span>Preço unit. (R$)</span><span>Qtd.</span></div>`:''}${itens.length?itens.map(({x,c})=>`<div class="tplit"><span class="ds">${esc(c.desc||'(sem descrição)')}</span>${tplPrecoHTML(k,x,c)}<input data-tq="${k}" data-ref="${esc(c.id)}" aria-label="Quantidade de ${esc(c.desc||'item')}" inputmode="decimal" placeholder="?" value="${esc(x.qty)}"><button type="button" class="del" data-tx="${k}" data-ref="${esc(c.id)}" aria-label="Excluir ${esc(c.desc||'item')} do template" title="Excluir do template">×</button></div>`).join(''):'<p class="hint tplvazio">Nenhum item neste template.</p>'}
+    return `<details class="tplcol" data-tab="${esc(chave)}"${tplAbertos.has(chave)?' open':''}><summary><h3>${tit} <small>${itens.length} ${itens.length===1?'item':'itens'}</small></h3></summary>${itens.length?`<div class="tplhd" aria-hidden="true"><b>Item</b><span>Preço unit. (R$)</span><span>Qtd.</span></div>`:''}${itens.length?itens.map(({x,c})=>`<div class="tplit">${tplTextoHTML(k,x,c)}${tplPrecoHTML(k,x,c)}<input data-tq="${k}" data-ref="${esc(c.id)}" aria-label="Quantidade de ${esc(c.desc||'item')}" inputmode="decimal" placeholder="?" value="${esc(x.qty)}"><button type="button" class="del" data-tx="${k}" data-ref="${esc(c.id)}" aria-label="Excluir ${esc(c.desc||'item')} do template" title="Excluir do template">×</button></div>`).join(''):'<p class="hint tplvazio">Nenhum item neste template.</p>'}
       ${fora.length?`<select class="tpladd" data-tadd="${k}" aria-label="Acrescentar ${tit.toLowerCase()} ao template"><option value="">+ Adicionar ${tit==='Licenças'?'licença':'mensalidade'} do catálogo…</option>${fora.map(c=>`<option value="${esc(c.id)}">${esc(c.desc||'(sem descrição)')} · ${c.isento?'Isento':brl(c.price)}</option>`).join('')}</select>`:''}${c0.length?'':'<p class="hint">Catálogo vazio.</p>'}</details>`;
   };
   return ts.length ? ts.map((t,ti)=>`<div class="tplcard" data-ti="${ti}">
@@ -2040,6 +2050,12 @@ function ligarTplEditor(box,ctx){
     const card=e.target.closest('.tplcard'); if(!card) return;
     const t=ctx.lista()[+card.dataset.ti]; const el=e.target; if(!t) return;
     if(el.dataset.tn!==undefined){ t.nome=el.value; ctx.mudou('nome'); return }
+    if(el.dataset.td){
+      const k=el.dataset.td, ref=el.dataset.ref, x=(t[k]||[]).find(y=>y.ref===ref), c=ctx.cat(k).find(c=>c.id===ref); if(!x||!c) return;
+      if(el.value.trim()==='' || el.value.trim()===String(c.desc||'').trim()) delete x.desc; else x.desc=el.value;
+      el.closest('.dsw').classList.toggle('mudou',tplTextoMudou(x,c));
+      ctx.mudou('item'); return;
+    }
     if(el.dataset.tp){
       const k=el.dataset.tp, ref=el.dataset.ref, x=(t[k]||[]).find(y=>y.ref===ref), c=ctx.cat(k).find(c=>c.id===ref); if(!x||!c) return;
       if(el.value==='' || num(el.value)===num(c.price)) delete x.price; else x.price=el.value;
