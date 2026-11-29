@@ -80,6 +80,9 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .impseg button+button{border-left:1px solid var(--line)}
 .impseg button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);font-weight:600}
 /* Tipo de cliente da proposta (Posto, Central, UN nova de Central): obrigatório para salvar ou enviar */
+/* Sem Tipo de cliente escolhido, a proposta mostra só a escolha do tipo; o resto aparece depois */
+#viewProp.semtipo>section.sec~section.sec,#viewProp.semtipo>section.sec:first-of-type .body>:not(#tipoCliBox):not(#tipoCliDica),body:has(#viewProp.semtipo:not([hidden])) .bar{display:none!important}
+#tipoCliDica{margin:-4px 0 0}#viewProp:not(.semtipo) #tipoCliDica{display:none}
 .tipocli{margin-bottom:14px}.tipocli>span b{color:var(--danger)}
 .tipocli.falta .impseg{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
 .tipocli .impseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -109,17 +112,33 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .tplseg button{font:inherit;font-size:14px;font-weight:600;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg);cursor:pointer}
 .tplseg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .tplseg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Resumo dos itens da proposta com as quantidades (embaixo dos botões de template) */
+.tplres{display:grid;gap:8px;margin-top:12px}.tplres:empty{display:none}
+.tplres>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tplres>div>b{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);min-width:104px}
+.tplres span{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg)}
+.tplres span i{font-style:normal;font-weight:700;color:var(--accent-text)}
+@media (max-width:560px){.tplres>div>b{flex-basis:100%}}
 .tplcard{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .tplhead{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px}.tplhead label{flex:1}
 .tplcols{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .tplcols h3{display:flex;justify-content:space-between;gap:8px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;color:var(--muted)}
 .tplcols h3 span{font-weight:600;letter-spacing:.04em}
-.tplit{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;align-items:center;gap:6px 12px;padding:7px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.tplcol>summary{list-style:none;cursor:pointer;padding:8px 0;border-radius:6px}.tplcol>summary::-webkit-details-marker{display:none}
+.tplcol>summary h3{margin:0;align-items:center}.tplcol>summary h3::before{content:'';width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin-right:4px;transition:transform .15s;flex:none}
+.tplcol[open]>summary h3::before{transform:rotate(45deg)}
+.tplcol>summary h3 small{font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--accent-text);margin-right:auto;padding:1px 8px;border-radius:999px;background:var(--accent-soft)}
+.tplcol>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tplcol:not([open])>summary h3 span{visibility:hidden}
+.tplit{display:grid;grid-template-columns:minmax(0,1fr) auto 64px 32px;align-items:center;gap:6px 12px;padding:7px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.tplit .ds{font-weight:500;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.tplit .del{width:32px;height:32px;min-height:0;padding:0;border-radius:999px;font-size:16px;line-height:1;color:var(--danger);background:none;border:1px solid transparent}.tplit .del:hover{border-color:var(--danger)}
+.tpladd{margin-top:8px;width:100%;max-width:520px}
 .tplit label.chk{display:flex;gap:8px;align-items:flex-start;font-weight:500;font-size:13.5px;white-space:normal;min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .tplit label.chk input{margin-top:2px;flex:none}
 .tplit input[data-tq]{width:64px;text-align:center}
 .tplit .pr{color:var(--muted);white-space:nowrap;text-align:right}
-@media (max-width:560px){.tplit{grid-template-columns:minmax(0,1fr) 64px}.tplit label.chk{grid-column:1/-1}.tplit .pr{text-align:left;padding-left:26px}}
+@media (max-width:560px){.tplit{grid-template-columns:minmax(0,1fr) 64px 32px}.tplit .ds{grid-column:1/-1}.tplit .pr{text-align:left}}
 .imprem{border-left:3px solid #2f8f57;padding-left:8px}
 .impcomb{border-left:3px solid var(--sg-laranja);padding-left:8px}
 </style>
@@ -1068,6 +1087,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec"><h2>Proposta <span>cabeçalho do PDF</span></h2><div class="body">
     <div class="impmod tipocli" id="tipoCliBox"><span>Tipo de cliente <b>*</b></span><div class="impseg" role="group" aria-label="Tipo de cliente"><button type="button" data-tipocli="Posto" aria-pressed="false">Posto</button><button type="button" data-tipocli="Central" aria-pressed="false">Central</button><button type="button" data-tipocli="UN nova de Central" aria-pressed="false" title="Unidade de negócio nova de uma Central que já é cliente">UN nova de Central</button></div></div>
+    <p class="hint" id="tipoCliDica">Escolha o tipo de cliente para começar a proposta. Os outros campos aparecem em seguida.</p>
     <div class="grid">
       <label class="cnpjlbl">CNPJ<span class="cnpjrow"><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"><a id="btnCnpj" class="btn" href="https://receitaws.com.br/" target="_blank" rel="noopener" aria-disabled="true">Buscar</a></span><span class="anpacao"><button type="button" id="btnAnpBusca"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar na ANP</button><small>quando não souber o CNPJ</small></span></label>
       <label>Cliente (razão social)<input id="cliente"></label>
@@ -1090,6 +1110,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec" id="secTpl"><h2>Template <span>preenche licenças e mensalidades</span></h2><div class="body">
     <div class="tplseg" id="tplSeg" role="group" aria-label="Template da proposta"></div>
+    <div class="tplres" id="tplRes" aria-live="polite"></div>
     <p class="hint" id="tplMsg">Escolha um template para trocar as licenças e mensalidades pelos itens dele. Depois é só ajustar.</p>
   </div></section>
 
@@ -1786,7 +1807,20 @@ function renderBases(){
   $('base').innerHTML=b.map(x=>`<option${x===S.base?' selected':''}>${esc(x)}</option>`).join('');
   if(!S.base && b[0]){ S.base=b[0]; save() }
 }
+// Nome curto do item para o resumo: "Licença Sistema Argo - Posto" → "Posto", "Mensalidade TEF (1 PDV...)" → "TEF"
+function nomeCurto(desc){
+  let d=String(desc||'').trim(), par=(d.match(/\(([^)]*)\)/)||[])[1]||'';
+  d=d.replace(/^(licença|licenca|mensalidade)\s+/i,'').replace(/^sistema argo\s*/i,'').replace(/^[-–]\s*/,'').replace(/^e\s+/i,'');
+  d=d.split(/\s*[(.]/)[0].trim();
+  return (d || par.trim() || String(desc||'').trim()).replace(/^./,c=>c.toUpperCase());
+}
+function resumoItens(){
+  const box=$('tplRes'); if(!box) return;
+  const lin=(tit,rows)=>rows.length ? `<div><b>${tit}</b>${rows.map(r=>{ const q=qtyNum(r.qty); return `<span title="${esc(r.desc)}">${esc(nomeCurto(r.desc))} <i>× ${q===null?'?':q.toLocaleString('pt-BR')}</i></span>` }).join('')}</div>` : '';
+  box.innerHTML=lin('Licenças',S.lic||[])+lin('Mensalidades',S.men||[]);
+}
 function totals(){
+  resumoItens();
   ['lic','men'].forEach(key=>S[key].forEach((r,i)=>{
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
@@ -1819,12 +1853,12 @@ function renderImp(){ const r=impRemota(), c=impComb(), m=r?'Remota':c?'Combust�
 document.querySelectorAll('[data-imp]').forEach(b=>b.addEventListener('click',()=>{ S.implantacao=b.dataset.imp; save(); renderImp(); totals() }));
 // Tipo de cliente: Posto, Central ou UN nova de Central (unidade nova de uma Central que já é cliente). Vai junto com a proposta salva.
 const TIPOS_CLI=['Posto','Central','UN nova de Central'];
-function renderTipoCli(){ const t=TIPOS_CLI.includes(S.tipoCli)?S.tipoCli:''; document.querySelectorAll('[data-tipocli]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tipocli===t))); if(t) $('tipoCliBox').classList.remove('falta') }
+function renderTipoCli(){ const t=TIPOS_CLI.includes(S.tipoCli)?S.tipoCli:''; $('viewProp').classList.toggle('semtipo',!t); document.querySelectorAll('[data-tipocli]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tipocli===t))); if(t) $('tipoCliBox').classList.remove('falta') }
 document.querySelectorAll('[data-tipocli]').forEach(b=>b.addEventListener('click',()=>{ const antes=S.tipoCli; S.tipoCli=b.dataset.tipocli; save(); renderTipoCli(); renderCentral(); if(antes!==S.tipoCli) tplDoTipo() }));
 function renderProp(){ sanearProp(); PROP.forEach(id=>{ if(id!=='base') $(id).value=S[id]??'' }); renderImp(); renderTipoCli(); $('tipoCliBox').classList.remove('falta'); setTimeout(()=>renderCentral(),0); renderTplSeg(); renderBases(); renderItems('lic'); renderItems('men'); setTimeout(()=>anpProposta(),0) }
 function aplicarLogo(){ $('logo').src=logoAtual(); $('logoPrev').src=logoAtual();
   const r=CFG.logoRev||''; $('logoRevPrev').hidden=!r; if(r) $('logoRevPrev').src=r; else $('logoRevPrev').removeAttribute('src'); $('logoRevVazio').hidden=!!r; $('btnLogoRevDel').hidden=!r }
-function renderCfg(){ sanearCfg(); sanearProp(); aplicarLogo(); CFG.refs=parseRefs(CFG.refs); garantirIdsCat(); CFGF.forEach(id=>{ $('c-'+id).value=CFG[id]??'' }); renderRefs(); renderItems('catLic'); renderItems('catMen'); renderPickers(); renderTplCfg(); renderTplSeg(); renderBases(); totals() }
+function renderCfg(){ sanearCfg(); sanearProp(); aplicarLogo(); CFG.refs=parseRefs(CFG.refs); garantirIdsCat(); tplGarantirTodos(); CFGF.forEach(id=>{ $('c-'+id).value=CFG[id]??'' }); renderRefs(); renderItems('catLic'); renderItems('catMen'); renderPickers(); renderTplCfg(); renderTplSeg(); renderBases(); totals() }
 
 /* ---------- Templates de proposta (Posto Simples, Loja Simples, Posto + Loja, Central...) ---------- */
 // Ficam em CFG.templates, junto com os Parâmetros Proposta (cada revenda tem os seus).
@@ -1851,7 +1885,22 @@ function templatesPadrao(){
     {id:'postoloja', nome:'Posto + Loja', lic:L(it(...licPosto,1),it(...licLoja,1),it(...licNfe,2),it(...licTef,2)), men:L(it(...menPosto,1),it(...menLoja,1),it(...menTef,1),it(...menPdv,''))},
     // Central: mesmos itens do Posto + Loja; as mensalidades vêm com quantidade 2 (uma por posto da rede, ajustável)
     {id:'central', nome:'Central', lic:L(it(...licPosto,1),it(...licLoja,1),it(...licNfe,2),it(...licTef,2)), men:L(it(...menPosto,2),it(...menLoja,2),it(...menTef,2),it(...menPdv,''))},
+    ...tplTodosPadrao(),
   ];
+}
+// "Todos os Itens": todo o catálogo, com a quantidade do próprio catálogo. Na Central, as quantidades seguem as filiais (cenMensalidades).
+function tplTodosPadrao(){
+  const todos = k => (CFG[k]||[]).filter(r=>r.id).map(r=>({ref:r.id, qty:String(r.qty??'')}));
+  return [
+    {id:'todos', nome:'Posto/Loja Todos os Itens', lic:todos('catLic'), men:todos('catMen')},
+    {id:'centraltodos', nome:'Central Todos os Itens', lic:todos('catLic'), men:todos('catMen')},
+  ];
+}
+// Quem já tem templates salvos ganha os dois "Todos os Itens" uma vez só (se o ADM excluir depois, não voltam)
+function tplGarantirTodos(){
+  if(!Array.isArray(CFG.templates) || CFG.tplTodos) return;
+  tplTodosPadrao().forEach(t=>{ if(!CFG.templates.some(x=>x.id===t.id)) CFG.templates.push(t) });
+  CFG.tplTodos=1;
 }
 const tplLista = () => Array.isArray(CFG.templates) ? CFG.templates : templatesPadrao();
 const tplEditavel = () => { if(!Array.isArray(CFG.templates)) CFG.templates=templatesPadrao(); return CFG.templates };
@@ -1880,7 +1929,7 @@ $('tplSeg').addEventListener('click',e=>{
   tplArm.id='';
   S.lic=lic; S.men=men; S.template=t.id; save();
   renderItems('lic'); renderItems('men'); renderTplSeg(); setTimeout(()=>cenMensalidades(),0); // Central: mensalidades pelas filiais
-  tplMsg(lic.length+men.length ? `Template ${t.nome} aplicado: ${lic.length} licença(s) e ${men.length} mensalidade(s). Ajuste o que precisar.` : `O template ${t.nome} ainda não tem itens. O administrador define em Parâmetros Proposta.`);
+  tplMsg(lic.length+men.length ? `Template ${t.nome} aplicado. As quantidades de cada item estão acima; ajuste o que precisar.` : `O template ${t.nome} ainda não tem itens. O administrador define em Parâmetros Proposta.`);
 });
 // Tipo de cliente já marca o template: Posto → Posto Simples, Central → Central (UN nova de Central não muda nada).
 // Troca sozinho quando ainda não há template escolhido ou os itens são os do template atual, sem ajustes.
@@ -1897,11 +1946,15 @@ function tplDoTipo(){
 // Editor de templates reaproveitável: Parâmetros Proposta (gerais) e o cadastro de cada revenda (janela).
 // ctx: lista() = array editável, cat(k) = catálogo ('lic'|'men'), mudou(tipo) = 'nome'|'item'|'del', pref = prefixo dos ids
 const tplCatDe = k => CFG[k==='lic'?'catLic':'catMen']||[];
+// Licenças e Mensalidades de cada template começam recolhidas; tocar no título abre (e fica aberto ao redesenhar)
+const tplAbertos=new Set();
 function tplEditorHTML(ts,cat,pref){
+  // Cada coluna mostra só os itens do template (com ✕ para excluir) e, embaixo, o catálogo para acrescentar outro item
   const col=(t,ti,k,tit)=>{
-    const c0=cat(k);
-    return `<div><h3>${tit}<span>Preço · Qtd.</span></h3>${c0.length?c0.map(c=>{ const x=(t[k]||[]).find(y=>y.ref===c.id); const uid=`${pref}-${ti}-${k}-${esc(c.id)}`;
-      return `<div class="tplit"><label class="chk" for="${uid}"><input type="checkbox" id="${uid}" data-tk="${k}" data-ref="${esc(c.id)}" ${x?'checked':''}><span>${esc(c.desc||'(sem descrição)')}</span></label><span class="pr">${c.isento?'Isento':brl(c.price)}</span><input data-tq="${k}" data-ref="${esc(c.id)}" aria-label="Quantidade" inputmode="decimal" placeholder="?" value="${esc(x?x.qty:c.qty)}" ${x?'':'disabled'}></div>` }).join(''):'<p class="hint">Catálogo vazio.</p>'}</div>`;
+    const c0=cat(k), itens=(t[k]||[]).map(x=>({x,c:c0.find(c=>c.id===x.ref)})).filter(o=>o.c), fora=c0.filter(c=>!(t[k]||[]).some(y=>y.ref===c.id));
+    const chave=`${pref}-${t.id||ti}-${k}`;
+    return `<details class="tplcol" data-tab="${esc(chave)}"${tplAbertos.has(chave)?' open':''}><summary><h3>${tit} <small>${itens.length} ${itens.length===1?'item':'itens'}</small><span>Preço · Qtd.</span></h3></summary>${itens.length?itens.map(({x,c})=>`<div class="tplit"><span class="ds">${esc(c.desc||'(sem descrição)')}</span><span class="pr">${c.isento?'Isento':brl(c.price)}</span><input data-tq="${k}" data-ref="${esc(c.id)}" aria-label="Quantidade de ${esc(c.desc||'item')}" inputmode="decimal" placeholder="?" value="${esc(x.qty)}"><button type="button" class="del" data-tx="${k}" data-ref="${esc(c.id)}" aria-label="Excluir ${esc(c.desc||'item')} do template" title="Excluir do template">×</button></div>`).join(''):'<p class="hint tplvazio">Nenhum item neste template.</p>'}
+      ${fora.length?`<select class="tpladd" data-tadd="${k}" aria-label="Acrescentar ${tit.toLowerCase()} ao template"><option value="">+ Adicionar ${tit==='Licenças'?'licença':'mensalidade'} do catálogo…</option>${fora.map(c=>`<option value="${esc(c.id)}">${esc(c.desc||'(sem descrição)')} · ${c.isento?'Isento':brl(c.price)}</option>`).join('')}</select>`:''}${c0.length?'':'<p class="hint">Catálogo vazio.</p>'}</details>`;
   };
   return ts.length ? ts.map((t,ti)=>`<div class="tplcard" data-ti="${ti}">
     <div class="tplhead"><label>Nome do template<input data-tn id="${pref}-n-${ti}" value="${esc(t.nome)}"></label><button type="button" class="del" data-tdel="${ti}" aria-label="Remover template">×</button></div>
@@ -1924,8 +1977,18 @@ function ligarTplEditor(box,ctx){
     ctx.mudou('item');
   });
   box.addEventListener('click',e=>{
+    const x=e.target.closest('[data-tx]');
+    if(x){ const card=x.closest('.tplcard'), t=card&&ctx.lista()[+card.dataset.ti]; if(!t) return; const k=x.dataset.tx; t[k]=(t[k]||[]).filter(y=>y.ref!==x.dataset.ref); ctx.mudou('del'); return }
     const d=e.target.dataset.tdel; if(d===undefined) return;
     ctx.lista().splice(+d,1); ctx.mudou('del');
+  });
+  box.addEventListener('toggle',e=>{ const d=e.target; if(!d.matches||!d.matches('details[data-tab]')) return; if(d.open) tplAbertos.add(d.dataset.tab); else tplAbertos.delete(d.dataset.tab) },true);
+  box.addEventListener('change',e=>{
+    const sel=e.target.closest('[data-tadd]'); if(!sel || !sel.value) return;
+    const card=sel.closest('.tplcard'), t=card&&ctx.lista()[+card.dataset.ti]; if(!t) return;
+    const k=sel.dataset.tadd, c=ctx.cat(k).find(c=>c.id===sel.value); if(!c) return;
+    t[k]=t[k]||[]; if(!t[k].some(y=>y.ref===c.id)){ t[k].push({ref:c.id, qty:String(c.qty??'1')}); ordenarTpl(t,k,ctx.cat) }
+    ctx.mudou('del');
   });
 }
 const novoTpl = () => ({id:'t'+Date.now().toString(36), nome:'Novo template', lic:[], men:[]});
