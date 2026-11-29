@@ -1,6 +1,7 @@
 // Gera o PDF do contrato (Etapa 3) a partir do texto já preenchido.
 // Linha começando com "# " vira título; linha em branco separa parágrafos.
-window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, aceite }) {
+// marca: marca d'água publicada em Parâmetros Contrato ({ img, w, h, opac, tam }), clarinha no centro de cada página.
+window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, aceite, marca }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, H = 297, M = 18, R = W - M, LW = W - 2 * M;
@@ -9,6 +10,22 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   const ink = [23, 24, 16], accent = [203, 45, 160], txt = [25, 25, 25];
   let y = 0;
 
+  // Marca d'água: desenhada no começo de cada página, antes do texto, para ficar por baixo dele
+  const md = marca && marca.img && /^data:image\/(png|jpe?g)/i.test(marca.img) ? marca : null;
+  const marcaDagua = () => {
+    if (!md) return;
+    try {
+      const iw = Number(md.w) || 1, ih = Number(md.h) || 1, tam = Math.min(0.9, Math.max(0.2, Number(md.tam) || 0.6));
+      let w = W * tam, h = w * ih / iw; const hMax = H * 0.7; if (h > hMax) { h = hMax; w = h * iw / ih; }
+      const op = Math.min(0.4, Math.max(0.03, Number(md.opac) || 0.1)), fmt = /^data:image\/png/i.test(md.img) ? 'PNG' : 'JPEG';
+      doc.saveGraphicsState();
+      if (doc.GState) doc.setGState(new doc.GState({ opacity: op }));
+      doc.addImage(md.img, fmt, (W - w) / 2, (H - h) / 2, w, h, 'marcaDagua', 'FAST');
+      doc.restoreGraphicsState();
+    } catch (e) {}
+  };
+
+  marcaDagua();
   doc.setFillColor(...ink); doc.rect(0, 0, W, 22, 'F');
   if (logo) {
     try {
@@ -25,7 +42,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   const tl = doc.splitTextToSize(safe(titulo || 'Contrato').toUpperCase(), LW);
   doc.text(tl, W / 2, y, { align: 'center' }); y += tl.length * 5.6 + 4;
 
-  const ensure = h => { if (y + h > H - 16) { doc.addPage(); y = 18; } };
+  const ensure = h => { if (y + h > H - 16) { doc.addPage(); marcaDagua(); y = 18; } };
   const linhas = safe(texto).split(/\r?\n/);
   linhas.forEach((ln, i) => {
     const t = ln.trimEnd();

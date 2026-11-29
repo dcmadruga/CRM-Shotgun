@@ -180,6 +180,16 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .logorow+.logorow{margin-top:14px}
 .logovazio{font-size:11px;color:var(--muted);text-align:center}
 .logoacts .opc{font-weight:500;font-size:12px;color:var(--muted);margin-left:4px}
+.mdrow{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.mdpag{position:relative;width:120px;aspect-ratio:210/297;flex:none;background:#FFFFFF;border:1px solid var(--line);border-radius:4px;overflow:hidden;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.mdpag i{position:absolute;inset:0;background:linear-gradient(#2E2E2E 0 9%,var(--accent) 9% 10%,transparent 10%),repeating-linear-gradient(transparent 0 6px,#CFCFCF 6px 7px) 12px 22px/calc(100% - 24px) calc(100% - 34px) no-repeat}
+.mdpag img{position:relative;max-height:70%;object-fit:contain}
+.mdpag span{position:relative;font-size:11px;color:#9E9E9E;text-align:center;padding:0 8px;background:#FFFFFF}
+.mdajustes{display:flex;gap:6px 18px;flex-wrap:wrap}
+.mdrow .logoacts{flex:1 1 280px}
+.mdajustes label{flex-direction:row;align-items:center;gap:8px;font-size:13px;margin:0}
+.mdajustes input[type=range]{width:130px;height:auto;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--accent)}
+.mdajustes output{min-width:34px;font-variant-numeric:tabular-nums;color:var(--muted)}
 label.btn.up{display:inline-flex;align-items:center;padding:8px 14px;border-radius:4px;background:var(--accent);color:var(--accent-fg);font-weight:600;font-size:13.5px;cursor:pointer;letter-spacing:0}
 .diaswrap{gap:4px}
 @media (max-width:640px){
@@ -1502,6 +1512,24 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>Endereço completo<input id="e3ArgoEnd" data-argo="endereco"></label>
       <label>Representante (nome e cargo)<input id="e3ArgoRep" data-argo="representante"></label>
       <label>Foro (cidade/UF)<input id="e3ArgoForo" data-argo="foro"></label>
+    </div>
+  </div></section>
+  <section class="sec"><h2>Marca d'água <span>logo clarinho no fundo do contrato</span></h2><div class="body">
+    <div class="mdrow">
+      <div class="mdpag" id="e3MdPag" aria-label="Prévia da página do contrato"><i></i><img id="e3MdImg" alt="" hidden><span id="e3MdVazio">sem marca d'água</span></div>
+      <div class="logoacts">
+        <b>Logo da marca d'água</b>
+        <span class="hint">PNG ou JPG. Aparece clarinho, no centro de cada página do contrato: no PDF e na página de aceite do cliente. Fundo transparente fica melhor.</span>
+        <div class="tools">
+          <label class="btn up" for="e3MdFile" id="e3MdCarregar">Carregar logo</label>
+          <input type="file" id="e3MdFile" accept="image/png,image/jpeg,image/webp" hidden>
+          <button type="button" id="e3MdDel" hidden>Remover marca d'água</button>
+        </div>
+        <div class="mdajustes" id="e3MdAjustes" hidden>
+          <label>Intensidade <input type="range" id="e3MdOpac" min="4" max="30" step="1"> <output id="e3MdOpacV"></output></label>
+          <label>Tamanho <input type="range" id="e3MdTam" min="30" max="90" step="5"> <output id="e3MdTamV"></output></label>
+        </div>
+      </div>
     </div>
   </div></section>
   <section class="sec"><h2>Página de aceite <span>o que o cliente lê</span></h2><div class="body">
