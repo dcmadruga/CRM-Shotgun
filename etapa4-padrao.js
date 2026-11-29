@@ -90,6 +90,22 @@ window.ETAPA4_PADRAO = {
       }
       cfg.appTerceirosSimNao = true;
     }
+    // 1.11.338: o bloco Conciliação de Cartões começa com a pergunta Sim/Não "Vai ter Conciliação de Cartões?". Os campos
+    // do bloco (Adquirente Principal…) só aparecem, e só são obrigatórios, com Sim; com Não o bloco fica completo.
+    // "simSeTem": quem já informou a adquirente conta como Sim. Uma vez só (marca concCartoesSimNao)
+    if (!cfg.concCartoesSimNao) {
+      const s = cfg.secoes.find(x => /concilia/i.test(x.titulo || '') && /cart/i.test(x.titulo || '')) || cfg.secoes.find(x => /concilia/i.test(x.titulo || ''));
+      const cs = s && (s.campos || []);
+      if (cs && cs.length && !cs.some(c => c.tipo === 'simnao' && /concilia/i.test(c.label || ''))) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(y => y.k)));
+        let k = 'concCartoesTem', n = 2; while (chaves.has(k)) k = 'concCartoesTem' + n++;
+        const adq = cs.find(c => /adquirente/i.test(c.label || '') && c.tipo !== 'nota') || cs.find(c => c.tipo !== 'nota' && c.tipo !== 'simnao');
+        if (adq) { adq.req = true; delete adq.solto; }
+        cs.unshift({ k, label: 'Vai ter Conciliação de Cartões?', tipo: 'simnao', req: true, show: true, abre: true, ...(adq ? { simSeTem: adq.k } : {}) });
+        cfg.concCartoesMudou = true;
+      }
+      cfg.concCartoesSimNao = true;
+    }
     // v275: o contato vem primeiro dentro do item TEF / PIX (topo). Uma vez só (marca tefPixContatoTopo)
     if (!cfg.tefPixContatoTopo) { const ct = cfg.secoes.find(x => x.id === 'contatoTefPix'); if (ct && !ct.topo) { ct.topo = true; cfg.tefPixMudou = true; } cfg.tefPixContatoTopo = true; }
     // v280: onde tem Nome + Telefone do Gerente (ex.: Homologação de Boleto) entra o E-mail do Gerente logo depois do telefone,
@@ -152,6 +168,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.appTerceirosBloco = true;
   window.ETAPA4_PADRAO.appTerceirosSimNao = true;
   window.ETAPA4_PADRAO.emailGerente = true;
+  window.ETAPA4_PADRAO.concCartoesSimNao = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia

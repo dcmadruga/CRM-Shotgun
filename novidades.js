@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.11.338', data: '2026-11-29', titulo: 'Conciliação de Cartões: Sim / Não', itens: ['No Pré TASK, o bloco Conciliação de Cartões começa com a pergunta "Vai ter Conciliação de Cartões?". A Adquirente Principal só aparece, e é obrigatória, quando a resposta é Sim.'] },
   { v: '1.11.337', data: '2026-11-29', titulo: 'Pré TASK: Status e datas reorganizado', itens: ['Na tela Status e datas, a Modalidade fica ao lado do Status; Data da Base e Data do Start na linha de baixo, e os responsáveis embaixo.'] },
   { v: '1.11.336', data: '2026-11-29', titulo: 'Quadro de propostas mais enxuto', itens: ['No quadro de Propostas (Proposta, Pré-Contrato, Contrato e Pré TASK), cada card mostra o nome do cliente em uma linha, o número da proposta e se é Posto ou Central. O nome do vendedor fica na linha de baixo, cortado no que não couber.', 'Toque no card para ver o status (aguardando dados, aguardando aceite...) e a proposta completa logo abaixo, como antes.'] },
   { v: '1.11.335', data: '2026-11-29', titulo: 'Importar no TASK só com contrato assinado', itens: ['No TASK, a lista Importar das propostas mostra só os clientes que já assinaram o contrato, com a data da assinatura.'] },
