@@ -2178,9 +2178,31 @@ function cenGarantir(){
   }
   return C;
 }
+// F1 é sempre o CNPJ lançado no topo da proposta (com a razão social e a cidade dele), mesmo quando o CNPJ é
+// preenchido ou trocado depois de escolher Central, ou quando a F1 já tinha outro CNPJ (ex.: vindo da ANP):
+// nesse caso o CNPJ da proposta entra como F1 e as outras filiais descem uma posição.
+const CEN_MAX_F1 = 60;
+function cenF1Prop(){
+  if(S.tipoCli!=='Central') return false;
+  const d=onlyDigits(S.cnpj); if(!cnpjOk(d)) return false;
+  const C=cenGarantir(), L=C.filiais, raz=String(S.cliente||'').trim(), m=String(S.cidade||'').match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/);
+  const cid=(m&&m[1]||'').trim(), uf=(m&&m[2]||'').toUpperCase();
+  const preencher=f=>{ let mud=false; const set=(k,v)=>{ if(v && f[k]!==v){ f[k]=v; mud=true } };
+    set('cnpj',fmtCnpj(d)); set('razao',raz); set('cidade',cid); set('uf',uf); f.prop=true; return mud };
+  let mudou=false, moveu=false;
+  const j=L.findIndex(f=>onlyDigits(f.cnpj)===d);
+  if(j===0){ if(L[0].prop) mudou=preencher(L[0]) }
+  else if(j>0){ if(L[0].prop) L.shift(); const k=L.findIndex(f=>onlyDigits(f.cnpj)===d), [f]=L.splice(k,1); L.unshift(f); mudou=moveu=true } // a F1 antiga era só a sugestão do CNPJ anterior: sai
+  else if(L[0] && (!onlyDigits(L[0].cnpj) || L[0].prop)){ preencher(L[0]); mudou=true }
+  else if(L.length<CEN_MAX_F1){ const f=cenNova(1); preencher(f); L.unshift(f); mudou=moveu=true }
+  if(moveu){ L.forEach((f,i)=>{ if(/^F\d+$/i.test(String(f.cod||'').trim())) f.cod='F'+(i+1) }); cenAuto.clear() }
+  return mudou;
+}
+function cenSyncProp(){ if(cenF1Prop()){ save(); renderCentral(); cenMensalidades() } }
 function renderCentral(){
   const box=$('propCentral'), on=S.tipoCli==='Central';
   box.hidden=!on; if(!on) return;
+  cenF1Prop();
   const C=cenGarantir(); cenSugerirNome(true);
   if(document.activeElement!==$('cenNome')) $('cenNome').value=C.nome;
   $('cenFil').innerHTML=C.filiais.map((f,i)=>`<tr data-ci="${i}"><td class="cod"><input data-cf="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i+1}"></td>
@@ -2253,7 +2275,8 @@ function cenSugerirNome(semDesenhar){
   if(!String(C.nome||'').trim() || C.nome===C.nomeSug){ C.nome=sug; if(!semDesenhar && document.activeElement!==$('cenNome')) $('cenNome').value=sug; if(sug) $('cenNome').classList.remove('erro') }
   C.nomeSug=sug; save();
 }
-$('cliente').addEventListener('input',()=>cenSugerirNome());
+$('cliente').addEventListener('input',()=>{ cenSugerirNome(); cenSyncProp() });
+$('cidade').addEventListener('input',()=>cenSyncProp());
 $('cenNome').addEventListener('input',e=>{ cenGarantir().nome=e.target.value; e.target.classList.remove('erro'); save() });
 // Demais filiais são opcionais nesta etapa: o vendedor acrescenta (ou tira) conforme souber
 $('cenAdd').addEventListener('click',()=>{
@@ -2270,7 +2293,7 @@ $('cenFil').addEventListener('click',e=>{
 $('cenFil').addEventListener('input',e=>{
   const el=e.target.closest('[data-cf]'); if(!el) return;
   const i=+el.closest('tr').dataset.ci, f=cenGarantir().filiais[i], k=el.dataset.cf; if(!f) return;
-  if(k==='cnpj'){ const d=onlyDigits(el.value).slice(0,14); el.value=d.length===14?fmtCnpj(d):d; f.cnpj=el.value; if(d.length===14) cenBuscar(i,d) }
+  if(k==='cnpj'){ const d=onlyDigits(el.value).slice(0,14); el.value=d.length===14?fmtCnpj(d):d; f.cnpj=el.value; delete f.prop; if(d.length===14) cenBuscar(i,d) }
   else if(k==='cidade'){ const m=el.value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade=(m&&m[1]||'').trim(); f.uf=(m&&m[2]||'').toUpperCase() }
   else if(k==='razao'){ f.razao=el.value; cenAuto.delete(i); if(!i) cenSugerirNome() }
   else if(k==='cod'){ f.cod=el.value.trim()||('F'+(i+1)) }
@@ -2301,7 +2324,7 @@ function syncCnpjLink(){
   else if(!ok && !$('cliente').value) cnpjMsg('');
 }
 let lastAuto='';
-$('cnpj').addEventListener('input',()=>{ syncCnpjLink(); const d=onlyDigits(S.cnpj); if(cnpjOk(d) && d!==lastAuto){ lastAuto=d; buscarAuto(d) } anpProposta(); cnpjJa() });
+$('cnpj').addEventListener('input',()=>{ syncCnpjLink(); const d=onlyDigits(S.cnpj); if(cnpjOk(d) && d!==lastAuto){ lastAuto=d; buscarAuto(d) } anpProposta(); cnpjJa(); cenSyncProp() });
 // Nova proposta com CNPJ que já tem proposta ou lead no CRM: avisa e oferece refazer a partir da anterior
 let cnpjJaOk='', cnpjJaLead='';
 const ST_PROP = p => p.ctAceitoEm ? 'Contrato aceito' : p.status==='aprovada' ? 'Aprovada' : p.pendenteEnvio ? 'Pendente de envio' : p.crmPerdida ? 'Perdida' : 'Aguardando aprovação';
@@ -2425,7 +2448,7 @@ function aplicarConsulta(j){
   if(j.municipio){ S.cidade=`${j.municipio}${j.uf?' - '+j.uf:''}`; $('cidade').value=S.cidade; setTimeout(()=>calcularKm(),0) }
   save();
   const extra=[j.fantasia?'Fantasia: '+j.fantasia:'', j.municipio?`${j.municipio} - ${j.uf}`:'', j.situacao?'Situação: '+j.situacao:''].filter(Boolean).join(' · ');
-  cnpjMsg('Razão social preenchida. '+esc(extra)); return true;
+  cnpjMsg('Razão social preenchida. '+esc(extra)); cenSyncProp(); return true;
 }
 ['cnpj','cliente'].forEach(id=>$(id).addEventListener('paste',e=>{
   const t=(e.clipboardData||window.clipboardData).getData('text'); if(!/"nome"\s*:/.test(t)) return;
