@@ -109,6 +109,13 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .tplseg button{font:inherit;font-size:14px;font-weight:600;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg);cursor:pointer}
 .tplseg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .tplseg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Resumo dos itens da proposta com as quantidades (embaixo dos botões de template) */
+.tplres{display:grid;gap:8px;margin-top:12px}.tplres:empty{display:none}
+.tplres>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tplres>div>b{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);min-width:104px}
+.tplres span{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg)}
+.tplres span i{font-style:normal;font-weight:700;color:var(--accent-text)}
+@media (max-width:560px){.tplres>div>b{flex-basis:100%}}
 .tplcard{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .tplhead{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px}.tplhead label{flex:1}
 .tplcols{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
@@ -1090,6 +1097,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec" id="secTpl"><h2>Template <span>preenche licenças e mensalidades</span></h2><div class="body">
     <div class="tplseg" id="tplSeg" role="group" aria-label="Template da proposta"></div>
+    <div class="tplres" id="tplRes" aria-live="polite"></div>
     <p class="hint" id="tplMsg">Escolha um template para trocar as licenças e mensalidades pelos itens dele. Depois é só ajustar.</p>
   </div></section>
 
@@ -1786,7 +1794,20 @@ function renderBases(){
   $('base').innerHTML=b.map(x=>`<option${x===S.base?' selected':''}>${esc(x)}</option>`).join('');
   if(!S.base && b[0]){ S.base=b[0]; save() }
 }
+// Nome curto do item para o resumo: "Licença Sistema Argo - Posto" → "Posto", "Mensalidade TEF (1 PDV...)" → "TEF"
+function nomeCurto(desc){
+  let d=String(desc||'').trim(), par=(d.match(/\(([^)]*)\)/)||[])[1]||'';
+  d=d.replace(/^(licença|licenca|mensalidade)\s+/i,'').replace(/^sistema argo\s*/i,'').replace(/^[-–]\s*/,'').replace(/^e\s+/i,'');
+  d=d.split(/\s*[(.]/)[0].trim();
+  return (d || par.trim() || String(desc||'').trim()).replace(/^./,c=>c.toUpperCase());
+}
+function resumoItens(){
+  const box=$('tplRes'); if(!box) return;
+  const lin=(tit,rows)=>rows.length ? `<div><b>${tit}</b>${rows.map(r=>{ const q=qtyNum(r.qty); return `<span title="${esc(r.desc)}">${esc(nomeCurto(r.desc))} <i>× ${q===null?'?':q.toLocaleString('pt-BR')}</i></span>` }).join('')}</div>` : '';
+  box.innerHTML=lin('Licenças',S.lic||[])+lin('Mensalidades',S.men||[]);
+}
 function totals(){
+  resumoItens();
   ['lic','men'].forEach(key=>S[key].forEach((r,i)=>{
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
@@ -1880,7 +1901,7 @@ $('tplSeg').addEventListener('click',e=>{
   tplArm.id='';
   S.lic=lic; S.men=men; S.template=t.id; save();
   renderItems('lic'); renderItems('men'); renderTplSeg(); setTimeout(()=>cenMensalidades(),0); // Central: mensalidades pelas filiais
-  tplMsg(lic.length+men.length ? `Template ${t.nome} aplicado: ${lic.length} licença(s) e ${men.length} mensalidade(s). Ajuste o que precisar.` : `O template ${t.nome} ainda não tem itens. O administrador define em Parâmetros Proposta.`);
+  tplMsg(lic.length+men.length ? `Template ${t.nome} aplicado. As quantidades de cada item estão acima; ajuste o que precisar.` : `O template ${t.nome} ainda não tem itens. O administrador define em Parâmetros Proposta.`);
 });
 // Tipo de cliente já marca o template: Posto → Posto Simples, Central → Central (UN nova de Central não muda nada).
 // Troca sozinho quando ainda não há template escolhido ou os itens são os do template atual, sem ajustes.
