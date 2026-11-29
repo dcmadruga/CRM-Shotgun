@@ -623,6 +623,17 @@ async function iniciar() {
     return ultimo;
   }
   // Proposta salva como pendente: ao sair pelo WhatsApp ou pelo link, passa a "enviada" (aguardando aprovação)
+  // Pré-Contrato, Solicitação simplificada: texto fixo e cordial pedindo o Contrato Social e o telefone/WhatsApp do estabelecimento
+  const msgSimplificada = p => {
+    const nome = String(p.contato || '').trim().split(/\s+/)[0] || '', vend = perfil.nome || p.vendedor || '';
+    return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
+      `Aqui é ${vend || 'a equipe'}, da Argo. Muito obrigado pela confiança em aprovar a proposta nº ${p.numero}${p.cliente ? ' para ' + p.cliente : ''}!\n\n` +
+      `Para seguirmos com o contrato, poderia, por gentileza, nos encaminhar por aqui mesmo:\n` +
+      `1. Uma cópia do Contrato Social da empresa;\n` +
+      `2. O número de telefone/WhatsApp do estabelecimento.\n\n` +
+      `Assim que recebermos, já damos sequência aos próximos passos. Qualquer dúvida, fico à disposição.\n\n` +
+      `Um abraço,\n${vend ? vend + ' - ' : ''}Argo`;
+  };
   const marcarEnviada = id => F.updateDoc(F.doc(db, 'propostas', id), { pendenteEnvio: false, enviadaEm: F.serverTimestamp() });
   function validarEnvio() {
     if (!perfil) return null;
@@ -868,7 +879,7 @@ async function iniciar() {
           <div class="acts">
             ${p.e2Em ? '<button type="button" class="primary" data-a="e2ver">Ver dados e anexos</button>' : ''}
             ${p.e2Em && (p.e2Pendentes || []).length ? '<button type="button" data-a="e2cobrar">Cobrar documento pelo WhatsApp</button>' : ''}
-            ${ok ? `<button type="button"${p.e2Em ? '' : ' class="primary"'} data-a="etapa2">Enviar pelo WhatsApp</button><button type="button" data-a="etapa2copy">Copiar link do Pré-Contrato</button><button type="button" data-a="etapa2vend">Preencher pelo vendedor</button>`
+            ${ok ? `<button type="button"${p.e2Em ? '' : ' class="primary"'} data-a="etapa2">Enviar pelo WhatsApp</button><button type="button" data-a="etapa2copy">Copiar link do Pré-Contrato</button><button type="button" data-a="etapa2vend">Preencher pelo vendedor</button><button type="button" data-a="e2simples" title="Abre o WhatsApp do contato pedindo o Contrato Social e o telefone/WhatsApp do estabelecimento">Solicitação simplificada</button>`
                  : '<button type="button" disabled>Enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do Pré-Contrato</button><span class="hint">Libera quando o cliente aprovar a proposta.</span>'}
           </div>
           <div class="e2dados" hidden></div></div>
@@ -1231,6 +1242,11 @@ async function iniciar() {
       } catch (err) { pMsg('Não foi possível baixar o anexo (' + (err.code || err.message) + ').'); }
       finally { b.disabled = false; }
       return;
+    }
+    if (a === 'e2simples') {
+      if (dig(p.waCli).length < 12) { pMsg(`A proposta nº ${p.numero} está sem o WhatsApp do contato. Use "Copiar link do Pré-Contrato" ou atualize a proposta.`); return; }
+      abrirWa(p.waCli, msgSimplificada(p));
+      pMsg('WhatsApp aberto com a solicitação simplificada (Contrato Social e telefone do estabelecimento).'); return;
     }
     if (a === 'e2cobrar') {
       const pend = p.e2Pendentes || []; if (!pend.length) return;
