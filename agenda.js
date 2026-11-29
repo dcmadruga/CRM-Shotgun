@@ -112,6 +112,14 @@
   }
   // Na visão semana o card fica compacto (horário + nome em uma linha). O 1º toque abre os detalhes no próprio card (um por vez); o 2º abre a demonstração.
   const abertos = new Set();
+  const RECOLHE_MS = 10000; // card aberto fecha sozinho depois de 10 s sem mexer nele
+  let tRecolher = 0;
+  function recolher() {
+    clearTimeout(tRecolher); abertos.clear();
+    const a = $('agArea'); if (!a) return;
+    a.querySelectorAll('.agwrap.compacto.aberto').forEach(o => { o.classList.remove('aberto'); const b = o.querySelector('.agit'); if (b) b.setAttribute('aria-expanded', 'false'); });
+  }
+  const armarRecolher = () => { clearTimeout(tRecolher); tRecolher = setTimeout(recolher, RECOLHE_MS); };
   const cmp = (largo, chave) => largo ? { c: '', a: '' } : { c: ' compacto' + (abertos.has(chave) ? ' aberto' : ''), a: ` data-chave="${esc(chave)}" aria-expanded="${abertos.has(chave)}"` };
   function itemHtml(x, largo) {
     const l = x.l, dono = admin && l.vendedor ? `<small class="agdono">${esc(l.vendedor)}</small>` : '', nome = esc(l.empresa || '(sem nome)');
@@ -723,12 +731,17 @@
       const it = e.target.closest('[data-lead]'); if (!it) return;
       const w = it.closest('.agwrap.compacto');
       if (w && !w.classList.contains('aberto') && it.dataset.chave) { // um card aberto por vez: fecha o anterior
-        abertos.clear(); $('agArea').querySelectorAll('.agwrap.compacto.aberto').forEach(o => { o.classList.remove('aberto'); o.querySelector('.agit').setAttribute('aria-expanded', 'false'); });
-        abertos.add(it.dataset.chave); w.classList.add('aberto'); it.setAttribute('aria-expanded', 'true'); return;
+        recolher(); abertos.add(it.dataset.chave); w.classList.add('aberto'); it.setAttribute('aria-expanded', 'true'); armarRecolher(); return;
       }
       if (it.dataset.demo) form(it.dataset.lead, it.dataset.demo, {});
       else if (window.crmAbrirLead) window.crmAbrirLead(it.dataset.lead);
     });
+    // Card aberto da semana recolhe sozinho: depois de um tempo sem mexer nele, ao tocar fora dele (trocar de semana, de modo ou de tela)
+    // e quando a Agenda some ou o app vai para o fundo
+    document.addEventListener('click', e => { if (abertos.size && !e.target.closest('.agwrap.compacto.aberto')) recolher(); }, true);
+    $('agArea').addEventListener('pointermove', e => { if (abertos.size && e.target.closest('.agwrap.compacto.aberto')) armarRecolher(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) recolher(); });
+    new MutationObserver(() => { if ($('viewAgenda').hidden) recolher(); }).observe($('viewAgenda'), { attributes: true, attributeFilter: ['hidden'] });
     $('agDlgFechar').addEventListener('click', fechar);
     if ($('hAgList')) $('hAgList').addEventListener('click', e => { const b = e.target.closest('[data-hdemo]'); if (!b) return; const l = leads.find(x => x.id === b.dataset.hlead), d = l && (l.demos || []).find(x => x.id === b.dataset.hdemo); if (!d) return; form(l.id, d.id, {}); if (semResultado(d)) { lerDlgSeguro(); telaResultado(); } });
     if ($('hMinhas')) $('hMinhas').addEventListener('change', telaHoje);
