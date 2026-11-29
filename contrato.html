@@ -186,7 +186,27 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 #dlgCam{width:min(640px,calc(100vw - 24px));padding:16px}
 .camdoc{position:relative;background:#000;border-radius:var(--raio);overflow:hidden;aspect-ratio:4/3}
 .camdoc video{width:100%;height:100%;object-fit:cover;display:block}
-.camdoc .moldura{position:absolute;left:8%;right:8%;top:50%;aspect-ratio:1.58;transform:translateY(-50%);border:2px solid rgba(255,255,255,.85);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
+/* moldura do documento: a foto é recortada exatamente nesta área */
+.camdoc .moldura{position:absolute;left:7%;right:7%;top:50%;aspect-ratio:1.58;transform:translateY(-50%);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.55);pointer-events:none}
+.camdoc .moldura i{position:absolute;width:28px;height:28px;border:3px solid var(--accent)}
+.camdoc .moldura i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-top-left-radius:12px}
+.camdoc .moldura i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-top-right-radius:12px}
+.camdoc .moldura i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:12px}
+.camdoc .moldura i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:12px}
+.camdoc .dica{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000;padding:0 16px;pointer-events:none}
+.camdoc .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .15s}
+.camdoc .flash.on{opacity:.8;transition:none}
+@media (max-width:640px){
+  /* no celular a câmera ocupa a tela toda */
+  #dlgCam{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;border:0;border-radius:0;background:#000;color:#fff}
+  #dlgCam[open]{display:flex;flex-direction:column}
+  #dlgCam h2{padding:max(14px,env(safe-area-inset-top,0px)) 16px 0;color:#fff}
+  #dlgCam .dsub{padding:0 16px;color:#cfcfcf;margin-bottom:10px}
+  #dlgCam .camdoc{flex:1;aspect-ratio:auto;border-radius:0}
+  #dlgCam .msg{padding:0 16px}
+  #dlgCam .row{padding:12px 16px max(16px,env(safe-area-inset-bottom,0px));margin:0!important;justify-content:space-between!important}
+  #dlgCam .row .b{flex:1}
+}
 @media (max-width:640px){
   .painel{padding:18px 16px}
   .grid,.opcoes{grid-template-columns:1fr}
@@ -292,7 +312,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
           <div id="sfFeita" hidden style="display:flex;flex-direction:column;align-items:center;gap:12px">
             <div class="cam"><img id="sfImg" alt="Sua selfie"></div>
             <span class="st ok" id="sfSt"><span data-i="check"></span>Selfie recebida</span>
-            <button type="button" class="b" id="sfRefazer"><span data-i="refaz"></span>Tirar outra</button>
+            <button type="button" class="b" id="sfRefazer"><span data-i="refaz"></span>Refazer foto</button>
           </div>
         </div>
       </div>
@@ -357,7 +377,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 <dialog id="dlgCam" aria-labelledby="camTit">
   <h2 id="camTit">Foto do documento</h2>
   <p class="dsub">Encaixe o documento na moldura, com boa luz e sem reflexo.</p>
-  <div class="camdoc"><video id="camVid" playsinline muted autoplay></video><div class="moldura"></div></div>
+  <div class="camdoc" id="camBox"><video id="camVid" playsinline muted autoplay></video><div class="moldura" id="camMoldura"><i></i><i></i><i></i><i></i></div><div class="dica" id="camDica">Encaixe o documento dentro da moldura</div><div class="flash" id="camFlash"></div></div>
   <p class="msg" id="camMsg" role="status"></p>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="camCancelar">Cancelar</button><button type="button" class="b pri" id="camTirar" disabled><span data-i="cam"></span>Tirar foto</button></div>
 </dialog>
@@ -463,7 +483,7 @@ async function prepararFoto(file){
   const url=URL.createObjectURL(file);
   try{
     const img=await carregarImg(url); const w=img.naturalWidth, h=img.naturalHeight;
-    if(Math.max(w,h)<640) return { erro:'A foto está pequena demais para ler o documento. Tire outra mais de perto.' };
+    if(Math.max(w,h)<560) return { erro:'A foto está pequena demais para ler o documento. Tire outra mais de perto.' };
     const k=Math.min(1,1600/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
     // análise numa cópia pequena: brilho médio e nitidez (variância do Laplaciano)
@@ -628,7 +648,7 @@ function desenharLados(){
   } else {
     box.innerHTML=['frente','verso'].map(l=>{ const x=d[l]; return `<div class="lado${x?' ok':''}"><div class="lt"><span>${l==='frente'?'Frente':'Verso'} do documento</span>${st(x)}</div>
       <div class="prev">${x?`<img src="${x.url}" alt="${l} do documento">`:`${ic(d.tipo==='cnh'?'carro':'idcard')}`}</div>
-      <div class="bts"><button type="button" class="b" data-cam="${l}">${ic('cam')}${x?'Tirar outra':'Usar câmera'}</button><button type="button" class="b" data-arq="${l}">${ic('up')}Enviar arquivo</button></div>
+      <div class="bts"><button type="button" class="b" data-cam="${l}">${ic('cam')}${x?'Refazer foto':'Usar câmera'}</button><button type="button" class="b" data-arq="${l}">${ic('up')}Enviar arquivo</button></div>
       <p class="aviso">${esc(x&&x.aviso||'')}</p></div>` }).join('');
   }
   arrastar(box.querySelector('[data-drop]'), f=>usarPdfDoc(f));
@@ -667,17 +687,29 @@ function arrastar(el, cb){ if(!el) return;
 let camStream=null, camLado='';
 async function abrirCamDoc(lado){
   camLado=lado;
-  if(ehCelular()){ const inp=$('arqCamera'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarFotoDoc(lado, inp.files[0]); inp.click(); return }
+  // câmera do aparelho dentro da página, com moldura; sem permissão ou sem câmera, cai na câmera nativa (celular) ou no arquivo
+  const nativa=()=>{ const inp=$('arqCamera'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarFotoDoc(lado, inp.files[0]); inp.click() };
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ if(ehCelular()) nativa(); else $('m2').textContent='Este navegador não abre a câmera. Use "Enviar arquivo".'; return }
   $('camTit').textContent=(lado==='frente'?'Frente':'Verso')+' do documento'; $('camMsg').textContent=''; $('camTirar').disabled=true; $('dlgCam').showModal();
-  try{ camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}); $('camVid').srcObject=camStream; $('camVid').onloadedmetadata=()=>{ $('camTirar').disabled=false } }
-  catch(e){ $('camMsg').textContent='Não foi possível abrir a câmera. Use "Enviar arquivo".' }
+  try{ camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}},audio:false}); $('camVid').srcObject=camStream; $('camVid').onloadedmetadata=()=>{ $('camTirar').disabled=false } }
+  catch(e){ if(ehCelular()){ fecharCam(); nativa(); return } $('camMsg').textContent='Não foi possível abrir a câmera. Use "Enviar arquivo".' }
+}
+// Recorta o quadro da câmera na área da moldura (o vídeo aparece com object-fit: cover, então converte a tela em pixels do vídeo)
+function recorteMoldura(v){
+  const box=$('camBox').getBoundingClientRect(), m=$('camMoldura').getBoundingClientRect(), vw=v.videoWidth, vh=v.videoHeight;
+  const k=Math.max(box.width/vw, box.height/vh), dx=(box.width-vw*k)/2, dy=(box.height-vh*k)/2, folga=0.03;
+  let x=(m.left-box.left-dx)/k, y=(m.top-box.top-dy)/k, w=m.width/k, h=m.height/k;
+  x-=w*folga; y-=h*folga; w*=1+2*folga; h*=1+2*folga;
+  x=Math.max(0,x); y=Math.max(0,y); w=Math.min(vw-x,w); h=Math.min(vh-y,h);
+  const c=document.createElement('canvas'); c.width=Math.round(w); c.height=Math.round(h);
+  c.getContext('2d').drawImage(v,x,y,w,h,0,0,c.width,c.height); return c;
 }
 const fecharCam=()=>{ if(camStream) camStream.getTracks().forEach(t=>t.stop()); camStream=null; if($('dlgCam').open) $('dlgCam').close() };
 $('camCancelar').addEventListener('click',fecharCam);
 $('dlgCam').addEventListener('close',()=>{ if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null } });
 $('camTirar').addEventListener('click',async()=>{
-  const v=$('camVid'), c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0);
-  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92)); fecharCam();
+  const v=$('camVid'), c=recorteMoldura(v); $('camFlash').classList.add('on'); setTimeout(()=>$('camFlash').classList.remove('on'),60);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92)); setTimeout(fecharCam,180);
   usarFotoDoc(camLado, new File([blob], camLado+'.jpg', {type:'image/jpeg'}));
 });
 
