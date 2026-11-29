@@ -792,7 +792,7 @@ async function verContrato(pid, bt) {
     const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'));
     if (!snap.exists()) throw new Error('contrato não encontrado');
     const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
-    const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: typeof logoAtual === 'function' ? logoAtual() : undefined, logoW: C.logoW, logoH: C.logoH,
+    const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: typeof logoAtual === 'function' ? logoAtual() : undefined, logoW: C.logoW, logoH: C.logoH, marca: window.marcaContrato ? window.marcaContrato() : null,
       aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
     const url = URL.createObjectURL(doc.output('blob'));
     if (janela && !janela.closed) janela.location.href = url; else window.open(url, '_blank');

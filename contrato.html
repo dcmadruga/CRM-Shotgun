@@ -818,6 +818,20 @@ function abrirPdfContrato(){
     a.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
   }catch(e){ alertaMsg('Não foi possível abrir o PDF. Tente de novo.') }
 }
+// Marca d'água publicada em Parâmetros Contrato (publico/etapa3): clarinha no centro do texto, igual ao PDF
+async function aplicarMarca(){
+  try{
+    const s=await F.getDoc(F.doc(db,'publico','etapa3')); const j=s.exists()&&s.data().json; if(!j) return;
+    const m=JSON.parse(j).marca; if(!m||!/^data:image\/(png|jpe?g)/i.test(m.img||'')) return;
+    const im=new Image(); await new Promise((ok,err)=>{ im.onload=ok; im.onerror=err; im.src=m.img });
+    const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight;
+    const g=c.getContext('2d'); g.globalAlpha=Math.min(.4,Math.max(.03,Number(m.opac)||.1)); g.drawImage(im,0,0);
+    const url=c.toDataURL('image/png'), tam=Math.round(Math.min(.9,Math.max(.2,Number(m.tam)||.6))*100), alto=im.naturalHeight>im.naturalWidth*1.2;
+    ['texto','texto2'].forEach(k=>{ const el=$(k); if(!el) return;
+      el.style.backgroundImage=`url("${url}")`; el.style.backgroundRepeat='no-repeat'; el.style.backgroundPosition='center';
+      el.style.backgroundSize=alto?`auto ${Math.round(tam*.9)}%`:`${tam}% auto` });
+  }catch(e){}
+}
 const alertaMsg=t=>{ const m=$('m'+A.passo)||$('mFim'); if(m) m.textContent=t };
 document.querySelectorAll('[data-pdf]').forEach(b=>b.addEventListener('click',abrirPdfContrato));
 
@@ -1056,6 +1070,7 @@ $('dForm').addEventListener('submit',async e=>{
     $('hTit').textContent=P.cliente||'Contrato Argo';
     if(D.aceiteTxt) $('aTxt').textContent=D.aceiteTxt;
     $('texto').innerHTML=textoHtml(D.texto);
+    aplicarMarca();
     A.ctHash=await sha256(String(D.texto||''));
     $('carregando').hidden=true; $('duv').hidden=false;
     if(P.ctAceitoEm){ mostrarFim(); return }

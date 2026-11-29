@@ -1149,7 +1149,7 @@ async function iniciar() {
         bt.disabled = true;
         try {
           const d = (await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'))).data();
-          const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH,
+          const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
             aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
           const url = URL.createObjectURL(doc.output('blob')); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000);
         } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
@@ -1306,7 +1306,7 @@ async function iniciar() {
       bt.disabled = true; pMsg('Abrindo o contrato…');
       try {
         const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
-        const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH,
+        const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
           aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
         const url = URL.createObjectURL(doc.output('blob'));
         const l = document.createElement('a'); l.href = url; l.download = 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf'; l.target = '_blank'; l.click();
@@ -1320,6 +1320,8 @@ async function iniciar() {
   /* ---------- Etapa 3: contrato ---------- */
   let E3PUB = null;
   const cfgE3 = () => E3 || E3PUB || window.ETAPA3_PADRAO;
+  const marcaContrato = () => cfgE3().marca || null; // marca d'água publicada em Parâmetros Contrato
+  window.marcaContrato = marcaContrato; // usado também pelo TASK (task.js)
   const linkContrato = id => baseUrl('contrato.html') + '#' + id;
   function msgEtapa3(p, link) {
     let t = String(cfgE3().msgEnvio || window.ETAPA3_PADRAO.msgEnvio);
@@ -1407,8 +1409,8 @@ async function iniciar() {
     const VC = await valoresContrato(p);
     const texto = preencherModelo(cfg.modelo, VC);
     const titulo = cfg.titulo || window.ETAPA3_PADRAO.titulo;
-    const b64 = window.contratoPdf({ titulo, texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH }).output('datauristring').split(',')[1];
-    if (b64.length + texto.length > 950000) throw new Error('o contrato ficou grande demais (troque o logo por uma imagem menor)');
+    const b64 = window.contratoPdf({ titulo, texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato() }).output('datauristring').split(',')[1];
+    if (b64.length + texto.length > 950000) throw new Error('o contrato ficou grande demais (troque o logo ou a marca d\'água por uma imagem menor)');
     const lote = F.writeBatch(db);
     lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'), { b64, texto, titulo, sugestao: sugestaoAceite(p, VC), csAnexo: VC.__csAnexo ? { id: VC.__csAnexo.id, nome: VC.__csAnexo.nome || '' } : null, aceiteTxt: cfg.textoAceite || window.ETAPA3_PADRAO.textoAceite, final: cfg.final || window.ETAPA3_PADRAO.final });
     lote.update(F.doc(db, 'propostas', p.id), { ctEm: F.serverTimestamp() });
@@ -1819,8 +1821,49 @@ async function iniciar() {
     E3.argo = { ...window.ETAPA3_PADRAO.argo, ...(E3.argo || {}) };
     Object.entries(E3CAMPOS).forEach(([id, k]) => { $(id).value = E3[k] ?? window.ETAPA3_PADRAO[k] ?? ''; });
     document.querySelectorAll('[data-argo]').forEach(el => { el.value = E3.argo[el.dataset.argo] || ''; });
-    previewMsgE3(); desenharMarcadores();
+    previewMsgE3(); desenharMarcadores(); desenharMarcaE3();
   }
+  // Marca d'água (E3.marca = { img, w, h, opac, tam }): vai junto no contrato publicado
+  function desenharMarcaE3() {
+    const m = E3 && E3.marca && E3.marca.img ? E3.marca : null;
+    const img = $('e3MdImg');
+    img.hidden = !m; $('e3MdVazio').hidden = !!m; $('e3MdDel').hidden = !m; $('e3MdAjustes').hidden = !m;
+    $('e3MdCarregar').textContent = m ? 'Trocar logo' : 'Carregar logo';
+    if (!m) { img.removeAttribute('src'); return; }
+    if (img.getAttribute('src') !== m.img) img.src = m.img;
+    const op = Math.round((m.opac || 0.1) * 100), tam = Math.round((m.tam || 0.6) * 100);
+    $('e3MdOpac').value = op; $('e3MdOpacV').textContent = op + '%';
+    $('e3MdTam').value = tam; $('e3MdTamV').textContent = tam + '%';
+    img.style.opacity = m.opac || 0.1; img.style.width = tam + '%';
+  }
+  $('e3MdFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !E3) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { e3Status('Use uma imagem PNG ou JPG.'); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        // reduz para caber no contrato publicado e no PDF (que tem limite de tamanho)
+        let url = '', w = 0, h = 0;
+        for (const max of [900, 640, 420]) {
+          const k = Math.min(1, max / Math.max(im.width, im.height));
+          const c = document.createElement('canvas'); c.width = w = Math.max(1, Math.round(im.width * k)); c.height = h = Math.max(1, Math.round(im.height * k));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          url = c.toDataURL('image/png'); if (url.length <= 260000) break;
+        }
+        if (url.length > 260000) { e3Status('Essa imagem ficou grande demais. Use um logo mais simples ou menor.'); return; }
+        const ant = E3.marca || {};
+        E3.marca = { img: url, w, h, opac: ant.opac || 0.1, tam: ant.tam || 0.6 };
+        marcarE3(); desenharMarcaE3(); e3Status('Marca d\'água carregada. Confira em Ver exemplo em PDF e toque em Salvar e publicar contrato.');
+      };
+      im.onerror = () => e3Status('Não consegui ler essa imagem. Tente outro arquivo PNG ou JPG.');
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  $('e3MdDel').addEventListener('click', () => { if (!E3) return; delete E3.marca; marcarE3(); desenharMarcaE3(); e3Status('Marca d\'água removida. Toque em Salvar e publicar contrato para valer.'); });
+  $('e3MdOpac').addEventListener('input', e => { if (!E3 || !E3.marca) return; E3.marca.opac = Number(e.target.value) / 100; marcarE3(); desenharMarcaE3(); });
+  $('e3MdTam').addEventListener('input', e => { if (!E3 || !E3.marca) return; E3.marca.tam = Number(e.target.value) / 100; marcarE3(); desenharMarcaE3(); });
   function previewMsgE3() {
     if (!perfil) return;
     $('e3MsgPrev').textContent = 'Exemplo: ' + msgEtapa3({ contato: 'Pedro', cliente: 'POSTO EXEMPLO LTDA', numero: '261118-AB12' }, baseUrl('contrato.html') + '#…');
@@ -1848,7 +1891,7 @@ async function iniciar() {
   let e3ResetT = 0;
   $('btnE3Padrao').addEventListener('click', () => {
     if (Date.now() - e3ResetT > 4000) { e3ResetT = Date.now(); e3Status('Clique de novo para confirmar: o modelo volta ao provisório (só vale depois de publicar).'); return; }
-    e3ResetT = 0; const argo = E3 && E3.argo; E3 = copia(window.ETAPA3_PADRAO); if (argo) E3.argo = argo; marcarE3(); desenharE3();
+    e3ResetT = 0; const argo = E3 && E3.argo, marca = E3 && E3.marca; E3 = copia(window.ETAPA3_PADRAO); if (argo) E3.argo = argo; if (marca) E3.marca = marca; marcarE3(); desenharE3();
   });
   $('btnE3Salvar').addEventListener('click', async () => {
     if (!E3 || !fb.admin) return;
@@ -1869,7 +1912,7 @@ async function iniciar() {
       if (ex) V = await valoresContrato(ex);
       else V = { numero: 'EXEMPLO', razao: 'POSTO EXEMPLO LTDA', cnpj: '00.000.000/0001-00', data_extenso: 'data de hoje' };
       const texto = preencherModelo(E3.modelo, V);
-      const doc = window.contratoPdf({ titulo: E3.titulo, texto, numero: V.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH });
+      const doc = window.contratoPdf({ titulo: E3.titulo, texto, numero: V.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato() });
       const url = URL.createObjectURL(doc.output('blob'));
       if (janela && !janela.closed) janela.location.href = url; else { const l = document.createElement('a'); l.href = url; l.download = 'Contrato exemplo.pdf'; l.click(); }
       e3Status(ex ? 'Exemplo gerado com os dados da proposta nº ' + ex.numero + ' (nada foi enviado).' : 'Exemplo gerado sem dados: nenhuma proposta com Pré-Contrato recebido ainda.');
