@@ -126,7 +126,7 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .tplcol>summary h3 small{font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--accent-text);margin-right:auto;padding:1px 8px;border-radius:999px;background:var(--accent-soft)}
 .tplcol>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tplcol:not([open])>summary h3 span{visibility:hidden}
-.tplit{display:grid;grid-template-columns:minmax(0,1fr) 128px 64px 32px;align-items:center;gap:6px 12px;padding:7px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.tplit{display:grid;grid-template-columns:28px minmax(0,1fr) 128px 64px 32px;align-items:center;gap:6px 12px;padding:7px 0;border-top:1px dashed var(--line);font-size:13.5px}
 .tplit .ds{font-weight:500;min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .tplit .del{width:32px;height:32px;min-height:0;padding:0;border-radius:999px;font-size:16px;line-height:1;color:var(--danger);background:none;border:1px solid transparent}.tplit .del:hover{border-color:var(--danger)}
 .tpladd{margin-top:8px;width:100%;max-width:520px}
@@ -142,9 +142,16 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .tplit input[data-tp]{width:100%;text-align:right}
 .tplit .prcat{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}.tplit .prw:not(.mudou) .prcat{display:none}
 .tplit .prw.mudou input[data-tp]{border-color:var(--accent)}
-.tplhd{display:grid;grid-template-columns:minmax(0,1fr) 128px 64px 32px;gap:12px;padding:2px 0 6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.tplhd{display:grid;grid-template-columns:28px minmax(0,1fr) 128px 64px 32px;gap:12px;padding:2px 0 6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .tplhd span{text-align:center}.tplhd span:first-of-type{text-align:right}
-@media (max-width:560px){.tplit,.tplhd{grid-template-columns:minmax(0,1fr) 64px 32px}.tplit .ds,.tplit .dsw,.tplhd b{grid-column:1/-1}.tplhd b{display:none}.tplit .pr{text-align:left}}
+.tplit .ord{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:grab;align-self:center}
+.tplit .ord button{width:28px;height:22px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--muted);cursor:pointer}
+.tplit .ord button:hover:not(:disabled){color:var(--accent-text);border-color:var(--accent)}
+.tplit .ord button:disabled{opacity:.35;cursor:default}
+.tplit .ord button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tplit .ord svg{width:12px;height:12px}
+.tplit.arrastando{opacity:.45}.tplit.alvo-antes{box-shadow:inset 0 2px 0 var(--accent)}.tplit.alvo-depois{box-shadow:inset 0 -2px 0 var(--accent)}
+@media (max-width:560px){.tplit,.tplhd{grid-template-columns:28px minmax(0,1fr) 64px 32px}.tplit .ord{grid-row:span 2}.tplit .ord button{height:32px}.tplit .ds,.tplit .dsw{grid-column:2/-1}.tplhd b{display:none}.tplhd span:first-of-type{grid-column:2}.tplit .pr{text-align:left}}
 .imprem{border-left:3px solid #2f8f57;padding-left:8px}
 .impcomb{border-left:3px solid var(--sg-laranja);padding-left:8px}
 </style>
@@ -1290,7 +1297,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <section class="sec admin soadm"><h2>Templates de proposta <span>gerais, para quem não tem revenda</span></h2><div class="body">
     <div id="catTpl"></div>
     <div class="tools"><button type="button" id="addTpl">+ Template</button></div>
-    <p class="hint">Escolha os itens de cada catálogo, o texto, o preço e a quantidade. Texto e preço começam iguais aos do catálogo acima; se mudar aqui, vale só para este template (apague o campo para voltar ao do catálogo). Observação e isenção vêm do catálogo. Cada revenda pode ter os próprios templates, no cadastro dela em Administração → Revendas.</p>
+    <p class="hint">Escolha os itens de cada catálogo, o texto, o preço e a quantidade. Use as setas (ou arraste, no computador) para mudar a ordem: a proposta recebe os itens nessa ordem. Texto e preço começam iguais aos do catálogo acima; se mudar aqui, vale só para este template (apague o campo para voltar ao do catálogo). Observação e isenção vêm do catálogo. Cada revenda pode ter os próprios templates, no cadastro dela em Administração → Revendas.</p>
   </div></section>
 
   <section class="sec admin soadm"><h2>Referências <span>página 2 do PDF, gerais para quem não tem revenda</span></h2><div class="body">
@@ -2024,6 +2031,18 @@ function tplTextoHTML(k,x,c){
   const mud=tplTextoMudou(x,c);
   return `<span class="dsw${mud?' mudou':''}"><input data-td="${k}" data-ref="${esc(c.id)}" aria-label="Texto de ${esc(c.desc||'item')} neste template" placeholder="${esc(c.desc||'(sem descrição)')}" value="${esc(mud?x.desc:c.desc)}"><small class="dscat">catálogo: ${esc(c.desc||'(sem descrição)')}</small></span>`;
 }
+// 1.11.341: a ordem dos itens no template é a ordem em que entram na proposta. Setas sobem/descem; no computador dá para arrastar.
+const TPL_SETA = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d<0?'M2 8l4-4 4 4':'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function tplOrdemHTML(k,c,i,n){
+  const d=esc(c.desc||'item');
+  return `<span class="ord" draggable="true" title="Arraste ou use as setas para mudar a ordem"><button type="button" data-tmv="-1" data-k="${k}" data-ref="${esc(c.id)}" aria-label="Subir ${d}"${i===0?' disabled':''}>${TPL_SETA(-1)}</button><button type="button" data-tmv="1" data-k="${k}" data-ref="${esc(c.id)}" aria-label="Descer ${d}"${i===n-1?' disabled':''}>${TPL_SETA(1)}</button></span>`;
+}
+// Move o item ref do template para antes do item alvo (alvo vazio = fim) ou uma posição (delta)
+function tplMover(t,k,ref,{delta,antesDe}={}){
+  const L=t[k]||[], i=L.findIndex(y=>y.ref===ref); if(i<0) return false;
+  if(delta){ const j=i+delta; if(j<0||j>=L.length) return false; [L[i],L[j]]=[L[j],L[i]]; return true }
+  const [it]=L.splice(i,1); const j=antesDe?L.findIndex(y=>y.ref===antesDe):-1; L.splice(j<0?L.length:j,0,it); return true;
+}
 function tplPrecoHTML(k,x,c){
   if(c.isento) return '<span class="pr">Isento</span>';
   const mud=tplPrecoMudou(x,c), d=esc(c.desc||'item');
@@ -2036,7 +2055,7 @@ function tplEditorHTML(ts,cat,pref){
   const col=(t,ti,k,tit)=>{
     const c0=cat(k), itens=(t[k]||[]).map(x=>({x,c:c0.find(c=>c.id===x.ref)})).filter(o=>o.c), fora=c0.filter(c=>!(t[k]||[]).some(y=>y.ref===c.id));
     const chave=`${pref}-${t.id||ti}-${k}`;
-    return `<details class="tplcol" data-tab="${esc(chave)}"${tplAbertos.has(chave)?' open':''}><summary><h3>${tit} <small>${itens.length} ${itens.length===1?'item':'itens'}</small></h3></summary>${itens.length?`<div class="tplhd" aria-hidden="true"><b>Item</b><span>Preço unit. (R$)</span><span>Qtd.</span></div>`:''}${itens.length?itens.map(({x,c})=>`<div class="tplit">${tplTextoHTML(k,x,c)}${tplPrecoHTML(k,x,c)}<input data-tq="${k}" data-ref="${esc(c.id)}" aria-label="Quantidade de ${esc(c.desc||'item')}" inputmode="decimal" placeholder="?" value="${esc(x.qty)}"><button type="button" class="del" data-tx="${k}" data-ref="${esc(c.id)}" aria-label="Excluir ${esc(c.desc||'item')} do template" title="Excluir do template">×</button></div>`).join(''):'<p class="hint tplvazio">Nenhum item neste template.</p>'}
+    return `<details class="tplcol" data-tab="${esc(chave)}"${tplAbertos.has(chave)?' open':''}><summary><h3>${tit} <small>${itens.length} ${itens.length===1?'item':'itens'}</small></h3></summary>${itens.length?`<div class="tplhd" aria-hidden="true"><i></i><b>Item</b><span>Preço unit. (R$)</span><span>Qtd.</span></div>`:''}${itens.length?itens.map(({x,c},ii)=>`<div class="tplit" data-k="${k}" data-ref="${esc(c.id)}">${tplOrdemHTML(k,c,ii,itens.length)}${tplTextoHTML(k,x,c)}${tplPrecoHTML(k,x,c)}<input data-tq="${k}" data-ref="${esc(c.id)}" aria-label="Quantidade de ${esc(c.desc||'item')}" inputmode="decimal" placeholder="?" value="${esc(x.qty)}"><button type="button" class="del" data-tx="${k}" data-ref="${esc(c.id)}" aria-label="Excluir ${esc(c.desc||'item')} do template" title="Excluir do template">×</button></div>`).join(''):'<p class="hint tplvazio">Nenhum item neste template.</p>'}
       ${fora.length?`<select class="tpladd" data-tadd="${k}" aria-label="Acrescentar ${tit.toLowerCase()} ao template"><option value="">+ Adicionar ${tit==='Licenças'?'licença':'mensalidade'} do catálogo…</option>${fora.map(c=>`<option value="${esc(c.id)}">${esc(c.desc||'(sem descrição)')} · ${c.isento?'Isento':brl(c.price)}</option>`).join('')}</select>`:''}${c0.length?'':'<p class="hint">Catálogo vazio.</p>'}</details>`;
   };
   return ts.length ? ts.map((t,ti)=>`<div class="tplcard" data-ti="${ti}">
@@ -2072,17 +2091,35 @@ function ligarTplEditor(box,ctx){
     ctx.mudou('item');
   });
   box.addEventListener('click',e=>{
+    const mv=e.target.closest('[data-tmv]');
+    if(mv){ const card=mv.closest('.tplcard'), t=card&&ctx.lista()[+card.dataset.ti]; if(!t) return;
+      const k=mv.dataset.k, ref=mv.dataset.ref, dl=+mv.dataset.tmv;
+      if(tplMover(t,k,ref,{delta:dl})){ const ti=card.dataset.ti; ctx.mudou('del');
+        const b=box.querySelector(`.tplcard[data-ti="${ti}"] [data-tmv="${dl}"][data-k="${k}"][data-ref="${CSS.escape(ref)}"]`);
+        const alt=box.querySelector(`.tplcard[data-ti="${ti}"] [data-tmv="${-dl}"][data-k="${k}"][data-ref="${CSS.escape(ref)}"]`);
+        (b&&!b.disabled?b:alt)?.focus() }
+      return }
     const x=e.target.closest('[data-tx]');
     if(x){ const card=x.closest('.tplcard'), t=card&&ctx.lista()[+card.dataset.ti]; if(!t) return; const k=x.dataset.tx; t[k]=(t[k]||[]).filter(y=>y.ref!==x.dataset.ref); ctx.mudou('del'); return }
     const d=e.target.dataset.tdel; if(d===undefined) return;
     ctx.lista().splice(+d,1); ctx.mudou('del');
   });
+  // Arrastar pela coluna das setas (computador): solta antes ou depois do item embaixo do mouse, no mesmo bloco
+  let arr=null; const limpaAlvo=()=>box.querySelectorAll('.alvo-antes,.alvo-depois').forEach(r=>r.classList.remove('alvo-antes','alvo-depois'));
+  box.addEventListener('dragstart',e=>{ const o=e.target.closest&&e.target.closest('.ord'); if(!o) return; const row=o.closest('.tplit'), card=row.closest('.tplcard');
+    arr={row,ti:card.dataset.ti,k:row.dataset.k,ref:row.dataset.ref}; row.classList.add('arrastando'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',arr.ref); e.dataTransfer.setDragImage(row,20,20) }catch(_){} });
+  const alvoDe=e=>{ if(!arr) return null; const row=e.target.closest&&e.target.closest('.tplit'); if(!row||row===arr.row||row.dataset.k!==arr.k||row.closest('.tplcard').dataset.ti!==arr.ti) return null; const r=row.getBoundingClientRect(); return {row,depois:e.clientY>r.top+r.height/2} };
+  box.addEventListener('dragover',e=>{ const a=alvoDe(e); limpaAlvo(); if(!a) return; e.preventDefault(); e.dataTransfer.dropEffect='move'; a.row.classList.add(a.depois?'alvo-depois':'alvo-antes') });
+  box.addEventListener('drop',e=>{ const a=alvoDe(e); limpaAlvo(); if(!a) return; e.preventDefault(); const t=ctx.lista()[+arr.ti]; if(!t) return;
+    let antes=a.row.dataset.ref; if(a.depois){ const nx=a.row.nextElementSibling; antes=nx&&nx.classList.contains('tplit')?nx.dataset.ref:'' }
+    if(antes===arr.ref) return; if(tplMover(t,arr.k,arr.ref,{antesDe:antes})) ctx.mudou('del') });
+  box.addEventListener('dragend',()=>{ limpaAlvo(); if(arr&&arr.row) arr.row.classList.remove('arrastando'); arr=null });
   box.addEventListener('toggle',e=>{ const d=e.target; if(!d.matches||!d.matches('details[data-tab]')) return; if(d.open) tplAbertos.add(d.dataset.tab); else tplAbertos.delete(d.dataset.tab) },true);
   box.addEventListener('change',e=>{
     const sel=e.target.closest('[data-tadd]'); if(!sel || !sel.value) return;
     const card=sel.closest('.tplcard'), t=card&&ctx.lista()[+card.dataset.ti]; if(!t) return;
     const k=sel.dataset.tadd, c=ctx.cat(k).find(c=>c.id===sel.value); if(!c) return;
-    t[k]=t[k]||[]; if(!t[k].some(y=>y.ref===c.id)){ t[k].push({ref:c.id, qty:String(c.qty??'1')}); ordenarTpl(t,k,ctx.cat) }
+    t[k]=t[k]||[]; if(!t[k].some(y=>y.ref===c.id)) t[k].push({ref:c.id, qty:String(c.qty??'1')}); // entra no fim; o ADM ajusta a ordem
     ctx.mudou('del');
   });
 }
