@@ -503,7 +503,7 @@ async function buscarCnpj(daAnp) {
 }
 const respDe = id => { const v = $(id).value; if (!v) return null; const r = resps.find(x => x.uid === v) || tasks.flatMap(t => [t.respCadastro, t.respStart]).find(x => x?.uid === v); return r ? { uid: r.uid, nome: r.nome } : null; };
 async function salvarDados(form) {
-  const apelido = $('tkApelido').value.trim(); if (!apelido) { dmsg('Informe o nome do cadastro.'); mostrarDg('posto'); $('tkApelido').focus(); return; }
+  const apelido = $('tkApelido').value.trim(); if (!apelido) { dmsg('Informe o nome do cadastro.'); mostrarDg('posto'); setTimeout(() => sgFalta('tkApelido'), 30); return; }
   const dados = { apelido, cnpj: dig($('tkCnpj').value), razao: $('tkRazao').value.trim(), cidade: $('tkCidade').value.trim(), uf: $('tkUf').value.trim().toUpperCase(),
     email: $('tkEmail').value.trim(), contato: $('tkContato').value.trim(), fone: $('tkFone').value.trim(), start: $('tkStart').value, dataBase: $('tkBase').value, obs: $('tkObs').value.trim(),
     respCadastro: respDe('tkRC'), respStart: respDe('tkRS'), status: $('tkStatus').value };
@@ -886,7 +886,7 @@ function ligar() {
     // Pendências
     if (e.target.closest('[data-pdadd]')) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, txt = $('pdTxt').value.trim(), com = $('pdCom').value, prazo = $('pdPrazo').value, pid = $('pdProc').value;
-      if (!txt) { dmsg('Descreva o que está faltando.'); $('pdTxt').focus(); return; }
+      if (!txt) { dmsg('Descreva o que está faltando.'); sgFalta('pdTxt', { msg: 'Descreva o que está faltando.' }); return; }
       const mm = mdM(), pp = pid && (mm.processos || []).find(x => x.id === pid);
       return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.pend = (x.pend || []).concat([{ id: uid(), txt, com, prazo, pid: pid || '', st: 'ab', em: Date.now(), por: quemSou() }]);
         if (pp) { x.proc = x.proc || {}; const ant = x.proc[pid] || {}; x.proc[pid] = { ...ant, st: 'pa', por: quemSou(), em: Date.now(), desde: ant.st === 'pa' ? (ant.desde || Date.now()) : Date.now(), motivo: txt }; } },
@@ -928,8 +928,8 @@ function ligar() {
     if (lo) {
       if (!podeEditar(tasks.find(x => x.id === $('tkMods').dataset.id) || {}, (MODS.secoes || []).find(x => x.id === $('tkMods').dataset.mid))) { dmsg('Só o setor responsável altera este módulo, depois de liberado.'); return; }
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = lo.dataset.lkok, inp = document.querySelector(`[data-lk="${CSS.escape(pid)}"]`), url = comHttp(inp && inp.value), quem = perfil.nome || perfil.email;
-      if (!url) { dmsg('Informe o link da base. Sem ele a etapa não é finalizada.'); if (inp) inp.focus(); return; }
-      if (!urlOk(url)) { dmsg('Link inválido. Cole o endereço completo da base (ex.: https://…).'); if (inp) inp.focus(); return; }
+      if (!url) { dmsg('Informe o link da base. Sem ele a etapa não é finalizada.'); if (inp) sgFalta(inp, { msg: 'Falta preencher: link da base.' }); return; }
+      if (!urlOk(url)) { dmsg('Link inválido. Cole o endereço completo da base (ex.: https://…).'); if (inp) sgFalta(inp, { msg: 'Link inválido. Cole o endereço completo (https://…).' }); return; }
       if (pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === mid) return finalizarTodos(id, mid, url);
       const cl = campoLinkBase();
       return salvarMods(id, mods => { const m = mods[mid] = mods[mid] || {}; m.proc = m.proc || {}; const ant = m.proc[pid] || {}; m.proc[pid] = ant.st === 'fi' ? { ...ant, link: url, linkPor: quem, linkEm: Date.now() } : { st: 'fi', por: quem, em: Date.now(), desde: Date.now(), motivo: '', link: url }; const x = mods[cl.mid] = mods[cl.mid] || {}; x.dados = { ...(x.dados || {}), [cl.k]: url, [cl.lib]: 'Sim' }; pedeLink = null; }, mid, `finalizou com o link da base: ${url}`).then(ok => { if (ok) dmsg('Etapa finalizada com o link da base.'); });
@@ -940,7 +940,7 @@ function ligar() {
     if (ms) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, m = (MODS.secoes || []).find(x => x.id === mid), root = $('mdDados');
       const r = window.PtCampos.lerCampos(root, (m.campos || []).filter(x => x.show !== false), '', {});
-      if (r.falta) { dmsg('Preencha os campos obrigatórios.'); r.falta.focus(); return; }
+      if (r.falta) { dmsg('Preencha os campos obrigatórios.'); sgFalta(r.falta); return; }
       return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.dados = r.valores; x.dadosPor = perfil.nome || perfil.email; x.dadosEm = Date.now(); }, mid, 'salvou os dados do módulo.').then(ok => { if (ok) dmsg('Dados salvos.'); });
     }
     const cl = e.target.closest('[data-link]');
@@ -962,7 +962,7 @@ function ligar() {
       const sel = $('tkTplSel').value, m = templates.find(x => x.id === sel);
       if (b.dataset.tp === 'salvar') {
         const nome = $('tkTplNome').value.trim(), itens = $('tkTplItens').value.split('\n').map(x => x.trim()).filter(Boolean);
-        if (!nome || !itens.length) { dmsg('Informe o nome e pelo menos um item.'); return; }
+        if (!nome || !itens.length) { dmsg('Informe o nome e pelo menos um item.'); sgFalta(!nome ? 'tkTplNome' : 'tkTplItens', !nome ? {} : { msg: 'Escreva pelo menos um item (um por linha).' }); return; }
         try {
           if (m) { await F.updateDoc(F.doc(db, 'taskTemplates', m.id), { nome, itens, alteradoEm: F.serverTimestamp() }); dmsg('Template salvo.'); }
           else { const r = await F.addDoc(F.collection(db, 'taskTemplates'), { nome, itens, criado: F.serverTimestamp() }); if (!templates.some(x => x.id === r.id)) templates.push({ id: r.id, nome, itens }); desenharTemplates(r.id); dmsg('Template criado.'); }

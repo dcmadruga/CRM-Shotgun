@@ -407,7 +407,7 @@
     const aviso = (m, manual) => { if (t) { t.textContent = m; t.hidden = false; } if (manual) { const mb = document.querySelector('[data-a=meetnovo]'); if (mb) mb.hidden = false; } };
     if (!l) { aviso('Escolha o lead antes de gerar o link.'); return; }
     const d = lerDlg();
-    if (!d.data || !d.hora) { aviso('Preencha a data e a hora antes de gerar o link.'); return; }
+    if (!d.data || !d.hora) { aviso('Preencha a data e a hora antes de gerar o link.'); sgFalta(d.data ? 'agHora' : 'agData', { msg: d.data ? 'Falta preencher: hora.' : 'Falta preencher: data.' }); return; }
     const txt = btn.innerHTML; btn.disabled = true; btn.textContent = 'Gerando…';
     try {
       await carregarGis();
@@ -436,11 +436,11 @@
 
   async function salvar(btn) {
     const l = leadAtual();
-    if (!l) { dmsg('Escolha o lead da demonstração.'); const q = $('agLeadQ'); if (q) q.focus(); return; }
+    if (!l) { dmsg('Escolha o lead da demonstração.'); const q = $('agLeadQ'); if (q) sgFalta(q, { msg: 'Falta escolher o lead da demonstração.' }); return; }
     const d = lerDlg();
-    if (!d.data || !d.hora) { dmsg(atual.remarca ? 'Informe a nova data e a nova hora da demonstração.' : 'Preencha a data e a hora.'); (d.data ? $('agHora') : $('agData')).focus(); return; }
-    if (atual.remarca) { const v = (l.demos || []).find(x => x.id === atual.remarca); if (v && v.data === d.data && v.hora === d.hora) { dmsg('A nova data e hora são iguais às da demonstração original. Escolha outro horário.'); $('agData').focus(); return; } }
-    if (!atual.editando && d.data < hoje()) { dmsg('Escolha uma data de hoje em diante.'); $('agData').focus(); return; }
+    if (!d.data || !d.hora) { dmsg(atual.remarca ? 'Informe a nova data e a nova hora da demonstração.' : 'Preencha a data e a hora.'); sgFalta(d.data ? 'agHora' : 'agData', { msg: d.data ? 'Falta preencher: hora.' : 'Falta preencher: data.' }); return; }
+    if (atual.remarca) { const v = (l.demos || []).find(x => x.id === atual.remarca); if (v && v.data === d.data && v.hora === d.hora) { dmsg('A nova data e hora são iguais às da demonstração original. Escolha outro horário.'); sgFalta('agData', { msg: 'Escolha uma data ou hora diferente da original.' }); return; } }
+    if (!atual.editando && d.data < hoje()) { dmsg('Escolha uma data de hoje em diante.'); sgFalta('agData', { msg: 'Escolha uma data de hoje em diante.' }); return; }
     if (d.link && !/^https?:\/\//i.test(d.link)) d.link = 'https://' + d.link;
     const conf = $('agConf');
     if (conflitos().length && conf.dataset.ok !== '1') { conf.dataset.ok = '1'; btn.textContent = atual.editando ? 'Salvar mesmo assim' : 'Agendar mesmo assim'; dmsg('Há choque de horário. Toque de novo para salvar assim mesmo.'); return; }
@@ -509,8 +509,8 @@
   async function salvarProx(btn) {
     const l = leadAtual(); if (!l) return;
     const feito = btn.dataset.acao === 'feito', nova = ($('agProxData') || {}).value || '', obs = $('agProxObs').value.trim();
-    if (!feito && !nova) { dmsg('Informe a nova data do próximo contato.'); $('agProxData').focus(); return; }
-    if (nova && nova < hoje()) { dmsg('Escolha uma data de hoje em diante.'); $('agProxData').focus(); return; }
+    if (!feito && !nova) { dmsg('Informe a nova data do próximo contato.'); sgFalta('agProxData', { msg: 'Falta preencher: data do próximo contato.' }); return; }
+    if (nova && nova < hoje()) { dmsg('Escolha uma data de hoje em diante.'); sgFalta('agProxData', { msg: 'Escolha uma data de hoje em diante.' }); return; }
     const texto = feito ? `Próximo contato de ${fmtD(l.prox)} feito.${obs ? ' ' + obs : ''}${nova ? ' Próximo: ' + fmtD(nova) + '.' : ''}` : `Próximo contato reagendado de ${fmtD(l.prox)} para ${fmtD(nova)}.${obs ? ' ' + obs : ''}`;
     btn.disabled = true; dmsg('Salvando…');
     try {
@@ -603,10 +603,10 @@
     const obs = $('agResObs').value.trim(), prox = $('agResProx').value, mot = $('agResMot').value;
     const horaReal = $('agResHora').value, durReal = Number($('agResDur').value) || Number(d.dur) || 60;
     const ant = antecipada(d), dataReal = ant ? $('agResData').value : d.data;
-    if (ant && (!dataReal || dataReal > hoje())) { dmsg('Informe o dia em que a demonstração foi feita (de hoje para trás).'); $('agResData').focus(); return; }
-    if (!horaReal) { dmsg('Informe a hora em que a demonstração começou.'); $('agResHora').focus(); return; }
-    if (ant && dataReal === hoje() && min(horaReal) > agoraMin()) { dmsg('A hora de início ainda não chegou. Informe quando ela começou de fato.'); $('agResHora').focus(); return; }
-    if (res === 'pensar' && !prox) { dmsg('Escolha a data do próximo contato.'); $('agResProx').focus(); return; }
+    if (ant && (!dataReal || dataReal > hoje())) { dmsg('Informe o dia em que a demonstração foi feita (de hoje para trás).'); sgFalta('agResData', { msg: 'Informe o dia em que a demonstração foi feita (de hoje para trás).' }); return; }
+    if (!horaReal) { dmsg('Informe a hora em que a demonstração começou.'); sgFalta('agResHora', { msg: 'Falta preencher: hora em que começou.' }); return; }
+    if (ant && dataReal === hoje() && min(horaReal) > agoraMin()) { dmsg('A hora de início ainda não chegou. Informe quando ela começou de fato.'); sgFalta('agResHora', { msg: 'Essa hora ainda não chegou.' }); return; }
+    if (res === 'pensar' && !prox) { dmsg('Escolha a data do próximo contato.'); sgFalta('agResProx', { msg: 'Falta preencher: data do próximo contato.' }); return; }
     const realTxt = !ant && horaReal !== d.hora ? ` Começou às ${horaReal} (${atrasoTxt(d.hora, horaReal)}).` : '';
     const durTxtNota = durReal !== (Number(d.dur) || 60) ? ` Durou ${durTxt(durReal)}.` : '';
     const abre = ant ? `Demonstração marcada para ${quando(d)} realizada antes, em ${fmtD(dataReal)} às ${horaReal}.` : `Demonstração de ${quando(d)} realizada.`;
