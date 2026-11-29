@@ -42,7 +42,7 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 70px 120px auto;gap:8px 10px;padding:10px 0;border-bottom:1px dashed var(--line);align-items:end}
 .item:first-child{padding-top:0}
 .item .desc{display:flex;flex-direction:column;gap:6px;min-width:0}
-.item .desc input.sub{font-style:italic;font-size:13px}
+.item .desc textarea.sub{font-style:italic;font-size:13px;min-height:0;resize:none;overflow:hidden;line-height:1.4;field-sizing:content}
 .item .acts{display:flex;gap:6px;align-items:center;padding-bottom:4px}
 .chk{flex-direction:row;align-items:center;gap:5px;font-weight:500;font-size:12.5px;color:var(--fg);white-space:nowrap}
 .chk input{width:auto}
@@ -1878,13 +1878,16 @@ const LISTS = {
   catLic:{get:()=>CFG.catLic, persist:markCfg, cfg:true},
   catMen:{get:()=>CFG.catMen, persist:markCfg, cfg:true},
 };
+// 1.11.348: observação do item em várias linhas. O campo cresce com o texto (field-sizing onde o navegador tem; senão, pela altura do conteúdo).
+const SUB_AUTO = !(window.CSS && CSS.supports && CSS.supports('field-sizing','content'));
+function subAltura(t){ if(!SUB_AUTO || !t.scrollHeight) return; t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px' }
 function renderItems(key){
   const L=LISTS[key], rows=L.get();
   $(key).innerHTML = rows.length ? rows.map((r,i)=>`
     <div class="item" data-i="${i}">
       <div class="desc">
         <label>Descrição<input data-f="desc" id="${key}-d-${i}" value="${esc(r.desc)}"></label>
-        <input class="sub" data-f="sub" id="${key}-s-${i}" aria-label="Observação do item" placeholder="Observação (itálico)" value="${esc(r.sub)}">
+        <textarea class="sub" data-f="sub" id="${key}-s-${i}" rows="${Math.max(1,String(r.sub??'').split('\n').length)}" aria-label="Observação do item (Enter pula linha)" placeholder="Observação (itálico, Enter pula linha)">${esc(r.sub)}</textarea>
       </div>
       <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"></label>
       <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"></label>
@@ -1898,6 +1901,7 @@ function renderItems(key){
       </div>
       ${L.cfg?'':`<div class="rowtot" id="${key}-t-${i}"></div>`}
     </div>`).join('') : '<p class="hint">Nenhum item.</p>';
+  $(key).querySelectorAll('textarea.sub').forEach(subAltura);
   totals();
 }
 $('men').addEventListener('change',e=>{ if(e.target.dataset.f==='qty') tefPdvAdicional(+e.target.closest('.item').dataset.i) });
@@ -1908,8 +1912,10 @@ Object.keys(LISTS).forEach(key=>{
     const i=+e.target.closest('.item').dataset.i;
     L.get()[i][f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.diaswrap'); if(w){ w.hidden=!e.target.checked; if(e.target.checked) w.querySelector('input').focus() } }
+    if(f==='sub') subAltura(e.target);
     L.persist(); totals();
   });
+  box.addEventListener('focusin',e=>{ if(e.target.matches('textarea.sub')) subAltura(e.target) });
   box.addEventListener('click',e=>{
     const d=e.target.dataset.del; if(d===undefined) return;
     L.get().splice(+d,1); L.persist(); renderItems(key);
@@ -2791,12 +2797,14 @@ function buildPdf(){
     const dias = mensal && r.isento ? Math.round(num(r.diasIsento)) : 0;
     const valIntegral = qtyNum(r.qty)===null ? num(r.price) : qtyNum(r.qty)*num(r.price);
     const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado o valor integral da mensalidade: ${brl(valIntegral)}.` : '';
-    font('italic',7.8); const notaL = notaIs ? doc.splitTextToSize(notaIs, QX-M-22) : []; font('normal',8.5);
-    const h = 5.2 + (dl.length-1)*3.6 + (r.sub?3.8:0) + notaL.length*3.4 + 3.4;
+    font('italic',7.8); const notaL = notaIs ? doc.splitTextToSize(notaIs, QX-M-22) : [];
+    font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
+    font('normal',8.5);
+    const h = 5.2 + (dl.length-1)*3.6 + subL.length*3.6 + (subL.length?0.2:0) + notaL.length*3.4 + 3.4;
     ensure(h);
     let ty=y+5; color(C.text);
     doc.text(dl,M,ty); ty += (dl.length-1)*3.6;
-    if(r.sub){ font('bolditalic',8); doc.text(pdfSafe(r.sub),M,ty+3.8); ty+=3.8 }
+    if(subL.length){ font('bolditalic',8); doc.text(subL,M,ty+3.8,{lineHeightFactor:1.27}); ty+=3.8+(subL.length-1)*3.6 }
     if(notaL.length){ font('italic',7.8); doc.text(notaL,M,ty+3.6) }
     font('normal',8.5);
     const q = qtyNum(r.qty)===null ? '?' : pdfSafe(String(r.qty).trim());
