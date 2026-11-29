@@ -80,6 +80,9 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .impseg button+button{border-left:1px solid var(--line)}
 .impseg button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);font-weight:600}
 /* Tipo de cliente da proposta (Posto, Central, UN nova de Central): obrigatório para salvar ou enviar */
+/* Sem Tipo de cliente escolhido, a proposta mostra só a escolha do tipo; o resto aparece depois */
+#viewProp.semtipo>section.sec~section.sec,#viewProp.semtipo>section.sec:first-of-type .body>:not(#tipoCliBox):not(#tipoCliDica),body:has(#viewProp.semtipo:not([hidden])) .bar{display:none!important}
+#tipoCliDica{margin:-4px 0 0}#viewProp:not(.semtipo) #tipoCliDica{display:none}
 .tipocli{margin-bottom:14px}.tipocli>span b{color:var(--danger)}
 .tipocli.falta .impseg{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
 .tipocli .impseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -1084,6 +1087,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec"><h2>Proposta <span>cabeçalho do PDF</span></h2><div class="body">
     <div class="impmod tipocli" id="tipoCliBox"><span>Tipo de cliente <b>*</b></span><div class="impseg" role="group" aria-label="Tipo de cliente"><button type="button" data-tipocli="Posto" aria-pressed="false">Posto</button><button type="button" data-tipocli="Central" aria-pressed="false">Central</button><button type="button" data-tipocli="UN nova de Central" aria-pressed="false" title="Unidade de negócio nova de uma Central que já é cliente">UN nova de Central</button></div></div>
+    <p class="hint" id="tipoCliDica">Escolha o tipo de cliente para começar a proposta. Os outros campos aparecem em seguida.</p>
     <div class="grid">
       <label class="cnpjlbl">CNPJ<span class="cnpjrow"><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"><a id="btnCnpj" class="btn" href="https://receitaws.com.br/" target="_blank" rel="noopener" aria-disabled="true">Buscar</a></span><span class="anpacao"><button type="button" id="btnAnpBusca"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar na ANP</button><small>quando não souber o CNPJ</small></span></label>
       <label>Cliente (razão social)<input id="cliente"></label>
@@ -1849,7 +1853,7 @@ function renderImp(){ const r=impRemota(), c=impComb(), m=r?'Remota':c?'Combust�
 document.querySelectorAll('[data-imp]').forEach(b=>b.addEventListener('click',()=>{ S.implantacao=b.dataset.imp; save(); renderImp(); totals() }));
 // Tipo de cliente: Posto, Central ou UN nova de Central (unidade nova de uma Central que já é cliente). Vai junto com a proposta salva.
 const TIPOS_CLI=['Posto','Central','UN nova de Central'];
-function renderTipoCli(){ const t=TIPOS_CLI.includes(S.tipoCli)?S.tipoCli:''; document.querySelectorAll('[data-tipocli]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tipocli===t))); if(t) $('tipoCliBox').classList.remove('falta') }
+function renderTipoCli(){ const t=TIPOS_CLI.includes(S.tipoCli)?S.tipoCli:''; $('viewProp').classList.toggle('semtipo',!t); document.querySelectorAll('[data-tipocli]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tipocli===t))); if(t) $('tipoCliBox').classList.remove('falta') }
 document.querySelectorAll('[data-tipocli]').forEach(b=>b.addEventListener('click',()=>{ const antes=S.tipoCli; S.tipoCli=b.dataset.tipocli; save(); renderTipoCli(); renderCentral(); if(antes!==S.tipoCli) tplDoTipo() }));
 function renderProp(){ sanearProp(); PROP.forEach(id=>{ if(id!=='base') $(id).value=S[id]??'' }); renderImp(); renderTipoCli(); $('tipoCliBox').classList.remove('falta'); setTimeout(()=>renderCentral(),0); renderTplSeg(); renderBases(); renderItems('lic'); renderItems('men'); setTimeout(()=>anpProposta(),0) }
 function aplicarLogo(){ $('logo').src=logoAtual(); $('logoPrev').src=logoAtual();
