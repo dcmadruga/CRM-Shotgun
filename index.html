@@ -2063,7 +2063,7 @@ function showTab(cfg){
   $('tabProp').setAttribute('aria-selected',String(!cfg)); $('tabCfg').setAttribute('aria-selected',String(cfg));
   try{ if(location.hash !== (cfg?'#parametros':'')) history.replaceState(null,'',cfg?'#parametros':location.pathname+location.search) }catch(e){}
 }
-$('tabProp').addEventListener('click',()=>showTab(false));
+$('tabProp').addEventListener('click',e=>{ if(e.isTrusted) $('btnNova').click(); else showTab(false) }); // "+ Nova proposta" tocado pela pessoa: sempre limpa
 $('tabCfg').addEventListener('click',()=>showTab(true));
 window.addEventListener('hashchange',()=>showTab(location.hash==='#parametros'));
 
@@ -2086,7 +2086,11 @@ $('btnResetCfg').addEventListener('click',()=>{
 });
 
 /* ---------- Botões da proposta ---------- */
+// Nova proposta começa sempre com a tela limpa: avisos e dicas voltam ao texto original (de qualquer lugar que ela seja aberta)
+const DICAS_PADRAO=Object.fromEntries(['kmMsg','tplMsg','obsMsg','cnpjMsg'].map(id=>[id,$(id).innerHTML]));
 $('btnNova').addEventListener('click',()=>{
+  Object.entries(DICAS_PADRAO).forEach(([id,h])=>{ $(id).innerHTML=id==='cnpjMsg'?'':h });
+  $('viewProp').querySelectorAll('.erro,.falta').forEach(el=>el.classList.remove('erro','falta'));
   const t=new Date(); const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const validade=calcValidade(iso(t));
   S={cliente:'',contato:'',data:iso(t),validade,

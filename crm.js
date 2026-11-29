@@ -626,7 +626,7 @@ function ligar() {
     formLead({ etapa: 'lead', origem: 'Telemetria ANP', cnpj });
     const b = $('crmForm') && $('crmForm').querySelector('[data-a=cnpj]'); if (b) b.click();
   };
-  $('crmProp').addEventListener('click', () => { $('tabProp').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('crmProp').addEventListener('click', () => { $('btnNova').click(); $('tabProp').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   $('btnNova').addEventListener('click', () => { window.crmLeadId = ''; });
   $('viewCrm').addEventListener('click', e => {
     const b = e.target.closest('[data-tipo][data-id]'); if (!b || b.closest('dialog')) return;
