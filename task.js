@@ -1,6 +1,6 @@
 // Módulo TASK: checklist de implantação. Roda para usuários TASK e administradores.
 // Dados: tasks/{id} (cadastros com checklists) e taskTemplates/{id} (modelos de checklist).
-let F, db, perfil, admin = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
+let F, db, perfil, admin = false, podeCriar = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
 // Módulos do TASK (Implantação, TEF/PIX…): configurados em Parâmetros Módulos TASK
 let MODS = window.MODULOS_PADRAO ? JSON.parse(JSON.stringify(window.MODULOS_PADRAO)) : { secoes: [] };
 let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, setorVer = null;
@@ -60,6 +60,9 @@ function ouvirAprovadas() {
 function iniciar() {
   const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
   meusUfs = admin || !papeis.includes('vendedor') ? null : (Array.isArray(perfil.estados) ? perfil.estados : []).map(u => String(u).toUpperCase());
+  // Importar das propostas e + Novo cadastro: só perfis Administrador e TASK
+  podeCriar = !!admin || perfil.papel === 'adm' || perfil.papel === 'task' || papeis.includes('adm') || papeis.includes('task');
+  ['tkNovo', 'tkImportar'].forEach(id => { const b = $(id); if (b) b.hidden = !podeCriar; });
   if (unsubT) unsubT();
   if (unsubM) unsubM();
   if (unsubP) unsubP();
@@ -127,7 +130,7 @@ function desenhar() {
   const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (statusDe(t) !== 'fin' && !pronto(t)) n.prep++; });
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
   const vis = filtrados().sort((a, b) => statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9')));
-  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação no seu cadastro.') : 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".'}</p>`;
+  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação no seu cadastro.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
 }
 // Linha acima dos cards dizendo que a lista está limitada aos Estados de atuação
 function avisoUfs() {
@@ -381,6 +384,7 @@ const iconeDe = t => { t = String(t || '').toLowerCase(); const k = /status/.tes
 window.TK_ICONE = iconeDe;
 const marcaDe = (feitos, total) => !total || !feitos ? '<span class="dgm vazio"></span>' : feitos >= total ? '<span class="dgm ok" title="Completo">✓</span>' : '<span class="dgm parcial" title="Incompleto"></span>';
 function formDados(t) {
+  if (!t && !podeCriar) { msg('Só os perfis Administrador e TASK podem criar um cadastro.'); return; }
   // Card que veio de proposta: abre o Pré TASK (mesma tela do Passo 4), onde tudo é revisado e editado
   if (t && t.propostaId && window.PreTask) {
     if (dlg().open) dlg().close();
@@ -564,6 +568,7 @@ function desenharTemplates(sel) {
 
 /* Importar das propostas aprovadas */
 async function formImportar() {
+  if (!podeCriar) { msg('Só os perfis Administrador e TASK podem importar das propostas.'); return; }
   abrirDlg('importar', 'Importar das propostas', '<p class="hint">Carregando propostas aprovadas…</p>');
   try {
     const qs = await F.getDocs(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')));
@@ -741,6 +746,7 @@ async function cliqueRemover(b, id) {
   catch (er) { b.disabled = false; b.textContent = 'Remover'; msg('Não foi possível remover (' + (er.code || 'erro') + ').'); }
 }
 async function importar(pid, bt) {
+  if (!podeCriar) { dmsg('Só os perfis Administrador e TASK podem importar das propostas.'); return; }
   bt.disabled = true; bt.textContent = 'Importando…';
   try { const n = await criarDaProposta(pid, false); bt.closest('li').remove(); dmsg(n ? `${n.apelido} importado.` : 'Essa proposta já tinha virado cadastro.'); }
   catch (e) { bt.disabled = false; bt.textContent = 'Importar'; dmsg('Não foi possível importar (' + (e.code || 'erro') + ').'); }
