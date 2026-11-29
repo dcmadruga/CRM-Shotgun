@@ -100,11 +100,11 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .pcenf input.erro{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
 .pcen .anpacao{margin-top:0}.pcen .anpbusca{margin:10px 0 0}
 .pcenscroll{overflow-x:auto}
-.pcenfil{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+.pcenfil{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}
 .pcenfil th{text-align:left;font-weight:600;color:var(--muted);padding:6px;border-bottom:1px solid var(--line)}
 .pcenfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .pcenfil input,.pcenfil select{width:100%;font:inherit;font-size:13px;font-weight:400;color:var(--fg)}
-.pcenfil td.cod{width:70px}.pcenfil td.tp{width:110px}.pcenfil td.cn{width:170px}
+.pcenfil td.cod{width:70px}.pcenfil td.tp{width:110px}.pcenfil td.pdv{width:84px}.pcenfil td.pdv input{text-align:center}.pcenfil td.cn{width:170px}
 .pcenfil .del{width:40px;text-align:center}.pcenfil .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .pcenfil td.del button{width:32px;height:32px;min-height:0;padding:0;border-radius:999px;font-size:14px;line-height:1;color:var(--muted)}
 .pcenfil td.del button:hover{color:var(--danger);border-color:var(--danger)}
@@ -1114,9 +1114,9 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="pcen" id="propCentral" hidden><h5>Central <small id="cenRes"></small></h5><div class="pcengrid">
       <label class="pcenf"><span>Nome da Central <b>*</b></span><input id="cenNome" placeholder="Ex.: Central Rapadura" autocomplete="off"></label>
       <div class="pcenf full"><span class="anpacao"><button type="button" id="cenAnp"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar Cliente ANP</button><small>preenche a primeira filial sem CNPJ, ou acrescenta uma filial</small></span><div id="cenAnpBusca" hidden></div></div>
-      <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th><th class="del"><span class="sr">Remover</span></th></tr></thead><tbody id="cenFil"></tbody></table></div>
+      <div class="pcenf full"><span>Filiais</span><div class="pcenscroll"><table class="pcenfil"><thead><tr><th>Filial</th><th>Tipo</th><th title="Quantos PDVs com TEF nesta filial (1 já vem incluso)">PDVs TEF</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th><th class="del"><span class="sr">Remover</span></th></tr></thead><tbody id="cenFil"></tbody></table></div>
         <div class="pcenadd"><button type="button" id="cenAdd">+ Adicionar filial</button><small>opcional nesta etapa: as demais filiais podem ser lançadas aqui ou depois, no Pré TASK</small></div>
-        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK. As licenças e mensalidades da proposta acompanham a quantidade de postos e lojas.</p></div>
+        <p class="pcennote">A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Estes dados já seguem para o Pré TASK. As licenças e mensalidades da proposta acompanham a quantidade de postos e lojas, e os PDVs TEF de cada filial (1 já vem incluso).</p></div>
     </div></div>
   </div></section>
 
@@ -2165,7 +2165,9 @@ const cnpjMsg = h => { $('cnpjMsg').innerHTML=h };
    Razão social, Cidade), igual ao bloco Central do Pré TASK, sem a F100. Fica em S.central e o Pré TASK
    começa com esses dados enquanto ainda não foi salvo. */
 const CEN_MAX=60;
-const cenNova = n => ({cod:'F'+n, tipo:'Posto', cnpj:'', razao:'', cidade:'', uf:''});
+const cenNova = n => ({cod:'F'+n, tipo:'Posto', pdv:1, cnpj:'', razao:'', cidade:'', uf:''});
+// PDVs com TEF da filial (padrão 1; filial antiga sem o campo conta 1)
+const cenPdv = f => { const n=parseInt(f&&f.pdv,10); return n>0?Math.min(n,99):1 };
 const cenCid = f => [f.cidade, f.uf].filter(Boolean).join(' - ');
 function cenGarantir(){
   if(!S.central || typeof S.central!=='object' || Array.isArray(S.central)) S.central={nome:'', filiais:[]};
@@ -2207,6 +2209,7 @@ function renderCentral(){
   if(document.activeElement!==$('cenNome')) $('cenNome').value=C.nome;
   $('cenFil').innerHTML=C.filiais.map((f,i)=>`<tr data-ci="${i}"><td class="cod"><input data-cf="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i+1}"></td>
     <td class="tp"><select data-cf="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto','Loja'].map(o=>`<option${f.tipo===o?' selected':''}>${o}</option>`).join('')}</select></td>
+    <td class="pdv"><input data-cf="pdv" type="number" inputmode="numeric" min="1" max="99" step="1" value="${cenPdv(f)}" aria-label="PDVs com TEF da filial ${i+1}" title="1 PDV já vem incluso; cada PDV a mais vira PDV adicional"></td>
     <td class="cn"><input data-cf="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ da filial ${i+1}"></td>
     <td><input data-cf="razao" placeholder="Vem da consulta do CNPJ" value="${esc(f.razao)}" aria-label="Razão social da filial ${i+1}"></td>
     <td><input data-cf="cidade" placeholder="Cidade - UF" value="${esc(cenCid(f))}" aria-label="Cidade da filial ${i+1}"></td>
@@ -2214,7 +2217,7 @@ function renderCentral(){
   $('cenAdd').disabled=C.filiais.length>=CEN_MAX;
   cenResumo();
 }
-function cenResumo(){ const C=S.central||{filiais:[]}, fs=C.filiais, ok=fs.filter(f=>cnpjOk(f.cnpj)).length, nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length; $('cenRes').textContent=`${nP} posto${nP===1?'':'s'} · ${nL} loja${nL===1?'':'s'} · ${ok} com CNPJ` }
+function cenResumo(){ const C=S.central||{filiais:[]}, fs=C.filiais, ok=fs.filter(f=>cnpjOk(f.cnpj)).length, nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length, nT=fs.filter(f=>f.tipo).reduce((a,f)=>a+cenPdv(f),0); $('cenRes').textContent=`${nP} posto${nP===1?'':'s'} · ${nL} loja${nL===1?'':'s'} · ${nT} PDV${nT===1?'':'s'} TEF · ${ok} com CNPJ` }
 // Razão social e cidade pela consulta do CNPJ (só completa o que estiver vazio ou veio da consulta anterior)
 const cenAuto=new Set();
 async function cenBuscar(i, d){
@@ -2232,7 +2235,8 @@ async function cenBuscar(i, d){
 // Licenças e mensalidades da Central seguem as filiais (nº de postos e de lojas). Item que falta entra do catálogo
 // (com o preço de lá); tipo sem filial sai. O preço unitário não muda: o valor acompanha a quantidade.
 //   Licença Sistema Argo - Posto = postos · Licença Sistema Argo (Loja) = lojas · Biblioteca NFE = postos + lojas · TEF = postos + lojas
-//   Mensalidade Posto = postos · Mensalidade Loja = lojas · Mensalidade TEF = postos + lojas · PDV Móvel não muda
+//   Mensalidade Posto = postos · Mensalidade Loja = lojas · Mensalidade TEF = postos + lojas (1 PDV incluso por filial) · PDV Móvel não muda
+//   Mensalidade TEF - PDV adicional = soma de (PDVs TEF − 1) de cada filial, com o preço do catálogo
 const CEN_REGRAS={
   lic:{cat:'catLic', regras:[['licença sistema argo - posto','Posto'],['licença sistema argo (loja)','Loja'],['licença biblioteca nfe','Todos'],['licença e implantação de tef','Todos']]},
   men:{cat:'catMen', regras:[['mensalidade sistema argo - posto','Posto'],['mensalidade sistema argo - loja','Loja'],['mensalidade tef','Todos']]},
@@ -2246,7 +2250,7 @@ function cenMensalidades(){
     if(!Array.isArray(S[k])) return;
     const L=S[k]; let mudou=false, ult=-1; // item que entra fica logo depois do anterior da regra
     regras.forEach(([ini,tp])=>{
-      const n = tp==='Posto' ? nP : tp==='Loja' ? nL : nP+nL, de=r=>String(r&&r.desc||'').trim().toLowerCase().startsWith(ini);
+      const n = tp==='Posto' ? nP : tp==='Loja' ? nL : nP+nL, de = ini==='mensalidade tef' ? ehTef : r=>String(r&&r.desc||'').trim().toLowerCase().startsWith(ini);
       let i=L.findIndex(de);
       if(n>0){
         if(i<0){ const c=(CFG[cat]||[]).find(de); if(!c) return; const {padrao,id,...o}=clone(c); i=ult>=0?ult+1:0; L.splice(i,0,o); mudou=true }
@@ -2254,6 +2258,14 @@ function cenMensalidades(){
         ult=i;
       } else if(i>=0){ L.splice(i,1); mudou=true }
     });
+    if(k==='men'){ // PDVs TEF além do 1º de cada filial viram "Mensalidade TEF - PDV adicional", logo abaixo da TEF
+      const extra=fs.filter(f=>f.tipo==='Posto'||f.tipo==='Loja').reduce((a,f)=>a+cenPdv(f)-1,0);
+      let i=L.findIndex(ehPdvAdic);
+      if(extra>0){
+        if(i<0){ const c=(CFG.catMen||[]).find(ehPdvAdic); const {padrao,id,...o}=c?clone(c):PDV_ADIC_ITEM(); const t=L.findIndex(ehTef); i=t>=0?t+1:L.length; L.splice(i,0,o); mudou=true }
+        if(String(L[i].qty)!==String(extra)){ L[i].qty=String(extra); mudou=true }
+      } else if(i>=0){ L.splice(i,1); mudou=true }
+    }
     if(mudou){ renderItems(k); mudaram.push(k==='lic'?'Licenças':'mensalidades') }
   });
   if(!mudaram.length) return;
@@ -2297,10 +2309,12 @@ $('cenFil').addEventListener('input',e=>{
   else if(k==='cidade'){ const m=el.value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade=(m&&m[1]||'').trim(); f.uf=(m&&m[2]||'').toUpperCase() }
   else if(k==='razao'){ f.razao=el.value; cenAuto.delete(i); if(!i) cenSugerirNome() }
   else if(k==='cod'){ f.cod=el.value.trim()||('F'+(i+1)) }
+  else if(k==='pdv'){ if(el.value==='') return; f.pdv=cenPdv({pdv:el.value}) }
   else f[k]=el.value;
-  save(); cenResumo(); if(k==='tipo') cenMensalidades();
+  save(); cenResumo(); if(k==='tipo'||k==='pdv') cenMensalidades();
 });
-$('cenFil').addEventListener('change',e=>{ if(e.target.matches('select[data-cf]')) e.target.dispatchEvent(new Event('input',{bubbles:true})) });
+$('cenFil').addEventListener('change',e=>{ if(e.target.matches('select[data-cf]')) e.target.dispatchEvent(new Event('input',{bubbles:true}));
+  if(e.target.matches('[data-cf="pdv"]')){ const i=+e.target.closest('tr').dataset.ci, f=cenGarantir().filiais[i]; if(f){ f.pdv=cenPdv({pdv:e.target.value}); e.target.value=f.pdv; save(); cenResumo(); cenMensalidades() } } });
 // Pesquisar Cliente ANP: preenche a primeira filial sem CNPJ; com todas preenchidas, acrescenta uma filial
 $('cenAnp').addEventListener('click',()=>{
   if(!window.anpPesquisa) return;
