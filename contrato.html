@@ -425,6 +425,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 <input type="file" id="arqSelfie" accept="image/*" capture="user" hidden>
 
 <script src="firebase-config.js"></script>
+<script src="obrigatorio.js"></script>
 <script src="lib/qrcode.js"></script>
 <script type="module">
 /* Aceite do contrato em etapas: Identificação → Documentos → Contrato → Selfie → Aceite.
@@ -622,11 +623,13 @@ function validar(n, quieto){
   if(n===1){
     const nome=$('iNome').value.trim(), cpf=$('iCpf').value, cargo=$('iCargo').value.trim(), email=$('iEmail').value.trim(), fone=$('iFone').value;
     if(!quieto){ $('iNome').classList.toggle('bad',!nomeCompleto(nome)); $('iCpf').classList.toggle('bad',!cpfOk(cpf)); $('iCargo').classList.toggle('bad',!cargo); $('iEmail').classList.toggle('bad',!emailOk(email)); $('iFone').classList.toggle('bad',!!dig(fone)&&foneDig(fone).length<10) }
-    if(!nomeCompleto(nome)) return msg('m1','Informe o nome completo do representante.');
-    if(!cpfOk(cpf)) return msg('m1','Confira o CPF.');
-    if(!cargo) return msg('m1','Informe o cargo.');
-    if(!emailOk(email)) return msg('m1','Confira o e-mail.');
-    if(dig(fone)&&foneDig(fone).length<10) return msg('m1','Confira o telefone, com DDD.');
+    // Leva o cursor ao campo e escreve embaixo dele o que falta (só quando a pessoa tocou em continuar)
+    const falta=(id,t,nota)=>{ if(!quieto&&window.sgFalta) sgFalta(id,{msg:nota}); return msg('m1',t) };
+    if(!nomeCompleto(nome)) return falta('iNome','Informe o nome completo do representante.',nome?'Digite o nome completo (nome e sobrenome).':'Falta preencher: nome completo.');
+    if(!cpfOk(cpf)) return falta('iCpf','Confira o CPF.',dig(cpf)?'Confira o CPF.':'Falta preencher: CPF.');
+    if(!cargo) return falta('iCargo','Informe o cargo.','Falta preencher: cargo.');
+    if(!emailOk(email)) return falta('iEmail','Confira o e-mail.',email?'Confira o e-mail.':'Falta preencher: e-mail.');
+    if(dig(fone)&&foneDig(fone).length<10) return falta('iFone','Confira o telefone, com DDD.','Confira o telefone, com DDD.');
     return msg('m1','');
   }
   if(n===2){
@@ -1025,7 +1028,7 @@ $('dWa').addEventListener('click',()=>abrirWa(vendNum(), `Olá ${P.vendedor}! Te
 $('dForm').addEventListener('submit',async e=>{
   e.preventDefault(); const nome=$('dNome').value.trim(), texto=$('dTexto').value.trim();
   $('dNome').classList.toggle('bad',!nome); $('dTexto').classList.toggle('bad',!texto);
-  if(!nome||!texto){ $('dMsg').textContent='Informe seu nome e escreva a dúvida.'; return }
+  if(!nome||!texto){ $('dMsg').textContent='Informe seu nome e escreva a dúvida.'; if(window.sgFalta) sgFalta(!nome?'dNome':'dTexto'); return }
   const b=$('dEnviar'); b.disabled=true; $('dMsg').textContent='Enviando…';
   try{ await F.addDoc(F.collection(db,'propostas',id,'duvidas'),{nome:nome.slice(0,120), texto:('[Contrato] '+texto).slice(0,2000), em:F.serverTimestamp()});
     await F.updateDoc(ref,{duvidaEm:F.serverTimestamp(), duvidaN:F.increment(1)}); $('dForm').hidden=true; $('dOk').hidden=false }
