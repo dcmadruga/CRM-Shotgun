@@ -360,7 +360,10 @@ async function iniciar() {
     }
     fb.gerente = !fb.admin && !fb.task && !!fb.revenda && fb.revenda.gerente === user.uid;
     body.classList.toggle('is-gerente', fb.gerente);
-    { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
+    { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || '';
+      // Bandeiras dos estados que a revenda atende (cadastro em Administração → Revendas)
+      const cu = $('cfgRevUfs'); if (cu) { cu.hidden = !fb.revenda; const es = Array.isArray(fb.revenda?.estados) ? fb.revenda.estados.filter(uf => /^[A-Z]{2}$/.test(uf)).slice().sort() : [];
+        cu.innerHTML = es.length ? `<span class="rot">${es.length === 1 ? 'Estado atendido' : 'Estados atendidos'} pela ${esc(fb.revenda.nome || 'revenda')}</span>` + es.map(uf => `<span class="revufchip" title="${uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('') : '<span class="rot">Nenhum estado de atuação marcado para a revenda.</span>'; } const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
     if (fb.task) {
       box.hidden = true; body.classList.remove('locked');
       mostrarUsuario();
