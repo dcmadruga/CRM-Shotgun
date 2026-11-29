@@ -513,6 +513,11 @@ table.users{min-width:640px}
 .pmini[aria-pressed="true"]{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
 .pmini .pill{justify-self:start;font-size:10px}
 .pcol .vazio{font-size:12px;color:var(--muted);padding:4px}
+/* Card compacto do quadro: nome em uma linha, nº e Posto/Central, vendedor em linha própria; o status aparece só no card tocado (selecionado) */
+.pmini{grid-template-columns:minmax(0,1fr);min-width:0;padding:6px 8px}
+.pmini b,.pmini .pvend{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.pmini .pvend{font-style:italic}
+.pmini:not([aria-pressed="true"]) .pill{display:none}
 /* Telemetria */
 .telefiltro{max-width:280px}.telefiltro[hidden]{display:none}#teleCid{min-width:220px}
 .teleembreve{border:1px dashed var(--line);border-radius:10px;padding:18px;background:var(--field);display:grid;gap:6px;justify-items:start}

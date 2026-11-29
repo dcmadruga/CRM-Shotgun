@@ -789,7 +789,7 @@ async function iniciar() {
   function desenharQuadro(vis) {
     $('pBoard').innerHTML = COLS.map((t, ci) => {
       const cs = vis.filter(p => passoAtual(p) === ci);
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b>${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}${fb.admin && p.vendedor ? ' · ' + esc(p.vendedor) : ''}</small>${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b title="${esc(p.cliente)}">${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
     }).join('');
   }
   function aplicarModo2() { $('pModoQuadro').setAttribute('aria-pressed', String(modoQuadro)); $('pModoLista').setAttribute('aria-pressed', String(!modoQuadro)); $('pBoard').hidden = !modoQuadro; }
