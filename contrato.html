@@ -34,7 +34,7 @@ svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-wid
 header{background:var(--ink);color:var(--ink-fg);position:relative;overflow:hidden}
 header::after{content:"";position:absolute;right:-40px;top:-30px;width:2px;height:180px;background:var(--accent);opacity:.55;transform:rotate(25deg);box-shadow:-18px 0 0 rgba(255,106,0,.25)}
 header .wrap{display:flex;align-items:center;gap:12px;padding-block:14px;padding-top:max(14px,env(safe-area-inset-top,0px));position:relative;z-index:1}
-header img{width:40px;height:40px;border-radius:8px}
+header img{width:40px;height:40px;border-radius:8px;object-fit:contain}header img{flex:none}header img.marca-larga{width:auto;max-width:150px}@media(max-width:520px){header img.marca-larga{max-width:96px;height:auto;max-height:36px}}
 header .ht{flex:1;min-width:0}
 header h1{font-weight:600;font-size:17px;margin:0;line-height:1.3;text-wrap:balance}
 header p{margin:0;font-size:12.5px;opacity:.75}
@@ -242,7 +242,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 </style>
 </head><body>
 <header><div class="wrap">
-  <img src="icons/argo-192.png" alt="Argo">
+  <img src="icons/argo-192.png" alt="Argo Sistemas" data-marca style="visibility:hidden"><script src="marca-cliente.js"></script>
   <div class="ht"><h1 id="hTit">Contrato Argo</h1><p id="sub">Carregando…</p></div>
   <button type="button" class="tema" id="btnTema" aria-label="Trocar tema claro ou escuro" title="Tema claro / escuro">
     <svg class="ic sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
