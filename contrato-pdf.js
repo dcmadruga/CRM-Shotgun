@@ -39,18 +39,27 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   });
 
   if (aceite) {
-    ensure(46); y += 8;
-    doc.setDrawColor(31, 122, 70); doc.setLineWidth(0.5); doc.setFillColor(240, 248, 243);
-    doc.roundedRect(M, y, LW, 34, 2, 2, 'FD');
-    doc.setTextColor(31, 122, 70); font('bold', 10.5); doc.text('ACEITE ELETRÔNICO', M + 5, y + 7);
-    doc.setTextColor(...txt); font('normal', 9.4);
+    // Aceite em etapas (ctAceite): acrescenta documento, selfie, IP, local e o hash de integridade
+    const r = aceite.reg;
     const al = [
       `Contrato aceito por ${safe(aceite.nome)}${aceite.cargo ? ' (' + safe(aceite.cargo) + ')' : ''}, CPF ${safe(aceite.cpf || '')},`,
       `em nome de ${safe(aceite.cliente || 'CONTRATANTE')}, em ${safe(aceite.em)},`,
       'pelo link enviado pela Argo, marcando a confirmação de leitura e concordância com todas as cláusulas.'
     ];
-    al.forEach((l, i) => doc.text(doc.splitTextToSize(l, LW - 10), M + 5, y + 14 + i * 5.4));
-    y += 38;
+    if (r) {
+      al.push(`Comprovações: ${safe(r.documento && r.documento.tipo || 'documento')}, selfie${r.selfie && r.selfie.provaDeVida ? ' com prova de vida' : ''} e assinatura digital (${safe(r.assinatura)}).`);
+      al.push(`IP ${safe(r.ip || 'não identificado')}${r.local ? ' · ' + safe(r.local) : ''}${r.geo ? ' · GPS ' + r.geo.lat + ', ' + r.geo.lng : ''}.`);
+      al.push(`Hash de integridade (SHA-256): ${safe(r.hash)}`);
+    }
+    font('normal', 9.4);
+    const ls = al.map(l => doc.splitTextToSize(l, LW - 10)), alt = 14 + ls.reduce((a, l) => a + l.length * 4.6 + 0.8, 0);
+    ensure(alt + 12); y += 8;
+    doc.setDrawColor(31, 122, 70); doc.setLineWidth(0.5); doc.setFillColor(240, 248, 243);
+    doc.roundedRect(M, y, LW, alt, 2, 2, 'FD');
+    doc.setTextColor(31, 122, 70); font('bold', 10.5); doc.text('ACEITE ELETRÔNICO', M + 5, y + 7);
+    doc.setTextColor(...txt); font('normal', 9.4);
+    let yy = y + 14; ls.forEach(l => { doc.text(l, M + 5, yy); yy += l.length * 4.6 + 0.8; });
+    y += alt + 4;
   } else {
     ensure(20); y += 6;
     font('italic', 8.8); doc.setTextColor(90, 90, 90);

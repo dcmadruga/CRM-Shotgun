@@ -1,246 +1,994 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Contrato Argo</title>
-<meta name="theme-color" content="#17180f">
+<meta name="theme-color" content="#161616">
 <link rel="icon" href="icons/argo-192.png">
+<script>/* Tema: escuro é o inicial (identidade Shotgun); a escolha fica no aparelho */try{document.documentElement.dataset.theme=localStorage.getItem('sg-tema')=='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Dancing+Script:wght@600&display=swap">
 <style>
+/* Visual Shotgun (tokens de tema.css / shotgun-tokens.css); o cabeçalho mostra a marca Argo, que é quem assina o contrato */
 :root{
-  --bg:#f4f2f6; --surface:#ffffff; --fg:#1d1a22; --muted:#6b6475; --line:#e3dfe8;
-  --ink:#17180f; --ink-fg:#f6f4f8; --accent:#cb2da0; --purple:#7030a0; --field:#fbfafc; --danger:#b42335; --on-accent:#fff; --on-purple:#fff;
-  --display:"Poppins",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; color-scheme:light;
+  --sg-laranja:#FF6A00; --sg-preto:#101010; --sg-gelo:#F5F5F5; --sg-chumbo:#2E2E2E;
+  --font:"Montserrat",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --assin:"Dancing Script","Segoe Script","Brush Script MT",cursive;
+  --raio-sm:8px; --raio:12px; --raio-lg:16px; --mov:180ms; --ease:cubic-bezier(.2,.7,.2,1);
+  color-scheme:dark;
+  --bg:#101010; --surface:#1C1C1C; --surface-2:#242424; --field:#151515; --fg:#F5F5F5; --muted:#9E9E9E; --line:#2E2E2E;
+  --ink:#161616; --ink-fg:#F5F5F5; --accent:#FF6A00; --accent-hover:#FF7F24; --accent-fg:#101010; --accent-text:#FF8A3D; --accent-soft:rgba(255,106,0,.14);
+  --danger:#EF4444; --danger-soft:rgba(239,68,68,.12); --ok-text:#22C55E; --ok-soft:rgba(34,197,94,.14); --warn-text:#F3B45C; --warn-soft:rgba(243,180,92,.14);
+  --sombra:0 1px 2px rgba(0,0,0,.4),0 12px 32px rgba(0,0,0,.35); --papel:#FFFFFF; --papel-fg:#1D1D1D;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#141218; --surface:#1d1a23; --fg:#ece8f1; --muted:#a39bb0; --line:#322d3a;
-  --ink:#0b0b08; --accent:#e04bb5; --purple:#a874d6; --field:#17151c; --danger:#f0697a; --on-accent:#1a0f17; --on-purple:#140f1a; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#141218; --surface:#1d1a23; --fg:#ece8f1; --muted:#a39bb0; --line:#322d3a;
-  --ink:#0b0b08; --accent:#e04bb5; --purple:#a874d6; --field:#17151c; --danger:#f0697a; --on-accent:#1a0f17; --on-purple:#140f1a; color-scheme:dark}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#F5F5F5; --surface:#FFFFFF; --surface-2:#FAFAFA; --field:#FFFFFF; --fg:#2E2E2E; --muted:#5E5E5E; --line:#E2E2E2;
+  --ink:#2E2E2E; --ink-fg:#F5F5F5; --accent-text:#B84A00; --accent-soft:#FFF1E6;
+  --danger:#DC2626; --danger-soft:#FDECEC; --ok-text:#15803D; --ok-soft:#E8F8EE; --warn-text:#9A5300; --warn-soft:#FDF0D5;
+  --sombra:0 1px 2px rgba(16,16,16,.06),0 12px 32px rgba(16,16,16,.08);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.45}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5}
 [hidden]{display:none!important}
-#dlgDuvida{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(520px,calc(100vw - 32px));background:var(--surface);color:var(--fg)}
-#dlgDuvida::backdrop{background:rgba(0,0,0,.5)}
-#dlgDuvida h2{font-family:var(--display);font-size:18px;margin:0 0 4px}
-#dlgDuvida .dsub{margin:0 0 14px;color:var(--muted);font-size:14px}
-#dlgDuvida label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:13px;color:var(--muted);font-weight:600}
-#dlgDuvida input,#dlgDuvida textarea{font:inherit;font-size:15px;font-weight:400;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical}
-#dlgDuvida .bad{border-color:var(--danger)}
-#dlgDuvida .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
-.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-header{background:var(--ink);color:var(--ink-fg)}
-header .wrap{display:flex;align-items:center;gap:14px;padding-block:16px;padding-top:max(16px,env(safe-area-inset-top,0px))}
-header img{width:44px;height:44px}
-header h1{font-family:var(--display);font-weight:600;font-size:19px;margin:0;text-wrap:balance}
-header p{margin:0;font-size:13px;opacity:.75}
-main{display:flex;flex-direction:column;gap:18px;padding-block:20px 40px}
-.intro{margin:0}
-.sec{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.sec>h2{margin:0;background:var(--accent);color:var(--on-accent);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px}
-.body{padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--ink);color:var(--ink-fg);position:relative;overflow:hidden}
+header::after{content:"";position:absolute;right:-40px;top:-30px;width:2px;height:180px;background:var(--accent);opacity:.55;transform:rotate(25deg);box-shadow:-18px 0 0 rgba(255,106,0,.25)}
+header .wrap{display:flex;align-items:center;gap:12px;padding-block:14px;padding-top:max(14px,env(safe-area-inset-top,0px));position:relative;z-index:1}
+header img{width:40px;height:40px;border-radius:8px}
+header .ht{flex:1;min-width:0}
+header h1{font-weight:600;font-size:17px;margin:0;line-height:1.3;text-wrap:balance}
+header p{margin:0;font-size:12.5px;opacity:.75}
+.tema{background:transparent;border:1px solid rgba(255,255,255,.14);color:var(--ink-fg);width:40px;height:40px;border-radius:999px;display:grid;place-items:center;padding:0;cursor:pointer}
+.tema .sol{display:none}:root[data-theme="dark"] .tema .sol{display:block}:root[data-theme="dark"] .tema .lua{display:none}
+main{display:flex;flex-direction:column;gap:16px;padding-block:20px 48px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);box-shadow:var(--sombra)}
+.warn{background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 40%,var(--line));color:var(--fg);border-radius:var(--raio);padding:14px 16px}
+/* Etapas */
+.passos{display:grid;grid-template-columns:repeat(5,1fr);border-bottom:1px solid var(--line)}
+.passos button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:10px 6px;font-size:13.5px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer;transition:color var(--mov),border-color var(--mov),background-color var(--mov)}
+.passos button[aria-current="step"]{color:var(--fg);border-bottom-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.passos button.feito{color:var(--fg)}
+.passos button.feito .ic{color:var(--ok-text)}
+.passos button:disabled{opacity:.45;cursor:not-allowed}
+.passos button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--raio-sm)}
+.painel{padding:24px}
+.painel h2{display:flex;align-items:center;gap:10px;margin:0;font-size:19px;font-weight:600}
+.painel h2 .ic{color:var(--accent-text);width:20px;height:20px}
+.painel .sub{margin:4px 0 18px;color:var(--muted);font-size:14px}
+.painel h3{font-size:15px;font-weight:600;margin:22px 0 4px;display:flex;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .full{grid-column:1/-1}
-label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em;min-width:0}
-label b{color:var(--danger);font-weight:600}
-input,select,textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:4px;padding:9px 10px;width:100%;min-width:0}
-textarea{min-height:80px;resize:vertical}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
-input[readonly]{opacity:.8}
-.bad{border-color:var(--danger)}
-.err{color:var(--danger);font-size:12px;font-weight:500;min-height:0}
-.radios{display:flex;gap:16px;padding-top:6px;font-size:15px;font-weight:500;color:var(--fg)}
-.radios label{flex-direction:row;align-items:center;gap:6px;font-size:15px;color:var(--fg)}
-.radios input{width:auto}
-button{font:inherit;font-weight:600;border-radius:4px;padding:12px 18px;border:1px solid var(--purple);background:var(--purple);color:var(--on-purple);font-size:16px;cursor:pointer}
-.send{display:flex;flex-direction:column;gap:8px}
-.hint{color:var(--muted);font-size:13px;margin:0}
-#msg{font-weight:500}
-.done{background:color-mix(in srgb,var(--purple) 7%,var(--surface));border:1px solid color-mix(in srgb,var(--purple) 45%,var(--line));border-radius:6px;padding:14px}
-.resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:14px}
-.resumo div{background:var(--field);border:1px solid var(--line);border-radius:4px;padding:10px}
-.resumo small{display:block;font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.02em}
-.resumo strong{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-button.sec2{background:var(--surface);color:var(--purple)}
-.check{flex-direction:row;align-items:flex-start;gap:8px;font-size:14px;color:var(--fg);font-weight:500}
-.check input{width:auto;margin-top:3px}
-.ok{background:color-mix(in srgb,#1f7a46 8%,var(--surface));border:1px solid color-mix(in srgb,#1f7a46 55%,var(--line));border-radius:6px;padding:14px}
-.warn{background:color-mix(in srgb,var(--danger) 7%,var(--surface));border:1px solid color-mix(in srgb,var(--danger) 45%,var(--line));border-radius:6px;padding:14px}
-.contrato{padding:14px 16px;max-height:60vh;overflow:auto;background:var(--field);border-top:1px solid var(--line);font-size:14px;line-height:1.55}
-.contrato p{margin:0 0 8px;white-space:pre-wrap}
-.contrato h3{font-family:var(--display);font-size:14px;font-weight:600;margin:14px 0 6px}
-.contrato h3:first-child{margin-top:0}
-::selection{background:color-mix(in srgb,var(--purple) 30%,transparent)}
-input[type=checkbox],input[type=radio]{accent-color:var(--purple)}
-a:focus-visible{outline:2px solid var(--purple);outline-offset:2px;border-radius:2px}
-button{transition:background-color .15s,border-color .15s,filter .15s,transform .1s}
-button:not(:disabled):hover{filter:brightness(1.08)}
-button.sec2:not(:disabled):hover,button.busca:not(:disabled):hover{filter:none;background:color-mix(in srgb,var(--purple) 6%,var(--surface))}
-button:not(:disabled):active{transform:translateY(1px)}
-button:disabled{opacity:.6;cursor:not-allowed}
-input[type=file]{padding:6px;font-size:14px;color:var(--muted);cursor:pointer}
-input[type=file]::file-selector-button{font:inherit;font-weight:600;margin-right:10px;padding:7px 14px;border:1px solid var(--purple);border-radius:4px;background:var(--surface);color:var(--purple);cursor:pointer;transition:background-color .15s}
-input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--purple) 6%,var(--surface))}
-@media (prefers-reduced-motion:reduce){button,input[type=file]::file-selector-button{transition:none}}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+label.f b{color:var(--danger)}
+input,textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:var(--raio-sm);padding:11px 12px;width:100%;min-width:0;transition:border-color var(--mov)}
+input[readonly]{background:var(--surface-2);color:var(--muted)}
+input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.bad{border-color:var(--danger)!important}
+.info{display:flex;gap:10px;align-items:flex-start;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:10px 12px;font-size:12.5px;color:var(--muted);margin-top:16px}
+.info .ic{width:16px;height:16px;margin-top:2px}
+.info b{color:var(--fg);font-weight:600}
+.acoes{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px;flex-wrap:wrap}
+.acoes .dir{display:flex;gap:10px;margin-left:auto}
+button.b{font:inherit;font-weight:600;font-size:15px;min-height:44px;border-radius:var(--raio);padding:10px 18px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background-color var(--mov),border-color var(--mov),opacity var(--mov),transform .1s}
+button.b:not(:disabled):hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+button.b.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.b.pri:not(:disabled):hover{background:var(--accent-hover)}
+button.b:not(:disabled):active{transform:translateY(1px)}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button.b:focus-visible,button.lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.lnk{all:unset;cursor:pointer;color:var(--accent-text);font-weight:600;font-size:13.5px;border-radius:4px}
+button.lnk:hover{text-decoration:underline}
+.msg{font-size:13.5px;font-weight:600;color:var(--danger);margin:12px 0 0}
+.msg:empty{display:none}
+.msg.neutro{color:var(--muted)}
+/* Documentos */
+.opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.opc{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);border-radius:var(--raio);padding:14px 16px;background:var(--surface);display:flex;flex-direction:column;gap:4px;transition:border-color var(--mov),background-color var(--mov)}
+.opc strong{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.opc span{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.opc span .ic{width:14px;height:14px}
+.opc[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.opc[aria-checked="true"] strong .ic{color:var(--accent-text)}
+.opc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.lado{border:1px dashed var(--line);border-radius:var(--raio);padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--surface-2);min-width:0}
+.lado.ok{border-style:solid;border-color:color-mix(in srgb,var(--ok-text) 55%,var(--line))}
+.lado .lt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:14px}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--surface);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.st.ok{background:var(--ok-soft);color:var(--ok-text);border-color:transparent}
+.st.av{background:var(--warn-soft);color:var(--warn-text);border-color:transparent}
+.st .ic{width:13px;height:13px}
+.prev{aspect-ratio:1.58;border-radius:var(--raio-sm);background:var(--field);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;color:var(--muted);font-size:12.5px;text-align:center;padding:6px}
+.prev img,.prev canvas{width:100%;height:100%;object-fit:contain;display:block}
+.prev.pdf{aspect-ratio:.75;max-height:260px}
+.lado .bts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lado .bts .b{font-size:13.5px;padding:8px 6px;white-space:nowrap;gap:6px}
+.aviso{font-size:12.5px;color:var(--warn-text);margin:0}
+.aviso:empty{display:none}
+.drop{border:1px dashed var(--line);border-radius:var(--raio);padding:24px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--surface-2);color:var(--muted);font-size:14px;transition:border-color var(--mov),background-color var(--mov)}
+.drop.sobre{border-color:var(--accent);background:var(--accent-soft)}
+.drop .ic{width:28px;height:28px}
+.drop small{font-size:11.5px}
+.arq{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:var(--raio);padding:12px;background:var(--surface-2)}
+.arq .mini{width:84px;flex:none;aspect-ratio:.75;border-radius:6px;overflow:hidden;background:var(--papel);border:1px solid var(--line);display:grid;place-items:center;color:#5E5E5E}
+.arq .mini img,.arq .mini canvas{width:100%;height:100%;object-fit:cover;display:block}
+.arq .mini .ic{width:28px;height:28px}
+.arq .ad{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.arq .ad strong{color:var(--fg);font-size:14px;font-weight:600;overflow-wrap:anywhere}
+/* Contrato */
+.doc{border:1px solid var(--line);border-radius:var(--raio);overflow:hidden}
+.doc .dbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.doc .dbar span{display:flex;align-items:center;gap:6px}
+.doc .dbar .ic{width:15px;height:15px}
+.texto{background:var(--papel);color:var(--papel-fg);padding:24px 28px;max-height:58vh;overflow:auto;font-size:14px;line-height:1.65;text-align:justify}
+.texto p{margin:0 0 10px;white-space:pre-wrap}
+.texto h3{font-size:14px;font-weight:700;margin:16px 0 8px;text-align:center;text-decoration:underline;display:block}
+.texto h3:first-child{margin-top:0}
+.texto:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Selfie */
+.selfie{border:1px solid var(--line);border-radius:var(--raio);overflow:hidden}
+.selfie .dbar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.selfie .dbar .ic{width:15px;height:15px}
+.sfcorpo{padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.ou{display:flex;align-items:center;gap:10px;width:100%;font-size:11px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
+.qr{background:#fff;padding:14px;border-radius:var(--raio);border:1px solid var(--line);width:220px;height:220px;display:grid;place-items:center}
+.qr svg,.qr img{width:100%;height:100%}
+.aguarda{display:flex;align-items:center;gap:8px;color:var(--fg);font-size:14px}
+.spin{width:16px;height:16px;border:2px solid color-mix(in srgb,var(--accent) 30%,transparent);border-top-color:var(--accent);border-radius:50%;animation:gira .8s linear infinite;flex:none}
+@keyframes gira{to{transform:rotate(360deg)}}
+.cam{position:relative;width:min(280px,100%);aspect-ratio:1;border-radius:var(--raio-lg);overflow:hidden;background:#000}
+.cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}
+.cam video{transform:scaleX(-1)}
+.cam .oval{position:absolute;left:16%;right:16%;top:8%;bottom:8%;border-radius:50%;border:3px dashed rgba(255,255,255,.7);box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none;transition:border-color var(--mov)}
+.cam.piscar .oval{border:3px solid var(--accent)}
+.cam.pronto .oval{border:3px solid #22C55E}
+.cam .vazio{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:13px;padding:20px}
+.guia{min-height:22px;font-size:14px;font-weight:600;margin:0}
+.sfbts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.porque{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:12px 14px;font-size:12.5px;color:var(--muted);margin-top:16px}
+.porque b{display:block;color:var(--fg);font-size:13px;margin-bottom:2px}
+/* Aceite */
+.termo{background:var(--field);border:1px solid var(--line);border-radius:var(--raio);padding:16px 18px;max-height:300px;overflow:auto;font-size:13.5px;line-height:1.6;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+.prova{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:10px 14px;font-size:12.5px;color:var(--muted);margin-top:12px;display:grid;gap:3px}
+.prova b{color:var(--fg);font-weight:600}
+.bloco{border:1px solid var(--line);border-radius:var(--raio);padding:16px;margin-top:16px}
+.bloco h3{margin:0 0 4px}
+.bloco .sub{margin:0 0 10px;font-size:12.5px}
+.assin{margin-top:12px;border:1px dashed var(--line);border-radius:var(--raio-sm);padding:14px 16px 10px;text-align:center;background:var(--papel);color:#1b2b4a}
+.assin .nome{font-family:var(--assin);font-size:34px;line-height:1.2;min-height:42px;overflow-wrap:anywhere}
+.assin hr{border:0;border-top:1px solid #c9cdd6;width:80%;margin:4px auto}
+.assin small{font-size:11px;color:#6b7280}
+.chk{display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-size:14px}
+.chk input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--accent)}
+/* Sucesso */
+.fim{padding:40px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+.fim .selo{width:76px;height:76px;border-radius:50%;background:var(--ok-soft);color:var(--ok-text);display:grid;place-items:center}
+.fim .selo .ic{width:40px;height:40px}
+.fim h2{margin:0;font-size:22px;font-weight:600;text-wrap:balance}
+.fim p{margin:0;color:var(--muted);font-size:14px;max-width:560px}
+.hash{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;width:min(520px,100%);text-align:left}
+.hash small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600}
+.hash small .ic{width:14px;height:14px}
+.hash code{display:block;margin-top:6px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere;color:var(--fg)}
+.fim .col{display:flex;flex-direction:column;gap:10px;width:min(420px,100%)}
+.fim .col .b{width:100%}
+.fim .nota{font-size:12.5px}
+#vistaCt{margin-top:4px}
+.duv{display:flex;justify-content:center;gap:6px;align-items:center;font-size:13px;color:var(--muted);flex-wrap:wrap}
+/* Diálogos */
+dialog{border:1px solid var(--line);border-radius:var(--raio-lg);padding:20px;width:min(520px,calc(100vw - 32px));background:var(--surface);color:var(--fg);box-shadow:var(--sombra)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{font-size:18px;font-weight:600;margin:0 0 4px}
+dialog .dsub{margin:0 0 14px;color:var(--muted);font-size:14px}
+dialog label.f{margin-bottom:12px}
+dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+#dlgCam{width:min(640px,calc(100vw - 24px));padding:16px}
+.camdoc{position:relative;background:#000;border-radius:var(--raio);overflow:hidden;aspect-ratio:4/3}
+.camdoc video{width:100%;height:100%;object-fit:cover;display:block}
+.camdoc .moldura{position:absolute;left:8%;right:8%;top:50%;aspect-ratio:1.58;transform:translateY(-50%);border:2px solid rgba(255,255,255,.85);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
+@media (max-width:640px){
+  .painel{padding:18px 16px}
+  .grid,.opcoes{grid-template-columns:1fr}
+  .opcoes{grid-template-columns:1fr 1fr}
+  .opc{padding:12px}
+  .lados{grid-template-columns:1fr}
+  .passos button{flex-direction:column;gap:4px;font-size:11px;min-height:58px;padding:8px 2px}
+  .passos button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .texto{padding:18px 16px;font-size:13.5px;text-align:left}
+  .acoes .b{flex:1}
+  .acoes .dir{width:100%}
+  .acoes .dir .b{flex:1}
+  .fim{padding:32px 16px}
+}
+@media (max-width:480px){.passos button:not([aria-current]) span{display:none}.passos button[aria-current]{font-size:11.5px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:1.5s!important}}
+@media print{header,.passos,.acoes,.duv,.doc .dbar{display:none!important}.texto{max-height:none;overflow:visible}}
 </style>
 </head><body>
 <header><div class="wrap">
   <img src="icons/argo-192.png" alt="Argo">
-  <div><h1 id="hTit">Contrato Argo</h1><p id="sub">Carregando…</p></div>
+  <div class="ht"><h1 id="hTit">Contrato Argo</h1><p id="sub">Carregando…</p></div>
+  <button type="button" class="tema" id="btnTema" aria-label="Trocar tema claro ou escuro" title="Tema claro / escuro">
+    <svg class="ic sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    <svg class="ic lua" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+  </button>
 </div></header>
 
 <div class="wrap"><main>
   <p id="carregando">Carregando o contrato…</p>
   <div class="warn" id="erro" hidden></div>
 
-  <div id="conteudo" hidden style="display:flex;flex-direction:column;gap:18px">
-    <section class="sec"><h2 id="tit">Contrato</h2>
-      <div class="body"><p class="hint full">Leia o contrato abaixo. Se preferir, abra a versão em PDF.</p>
-        <div class="row full"><button type="button" class="sec2" id="btnVer">Ver contrato em PDF</button></div></div>
-      <div class="contrato" id="texto" tabindex="0" aria-label="Texto do contrato"></div>
+  <!-- Assistente de aceite -->
+  <div class="card" id="assistente" hidden>
+    <nav class="passos" id="passos" aria-label="Etapas do aceite"></nav>
+
+    <!-- 1. Identificação -->
+    <section class="painel" data-p="1" aria-labelledby="t1">
+      <h2 id="t1"><span data-i="user"></span>Seus dados</h2>
+      <p class="sub">Confira os dados de quem vai aceitar o contrato em nome da empresa. Corrija o que for preciso.</p>
+      <div class="grid">
+        <label class="f"><span>Empresa contratante</span><input id="iEmpresa" readonly></label>
+        <label class="f"><span>CNPJ / CPF da empresa</span><input id="iDoc" readonly></label>
+        <label class="f full"><span>Nome completo do representante <b>*</b></span><input id="iNome" autocomplete="name" maxlength="120"></label>
+        <label class="f"><span>CPF <b>*</b></span><input id="iCpf" inputmode="numeric" placeholder="000.000.000-00" maxlength="14"></label>
+        <label class="f"><span>Cargo <b>*</b></span><input id="iCargo" placeholder="Ex.: Sócio administrador" maxlength="80"></label>
+        <label class="f"><span>E-mail</span><input id="iEmail" type="email" autocomplete="email" inputmode="email" maxlength="120"></label>
+        <label class="f"><span>Telefone / WhatsApp</span><input id="iFone" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="16"></label>
+      </div>
+      <p id="iSug" class="sub" style="margin:12px 0 0" hidden>Trouxemos os dados já informados antes. Se quem vai aceitar for outra pessoa, troque.</p>
+      <div class="info"><span data-i="pin"></span><div><b>IP:</b> <span class="vIp">buscando…</span><br><b>Local:</b> <span class="vLocal">buscando…</span></div></div>
+      <p class="msg" id="m1" role="status"></p>
+      <div class="acoes"><div class="dir"><button type="button" class="b pri" data-prox>Próximo<span data-i="dir"></span></button></div></div>
     </section>
 
-    <div class="ok" id="jaAceito" hidden></div>
-
-    <form class="sec" id="fAceite" novalidate><h2>Aceite do contrato</h2><div class="body">
-      <p id="aSug" class="hint full" hidden style="margin:0">Trouxemos os dados já informados. Confira e corrija se quem vai aceitar for outra pessoa.</p>
-      <label><span>Nome completo do representante <b>*</b></span><input id="aNome" required autocomplete="name"></label>
-      <label><span>CPF <b>*</b></span><input id="aCpf" required inputmode="numeric" placeholder="000.000.000-00"></label>
-      <label><span>Cargo <b>*</b></span><input id="aCargo" required placeholder="Ex.: Sócio, Administrador"></label>
-      <label class="check full"><input type="checkbox" id="aCiente" required> <span id="aTxt">Li o contrato e concordo com todas as cláusulas, em nome da empresa contratante.</span></label>
-      <div class="row full">
-        <button type="submit" id="btnAceitar">Aceitar contrato</button>
-        <button type="button" class="sec2" id="btnDuvida">Tenho dúvidas</button>
+    <!-- 2. Documentos -->
+    <section class="painel" data-p="2" aria-labelledby="t2" hidden>
+      <h2 id="t2"><span data-i="shield"></span>Documento do representante</h2>
+      <p class="sub">Envie a frente e o verso do RG ou da CNH. Você pode tirar foto ou enviar um arquivo. Se o documento for digital, envie o PDF.</p>
+      <div class="opcoes" role="radiogroup" aria-label="Tipo de documento" id="docTipos">
+        <button type="button" class="opc" role="radio" aria-checked="true" data-t="rg"><strong><span data-i="idcard"></span>RG</strong><span><span data-i="cam"></span>Foto frente e verso</span></button>
+        <button type="button" class="opc" role="radio" aria-checked="false" data-t="rgdig"><strong><span data-i="idcard"></span>RG digital</strong><span><span data-i="cel"></span>Arquivo PDF</span></button>
+        <button type="button" class="opc" role="radio" aria-checked="false" data-t="cnh"><strong><span data-i="carro"></span>CNH</strong><span><span data-i="cam"></span>Foto frente e verso</span></button>
+        <button type="button" class="opc" role="radio" aria-checked="false" data-t="cnhdig"><strong><span data-i="carro"></span>CNH digital</strong><span><span data-i="cel"></span>Arquivo PDF</span></button>
       </div>
-      <p class="err full" id="aMsg" role="status"></p>
-    </div></form>
+      <div class="lados" id="lados"></div>
+
+      <div id="csBox" hidden>
+        <h3><span data-i="predio"></span>Contrato social</h3>
+        <p class="sub" id="csSub" style="margin:0 0 12px"></p>
+        <div id="csConteudo"></div>
+      </div>
+      <p class="msg" id="m2" role="status"></p>
+      <div class="acoes"><button type="button" class="b" data-volta><span data-i="esq"></span>Voltar</button><div class="dir"><button type="button" class="b pri" data-prox>Próximo<span data-i="dir"></span></button></div></div>
+    </section>
+
+    <!-- 3. Contrato -->
+    <section class="painel" data-p="3" aria-labelledby="t3" hidden>
+      <h2 id="t3"><span data-i="filepen"></span>Prévia do contrato</h2>
+      <p class="sub">Leia com calma. É este o contrato que vale com o seu aceite.</p>
+      <div class="doc">
+        <div class="dbar"><span><span data-i="olho"></span>Prévia do contrato · somente leitura</span><button type="button" class="lnk" data-pdf><span style="display:inline-flex;align-items:center;gap:6px"><span data-i="impr"></span>Imprimir / Salvar PDF</span></button></div>
+        <div class="texto" id="texto" tabindex="0" aria-label="Texto do contrato"></div>
+      </div>
+      <div class="acoes"><button type="button" class="b" data-volta><span data-i="esq"></span>Voltar</button><div class="dir"><button type="button" class="b pri" data-prox>Próximo<span data-i="dir"></span></button></div></div>
+    </section>
+
+    <!-- 4. Selfie -->
+    <section class="painel" data-p="4" aria-labelledby="t4" hidden>
+      <h2 id="t4"><span data-i="cam"></span>Selfie</h2>
+      <p class="sub" id="sfSub">Tire uma foto do rosto para confirmar que é você quem está aceitando.</p>
+      <div class="selfie">
+        <div class="dbar" id="sfBar"><span data-i="qr"></span>Abra no celular ou escaneie o QR Code</div>
+        <div class="sfcorpo">
+          <div id="sfQr" hidden style="display:flex;flex-direction:column;align-items:center;gap:14px;width:100%">
+            <button type="button" class="b pri" id="sfAqui" style="width:100%"><span data-i="cam"></span>Usar a câmera deste aparelho</button>
+            <div class="ou">ou escaneie o QR Code com o celular</div>
+            <div class="qr" id="qr" aria-label="QR Code para abrir a selfie no celular"></div>
+            <div class="aguarda" id="sfAguarda"><span class="spin"></span>Aguardando a selfie…</div>
+            <small class="sub" style="margin:0">A tela avança sozinha quando a foto chegar.</small>
+          </div>
+          <div id="sfCam" hidden style="display:flex;flex-direction:column;align-items:center;gap:12px;width:100%"></div>
+          <div id="sfFeita" hidden style="display:flex;flex-direction:column;align-items:center;gap:12px">
+            <div class="cam"><img id="sfImg" alt="Sua selfie"></div>
+            <span class="st ok" id="sfSt"><span data-i="check"></span>Selfie recebida</span>
+            <button type="button" class="b" id="sfRefazer"><span data-i="refaz"></span>Tirar outra</button>
+          </div>
+        </div>
+      </div>
+      <div class="porque"><b>Por que preciso de uma selfie?</b>A foto confirma quem está aceitando e dá mais segurança jurídica ao contrato. A conferência do rosto (um rosto só, de frente e piscando) é feita no seu próprio aparelho. A foto fica guardada junto com o registro do aceite.</div>
+      <p class="msg" id="m4" role="status"></p>
+      <div class="acoes"><button type="button" class="b" data-volta><span data-i="esq"></span>Voltar</button><div class="dir"><button type="button" class="b pri" data-prox>Próximo<span data-i="dir"></span></button></div></div>
+    </section>
+
+    <!-- 5. Aceite -->
+    <section class="painel" data-p="5" aria-labelledby="t5" hidden>
+      <h2 id="t5"><span data-i="filecheck"></span>Termo de aceite</h2>
+      <p class="sub">Revise o termo abaixo, assine com o seu nome e confirme o aceite do contrato.</p>
+      <div class="termo" id="termo" tabindex="0" aria-label="Termo de aceite"></div>
+      <div class="prova" id="prova"></div>
+      <div class="bloco">
+        <h3><span data-i="filepen"></span>Assinatura digital</h3>
+        <p class="sub">Digite o seu nome completo, igual ao da identificação, para assinar.</p>
+        <input id="aAssin" autocomplete="name" placeholder="Digite seu nome completo…" maxlength="120">
+        <div class="assin" id="assinBox" hidden><div class="nome" id="assinNome"></div><hr><small>Assinatura digital</small></div>
+      </div>
+      <div class="bloco"><label class="chk"><input type="checkbox" id="aCiente"><span id="aTxt">Li o contrato e concordo com todas as cláusulas, em nome da empresa contratante.</span></label></div>
+      <p class="msg" id="m5" role="status"></p>
+      <div class="acoes"><button type="button" class="b" data-volta><span data-i="esq"></span>Voltar</button><div class="dir"><button type="button" class="b pri" id="btnAceitar" disabled><span data-i="ok"></span>Confirmar aceite</button></div></div>
+    </section>
   </div>
+
+  <!-- Aceite registrado -->
+  <div class="card" id="fim" hidden>
+    <div class="fim">
+      <div class="selo"><span data-i="ok"></span></div>
+      <h2 id="fimTit">Contrato aceito com sucesso!</h2>
+      <p id="fimSub">Seu aceite foi registrado eletronicamente, com data, hora, IP, documento, selfie e assinatura.</p>
+      <div class="hash" id="fimHash" hidden><small><span data-i="cadeado"></span>Hash de integridade (SHA-256)</small><code id="fimHashV"></code></div>
+      <div class="col">
+        <button type="button" class="b pri" id="btnCert"><span data-i="filecheck"></span>Ver certificado de aceite</button>
+        <button type="button" class="b" id="btnVerCt"><span data-i="olho"></span>Ver contrato</button>
+        <button type="button" class="b" id="btnWa" hidden><span data-i="cel"></span>Avisar o consultor pelo WhatsApp</button>
+      </div>
+      <p class="nota" id="fimNota">Baixe o certificado e guarde como comprovante do aceite. Seu consultor também foi avisado.</p>
+      <p class="msg" id="mFim" role="status"></p>
+    </div>
+    <div id="vistaCt" hidden style="padding:0 24px 24px">
+      <div class="doc"><div class="dbar"><span><span data-i="olho"></span>Contrato · somente leitura</span><button type="button" class="lnk" data-pdf><span style="display:inline-flex;align-items:center;gap:6px"><span data-i="impr"></span>Imprimir / Salvar PDF</span></button></div>
+        <div class="texto" id="texto2" tabindex="0" aria-label="Texto do contrato"></div></div>
+    </div>
+  </div>
+
+  <!-- Modo celular: selfie aberta pelo QR Code do computador -->
+  <div class="card" id="modoSelfie" hidden>
+    <section class="painel">
+      <h2><span data-i="cam"></span>Selfie para o contrato</h2>
+      <p class="sub" id="msSub">Tire uma foto do rosto. Ela vai direto para a tela do computador.</p>
+      <div id="msCam" style="display:flex;flex-direction:column;align-items:center;gap:12px"></div>
+      <div id="msOk" hidden class="fim" style="padding:24px 0 8px"><div class="selo"><span data-i="ok"></span></div><h2>Selfie enviada</h2><p>Pode voltar ao computador para terminar o aceite.</p></div>
+      <p class="msg" id="msMsg" role="status"></p>
+    </section>
+  </div>
+
+  <div class="duv" id="duv" hidden><span>Ficou com alguma dúvida sobre o contrato?</span><button type="button" class="lnk" id="btnDuvida">Tenho dúvidas</button></div>
 </main></div>
+
+<dialog id="dlgCam" aria-labelledby="camTit">
+  <h2 id="camTit">Foto do documento</h2>
+  <p class="dsub">Encaixe o documento na moldura, com boa luz e sem reflexo.</p>
+  <div class="camdoc"><video id="camVid" playsinline muted autoplay></video><div class="moldura"></div></div>
+  <p class="msg" id="camMsg" role="status"></p>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="camCancelar">Cancelar</button><button type="button" class="b pri" id="camTirar" disabled><span data-i="cam"></span>Tirar foto</button></div>
+</dialog>
 
 <dialog id="dlgDuvida" aria-labelledby="dTit">
   <form id="dForm" novalidate>
     <h2 id="dTit">Tenho dúvidas</h2>
     <p class="dsub">Escreva sua dúvida sobre o contrato. Ela chega direto para o seu consultor Argo.</p>
-    <label><span>Seu nome <b>*</b></span><input id="dNome" autocomplete="name" maxlength="120"></label>
-    <label><span>Sua dúvida <b>*</b></span><textarea id="dTexto" rows="5" maxlength="2000" placeholder="Ex.: Qual é o prazo de fidelidade?"></textarea></label>
-    <p class="err" id="dMsg" role="status"></p>
-    <div class="row"><button type="submit" id="dEnviar">Enviar dúvida</button><button type="button" class="sec2" id="dCancelar">Cancelar</button></div>
+    <label class="f"><span>Seu nome <b>*</b></span><input id="dNome" autocomplete="name" maxlength="120"></label>
+    <label class="f"><span>Sua dúvida <b>*</b></span><textarea id="dTexto" rows="5" maxlength="2000" placeholder="Ex.: Qual é o prazo de fidelidade?"></textarea></label>
+    <p class="msg" id="dMsg" role="status"></p>
+    <div class="row"><button type="submit" class="b pri" id="dEnviar">Enviar dúvida</button><button type="button" class="b" id="dCancelar">Cancelar</button></div>
   </form>
   <div id="dOk" hidden>
     <h2>Dúvida enviada</h2>
     <p class="dsub">Seu consultor recebeu a sua dúvida e vai responder em breve. Se preferir, avise também pelo WhatsApp.</p>
-    <div class="row"><button type="button" id="dWa">Avisar pelo WhatsApp</button><button type="button" class="sec2" id="dFechar">Fechar</button></div>
+    <div class="row"><button type="button" class="b pri" id="dWa">Avisar pelo WhatsApp</button><button type="button" class="b" id="dFechar">Fechar</button></div>
   </div>
 </dialog>
+
+<input type="file" id="arqFoto" accept="image/*" hidden>
+<input type="file" id="arqCamera" accept="image/*" capture="environment" hidden>
+<input type="file" id="arqPdf" accept="application/pdf,image/*" hidden>
+<input type="file" id="arqCs" accept="application/pdf" hidden>
+<input type="file" id="arqSelfie" accept="image/*" capture="user" hidden>
+
 <script src="firebase-config.js"></script>
+<script src="lib/qrcode.js"></script>
 <script type="module">
+/* Aceite do contrato em etapas: Identificação → Documentos → Contrato → Selfie → Aceite.
+   Grava na proposta os mesmos campos de antes (ctAceitoNome/Cpf/Cargo/Em, que movem o funil, o Pré TASK e o TASK)
+   e o registro do aceite em ctAceite (IP, local, documento, selfie, assinatura e hash SHA-256).
+   Documentos e selfie vão para propostas/{id}/anexos (mesmo formato dos anexos do Pré-Contrato).
+   Selfie pelo celular: o QR Code abre contrato.html#{id}/selfie/{anexo}; o computador acompanha esse anexo e avança sozinho. */
 const $=id=>document.getElementById(id);
-const id=decodeURIComponent(location.hash.slice(1)).trim();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dig=v=>String(v||'').replace(/\D/g,'');
-const erro=t=>{ $('carregando').hidden=true; if(/^Carregando/.test($('sub').textContent)) $('sub').hidden=true; $('erro').hidden=false; $('erro').textContent=t };
+const nz=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* Ícones Lucide (traço 1,75) */
+const IC={
+  user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  filepen:'<path d="M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M13.378 15.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>',
+  cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  filecheck:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',
+  filetxt:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  up:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  dir:'<path d="m9 18 6-6-6-6"/>', esq:'<path d="m15 18-6-6 6-6"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>', ok:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  pin:'<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  impr:'<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+  olho:'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  qr:'<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+  idcard:'<path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
+  carro:'<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  cel:'<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  predio:'<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+  refaz:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  cadeado:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  alerta:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
+};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
+const pintarIcones=(raiz=document)=>raiz.querySelectorAll('[data-i]').forEach(el=>{ if(!el.firstChild) el.outerHTML=ic(el.dataset.i) });
+pintarIcones();
+
+// Tema claro / escuro (mesma chave do app)
+$('btnTema').addEventListener('click',()=>{ const t=document.documentElement.dataset.theme==='light'?'dark':'light'; document.documentElement.dataset.theme=t; try{localStorage.setItem('sg-tema',t)}catch(e){} });
+
+/* ---------- utilidades ---------- */
 function cpfOk(v){ const d=dig(v); if(d.length!==11||/^(\d)\1+$/.test(d)) return false;
   const c=n=>{ let s=0; for(let i=0;i<n;i++) s+=+d[i]*(n+1-i); const r=(s*10)%11; return r===10?0:r }; return c(9)===+d[9]&&c(10)===+d[10] }
 const fmtCpf=v=>dig(v).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
-let P=null, D=null;
+const fmtCnpj=v=>{ const d=dig(v); return d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):d.length===11?fmtCpf(d):String(v||'') };
+const foneDig=v=>{ let d=dig(v); if(d.length>11&&d.startsWith('55')) d=d.slice(2); return d.slice(0,11) };
+const foneFmt=v=>{ const d=foneDig(v); if(!d) return ''; if(d.length<=2) return '('+d; const n=d.slice(2), c=d.length===11?5:4; return '('+d.slice(0,2)+') '+n.slice(0,c)+(n.length>c?'-'+n.slice(c):'') };
+const emailOk=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+const nomeCompleto=n=>String(n||'').trim().split(/\s+/).filter(p=>p.length>=2).length>=2;
+const tamTxt=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const dataHora=d=>d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR');
+const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const sha256=async x=>hex(await crypto.subtle.digest('SHA-256', typeof x==='string'?new TextEncoder().encode(x):x instanceof Blob?await x.arrayBuffer():x));
+const lerB64=blob=>new Promise((ok,err)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]||''); r.onerror=err; r.readAsDataURL(blob) });
+const b64Blob=(b64,tipo)=>{ const bin=atob(b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i); return new Blob([u8],{type:tipo||'application/octet-stream'}) };
+const carregarImg=src=>new Promise((ok,err)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>err(new Error('img')); i.src=src });
+const ehCelular=()=>/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints>1 && matchMedia('(pointer:coarse)').matches && Math.min(screen.width,screen.height)<820);
+const scripts={};
+const carregarJs=src=>scripts[src]||(scripts[src]=new Promise((ok,err)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>{ delete scripts[src]; err(new Error(src)) }; document.head.appendChild(s) }));
+async function pdfjs(){ await carregarJs('lib/pdf.min.js'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js'; return lib }
+// Primeira página de um PDF num canvas (miniatura). Devolve { canvas, paginas }.
+async function miniPdf(blob, largura=360){
+  const lib=await pdfjs(); const pdf=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+  const pg=await pdf.getPage(1), v0=pg.getViewport({scale:1}), vp=pg.getViewport({scale:largura/v0.width});
+  const c=document.createElement('canvas'); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:g, viewport:vp}).promise; return { canvas:c, paginas:pdf.numPages };
+}
 
-function abrirWa(num, texto){ const url='https://wa.me/'+(num||'')+'?text='+encodeURIComponent(texto); window.open(url,'_blank') || (location.href=url) }
-const vendNum=()=>{ const d=dig(P.vendedorFone); return d.length>=10&&d.length<=11?'55'+d:d };
+/* Conferência da foto do documento, no aparelho: tamanho mínimo, luz e foco. Reduz para no máximo 1600 px (JPEG). */
+async function prepararFoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await carregarImg(url); const w=img.naturalWidth, h=img.naturalHeight;
+    if(Math.max(w,h)<640) return { erro:'A foto está pequena demais para ler o documento. Tire outra mais de perto.' };
+    const k=Math.min(1,1600/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    // análise numa cópia pequena: brilho médio e nitidez (variância do Laplaciano)
+    const s=Math.min(1,320/Math.max(w,h)), a=document.createElement('canvas'); a.width=Math.max(8,Math.round(w*s)); a.height=Math.max(8,Math.round(h*s));
+    const ga=a.getContext('2d',{willReadFrequently:true}); ga.drawImage(img,0,0,a.width,a.height);
+    const px=ga.getImageData(0,0,a.width,a.height).data, W=a.width, H=a.height, L=new Float32Array(W*H); let soma=0;
+    for(let i=0;i<W*H;i++){ const y=.299*px[i*4]+.587*px[i*4+1]+.114*px[i*4+2]; L[i]=y; soma+=y }
+    const media=soma/(W*H); let m=0, m2=0, n=0;
+    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x, v=4*L[i]-L[i-1]-L[i+1]-L[i-W]-L[i+W]; m+=v; m2+=v*v; n++ }
+    const nit=n?m2/n-(m/n)**2:0;
+    if(media<40) return { erro:'A foto ficou escura demais. Procure um lugar com mais luz e tire outra.' };
+    if(media>242) return { erro:'A foto ficou clara demais (reflexo ou flash). Tire outra sem reflexo.' };
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+    return { blob, url:URL.createObjectURL(blob), w:c.width, h:c.height, aviso: nit<45?'A foto parece desfocada. Se não der para ler os dados, tire outra.':'' };
+  }catch(e){ return { erro:'Não foi possível abrir essa imagem. Tente outra foto.' } }
+  finally{ URL.revokeObjectURL(url) }
+}
+
+/* ---------- roteamento ---------- */
+const partes=decodeURIComponent(location.hash.slice(1)).trim().split('/');
+const id=partes[0], modoSelfie=partes[1]==='selfie'?partes[2]:'';
+const erro=t=>{ $('carregando').hidden=true; if(/^Carregando/.test($('sub').textContent)) $('sub').hidden=true; $('erro').hidden=false; $('erro').textContent=t };
+let F=null, db=null, ref=null, P=null, D=null;
+const anexos=()=>F.collection(db,'propostas',id,'anexos');
+
+// Grava um anexo em partes (mesmo formato do Pré-Contrato: meta + partes de até 700 mil caracteres)
+async function subirAnexo(blob, nome, campo, aid){
+  const b64=await lerB64(blob), r=aid?F.doc(anexos(),aid):F.doc(anexos()), PART=700000, n=Math.max(1,Math.ceil(b64.length/PART));
+  for(let i=0;i<n;i++) await F.setDoc(F.doc(db,'propostas',id,'anexos',r.id,'partes',String(i).padStart(3,'0')),{d:b64.slice(i*PART,(i+1)*PART)});
+  await F.setDoc(r,{nome, tipo:blob.type||'application/octet-stream', tamanho:blob.size, campo, partes:n, em:F.serverTimestamp()});
+  return r.id;
+}
+async function baixarAnexo(aid, meta){
+  meta=meta||(await F.getDoc(F.doc(anexos(),aid))).data();
+  const ps=await F.getDocs(F.collection(db,'propostas',id,'anexos',aid,'partes'));
+  const b64=ps.docs.sort((x,y)=>x.id.localeCompare(y.id)).map(x=>x.data().d).join('').replace(/\s/g,'');
+  if(!b64) throw new Error('vazio'); return { blob:b64Blob(b64, meta.tipo), meta };
+}
+
+/* ---------- câmera com verificação do rosto (rosto.js, roda no aparelho) ---------- */
+function montarSelfie(box, aoTirar){
+  box.innerHTML=`<div class="cam" data-c><video playsinline muted autoplay hidden></video><div class="oval" hidden></div><div class="vazio">A câmera abre aqui.</div></div>
+    <p class="guia" aria-live="polite"></p>
+    <div class="sfbts"><button type="button" class="b pri" data-abrir>${ic('cam')}Abrir câmera</button><button type="button" class="b pri" data-tirar hidden disabled>${ic('cam')}Tirar foto</button><button type="button" class="b" data-arq hidden>${ic('up')}Enviar uma foto</button></div>
+    <p class="msg" data-m></p>`;
+  const q=s=>box.querySelector(s), cam=q('[data-c]'), vid=q('video'), guia=q('.guia'), m=q('[data-m]');
+  let stream=null, vigia=null, vez=0;
+  const g=(t,fase)=>{ guia.textContent=t||''; cam.classList.toggle('piscar',fase==='piscar'); cam.classList.toggle('pronto',fase==='pronto') };
+  const parar=()=>{ vez++; if(vigia) vigia.parar(); vigia=null; if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null };
+  async function abrir(){
+    parar(); const v=vez; m.textContent=''; q('[data-abrir]').hidden=true; q('[data-arq]').hidden=true; g('Abrindo a câmera…');
+    try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false}) }
+    catch(e){ if(v!==vez) return; g(''); q('[data-abrir]').hidden=false; q('[data-abrir]').innerHTML=ic('refaz')+'Tentar de novo'; q('[data-arq]').hidden=false; m.textContent='Não foi possível abrir a câmera. Libere a câmera no navegador ou envie uma foto do rosto.'; return }
+    if(v!==vez){ stream.getTracks().forEach(t=>t.stop()); return }
+    vid.srcObject=stream; vid.hidden=false; q('.oval').hidden=false; q('.vazio').hidden=true; q('[data-tirar]').hidden=false; q('[data-tirar]').disabled=true;
+    g('Preparando a verificação do rosto…');
+    try{ const r=await import('./rosto.js'); const vg=await r.vigiar(vid,e=>{ g(e.txt,e.fase); q('[data-tirar]').disabled=!e.pronto }); if(v!==vez) vg.parar(); else vigia=vg }
+    catch(e){ if(v!==vez) return; console.error(e); g(''); m.textContent='Não foi possível carregar a verificação do rosto. Confira a internet e tente de novo.'; q('[data-abrir]').hidden=false; q('[data-abrir]').innerHTML=ic('refaz')+'Tentar de novo' }
+  }
+  function quadrado(src,w,h,espelhar){ const lado=Math.min(w,h), c=document.createElement('canvas'); c.width=c.height=480; const x=c.getContext('2d'); if(espelhar){ x.translate(480,0); x.scale(-1,1) } x.drawImage(src,(w-lado)/2,(h-lado)/2,lado,lado,0,0,480,480); return new Promise(r=>c.toBlob(r,'image/jpeg',0.85)) }
+  q('[data-abrir]').addEventListener('click',abrir);
+  q('[data-tirar]').addEventListener('click',async()=>{
+    if(!vigia||!vigia.agora()){ m.textContent='Mantenha o rosto no oval, de frente e com os olhos abertos.'; return }
+    const blob=await quadrado(vid,vid.videoWidth,vid.videoHeight,true); parar(); aoTirar({blob, vivo:true});
+  });
+  q('[data-arq]').addEventListener('click',()=>{ const inp=$('arqSelfie'); inp.value=''; inp.onchange=async()=>{
+    const f=inp.files[0]; if(!f) return; m.textContent='Conferindo a foto…'; m.classList.add('neutro');
+    try{ const url=URL.createObjectURL(f), img=await carregarImg(url); const r=await (await import('./rosto.js')).conferirFoto(img);
+      if(!r.ok){ m.classList.remove('neutro'); m.textContent=r.txt; return }
+      const blob=await quadrado(img,img.naturalWidth,img.naturalHeight,false); URL.revokeObjectURL(url); m.textContent=''; m.classList.remove('neutro'); aoTirar({blob, vivo:false});
+    }catch(e){ m.classList.remove('neutro'); m.textContent='Não foi possível conferir essa foto. Tente outra.' } }; inp.click() });
+  return { abrir, parar };
+}
+
+/* ---------- celular aberto pelo QR Code ---------- */
+async function iniciarModoSelfie(){
+  $('modoSelfie').hidden=false; $('carregando').hidden=true;
+  $('sub').textContent=`Proposta nº ${P.numero} · ${P.cliente}`;
+  if(P.ctAceitoEm){ $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Este contrato já foi aceito. Não é preciso enviar a selfie.'; return }
+  try{ const ja=await F.getDoc(F.doc(anexos(),modoSelfie)); if(ja.exists()){ $('msCam').hidden=true; $('msOk').hidden=false; return } }catch(e){}
+  const enviar=async({blob,vivo})=>{
+    $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Enviando a selfie…';
+    try{ await subirAnexo(blob, 'Aceite_Selfie'+(vivo?'_prova-de-vida':'')+'.jpg', 'Aceite: Selfie', modoSelfie); $('msMsg').textContent=''; $('msOk').hidden=false }
+    catch(e){ $('msMsg').classList.remove('neutro'); $('msMsg').textContent='Não foi possível enviar ('+(e.code||'erro')+'). Toque em Abrir câmera e tente de novo.'; $('msCam').hidden=false; montarSelfie($('msCam'),enviar) }
+  };
+  montarSelfie($('msCam'),enviar).abrir();
+}
+
+/* ---------- assistente ---------- */
+const PASSOS=[['user','Identificação'],['shield','Documentos'],['filepen','Contrato'],['cam','Selfie'],['filecheck','Aceite']];
+const A={ passo:1, max:1, ip:'', local:'', geo:null,
+  doc:{ tipo:'rg', frente:null, verso:null, pdf:null },
+  cs:{ precisa:false, existente:null, novo:null, lido:false },
+  selfie:null, selfieAid:'', unsub:null, ctHash:'' };
+const NOMES={ rg:'RG', cnh:'CNH', rgdig:'RG digital', cnhdig:'CNH digital' };
+const digital=()=>/dig$/.test(A.doc.tipo);
+
+function desenharPassos(){
+  $('passos').innerHTML=PASSOS.map(([i,t],k)=>{ const n=k+1, feito=n<A.passo||(n<=A.max&&n!==A.passo&&validar(n,true)); return `<button type="button" data-n="${n}"${n===A.passo?' aria-current="step"':''}${n>A.max?' disabled':''} class="${feito?'feito':''}">${ic(feito?'ok':i)}<span>${t}</span></button>` }).join('');
+}
+function irPara(n){
+  if(n>A.max) return; A.passo=n;
+  document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=+s.dataset.p!==n);
+  desenharPassos();
+  if(n===4) entrarSelfie(); else pararSelfieLocal();
+  if(n===5) entrarAceite();
+  const c=$('assistente'); if(c.getBoundingClientRect().top<0) c.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+}
+$('passos').addEventListener('click',e=>{ const b=e.target.closest('button[data-n]'); if(b) irPara(+b.dataset.n) });
+document.querySelectorAll('[data-volta]').forEach(b=>b.addEventListener('click',()=>irPara(A.passo-1)));
+document.querySelectorAll('[data-prox]').forEach(b=>b.addEventListener('click',()=>{ if(!validar(A.passo)) return; A.max=Math.max(A.max,A.passo+1); irPara(A.passo+1) }));
+
+function validar(n, quieto){
+  const msg=(id,t)=>{ if(!quieto) $(id).textContent=t; return !t };
+  if(n===1){
+    const nome=$('iNome').value.trim(), cpf=$('iCpf').value, cargo=$('iCargo').value.trim(), email=$('iEmail').value.trim(), fone=$('iFone').value;
+    if(!quieto){ $('iNome').classList.toggle('bad',!nomeCompleto(nome)); $('iCpf').classList.toggle('bad',!cpfOk(cpf)); $('iCargo').classList.toggle('bad',!cargo); $('iEmail').classList.toggle('bad',!emailOk(email)); $('iFone').classList.toggle('bad',!!dig(fone)&&foneDig(fone).length<10) }
+    if(!nomeCompleto(nome)) return msg('m1','Informe o nome completo do representante.');
+    if(!cpfOk(cpf)) return msg('m1','Confira o CPF.');
+    if(!cargo) return msg('m1','Informe o cargo.');
+    if(!emailOk(email)) return msg('m1','Confira o e-mail.');
+    if(dig(fone)&&foneDig(fone).length<10) return msg('m1','Confira o telefone, com DDD.');
+    return msg('m1','');
+  }
+  if(n===2){
+    const d=A.doc;
+    if(digital()){ if(!d.pdf) return msg('m2',`Envie o arquivo da ${NOMES[d.tipo]}.`) }
+    else { if(!d.frente&&!d.verso) return msg('m2','Envie a frente e o verso do documento.'); if(!d.frente) return msg('m2','Falta a frente do documento.'); if(!d.verso) return msg('m2','Falta o verso do documento.') }
+    if(A.cs.precisa&&!A.cs.existente&&!A.cs.novo) return msg('m2','Envie o contrato social da empresa em PDF.');
+    return msg('m2','');
+  }
+  if(n===4) return A.selfie?msg('m4',''):msg('m4','Tire a selfie para continuar.');
+  return true;
+}
+
+/* 1. Identificação */
+$('iCpf').addEventListener('blur',()=>{ if(dig($('iCpf').value).length===11) $('iCpf').value=fmtCpf($('iCpf').value) });
+$('iFone').addEventListener('input',e=>{ const f=foneFmt(e.target.value); if(e.target.value!==f) e.target.value=f });
+['iNome','iCpf','iCargo','iEmail','iFone'].forEach(k=>$(k).addEventListener('input',()=>{ $(k).classList.remove('bad'); $('m1').textContent='' }));
+
+async function buscarIp(){
+  const pronto=()=>{ document.querySelectorAll('.vIp').forEach(e=>e.textContent=A.ip||'não identificado'); document.querySelectorAll('.vLocal').forEach(e=>e.textContent=A.local||'não identificado') };
+  const tempo=(u,ms=6000)=>{ const c=new AbortController(); setTimeout(()=>c.abort(),ms); return fetch(u,{signal:c.signal,cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)) };
+  try{ const j=await tempo('https://ipapi.co/json/'); A.ip=j.ip||''; A.local=[j.city,j.region_code||j.region,j.country_name].filter(Boolean).join(', ') }catch(e){}
+  if(!A.ip) try{ A.ip=(await tempo('https://api.ipify.org?format=json')).ip||'' }catch(e){}
+  pronto(); if(A.passo===5) desenharProva();
+}
+
+/* 2. Documentos */
+function desenharLados(){
+  const d=A.doc, box=$('lados');
+  const st=x=>x?(x.aviso?`<span class="st av">${ic('alerta')}Confira</span>`:`<span class="st ok">${ic('check')}Enviado</span>`):'<span class="st">Pendente</span>';
+  if(digital()){
+    const x=d.pdf;
+    box.innerHTML=`<div class="lado full${x?' ok':''}" style="grid-column:1/-1"><div class="lt"><span>${esc(NOMES[d.tipo])} · arquivo digital</span>${st(x)}</div>
+      ${x?`<div class="arq"><div class="mini" data-mini></div><div class="ad"><strong>${esc(x.nome)}</strong><span>${tamTxt(x.blob.size)}${x.paginas?' · '+x.paginas+(x.paginas>1?' páginas':' página'):''}</span></div></div>`
+        :`<div class="drop" data-drop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><small>PDF baixado do app oficial (Carteira Digital de Trânsito ou gov.br) · até 10 MB</small></div>`}
+      <div class="bts" style="grid-template-columns:1fr"><button type="button" class="b" data-pdf-sel>${ic('up')}${x?'Trocar arquivo':'Selecionar arquivo'}</button></div>
+      <p class="aviso">${esc(x&&x.aviso||'')}</p></div>`;
+    if(x){ const mini=box.querySelector('[data-mini]'); if(x.canvas) mini.appendChild(x.canvas); else if(x.url) mini.innerHTML=`<img src="${x.url}" alt="">`; else mini.innerHTML=ic('filetxt') }
+  } else {
+    box.innerHTML=['frente','verso'].map(l=>{ const x=d[l]; return `<div class="lado${x?' ok':''}"><div class="lt"><span>${l==='frente'?'Frente':'Verso'} do documento</span>${st(x)}</div>
+      <div class="prev">${x?`<img src="${x.url}" alt="${l} do documento">`:`${ic(d.tipo==='cnh'?'carro':'idcard')}`}</div>
+      <div class="bts"><button type="button" class="b" data-cam="${l}">${ic('cam')}${x?'Tirar outra':'Usar câmera'}</button><button type="button" class="b" data-arq="${l}">${ic('up')}Enviar arquivo</button></div>
+      <p class="aviso">${esc(x&&x.aviso||'')}</p></div>` }).join('');
+  }
+  arrastar(box.querySelector('[data-drop]'), f=>usarPdfDoc(f));
+}
+$('docTipos').addEventListener('click',e=>{ const b=e.target.closest('[data-t]'); if(!b) return;
+  A.doc.tipo=b.dataset.t; $('docTipos').querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-checked',String(x===b))); $('m2').textContent=''; desenharLados() });
+$('docTipos').addEventListener('keydown',e=>{ if(!/Arrow/.test(e.key)) return; const bs=[...$('docTipos').querySelectorAll('[data-t]')], i=bs.findIndex(x=>x.getAttribute('aria-checked')==='true'); const n=bs[(i+(/Right|Down/.test(e.key)?1:bs.length-1))%bs.length]; n.click(); n.focus(); e.preventDefault() });
+$('lados').addEventListener('click',e=>{
+  const c=e.target.closest('[data-cam]'), a=e.target.closest('[data-arq]'), p=e.target.closest('[data-pdf-sel],[data-drop]');
+  if(c) abrirCamDoc(c.dataset.cam);
+  if(a){ const inp=$('arqFoto'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarFotoDoc(a.dataset.arq, inp.files[0]); inp.click() }
+  if(p){ const inp=$('arqPdf'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarPdfDoc(inp.files[0]); inp.click() }
+});
+async function usarFotoDoc(lado, file){
+  $('m2').classList.add('neutro'); $('m2').textContent='Conferindo a foto…';
+  const r=await prepararFoto(file); $('m2').classList.remove('neutro'); $('m2').textContent='';
+  if(r.erro){ $('m2').textContent=(lado==='frente'?'Frente: ':'Verso: ')+r.erro; return }
+  A.doc[lado]={...r, nome:file.name||'foto.jpg'}; desenharLados(); desenharPassos();
+}
+async function usarPdfDoc(file){
+  $('m2').textContent='';
+  if(file.size>10*1048576){ $('m2').textContent='O arquivo passa de 10 MB. Envie um arquivo menor.'; return }
+  if(/^image\//.test(file.type)){ const r=await prepararFoto(file); if(r.erro){ $('m2').textContent=r.erro; return } A.doc.pdf={...r, nome:file.name}; desenharLados(); desenharPassos(); return }
+  if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)){ $('m2').textContent='Envie o documento em PDF (ou uma imagem).'; return }
+  $('m2').classList.add('neutro'); $('m2').textContent='Lendo o PDF…';
+  try{ const {canvas,paginas}=await miniPdf(file,200); A.doc.pdf={ blob:file, nome:file.name, canvas, paginas, aviso: paginas>4?'O PDF tem muitas páginas. Confira se é mesmo o documento.':'' } }
+  catch(e){ $('m2').classList.remove('neutro'); $('m2').textContent=/password/i.test(e&&e.name||'')?'O PDF está protegido por senha. Envie a versão sem senha.':'Não foi possível abrir esse PDF. Confira o arquivo.'; return }
+  $('m2').classList.remove('neutro'); $('m2').textContent=''; desenharLados(); desenharPassos();
+}
+function arrastar(el, cb){ if(!el) return;
+  ['dragenter','dragover'].forEach(t=>el.addEventListener(t,e=>{ e.preventDefault(); el.classList.add('sobre') }));
+  ['dragleave','drop'].forEach(t=>el.addEventListener(t,e=>{ e.preventDefault(); el.classList.remove('sobre') }));
+  el.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) cb(f) });
+}
+// Câmera para o documento: traseira no celular. Sem câmera, cai no seletor de arquivos.
+let camStream=null, camLado='';
+async function abrirCamDoc(lado){
+  camLado=lado;
+  if(ehCelular()){ const inp=$('arqCamera'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarFotoDoc(lado, inp.files[0]); inp.click(); return }
+  $('camTit').textContent=(lado==='frente'?'Frente':'Verso')+' do documento'; $('camMsg').textContent=''; $('camTirar').disabled=true; $('dlgCam').showModal();
+  try{ camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}); $('camVid').srcObject=camStream; $('camVid').onloadedmetadata=()=>{ $('camTirar').disabled=false } }
+  catch(e){ $('camMsg').textContent='Não foi possível abrir a câmera. Use "Enviar arquivo".' }
+}
+const fecharCam=()=>{ if(camStream) camStream.getTracks().forEach(t=>t.stop()); camStream=null; if($('dlgCam').open) $('dlgCam').close() };
+$('camCancelar').addEventListener('click',fecharCam);
+$('dlgCam').addEventListener('close',()=>{ if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null } });
+$('camTirar').addEventListener('click',async()=>{
+  const v=$('camVid'), c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92)); fecharCam();
+  usarFotoDoc(camLado, new File([blob], camLado+'.jpg', {type:'image/jpeg'}));
+});
+
+/* Contrato social: se já veio no Pré-Contrato, só a miniatura; senão, pede o PDF */
+async function prepararContratoSocial(){
+  const d=dig(P.cnpj); A.cs.precisa=d.length!==11; // CPF não tem contrato social
+  if(!A.cs.precisa) return;
+  $('csBox').hidden=false;
+  let achado=null, leu=false;
+  try{ const r=await F.getDoc(F.doc(db,'propostas',id,'etapa2','resposta')); leu=true; const x=r.exists()?r.data():{};
+    achado=(x.anexos||[]).find(a=>/contrato social/i.test(a.campo||'')) || null }catch(e){}
+  if(!achado) try{ const an=await F.getDocs(anexos()); leu=true; const a=an.docs.find(x=>/contrato social/i.test(x.data().campo||'')); if(a) achado={id:a.id, ...a.data()} }catch(e){}
+  A.cs.lido=leu;
+  if(achado){ A.cs.existente=achado; desenharCs(); miniaturaCsExistente(); return }
+  if(!leu) A.cs.precisa=false; // não deu para conferir: deixa opcional para não pedir de novo o que talvez já foi enviado
+  desenharCs();
+}
+function desenharCs(){
+  const c=A.cs, box=$('csConteudo');
+  if(c.existente){ $('csSub').textContent='Já recebemos o contrato social no Pré-Contrato. Não é preciso enviar de novo.';
+    box.innerHTML=`<div class="arq"><div class="mini" data-csmini>${ic('filetxt')}</div><div class="ad"><strong>${esc(c.existente.nome||'Contrato social')}</strong><span>Enviado no Pré-Contrato${c.existente.tamanho?' · '+tamTxt(c.existente.tamanho):''}</span><span class="st ok" style="align-self:flex-start">${ic('check')}Recebido</span></div></div>`; return }
+  $('csSub').textContent=A.cs.precisa?'Por se tratar de pessoa jurídica, envie o contrato social da empresa (com a última alteração) em PDF.':'Se ainda não enviou o contrato social da empresa, anexe o PDF aqui (opcional).';
+  if(c.novo){ box.innerHTML=`<div class="arq"><div class="mini" data-csmini></div><div class="ad"><strong>${esc(c.novo.nome)}</strong><span>${tamTxt(c.novo.blob.size)}${c.novo.paginas?' · '+c.novo.paginas+(c.novo.paginas>1?' páginas':' página'):''}</span><button type="button" class="lnk" data-cstroca style="align-self:flex-start">Trocar arquivo</button></div></div>`;
+    if(c.novo.canvas) box.querySelector('[data-csmini]').appendChild(c.novo.canvas) }
+  else box.innerHTML=`<div class="drop" data-csdrop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><button type="button" class="b" data-cssel>${ic('up')}Selecionar PDF</button><small>Formato aceito: PDF · até 15 MB</small></div>`;
+  arrastar(box.querySelector('[data-csdrop]'), usarCs);
+}
+$('csConteudo').addEventListener('click',e=>{ if(e.target.closest('[data-cssel],[data-csdrop],[data-cstroca]')){ const inp=$('arqCs'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarCs(inp.files[0]); inp.click() } });
+async function usarCs(file){
+  $('m2').textContent='';
+  if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)){ $('m2').textContent='O contrato social precisa estar em PDF.'; return }
+  if(file.size>15*1048576){ $('m2').textContent='O contrato social passa de 15 MB. Envie um arquivo menor.'; return }
+  try{ const {canvas,paginas}=await miniPdf(file,200); A.cs.novo={blob:file, nome:file.name, canvas, paginas} }
+  catch(e){ $('m2').textContent='Não foi possível abrir esse PDF. Confira o arquivo.'; return }
+  desenharCs();
+}
+async function miniaturaCsExistente(){
+  const x=A.cs.existente; if(!x||!x.id||(x.tamanho||0)>8*1048576) return;
+  try{ const {blob,meta}=await baixarAnexo(x.id); const mini=$('csConteudo').querySelector('[data-csmini]'); if(!mini) return;
+    if(/pdf/.test(meta.tipo||'')){ const {canvas}=await miniPdf(blob,200); mini.innerHTML=''; mini.appendChild(canvas) }
+    else if(/^image\//.test(meta.tipo||'')){ mini.innerHTML=`<img src="${URL.createObjectURL(blob)}" alt="">` }
+  }catch(e){}
+}
+
+/* 3. Contrato */
 function textoHtml(t){
   return String(t||'').split(/\n{2,}|\n(?=#\s)/).map(b=>{ b=b.replace(/^\n+|\n+$/g,''); if(!b) return '';
     const m=b.match(/^#\s+(.*?)(\n([\s\S]*))?$/); if(m) return `<h3>${esc(m[1])}</h3>`+(m[3]?`<p>${esc(m[3])}</p>`:'');
     return `<p>${esc(b)}</p>` }).join('');
 }
+function abrirPdfContrato(){
+  try{ const url=URL.createObjectURL(b64Blob(D.b64,'application/pdf'));
+    const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener';
+    if(!/iphone|ipad|android/i.test(navigator.userAgent)) a.download='Contrato Argo '+P.numero+'.pdf';
+    a.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){ alertaMsg('Não foi possível abrir o PDF. Tente de novo.') }
+}
+const alertaMsg=t=>{ const m=$('m'+A.passo)||$('mFim'); if(m) m.textContent=t };
+document.querySelectorAll('[data-pdf]').forEach(b=>b.addEventListener('click',abrirPdfContrato));
 
-(async()=>{
-  if(!id || !/^[A-Za-z0-9]{10,40}$/.test(id)) return erro('Link inválido. Peça um novo link ao seu consultor Argo.');
-  const C=window.FIREBASE_CONFIG||{};
+/* 4. Selfie: no celular abre a câmera; no computador mostra o QR Code e acompanha o anexo */
+let camLocal=null;
+function pararSelfieLocal(){ if(camLocal){ camLocal.parar(); camLocal=null } }
+function mostrarSelfie(){
+  const s=A.selfie; $('sfQr').hidden=true; $('sfCam').hidden=true; $('sfFeita').hidden=false;
+  $('sfImg').src=s.url; $('sfSt').innerHTML=ic('check')+(s.vivo?'Selfie confirmada (prova de vida)':'Selfie recebida');
+  $('sfBar').innerHTML=ic('check')+'Selfie pronta'; $('m4').textContent=''; desenharPassos();
+}
+async function selfieTirada({blob,vivo}, aid){
+  A.selfie={ blob, vivo, url:URL.createObjectURL(blob), aid:aid||'' }; pararSelfieLocal(); mostrarSelfie();
+}
+function usarCameraAqui(){
+  $('sfQr').hidden=true; $('sfFeita').hidden=true; $('sfCam').hidden=false; $('sfBar').innerHTML=ic('cam')+'Câmera deste aparelho';
+  camLocal=montarSelfie($('sfCam'), r=>selfieTirada(r)); camLocal.abrir();
+}
+function entrarSelfie(){
+  if(A.selfie){ mostrarSelfie(); return }
+  if(ehCelular()){ $('sfSub').textContent='Tire uma foto do rosto para confirmar que é você quem está aceitando.'; usarCameraAqui(); return }
+  $('sfSub').textContent='Está no computador? Escaneie o QR Code com o celular e tire a selfie por lá. Se o computador tiver câmera, pode usar ela também.';
+  $('sfCam').hidden=true; $('sfFeita').hidden=true; $('sfQr').hidden=false; $('sfBar').innerHTML=ic('qr')+'Abra no celular ou escaneie o QR Code';
+  if(!A.selfieAid) A.selfieAid=F.doc(anexos()).id;
+  const url=location.href.split('#')[0]+'#'+id+'/selfie/'+A.selfieAid;
+  try{ const q=qrcode(0,'M'); q.addData(url); q.make(); $('qr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true}) }catch(e){ $('qr').textContent=url }
+  if(!A.unsub){
+    $('sfAguarda').innerHTML='<span class="spin"></span>Aguardando a selfie…';
+    A.unsub=F.onSnapshot(F.doc(anexos(),A.selfieAid), async s=>{
+      if(!s.exists()||A.selfie) return;
+      $('sfAguarda').innerHTML='<span class="spin"></span>Selfie chegando…';
+      for(let t=0;t<5;t++){ try{ const {blob}=await baixarAnexo(A.selfieAid, s.data()); A.unsub&&A.unsub(); A.unsub=null; await selfieTirada({blob, vivo:/prova-de-vida/.test(s.data().nome||'')}, A.selfieAid); return }catch(e){ await sleep(800) } }
+      $('sfAguarda').textContent='Não foi possível receber a selfie. Tente de novo pelo celular.';
+    }, ()=>{ $('sfAguarda').textContent='Não conseguimos acompanhar o celular por aqui. Use a câmera deste computador.'; A.unsub=null });
+  }
+}
+$('sfAqui').addEventListener('click',usarCameraAqui);
+$('sfRefazer').addEventListener('click',()=>{ A.selfie=null; if(!ehCelular()&&A.selfieAid){ A.selfieAid=''; if(A.unsub){ A.unsub(); A.unsub=null } } desenharPassos(); if(ehCelular()) usarCameraAqui(); else entrarSelfie() });
+
+/* 5. Aceite */
+const ident=()=>({ nome:$('iNome').value.replace(/\s+/g,' ').trim(), cpf:fmtCpf($('iCpf').value), cargo:$('iCargo').value.trim(), email:$('iEmail').value.trim().toLowerCase(), fone:foneFmt($('iFone').value) });
+function docResumo(){ const d=A.doc; return digital()?`${NOMES[d.tipo]} (arquivo digital) · ${d.pdf?'enviado':'pendente'}`:`${NOMES[d.tipo]} (foto) · frente ${d.frente?'✓':'pendente'} / verso ${d.verso?'✓':'pendente'}` }
+function csResumo(){ const c=A.cs; return !c.precisa&&!c.existente&&!c.novo?(dig(P.cnpj).length===11?'não se aplica (pessoa física)':'não enviado'):c.existente?'recebido no Pré-Contrato':c.novo?'enviado neste aceite':'pendente' }
+function desenharTermo(){
+  const i=ident(), agora=new Date();
+  $('termo').textContent=[
+    'TERMO DE ACEITE ELETRÔNICO DE CONTRATO','',
+    'Data: '+dataHora(agora),
+    'Contrato: '+(D.titulo||'Contrato'),
+    'Proposta nº '+P.numero+(P.vendedor?' · consultor: '+P.vendedor:''),'',
+    'CONTRATANTE',
+    'Empresa: '+(P.cliente||''),
+    (dig(P.cnpj).length===11?'CPF: ':'CNPJ: ')+fmtCnpj(P.cnpj),'',
+    'REPRESENTANTE',
+    'Nome: '+i.nome, 'CPF: '+i.cpf, 'Cargo: '+i.cargo, i.email?'E-mail: '+i.email:'', i.fone?'Telefone: '+i.fone:'','',
+    'COMPROVAÇÕES',
+    'Documento: '+docResumo(),
+    'Contrato social: '+csResumo(),
+    'Selfie: '+(A.selfie?(A.selfie.vivo?'tirada com prova de vida':'enviada'):'pendente'),'',
+    'DECLARAÇÃO',
+    ($('aTxt').textContent||'').trim(),
+    'Declaro que as informações fornecidas são verdadeiras e que tenho poderes para aceitar este contrato em nome da CONTRATANTE. Este aceite eletrônico tem a mesma validade da assinatura no papel (MP 2.200-2/2001, art. 10, § 2º).'
+  ].filter((l,k,a)=>!(l===''&&a[k-1]==='')).join('\n').replace(/\n{3,}/g,'\n\n');
+}
+function desenharProva(){
+  const g=A.geo;
+  $('prova').innerHTML=`<div><b>Hash SHA-256:</b> gerado no momento da confirmação</div><div><b>IP:</b> ${esc(A.ip||'buscando…')}</div><div><b>Localização:</b> ${esc(A.local||'não identificada')}${g?` · GPS ${g.lat.toFixed(5)}, ${g.lng.toFixed(5)} (±${Math.round(g.prec)} m)`:''}</div><div><b>Documento:</b> ${esc(docResumo())}</div>`;
+}
+function entrarAceite(){
+  desenharTermo(); desenharProva();
+  if(!$('aAssin').value) $('aAssin').placeholder=ident().nome?'Digite: '+ident().nome:'Digite seu nome completo…';
+  if(!A.geoPedido&&navigator.geolocation){ A.geoPedido=true;
+    navigator.geolocation.getCurrentPosition(p=>{ A.geo={lat:p.coords.latitude, lng:p.coords.longitude, prec:p.coords.accuracy}; desenharProva() },()=>{}, {enableHighAccuracy:true, timeout:10000, maximumAge:60000}) }
+  checarAceite();
+}
+function checarAceite(){
+  const a=$('aAssin').value.replace(/\s+/g,' ').trim(), igual=a&&nz(a)===nz(ident().nome);
+  $('assinBox').hidden=!a; $('assinNome').textContent=a;
+  $('aAssin').classList.toggle('bad',!!a&&!igual&&a.length>=ident().nome.length);
+  $('btnAceitar').disabled=!(igual&&$('aCiente').checked);
+  $('m5').textContent=a&&!igual&&a.length>=ident().nome.length?'A assinatura precisa ser igual ao nome do representante: '+ident().nome+'.':'';
+}
+$('aAssin').addEventListener('input',checarAceite); $('aCiente').addEventListener('change',checarAceite);
+
+const vendNum=()=>{ const d=dig(P.vendedorFone); return d.length>=10&&d.length<=11?'55'+d:d };
+function abrirWa(num, texto){ const url='https://wa.me/'+(num||'')+'?text='+encodeURIComponent(texto); window.open(url,'_blank') || (location.href=url) }
+const textoWa=i=>`Olá ${P.vendedor}! Li e aceito o contrato da Argo referente à proposta nº ${P.numero}, em nome de ${P.cliente}.\n\n${i.nome} - ${i.cargo}\nCPF ${i.cpf}`+(A.reg&&A.reg.hash?`\nCódigo do aceite: ${A.reg.hash.slice(0,16)}`:'');
+
+$('btnAceitar').addEventListener('click',async()=>{
+  for(const n of [1,2,4]) if(!validar(n,true)){ irPara(n); validar(n); return }
+  const janela=window.open('','_blank');
+  const b=$('btnAceitar'), m=$('m5'); b.disabled=true; m.classList.add('neutro');
+  const i=ident(), d=A.doc, cnpj=dig(P.cnpj), base=(cnpj||P.numero)+'_Aceite';
   try{
-    const V='10.12.2', base=`https://www.gstatic.com/firebasejs/${V}/`;
-    const [{initializeApp}, F]=await Promise.all([import(base+'firebase-app.js'), import(base+'firebase-firestore.js')]);
-    const db=F.getFirestore(initializeApp(C));
-    const ref=F.doc(db,'propostas',id);
+    // 1) arquivos: documento, contrato social (se novo) e selfie (se não veio do celular)
+    const lista=[];
+    if(digital()) lista.push({x:d.pdf, campo:`Aceite: ${NOMES[d.tipo]}`, nome:`${base}_${d.tipo.toUpperCase()}${d.pdf.blob.type==='application/pdf'?'.pdf':'.jpg'}`});
+    else { lista.push({x:d.frente, campo:`Aceite: ${NOMES[d.tipo]} (frente)`, nome:`${base}_${d.tipo.toUpperCase()}-frente.jpg`}); lista.push({x:d.verso, campo:`Aceite: ${NOMES[d.tipo]} (verso)`, nome:`${base}_${d.tipo.toUpperCase()}-verso.jpg`}) }
+    if(A.cs.novo) lista.push({x:A.cs.novo, campo:'Contrato social', nome:A.cs.novo.nome, cs:true});
+    const sf=A.selfie; if(!sf.aid) lista.push({x:sf, campo:'Aceite: Selfie', nome:`${base}_Selfie${sf.vivo?'_prova-de-vida':''}.jpg`, selfie:true});
+    const docs=[]; let csReg=A.cs.existente?{origem:'pre-contrato', aid:A.cs.existente.id||'', nome:A.cs.existente.nome||''}:{origem:A.cs.precisa?'pendente':'nao-enviado'};
+    let k=0;
+    for(const it of lista){ k++; m.textContent=`Enviando arquivo ${k} de ${lista.length}…`;
+      const h=await sha256(it.x.blob), aid=await subirAnexo(it.x.blob, it.nome, it.campo, it.selfie&&A.selfieAid?A.selfieAid:undefined);
+      if(it.selfie) sf.aid=aid; else if(it.cs) csReg={origem:'aceite', aid, nome:it.nome, sha256:h}; else docs.push({aid, campo:it.campo, sha256:h});
+      it.x.sha=h }
+    if(!sf.sha) sf.sha=await sha256(sf.blob);
+    if(A.cs.novo) try{ await F.setDoc(F.doc(db,'propostas',id,'etapa2','resposta'),{anexos:F.arrayUnion({id:csReg.aid, nome:csReg.nome, campo:'Contrato social'})},{merge:true}) }catch(e){}
+    // 2) registro do aceite com hash SHA-256 de integridade (sobre todos os campos, na ordem abaixo)
+    m.textContent='Registrando o aceite…';
+    const agora=new Date();
+    const reg={ v:2, proposta:id, numero:P.numero, contrato:D.titulo||'', contratoSha256:A.ctHash,
+      contratante:{ nome:P.cliente||'', doc:fmtCnpj(P.cnpj) }, representante:i, assinatura:$('aAssin').value.replace(/\s+/g,' ').trim(),
+      declaracao:($('aTxt').textContent||'').trim(), documento:{ tipo:NOMES[d.tipo], digital:digital(), arquivos:docs },
+      contratoSocial:csReg, selfie:{ aid:sf.aid, sha256:sf.sha, provaDeVida:!!sf.vivo },
+      ip:A.ip||'', local:A.local||'', geo:A.geo?{lat:+A.geo.lat.toFixed(6), lng:+A.geo.lng.toFixed(6), prec:Math.round(A.geo.prec)}:null,
+      emCliente:agora.toISOString(), fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'', navegador:navigator.userAgent.slice(0,300) };
+    reg.hash=await sha256(JSON.stringify(reg));
+    const base4={ctAceitoNome:i.nome, ctAceitoCpf:i.cpf, ctAceitoCargo:i.cargo, ctAceitoEm:F.serverTimestamp()};
+    try{ await F.updateDoc(ref,{...base4, ctAceite:reg}) }
+    catch(e){
+      // Regras antigas do Firestore podem não aceitar o campo novo: grava o aceite como antes e guarda o registro como anexo
+      if(e.code!=='permission-denied') throw e;
+      await F.updateDoc(ref,base4);
+      try{ await subirAnexo(new Blob([JSON.stringify(reg,null,2)],{type:'application/json'}), `${base}_registro.json`, 'Aceite: registro') }catch(_){}
+    }
+    A.reg=reg; P.ctAceitoNome=i.nome; P.ctAceite=reg; P.ctAceitoEm=agora;
+    m.textContent=''; m.classList.remove('neutro');
+    if(A.unsub){ A.unsub(); A.unsub=null }
+    mostrarFim();
+    const url='https://wa.me/'+vendNum()+'?text='+encodeURIComponent(textoWa(i));
+    if(janela&&!janela.closed) janela.location.href=url; else $('btnWa').hidden=false;
+  }catch(e){
+    if(janela) janela.close(); console.error(e);
+    m.classList.remove('neutro'); m.textContent='Não foi possível registrar o aceite ('+(e.code||e.message||'erro')+'). Tente de novo ou fale com seu consultor.'; b.disabled=false;
+  }
+});
+
+/* ---------- aceite registrado ---------- */
+function mostrarFim(){
+  $('assistente').hidden=true; $('fim').hidden=false; pararSelfieLocal();
+  const r=P.ctAceite;
+  $('fimTit').textContent=D.final&&D.final.length<70?D.final:'Contrato aceito com sucesso!';
+  if(r&&r.hash){ $('fimHash').hidden=false; $('fimHashV').textContent=r.hash; $('btnCert').hidden=false }
+  else { $('fimHash').hidden=true; $('btnCert').hidden=true; $('fimSub').textContent='Contrato aceito'+(P.ctAceitoNome?' por '+P.ctAceitoNome:'')+'. Obrigado!'; $('fimNota').textContent='' }
+  if(r&&r.hash) $('fimNota').textContent=(D.final?D.final.replace(/^Contrato aceito\.\s*/,'')+' ':'')+'Baixe o certificado e guarde como comprovante do aceite.';
+  $('texto2').innerHTML=textoHtml(D.texto);
+  $('fim').scrollIntoView({block:'start'});
+}
+$('btnVerCt').addEventListener('click',()=>{ const v=$('vistaCt'); v.hidden=!v.hidden; $('btnVerCt').innerHTML=ic('olho')+(v.hidden?'Ver contrato':'Esconder contrato'); if(!v.hidden) v.scrollIntoView({behavior:'smooth',block:'start'}) });
+$('btnWa').addEventListener('click',()=>abrirWa(vendNum(), textoWa(P.ctAceite?.representante||{nome:P.ctAceitoNome,cargo:P.ctAceitoCargo,cpf:P.ctAceitoCpf})));
+
+// Certificado de aceite em PDF (gerado no aparelho, com o registro, a selfie e o hash)
+$('btnCert').addEventListener('click',async()=>{
+  const b=$('btnCert'); b.disabled=true; $('mFim').classList.add('neutro'); $('mFim').textContent='Gerando o certificado…';
+  try{
+    await carregarJs('jspdf.umd.min.js'); const r=P.ctAceite;
+    let selfie=A.selfie&&A.selfie.blob?A.selfie.blob:null;
+    if(!selfie&&r.selfie&&r.selfie.aid) try{ selfie=(await baixarAnexo(r.selfie.aid)).blob }catch(e){}
+    const doc=certificado(r, selfie?await lerDataUrl(selfie):'', await assinaturaImg(r.assinatura));
+    const url=URL.createObjectURL(doc.output('blob')), a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener';
+    if(!/iphone|ipad|android/i.test(navigator.userAgent)) a.download='Certificado de aceite '+P.numero+'.pdf';
+    a.click(); setTimeout(()=>URL.revokeObjectURL(url),60000); $('mFim').textContent='';
+  }catch(e){ console.error(e); $('mFim').classList.remove('neutro'); $('mFim').textContent='Não foi possível gerar o certificado. Tente de novo.' }
+  finally{ b.disabled=false }
+});
+const lerDataUrl=blob=>new Promise((ok,err)=>{ const f=new FileReader(); f.onload=()=>ok(f.result); f.onerror=err; f.readAsDataURL(blob) });
+async function assinaturaImg(nome){
+  try{ await document.fonts.load('600 64px "Dancing Script"') }catch(e){}
+  const c=document.createElement('canvas'); c.width=1200; c.height=180; const g=c.getContext('2d');
+  g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.fillStyle='#1b2b4a'; g.textAlign='center'; g.textBaseline='middle';
+  let t=72; do{ g.font=`600 ${t}px "Dancing Script", "Segoe Script", cursive`; t-=4 }while(g.measureText(nome).width>1120&&t>28);
+  g.fillText(nome,600,90); return c.toDataURL('image/png');
+}
+function certificado(r, selfie, assin){
+  const { jsPDF }=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'});
+  const W=210, M=18, LW=W-2*M, safe=s=>String(s??'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
+  const font=(st='normal',sz=10)=>{ doc.setFont('helvetica',st); doc.setFontSize(sz) };
+  doc.setFillColor(22,22,22); doc.rect(0,0,W,24,'F'); doc.setFillColor(255,106,0); doc.rect(0,24,W,1.2,'F');
+  doc.setTextColor(245,245,245); font('bold',14); doc.text('Certificado de aceite eletrônico',M,12); font('normal',9); doc.text('Proposta nº '+safe(r.numero)+' · Argo',M,18);
+  let y=36; doc.setTextColor(30,30,30);
+  const sec=t=>{ y+=3; font('bold',10.5); doc.setTextColor(184,74,0); doc.text(t.toUpperCase(),M,y); y+=2; doc.setDrawColor(226,226,226); doc.line(M,y,W-M,y); y+=5; doc.setTextColor(30,30,30) };
+  const lin=(k,v,larg)=>{ font('bold',9); doc.text(k,M,y); font('normal',9); const l=doc.splitTextToSize(safe(v||'-'),(larg||LW)-42); doc.text(l,M+42,y); y+=l.length*4.4+1.2 };
+  sec('Contrato'); lin('Contrato',r.contrato); lin('Contratante',r.contratante.nome+' · '+r.contratante.doc); lin('Hash do contrato',r.contratoSha256);
+  const ySelfie=y+3; sec('Representante'); const larg=selfie?LW-46:LW;
+  lin('Nome',r.representante.nome,larg); lin('CPF',r.representante.cpf,larg); lin('Cargo',r.representante.cargo,larg); if(r.representante.email) lin('E-mail',r.representante.email,larg); if(r.representante.fone) lin('Telefone',r.representante.fone,larg);
+  if(selfie){ try{ doc.addImage(selfie,'JPEG',W-M-40,ySelfie+6,40,40); font('normal',7.5); doc.setTextColor(94,94,94); doc.text(r.selfie.provaDeVida?'Selfie com prova de vida':'Selfie',W-M-20,ySelfie+50,{align:'center'}); doc.setTextColor(30,30,30) }catch(e){} y=Math.max(y,ySelfie+54) }
+  sec('Registro do aceite');
+  const em=new Date(r.emCliente); lin('Data e hora',dataHora(em)+(r.fuso?' ('+r.fuso+')':'')); lin('IP',r.ip||'não identificado'); lin('Localização',(r.local||'não identificada')+(r.geo?' · GPS '+r.geo.lat+', '+r.geo.lng+' (±'+r.geo.prec+' m)':'')); lin('Navegador',r.navegador);
+  sec('Comprovações');
+  lin('Documento',r.documento.tipo+(r.documento.digital?' (arquivo digital)':' (foto frente e verso)'));
+  (r.documento.arquivos||[]).forEach(a=>lin('  '+a.campo.replace(/^Aceite: /,''),'SHA-256 '+a.sha256));
+  lin('Contrato social',{ 'pre-contrato':'recebido no Pré-Contrato', aceite:'enviado no aceite · SHA-256 '+(r.contratoSocial.sha256||''), pendente:'pendente', 'nao-enviado':'não enviado' }[r.contratoSocial.origem]||'-');
+  lin('Selfie',(r.selfie.provaDeVida?'com prova de vida (piscar), conferida no aparelho':'foto enviada, conferida no aparelho')+' · SHA-256 '+r.selfie.sha256);
+  sec('Declaração'); font('normal',9); const dl=doc.splitTextToSize(safe(r.declaracao),LW); doc.text(dl,M,y); y+=dl.length*4.4+4;
+  if(y>230){ doc.addPage(); y=20 }
+  sec('Assinatura digital'); try{ doc.addImage(assin,'PNG',M+LW/2-50,y,100,15) }catch(e){} y+=17; doc.setDrawColor(160,160,160); doc.line(M+30,y,W-M-30,y); y+=4.5; font('normal',8.5); doc.text(safe(r.representante.nome)+' · CPF '+safe(r.representante.cpf),W/2,y,{align:'center'}); y+=10;
+  doc.setFillColor(245,245,245); doc.roundedRect(M,y,LW,18,2,2,'F'); font('bold',9); doc.text('Hash de integridade (SHA-256)',M+4,y+6); doc.setFont('courier','normal'); doc.setFontSize(8.6); doc.text(r.hash,M+4,y+12.5);
+  font('normal',7.5); doc.setTextColor(120,120,120); doc.text('Aceite eletrônico registrado pelo link enviado pela Argo. O hash é calculado sobre todos os dados do registro e muda se qualquer dado for alterado.',W/2,287,{align:'center',maxWidth:LW});
+  return doc;
+}
+
+/* ---------- dúvidas ---------- */
+const dlg=$('dlgDuvida');
+$('btnDuvida').addEventListener('click',()=>{ $('dNome').value=$('dNome').value||$('iNome').value.trim()||String(P.contato||'').trim(); $('dMsg').textContent=''; $('dForm').hidden=false; $('dOk').hidden=true; dlg.showModal(); setTimeout(()=>($('dNome').value?$('dTexto'):$('dNome')).focus(),30) });
+$('dCancelar').addEventListener('click',()=>dlg.close()); $('dFechar').addEventListener('click',()=>dlg.close());
+$('dWa').addEventListener('click',()=>abrirWa(vendNum(), `Olá ${P.vendedor}! Tenho uma dúvida sobre o contrato da proposta nº ${P.numero} (${P.cliente}):\n${$('dTexto').value.trim()}\n\n${$('dNome').value.trim()}`));
+$('dForm').addEventListener('submit',async e=>{
+  e.preventDefault(); const nome=$('dNome').value.trim(), texto=$('dTexto').value.trim();
+  $('dNome').classList.toggle('bad',!nome); $('dTexto').classList.toggle('bad',!texto);
+  if(!nome||!texto){ $('dMsg').textContent='Informe seu nome e escreva a dúvida.'; return }
+  const b=$('dEnviar'); b.disabled=true; $('dMsg').textContent='Enviando…';
+  try{ await F.addDoc(F.collection(db,'propostas',id,'duvidas'),{nome:nome.slice(0,120), texto:('[Contrato] '+texto).slice(0,2000), em:F.serverTimestamp()});
+    await F.updateDoc(ref,{duvidaEm:F.serverTimestamp(), duvidaN:F.increment(1)}); $('dForm').hidden=true; $('dOk').hidden=false }
+  catch(err){ $('dMsg').textContent='Não foi possível enviar ('+(err.code||'erro')+'). Tente de novo ou use o WhatsApp.' }
+  finally{ b.disabled=false }
+});
+
+/* ---------- carga ---------- */
+(async()=>{
+  if(!id||!/^[A-Za-z0-9]{10,40}$/.test(id)||(partes[1]==='selfie'&&!/^[A-Za-z0-9]{10,40}$/.test(modoSelfie||''))) return erro('Link inválido. Peça um novo link ao seu consultor Argo.');
+  try{
+    const V='10.12.2', bs=`https://www.gstatic.com/firebasejs/${V}/`;
+    const [{initializeApp}, Fs]=await Promise.all([import(bs+'firebase-app.js'), import(bs+'firebase-firestore.js')]);
+    F=Fs; db=F.getFirestore(initializeApp(window.FIREBASE_CONFIG||{})); ref=F.doc(db,'propostas',id);
     const snap=await F.getDoc(ref);
     if(!snap.exists()) return erro('Contrato não encontrado. Peça um novo link ao seu consultor Argo.');
     P=snap.data();
     if(!P.ctEm) return erro('O contrato desta proposta ainda não foi gerado. Fale com seu consultor Argo.');
+    if(modoSelfie) return iniciarModoSelfie();
     const cs=await F.getDoc(F.doc(db,'propostas',id,'arquivo','contrato'));
     if(!cs.exists()) return erro('O contrato desta proposta ainda não foi gerado. Fale com seu consultor Argo.');
     D=cs.data();
     $('sub').textContent=`Proposta nº ${P.numero} · consultor: ${P.vendedor}`;
-    $('tit').textContent=P.cliente;
-    if(D.titulo){ $('hTit').textContent=D.titulo; document.title=D.titulo+' · Argo' }
+    if(D.titulo){ document.title=D.titulo+' · Argo' }
+    $('hTit').textContent=P.cliente||'Contrato Argo';
     if(D.aceiteTxt) $('aTxt').textContent=D.aceiteTxt;
     $('texto').innerHTML=textoHtml(D.texto);
-    $('carregando').hidden=true; $('conteudo').hidden=false;
+    A.ctHash=await sha256(String(D.texto||''));
+    $('carregando').hidden=true; $('duv').hidden=false;
+    if(P.ctAceitoEm){ mostrarFim(); return }
 
-    const aceito=()=>{ $('fAceite').hidden=true; $('jaAceito').hidden=false;
-      $('jaAceito').innerHTML='<b>'+esc(D.final||'Contrato aceito. Obrigado!')+'</b>'+(P.ctAceitoNome?'<br><span class="hint">Aceito por '+esc(P.ctAceitoNome)+'.</span>':'') };
-    if(P.ctAceitoEm) aceito();
+    // Identificação: sugestão gravada com o contrato (responsável legal do Pré-Contrato ou quem aprovou a proposta)
+    $('iEmpresa').value=P.cliente||''; $('iDoc').value=fmtCnpj(P.cnpj)||'-';
+    const mT=String(D.texto||'').match(/representad[ao] (?:por|pel[ao](?: Sra?\.)?) ([^,\n]{3,80}),[^\n]*?CPF(?: n[º°o]\.?)?\s*([\d.\-]{11,14})/i);
+    const tN=mT?mT[1].trim():'', tC=mT?mT[2]:'';
+    const sg=D.sugestao||(tN?{nome:tN, cpf:tC, cargo:nz(tN)===nz(P.aprovadoNome)?P.aprovadoCargo:''}:{nome:P.aprovadoNome, cargo:P.aprovadoCargo});
+    const pre=(el,v)=>{ v=String(v||'').trim(); if(v&&!$(el).value) $(el).value=v };
+    pre('iNome',sg.nome); pre('iCpf',sg.cpf&&cpfOk(sg.cpf)?fmtCpf(sg.cpf):''); pre('iCargo',sg.cargo); pre('iEmail',sg.email); pre('iFone',foneFmt(sg.fone||P.waCli||''));
+    if(sg.nome||sg.cpf||sg.cargo) $('iSug').hidden=false;
 
-    $('btnVer').addEventListener('click',()=>{
-      try{
-        const bin=atob(D.b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
-        const url=URL.createObjectURL(new Blob([u8],{type:'application/pdf'}));
-        const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener';
-        if(!/iphone|ipad|android/i.test(navigator.userAgent)) a.download='Contrato Argo '+P.numero+'.pdf';
-        a.click();
-      }catch(e){ $('aMsg').textContent='Não foi possível abrir o PDF. Tente de novo.' }
-    });
-    // Dúvida: o cliente escreve aqui; fica registrada para o consultor (marcada como do contrato) e pode seguir também pelo WhatsApp
-    const dlg=$('dlgDuvida');
-    $('btnDuvida').addEventListener('click',()=>{ $('dNome').value=$('dNome').value||$('aNome').value.trim()||String(P.contato||'').trim(); $('dMsg').textContent=''; $('dForm').hidden=false; $('dOk').hidden=true; dlg.showModal(); setTimeout(()=>($('dNome').value?$('dTexto'):$('dNome')).focus(),30) });
-    $('dCancelar').addEventListener('click',()=>dlg.close());
-    $('dFechar').addEventListener('click',()=>dlg.close());
-    $('dWa').addEventListener('click',()=>abrirWa(vendNum(), `Olá ${P.vendedor}! Tenho uma dúvida sobre o contrato da proposta nº ${P.numero} (${P.cliente}):\n${$('dTexto').value.trim()}\n\n${$('dNome').value.trim()}`));
-    $('dForm').addEventListener('submit', async e=>{
-      e.preventDefault();
-      const nome=$('dNome').value.trim(), texto=$('dTexto').value.trim();
-      $('dNome').classList.toggle('bad',!nome); $('dTexto').classList.toggle('bad',!texto);
-      if(!nome||!texto){ $('dMsg').textContent='Informe seu nome e escreva a dúvida.'; return }
-      const b=$('dEnviar'); b.disabled=true; $('dMsg').textContent='Enviando…';
-      try{
-        await F.addDoc(F.collection(db,'propostas',id,'duvidas'),{nome:nome.slice(0,120), texto:('[Contrato] '+texto).slice(0,2000), em:F.serverTimestamp()});
-        await F.updateDoc(ref,{duvidaEm:F.serverTimestamp(), duvidaN:F.increment(1)});
-        $('dForm').hidden=true; $('dOk').hidden=false;
-      }catch(err){ $('dMsg').textContent='Não foi possível enviar ('+(err.code||'erro')+'). Tente de novo ou use o WhatsApp.' }
-      finally{ b.disabled=false }
-    });
-
-    // Sugestão: dados já lançados antes (responsável legal informado no link de dados ou quem aprovou a proposta). O cliente pode trocar.
-    if(!P.ctAceitoEm){
-      // contratos gerados antes da v221 não têm a sugestão gravada: lê o representante do próprio texto do contrato
-      const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
-      const mT=String(D.texto||'').match(/representad[ao] por ([^,\n]{3,80}),[^\n]*?CPF(?: n[º°o]\.?)?\s*([\d.\-]{11,14})/i);
-      const tN=mT?mT[1].trim():'', tC=mT?mT[2]:'';
-      const sg=D.sugestao||(tN?{nome:tN, cpf:tC, cargo:nz(tN)===nz(P.aprovadoNome)?P.aprovadoCargo:''}:{nome:P.aprovadoNome, cargo:P.aprovadoCargo});
-      const pre=(el,v)=>{ v=String(v||'').trim(); if(v&&!$(el).value) $(el).value=v };
-      pre('aNome',sg.nome); pre('aCpf',sg.cpf&&cpfOk(sg.cpf)?fmtCpf(sg.cpf):''); pre('aCargo',sg.cargo);
-      if(sg.nome||sg.cpf||sg.cargo) $('aSug').hidden=false;
-    }
-    $('aCpf').addEventListener('blur',()=>{ if(dig($('aCpf').value).length===11) $('aCpf').value=fmtCpf($('aCpf').value) });
-
-    $('fAceite').addEventListener('submit', async e=>{
-      e.preventDefault();
-      const nome=$('aNome').value.trim(), cpf=$('aCpf').value.trim(), cargo=$('aCargo').value.trim();
-      $('aNome').classList.toggle('bad',!nome); $('aCargo').classList.toggle('bad',!cargo); $('aCpf').classList.toggle('bad',!cpfOk(cpf));
-      if(!nome||!cargo||!cpf){ $('aMsg').textContent='Informe nome, CPF e cargo.'; return }
-      if(!cpfOk(cpf)){ $('aMsg').textContent='Confira o CPF.'; $('aCpf').focus(); return }
-      if(!$('aCiente').checked){ $('aMsg').textContent='Marque a confirmação de que leu e concorda com o contrato.'; return }
-      const janela=window.open('','_blank');
-      const b=$('btnAceitar'); b.disabled=true; $('aMsg').textContent='Registrando o aceite…';
-      try{
-        await F.updateDoc(ref,{ctAceitoNome:nome, ctAceitoCpf:fmtCpf(cpf), ctAceitoCargo:cargo, ctAceitoEm:F.serverTimestamp()});
-        P.ctAceitoNome=nome; aceito(); $('aMsg').textContent='';
-        const texto=`Olá ${P.vendedor}! Li e aceito o contrato da Argo referente à proposta nº ${P.numero}, em nome de ${P.cliente}.\n\n${nome} - ${cargo}\nCPF ${fmtCpf(cpf)}`;
-        const url='https://wa.me/'+vendNum()+'?text='+encodeURIComponent(texto);
-        if(janela && !janela.closed) janela.location.href=url; else abrirWa(vendNum(), texto);
-      }catch(e){
-        if(janela) janela.close();
-        $('aMsg').textContent='Não foi possível registrar o aceite ('+(e.code||'erro')+'). Tente de novo ou fale com seu consultor.';
-      }finally{ b.disabled=false }
-    });
-  }catch(e){ erro('Não foi possível carregar o contrato. Verifique a internet e tente de novo.') }
+    $('assistente').hidden=false; desenharLados(); irPara(1);
+    buscarIp(); prepararContratoSocial().catch(()=>{});
+  }catch(e){ console.error(e); erro('Não foi possível carregar o contrato. Verifique a internet e tente de novo.') }
 })();
+window.addEventListener('pagehide',()=>{ pararSelfieLocal(); if(A.unsub) A.unsub() });
 </script>
 </body></html>
