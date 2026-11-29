@@ -22,7 +22,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - `tema.css` concentra os design tokens (cores, Montserrat, espaçamentos, raios, sombras e tempos de animação) e a camada visual compartilhada: cabeçalho, menu lateral recolhível no computador, login, tela de carregamento, botões e cards. Telas novas devem usar as variáveis de lá (`--bg`, `--surface`, `--fg`, `--muted`, `--line`, `--accent`, `--accent-fg`, `--accent-text`, `--danger`, `--ok-text`...) em vez de cores fixas.
 - Tema escuro é o inicial; o botão de sol/lua no cabeçalho troca para o claro e grava a escolha no aparelho (`sg-tema`).
 - Logos em `icons/`: `shotgun-logo.png` (fundos claros), `shotgun-logo-negativo.png` (fundos escuros) e `shotgun-simbolo-negativo.png` (o S, na tela de carregamento e no menu recolhido). Ícones do app e favicon usam só o S (`icons/shotgun-s-*.png`). Ao trocar um ícone, troque também o nome do arquivo: o Chrome e o Edge só atualizam o ícone do app instalado quando o endereço no manifest muda.
-- As páginas que o cliente abre (`aprovar.html`, `contrato.html`, `dados.html`) seguem com a marca Argo.
+- As páginas que o cliente abre (`aprovar.html`, `dados.html`) seguem com a marca Argo. `contrato.html` usa o visual Shotgun (cores, Montserrat, tema claro/escuro) com o logo e o nome Argo no cabeçalho, porque é a Argo quem assina o contrato.
 
 ## Cadastro no primeiro acesso
 
@@ -47,6 +47,15 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 - `acao.html` é a página das ações de conta do Firebase (criar nova senha, confirmar e-mail), em português e com a marca Shotgun. O app pede os e-mails em `pt-BR`.
 - Configuração no Console do Firebase (idioma dos modelos e URL de ação): `docs/emails-firebase.md`.
+
+## Aceite do contrato (contrato.html)
+
+- Assistente em 5 etapas: Identificação (representante, com a sugestão gravada junto do contrato), Documentos (RG ou CNH: foto de frente e verso ou PDF digital; contrato social em PDF se ainda não veio no Pré-Contrato, senão só a miniatura), Contrato (prévia somente leitura e PDF), Selfie e Aceite (termo, assinatura digitada igual ao nome e confirmação).
+- Conferências feitas no aparelho, sem serviço pago: foto do documento com tamanho mínimo, luz e foco; PDF legível; selfie com um rosto só, de frente e piscando (`rosto.js`, o mesmo do cadastro).
+- Selfie no computador: o QR Code abre `contrato.html#{id}/selfie/{anexo}` no celular, que grava a foto nesse anexo; o computador acompanha o anexo e avança sozinho.
+- Grava na proposta os mesmos campos de antes (`ctAceitoNome`, `ctAceitoCpf`, `ctAceitoCargo`, `ctAceitoEm`: funil, Pré TASK e TASK seguem iguais) e o registro em `ctAceite` (representante, assinatura, documento e selfie com SHA-256 de cada arquivo, contrato social, IP e cidade por `ipapi.co`, GPS se o cliente permitir, data, navegador e `hash` SHA-256 de tudo). Os arquivos vão para `propostas/{id}/anexos` (campo "Aceite: ...").
+- Se as regras do Firestore não aceitarem o campo `ctAceite`, o aceite é gravado como antes e o registro vira o anexo "Aceite: registro" (JSON). Regras sugeridas: `docs/aceite-firestore.rules`.
+- Tela final: hash de integridade e "Ver certificado de aceite" (PDF gerado no aparelho). Não há envio de e-mail (o app não tem servidor); o consultor é avisado pelo WhatsApp como antes.
 
 ## Agenda de demonstrações
 

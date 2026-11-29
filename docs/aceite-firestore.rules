@@ -1,0 +1,19 @@
+// Aceite do contrato em etapas (contrato.html, versão 1.11.318).
+// O cliente abre o link sem login. A página grava:
+//   1) propostas/{id}/anexos/{anexo} e .../partes/{parte}: documento (RG/CNH), contrato social e selfie,
+//      no mesmo formato e caminho dos anexos do Pré-Contrato (dados.html) — já funciona com as regras atuais.
+//   2) propostas/{id}: ctAceitoNome, ctAceitoCpf, ctAceitoCargo, ctAceitoEm (como antes) + ctAceite (registro novo).
+//   3) A selfie pelo celular: o computador LÊ propostas/{id}/anexos/{anexo} (onSnapshot) até a foto chegar.
+//
+// Se a regra atual da proposta limita os campos que o cliente pode alterar (hasOnly([...])), acrescente 'ctAceite'
+// na lista. Exemplo (adapte ao bloco que já existe; não apague as demais regras):
+//
+//   match /propostas/{id} {
+//     allow update: if request.auth == null
+//       && resource.data.get('ctAceitoEm', null) == null
+//       && request.resource.data.diff(resource.data).affectedKeys()
+//            .hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite']);
+//   }
+//
+// Sem essa mudança a página continua funcionando: grava o aceite como antes e salva o registro como o anexo
+// "Aceite: registro" (JSON), que aparece em "Ver dados e anexos".

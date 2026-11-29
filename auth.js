@@ -840,7 +840,7 @@ async function iniciar() {
           </div>
           <div class="e2dados" hidden></div></div>
         <div class="etapa${p.e2Em ? '' : ' bloq'}" data-passo="2"${oc(2)}><div class="etit">Passo 3 · Contrato ${p.ctAceitoEm ? '<span class="pill ok">CONTRATO ACEITO</span>' : p.ctEm ? '<span class="pill wait">Aguardando aceite</span>' : ''}</div>
-          ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}, CPF ${esc(p.ctAceitoCpf || '')}, em ${esc(fmtTs(p.ctAceitoEm))}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))}</div>` : ''}
+          ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}, CPF ${esc(p.ctAceitoCpf || '')}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))}</div>` : ''}
           <div class="acts">
             ${!p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
               : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>'
@@ -1088,7 +1088,7 @@ async function iniciar() {
         try {
           const d = (await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'))).data();
           const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH,
-            aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente } : null });
+            aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
           const url = URL.createObjectURL(doc.output('blob')); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000);
         } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
         finally { bt.disabled = false; }
@@ -1246,7 +1246,7 @@ async function iniciar() {
       try {
         const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
         const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH,
-          aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente } : null });
+          aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
         const url = URL.createObjectURL(doc.output('blob'));
         const l = document.createElement('a'); l.href = url; l.download = 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf'; l.target = '_blank'; l.click();
         setTimeout(() => URL.revokeObjectURL(url), 60000); pMsg('');
@@ -1313,6 +1313,7 @@ async function iniciar() {
       razao: V.razao || p.cliente || '', cnpj: V.cnpj || p.cnpj || '', cliente: p.cliente || '', contato: p.contato || '',
       numero: p.numero || '', vendedor: p.vendedor || '', endereco_cliente: end, cidade_cliente: cid,
       rg_responsavel: rgC ? (V[rgC.k] || '') : '', endereco_responsavel: endResp,
+      email_responsavel: porNome(/e-?mail/i), fone_responsavel: porNome(/telefone|celular|whats/i),
       data: fmtD(hojeIso()), data_extenso: `${t.getDate()} de ${MESES[t.getMonth()]} de ${t.getFullYear()}`,
       data_proposta: fmtD(p.data), aprovado_por: p.aprovadoNome || '', aprovado_cargo: p.aprovadoCargo || '',
       // Itens marcados "Não constar em contrato" ficam fora da lista e do total do contrato
@@ -1333,7 +1334,10 @@ async function iniciar() {
     const socio = (V.__socios || []).find(x => mesmo(x.nome));
     const cargo = String(V.respCargo || (mesmo(p.aprovadoNome) ? p.aprovadoCargo : '') || (socio ? (socio.administrador ? 'Sócio administrador' : 'Sócio') : '') || '').trim();
     const cpf = V.respNome ? String(V.respCpf || '').trim() : '';
-    return { nome, cpf, cargo };
+    // e-mail e telefone do responsável (campos da seção do responsável), para a Identificação do aceite
+    const email = V.respNome ? String(V.email_responsavel || '').trim() : '';
+    const fone = V.respNome ? String(V.fone_responsavel || '').trim() : '';
+    return { nome, cpf, cargo, email, fone };
   }
   async function gerarContrato(p) {
     const cfg = cfgE3();
