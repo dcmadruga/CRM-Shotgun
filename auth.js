@@ -627,11 +627,12 @@ async function iniciar() {
   function validarEnvio() {
     if (!perfil) return null;
     if (!String(S.cliente || '').trim()) { $('cliente').focus(); aprovMsg('Preencha o cliente antes de enviar.'); return null; }
+    if (!String(S.contato || '').trim()) { const i = $('contato'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg('Preencha o A/C (contato): o nome da pessoa que vai receber a proposta.'); return null; }
     if (!TIPOS_CLI.includes(S.tipoCli)) { const bx = $('tipoCliBox'); bx.classList.add('falta'); bx.scrollIntoView({ behavior: 'smooth', block: 'center' }); bx.querySelector('button').focus({ preventScroll: true }); aprovMsg('Escolha o Tipo de cliente (Posto, Central ou UN nova de Central) no começo da proposta.'); return null; }
     if (S.tipoCli === 'Central' && !String((S.central && S.central.nome) || '').trim()) { const i = $('cenNome'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg('Preencha o Nome da Central no bloco Central da proposta.'); return null; }
     if (!window.jspdf) { aprovMsg('O gerador de PDF não carregou. Recarregue a página.'); return null; }
     const n = waNum($('waAprov').value);
-    if (n && n.length < 12) { $('waAprov').focus(); aprovMsg('Confira o WhatsApp do cliente: DDD e número.'); return null; }
+    if (!n || n.length < 12) { const i = $('waAprov'); i.classList.add('erro'); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); aprovMsg(n ? 'Confira o WhatsApp do contato do cliente: DDD e número.' : 'Preencha o WhatsApp do contato do cliente (com DDD).'); return null; }
     return { n };
   }
   $('btnAprov').addEventListener('click', async () => {
@@ -668,7 +669,11 @@ async function iniciar() {
     } catch (e) { aprovMsg('Não foi possível salvar: ' + (e.code || e.message) + '.'); }
     finally { btn.disabled = false; }
   });
+  // O link só vale para a proposta como foi salva e com os obrigatórios preenchidos: se algo mudou depois, some e pede salvar de novo
+  const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio();
+  $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; });
   $('btnAprovLinkCopy').addEventListener('click', async () => {
+    if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Copiar link da proposta" para salvar e gerar o link de novo.'); return; }
     const i = $('aprovLink'); i.select();
     try { await navigator.clipboard.writeText(i.value); aprovMsg('Link copiado.'); } catch (_) { try { document.execCommand('copy'); aprovMsg('Link copiado.'); } catch (__) { aprovMsg('Selecione o link e copie.'); } }
   });
@@ -1178,6 +1183,8 @@ async function iniciar() {
     if (a === 'e4salvar') return salvarE4(p, card, bt);
     if (a === 'e4cancelar') { card.querySelector('.e4box').hidden = true; return; }
     if (a === 'reenviar' || a === 'copiar') {
+      // Proposta salva antes do A/C e do WhatsApp serem obrigatórios: o link só sai depois de completar
+      if (p.status !== 'aprovada' && (!String(p.contato || '').trim() || dig(p.waCli).length < 12)) { pMsg(`A proposta nº ${p.numero} está sem ${!String(p.contato || '').trim() ? 'A/C (contato)' : 'WhatsApp do contato'}. Toque em "Atualizar / Refazer proposta", preencha e envie de novo.`); return; }
       const era = ehPend(p);
       if (a === 'reenviar') { abrirWa(p.waCli, textoAprov(p)); pMsg(era ? `WhatsApp aberto com o link. A proposta nº ${p.numero} passa para Aguardando aprovação.` : 'WhatsApp aberto com o link da proposta.'); }
       else { try { await navigator.clipboard.writeText(linkAprov(p.id)); pMsg('Link da proposta nº ' + p.numero + ' copiado.' + (era ? ' Ela passa para Aguardando aprovação.' : '')); } catch (_) { pMsg('Link: ' + linkAprov(p.id)); } }
