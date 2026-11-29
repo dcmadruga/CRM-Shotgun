@@ -3082,7 +3082,7 @@ const waNum = v => { const d=digitos(v); return d.length>=10 && d.length<=11 ? '
 const formMsg = t => { $('formMsg').textContent=t };
 function linkFormulario(){
   const sc=splitCidade(S.cidade);
-  const dados={c:S.cnpj||'', r:S.cliente||'', cid:sc.cidade, uf:sc.uf, a:S.contato||'', v:String(CFG.vNome||'').trim(), w:digitos(CFG.vFone)};
+  const dados={c:S.cnpj||'', r:S.cliente||'', cid:sc.cidade, uf:sc.uf, a:S.contato||'', v:window.sgVendAssin?window.sgVendAssin(CFG.vNome,S):String(CFG.vNome||'').trim(), w:digitos(CFG.vFone)};
   // Contato e WhatsApp para onde o link vai: se o responsável legal tiver o mesmo nome, o telefone já vem sugerido
   const wc=digitos($('waCli').value).replace(/^55(?=\d{10,11}$)/,''); if(String(S.contato||'').trim()&&wc.length>=10) dados.ct=[[String(S.contato).trim(),wc,'p']];
   const b=btoa(unescape(encodeURIComponent(JSON.stringify(dados)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');

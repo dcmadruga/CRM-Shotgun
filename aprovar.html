@@ -31,7 +31,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-
 .wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header{background:var(--ink);color:var(--ink-fg)}
 header .wrap{display:flex;align-items:center;gap:14px;padding-block:16px;padding-top:max(16px,env(safe-area-inset-top,0px))}
-header img{width:44px;height:44px}
+header img{width:44px;height:44px;object-fit:contain}header img{flex:none}header img.marca-larga{width:auto;max-width:150px}@media(max-width:520px){header img.marca-larga{max-width:96px;height:auto;max-height:36px}}
 header h1{font-family:var(--display);font-weight:600;font-size:19px;margin:0;text-wrap:balance}
 header p{margin:0;font-size:13px;opacity:.75}
 main{display:flex;flex-direction:column;gap:18px;padding-block:20px 40px}
@@ -100,7 +100,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
 </style>
 </head><body>
 <header><div class="wrap">
-  <img src="icons/argo-192.png" alt="Argo">
+  <img src="icons/argo-192.png" alt="Argo Sistemas" data-marca style="visibility:hidden"><script src="marca-cliente.js"></script>
   <div><h1>Proposta Comercial Argo</h1><p id="sub">Carregando…</p></div>
 </div></header>
 
