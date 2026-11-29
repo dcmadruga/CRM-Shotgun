@@ -30,7 +30,10 @@
 .ptf>span b{color:var(--danger)}
 .ptf input,.ptf select,.ptf textarea{font:inherit;font-weight:400;font-size:14px;color:var(--fg)}
 .ptf .falta,.ptgrid .falta{border-color:#d69e2e!important;background:color-mix(in srgb,#d69e2e 12%,var(--field))}
-.ptf .erro,.ptgrid .erro{border-color:var(--danger)!important}
+.ptf .erro,.ptgrid .erro{border-color:var(--danger)!important;box-shadow:0 0 0 1px var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--field))}
+.ptfaltamsg{display:block;color:var(--danger);font-size:12px;font-weight:600}
+.ptalvo{animation:ptalvo 1.2s ease-out 2}@keyframes ptalvo{from{box-shadow:0 0 0 5px color-mix(in srgb,var(--danger) 45%,transparent)}to{box-shadow:0 0 0 1px var(--danger)}}
+@media (prefers-reduced-motion:reduce){.ptalvo{animation:none}}
 .ptdw{display:contents}
 .ptseg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--field);align-self:flex-start}
 .ptseg button{border:0;border-radius:0;background:none;font:inherit;font-size:13px;font-weight:500;padding:7px 14px;color:var(--fg);cursor:pointer;min-height:0}
@@ -902,11 +905,14 @@
       const ins = [...g.querySelectorAll('input[data-pk]')], nome = ins.find(i => nomePessoa(rotuloDe(i)) && !/contador/.test(rotuloDe(i)));
       const irmaos = [...corpo.querySelectorAll('.ptgrid')].filter(x => x === g || tituloGrid(x) === tituloGrid(g)).flatMap(x => [...x.querySelectorAll('input[data-pk]')]);
       if (!nome || !irmaos.some(i => i !== nome && (ehFone(i) || ehEmail(i)))) return;
-      const lab = nome.closest('.ptf'); let box = lab.querySelector('.ptctt');
+      // A lista fica numa linha inteira da grade, logo depois do último campo de contato (nome, telefone, e-mail) do bloco:
+      // dentro do campo do nome ela esticava a linha e empurrava os outros campos, deixando buracos
+      const lab = nome.closest('.ptf'); let box = g.querySelector(':scope > .ptctt');
+      const ult = ins.filter(i => i === nome || ehFone(i) || ehEmail(i)).map(i => i.closest('.ptgrid > *')).filter(Boolean).pop() || lab;
       const cs = contatosConhecidos(corpo, g).filter(c => c.k !== nome.value.trim().toLowerCase());
       if (!cs.length) { if (box) box.remove(); return; }
       if (!box) {
-        box = document.createElement('div'); box.className = 'ptsoc ptctt'; lab.appendChild(box);
+        box = document.createElement('div'); box.className = 'ptsoc ptctt full';
         box.addEventListener('click', e => {
           const b = e.target.closest('button'); if (!b) return; e.preventDefault();
           const c = box._cs[+b.dataset.i]; if (!c) return;
@@ -918,8 +924,9 @@
           desenharContatos(corpo);
         });
       }
+      if (box.previousElementSibling !== ult) ult.after(box);
       box._cs = cs;
-      box.innerHTML = '<small>Contatos já informados:</small>' + cs.slice(0, 8).map((c, i) => { const det = [c.origem, c.fone && foneFmt(c.fone), c.email].filter(Boolean).join(' · '); return `<button type="button" data-i="${i}" title="${esc(c.nome + ' · ' + det)}"><b>${esc(c.nome)}</b><small>${esc(det)}</small></button>`; }).join('');
+      box.innerHTML = '<small>Contatos já informados (toque para preencher):</small>' + cs.slice(0, 8).map((c, i) => { const det = [c.origem, c.fone && foneFmt(c.fone), c.email].filter(Boolean).join(' · '); return `<button type="button" data-i="${i}" title="${esc(c.nome + ' · ' + det)}"><b>${esc(c.nome)}</b><small>${esc(det)}</small></button>`; }).join('');
     });
   }
   function ligarContatos(corpo) {
@@ -1275,6 +1282,23 @@
     return { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP };
     } finally { SILENCIO = false; }
   }
+  // Leva o cursor ao primeiro campo obrigatório vazio da tela aberta, pisca o destaque e escreve embaixo dele o que falta
+  function irParaFalta(nome) {
+    setTimeout(() => {
+      const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
+      corpo.querySelectorAll('.ptfaltamsg').forEach(x => x.remove());
+      const el = [...corpo.querySelectorAll('.erro')].find(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (el.focus) el.focus({ preventScroll: true });
+      el.classList.remove('ptalvo'); void el.offsetWidth; el.classList.add('ptalvo');
+      const lab = el.closest('.ptf'); if (!lab) return;
+      const rot = (lab.querySelector('span')?.textContent || nome || '').replace(/\*/g, '').trim();
+      const m = document.createElement('small'); m.className = 'ptfaltamsg'; m.setAttribute('role', 'alert'); m.textContent = 'Falta preencher' + (rot ? ': ' + rot : ' este campo') + '.';
+      el.after(m);
+      const tira = () => { m.remove(); el.removeEventListener('input', tira); el.removeEventListener('change', tira); };
+      el.addEventListener('input', tira); el.addEventListener('change', tira);
+    }, 80);
+  }
   const faltaTxt = faltas => 'Falta: ' + [...new Set(faltas.map(x => x[1]))].slice(0, 4).join(', ') + (faltas.length > 4 ? '…' : '.');
   // Botão do salvar final: só fica liberado com todos os obrigatórios preenchidos
   let _conf = null;
@@ -1296,7 +1320,7 @@
     if (!parcial && faltas.length) {
       const [aba] = faltas[0]; mostrar(aba); validar(true); // marca de novo (abrir o Pré-Contrato pode redesenhar a tela)
       if (abaP && aba === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${aba}"] [data-ptfi="${abaP.fi}"]`)?.click();
-      msg(faltaTxt(faltas) + ' Para guardar assim mesmo, use "Salvar parcial".'); return;
+      msg(faltaTxt(faltas) + ' Para guardar assim mesmo, use "Salvar parcial".'); irParaFalta(faltas[0][1]); return;
     }
     if (parcial && faltas.some(x => /senha do certificado/.test(x[1]))) { msg('A senha do certificado não confere. Corrija ou remova o certificado para salvar.'); return; }
     // Cadastro direto: o salvar parcial já cria o card no TASK, então exige o mínimo para identificar o cliente:
