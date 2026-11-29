@@ -1335,7 +1335,7 @@ async function iniciar() {
       const q = qtyNum(r.qty), pr = num(r.price), temp = isentoTemp(r);
       let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(pr) : q + ' x ' + brl(pr) + ' = ' + brl(q * pr));
       if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, valor integral)`;
-      return '- ' + String(r.desc).trim() + (r.sub ? ' (' + String(r.sub).trim() + ')' : '') + ': ' + v;
+      return '- ' + String(r.desc).trim() + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
   }
