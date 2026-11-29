@@ -84,6 +84,8 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 #viewProp.semtipo>section.sec~section.sec,#viewProp.semtipo>section.sec:first-of-type .body>:not(#tipoCliBox):not(#tipoCliDica),body:has(#viewProp.semtipo:not([hidden])) .bar{display:none!important}
 #tipoCliDica{margin:-4px 0 0}#viewProp:not(.semtipo) #tipoCliDica{display:none}
 .tipocli{margin-bottom:14px}.tipocli>span b{color:var(--danger)}
+label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}label:has(>b.obr)>input{display:block;margin-top:4px}
+#contato.erro,#waAprov.erro{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
 .tipocli.falta .impseg{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
 .tipocli .impseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* Central na proposta: mesmo lançamento do bloco Central do Pré TASK (sem a F100). Os dados seguem para o Pré TASK */
@@ -1090,7 +1092,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="grid">
       <label class="cnpjlbl">CNPJ<span class="cnpjrow"><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"><a id="btnCnpj" class="btn" href="https://receitaws.com.br/" target="_blank" rel="noopener" aria-disabled="true">Buscar</a></span><span class="anpacao"><button type="button" id="btnAnpBusca"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar na ANP</button><small>quando não souber o CNPJ</small></span></label>
       <label>Cliente (razão social)<input id="cliente"></label>
-      <label>A/C (contato)<input id="contato"></label>
+      <label>A/C (contato) <b class="obr" aria-hidden="true">*</b><input id="contato" required aria-required="true"></label>
       <div class="sugs full" id="contatoSug" hidden></div>
       <label>Data da proposta<input id="data" type="date"></label>
       <label>Condição válida até<input id="validade" type="date"></label>
@@ -1150,7 +1152,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec fbonly"><h2>Envio para aprovação <span>o cliente vê o PDF e aprova pelo link</span></h2><div class="body">
     <div class="grid">
-      <label>WhatsApp do contato do cliente<input id="waAprov" inputmode="tel" placeholder="(65) 99999-0000" autocomplete="off"></label>
+      <label>WhatsApp do contato do cliente <b class="obr" aria-hidden="true">*</b><input id="waAprov" required aria-required="true" inputmode="tel" placeholder="(65) 99999-0000" autocomplete="off"></label>
     </div>
     <div class="tools"><button type="button" class="primary" id="btnAprov">Enviar pelo WhatsApp</button><button type="button" id="btnAprovCopy">Copiar link da proposta</button><button type="button" id="btnAprovSalvar" title="Guarda a proposta no CRM, no bloco Propostas, como pendente de envio, para mandar depois">Salvar proposta</button></div>
     <div class="tools" id="aprovLinkRow" hidden><input id="aprovLink" readonly aria-label="Link da proposta" style="flex:1;min-width:200px"><button type="button" id="btnAprovLinkCopy">Copiar</button></div>
@@ -1803,6 +1805,7 @@ function renderPickers(){
 
 /* ---------- Campos simples ---------- */
 const PROP=['cnpj','cliente','contato','data','validade','base','km','cidade'];
+['contato','waAprov'].forEach(id=>$(id).addEventListener('input',e=>{ if(e.target.value.trim()) e.target.classList.remove('erro') }));
 PROP.forEach(id=>$(id).addEventListener('input',e=>{ S[id]=e.target.value; if(id==='data') aplicarValidade(); save(); totals() }));
 // Observações / Termos: cada nova proposta já vem com o texto padrão dos Parâmetros e pode ser editada só nela
 const obsPadrao = () => String(CFG.obsTermos ?? OBS_TERMOS);
