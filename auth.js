@@ -410,6 +410,7 @@ async function iniciar() {
       const snap = await F.getDoc(PARAM);
       if (!snap.exists()) { teamStatus(fb.admin ? 'Ainda não há parâmetros publicados. Revise abaixo e clique em Publicar para a equipe.' : 'O administrador ainda não publicou os parâmetros.'); return; }
       const j = snap.data();
+      if (fb.admin) sincMarca(j);
       CFG = fb.admin ? semLogoRev({ ...cfgModelo(), ...semVend(j), ...vendData() }) : comBaseRev({ ...cfgModelo(), ...semVend(j), ...vendData() });
       lsSet(CFG_KEY, CFG); if (forcar) lsSet(PEND_KEY, false); cfgDirty = false;
       renderCfg(); aplicarValidade(); totals(); aplicarPerfil(); mostrarBaseRev();
@@ -520,6 +521,17 @@ async function iniciar() {
       msg(val === '' ? 'Esse valor volta a seguir o geral.' : 'Salvo. Vale para a sua equipe no próximo acesso.');
     } catch (err) { msg('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
   });
+  // Logo das telas do cliente (Pré-Contrato, Aprovar, Contrato): espelha o "Logo do PDF" publicado em publico/marca,
+  // que essas telas leem sem login (marca-cliente.js). Grava só quando mudou; roda quando o ADM abre o app e quando publica.
+  const MARCADOC = F.doc(db, 'publico', 'marca');
+  async function sincMarca(src) {
+    try {
+      const m = { logo: String((src && src.logo) || ''), logoW: Number(src && src.logoW) || 0, logoH: Number(src && src.logoH) || 0 };
+      const snap = await F.getDoc(MARCADOC), a = snap.exists() ? snap.data() : null;
+      if (a && a.logo === m.logo && Number(a.logoW) === m.logoW && Number(a.logoH) === m.logoH) return;
+      await F.setDoc(MARCADOC, { ...m, em: new Date().toISOString(), por: perfil.nome || perfil.email || '' });
+    } catch (e) { console.warn('Logo das telas do cliente não sincronizado:', e.code || e.message); }
+  }
   async function publicar() {
     if (!fb.admin && !fb.gerente) return false;
     const btn = $('btnPublish'); btn.disabled = true; pubStatus('Publicando…');
@@ -527,6 +539,7 @@ async function iniciar() {
       const dados = JSON.parse(JSON.stringify(cfgParaPublicar()));
       if (fb.gerente) { dados._porUid = perfil.uid; if (fb.geral) BASE_REV.forEach(k => { if (fb.geral[k] !== undefined) dados[k] = fb.geral[k]; }); } // valores de base da revenda ficam no cadastro dela
       await F.setDoc(fb.admin ? PARAM : paramRev(fb.revenda.id), dados);
+      if (fb.admin) sincMarca(dados);
       lsSet(PEND_KEY, false); cfgDirty = false; status('');
       pubStatus('Publicado em ' + fmtQuando(dados._publicado) + (fb.admin ? '. A equipe recebe na próxima vez que abrir o app.' : '. Os usuários da revenda recebem na próxima vez que abrirem o app.'));
       teamStatus(fb.admin ? 'Parâmetros da equipe publicados por você.' : 'Parâmetros da revenda ' + fb.revenda.nome + ' publicados por você.');
@@ -1193,7 +1206,7 @@ async function iniciar() {
   }
   function linkEtapa2(p) {
     const sc = splitCidade(p.cidade);
-    const dados = { c: p.cnpj, r: p.cliente, cid: sc.cidade, uf: sc.uf, v: perfil.nome || p.vendedor, w: dig(perfil.fone) || p.vendedorFone, n: p.numero, p: p.id };
+    const dados = { c: p.cnpj, r: p.cliente, cid: sc.cidade, uf: sc.uf, v: vendAssin(perfil.nome || p.vendedor || '', p), w: dig(perfil.fone) || p.vendedorFone, n: p.numero, p: p.id };
     // Contatos com telefone (da proposta e do CRM): se o responsável legal tiver o mesmo nome, o telefone já vem preenchido
     const ct = [{ nome: p.contato, fone: dig(p.waCli), prop: true }];
     try { if (window.crmContatosDe) ct.push(...window.crmContatosDe(p.cnpj, p.cliente)); } catch (_) {}
@@ -1803,7 +1816,7 @@ async function iniciar() {
     finally { btn.disabled = false; }
   });
   $('btnE2Ver').addEventListener('click', () => {
-    const dados = { c: '', r: '', v: perfil.nome || '', w: dig(perfil.fone), n: 'EXEMPLO' };
+    const dados = { c: '', r: '', v: vendAssin(perfil.nome || '', null), w: dig(perfil.fone), n: 'EXEMPLO' };
     const b = btoa(unescape(encodeURIComponent(JSON.stringify(dados)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     if (e2Sujo) e2Status('Atenção: a visualização mostra a versão publicada. Publique para ver as alterações.');
     window.open(baseUrl('dados.html') + '#d=' + b, '_blank');
