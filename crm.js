@@ -113,7 +113,7 @@ function propDoLead(l) {
 function cards() {
   const out = [];
   leads().forEach(l => { if (!propDoLead(l)) out.push({ tipo: 'lead', id: l.id, etapa: ETAPAS.some(e => e.id === l.etapa) && ['lead', 'qualificado', 'perdido'].includes(l.etapa) ? l.etapa : 'lead', titulo: l.empresa || '(sem nome)', sub: [l.contato, l.origem, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '), prox: l.prox, dono: l.vendedor, ref: l }); });
-  props.filter(meu).forEach(p => out.push({ tipo: 'prop', id: p.id, etapa: etapaProp(p), titulo: p.cliente || '(sem nome)', sub: `Nº ${p.numero || ''} · ${brl(p.totMen)}/mês`, valor: Number(p.totMen) || 0, lic: Number(p.totLic) || 0, dono: p.vendedor, ref: p }));
+  props.filter(meu).forEach(p => out.push({ tipo: 'prop', id: p.id, etapa: etapaProp(p), titulo: p.cliente || '(sem nome)', sub: `Nº ${p.numero || ''}`, valor: Number(p.totMen) || 0, lic: Number(p.totLic) || 0, dono: p.vendedor, ref: p }));
   return out;
 }
 function clientes() {
@@ -194,11 +194,11 @@ function desenharFunil() {
     return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
       <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
       ${lista.map(c => `<button type="button" class="crmc ${c.tipo}${c.prox && c.prox < h && c.etapa !== 'perdido' ? ' atras' : ''}" draggable="true" data-tipo="${c.tipo}" data-id="${esc(c.id)}">
-        <b>${esc(c.titulo)}</b>${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small>${esc(c.sub)}</small>
+        <b title="${esc(c.titulo)}">${esc(c.titulo)}</b>${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small class="crmsub">${esc(c.sub)}</small>
         ${c.tipo === 'lead' && c.prox ? `<small class="crmprox">Próximo contato: ${fmtD(c.prox)}</small>` : ''}
         ${c.tipo === 'lead' && window.agendaProxima && window.agendaProxima(c.ref) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(c.ref)))}</small>` : ''}
         ${c.tipo === 'prop' && c.etapa === 'perdido' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
-        ${admin && c.dono ? `<small class="crmdono">${esc(c.dono)}</small>` : ''}
+        ${admin && c.dono ? `<small class="crmdono" title="${esc(c.dono)}">${esc(c.dono)}</small>` : ''}
       </button>`).join('') || '<p class="vazio">Nada aqui</p>'}</div>`;
   }).join('');
 }
