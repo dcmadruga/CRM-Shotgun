@@ -287,7 +287,12 @@ header.top .versao { align-self: center; }
 }
 @media (max-width: 1099.98px) {
   .tabs .tabuser .tabmail { display: none; } /* no celular a barra de abas mostra só o nome */
-  .tabs .tabuser .tabufs { display: none; }
+  /* celular: só as bandeiras, antes do nome (o nome é que encurta com reticências) */
+  .tabs .tabuser:has(.tabufs) { display: inline-flex; align-items: center; gap: 6px; }
+  .tabs .tabuser .tabnome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tabs .tabuser .tabufs { order: -1; display: inline-flex; flex: none; gap: 3px; }
+  .tabs .tabuser .tabuf { font-size: 0; display: inline-flex; }
+  .tabs .tabuser .tabuf img { height: 12px; width: auto; max-width: 18px; border-radius: 2px; }
   .tabs .wrap { gap: 2px; }
   .tabs button .sgic { width: 16px; height: 16px; }
 }
