@@ -569,10 +569,10 @@ async function formImportar() {
     const qs = await F.getDocs(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')));
     const ja = new Set(tasks.map(t => t.propostaId).filter(Boolean));
     const todas = qs.docs.map(d => ({ id: d.id, ...d.data() }));
-    const ps = (window.sgViaUnica ? window.sgViaUnica(todas) : todas).filter(p => ![p.id, ...(p._viasIds || [])].some(id => ja.has(id)) && (!meusUfs || meusUfs.includes(String(p.uf || '').toUpperCase()) || meusUfs.includes(ufCidade(p.cidade)))).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0));
-    $('tkDlgBody').innerHTML = ps.length ? `<p class="hint">Quando o vendedor conclui a Etapa 4 (Dados Referência Implantação), o cadastro é criado sozinho. Use esta lista para trazer antes uma proposta aprovada que ainda não chegou nessa fase, ou para trazer de volta um card removido.</p>
-      <ul class="tkimp">${ps.map(p => `<li><div><b>${esc(p.cliente)}</b><small>Nº ${esc(p.numero)} · ${esc(p.cidade || '')} · ${esc(p.vendedor || '')}${p.e2Em ? ' · Pré-Contrato recebido' : ''}</small></div><button type="button" data-imp="${esc(p.id)}">Importar</button></li>`).join('')}</ul>`
-      : '<p class="hint">Nenhuma proposta aprovada pendente de importação.</p>';
+    const ps = (window.sgViaUnica ? window.sgViaUnica(todas) : todas).filter(p => p.ctAceitoEm && ![p.id, ...(p._viasIds || [])].some(id => ja.has(id)) && (!meusUfs || meusUfs.includes(String(p.uf || '').toUpperCase()) || meusUfs.includes(ufCidade(p.cidade)))).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0));
+    $('tkDlgBody').innerHTML = ps.length ? `<p class="hint">Quando o vendedor conclui a Etapa 4 (Dados Referência Implantação), o cadastro é criado sozinho. Aqui aparecem só os clientes com contrato assinado: use para trazer antes quem ainda não chegou nessa fase, ou para trazer de volta um card removido.</p>
+      <ul class="tkimp">${ps.map(p => `<li><div><b>${esc(p.cliente)}</b><small>Nº ${esc(p.numero)} · ${esc(p.cidade || '')} · ${esc(p.vendedor || '')}${' · Contrato assinado' + (p.ctAceitoEm && p.ctAceitoEm.toDate ? ' em ' + p.ctAceitoEm.toDate().toLocaleDateString('pt-BR') : '')}</small></div><button type="button" data-imp="${esc(p.id)}">Importar</button></li>`).join('')}</ul>`
+      : '<p class="hint">Nenhum cliente com contrato assinado pendente de importação.</p>';
   } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível carregar as propostas (${esc(e.code || 'erro')}).</p>`; }
 }
 // Datas da Etapa 4 (pelo nome do campo): "Data da base" e a data do start
