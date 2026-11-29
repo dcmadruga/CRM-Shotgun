@@ -575,7 +575,7 @@ async function iniciar() {
     if (janela && !janela.closed) { janela.location.href = url; return; }
     window.open(url, '_blank') || (location.href = url);
   }
-  const textoAprov = p => `Olá${p.contato ? ' ' + p.contato : ''}! Segue a proposta comercial da Argo nº ${p.numero} para ${p.cliente}.\n\nPara ver o PDF e aprovar, acesse:\n${linkAprov(p.id)}\n\n${p.vendedor} - Argo`;
+  const textoAprov = p => `Olá${p.contato ? ' ' + p.contato : ''}! Segue a proposta comercial da Argo nº ${p.numero} para ${p.cliente}.\n\nPara ver o PDF e aprovar, acesse:\n${linkAprov(p.id)}\n\n${vendAssin(p.vendedor, p)} - Argo`;
 
   // Salva a proposta uma vez; se nada mudou desde o último envio, reaproveita o mesmo link.
   let ultimo = null;
@@ -642,8 +642,15 @@ async function iniciar() {
   // Símbolo do WhatsApp (só nos botões que enviam pelo WhatsApp)
   const ICO_WA = '<svg class="icowa" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91C21.95 6.45 17.5 2 12.04 2Zm0 18.15h-.01a8.23 8.23 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.24-.64.8-.78.97-.14.17-.29.18-.54.06a6.77 6.77 0 0 1-1.99-1.23 7.47 7.47 0 0 1-1.38-1.72c-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.12-.56-1.35-.76-1.85-.2-.48-.41-.42-.56-.42h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.52.6.19 1.14.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.16-.48-.29Z"/></svg>';
   const foneBr = n => { const d = dig(n).replace(/^55(?=\d{10,11}$)/, ''); return d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3'); };
+  // Nome do vendedor que assina as mensagens ao cliente, com a sigla do estado dele em "Argo Sistemas XX" (cidade-uf.js).
+  // Os estados de atuação só são conhecidos para quem está logado; nome de outra pessoa sai como está.
+  const vendAssin = (nome, x) => {
+    const n = String(nome || '').replace(/\s+/g, ' ').trim(), meu = perfil && n === String(perfil.nome || '').replace(/\s+/g, ' ').trim();
+    return window.sgNomeVendUf ? window.sgNomeVendUf(n, meu ? (Array.isArray(perfil.estados) ? perfil.estados : []) : null, x) : n;
+  };
+  window.sgVendAssin = vendAssin; // usado também pela Agenda e pelo convite dos dados complementares
   const msgSimplificada = p => {
-    const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = perfil.nome || p.vendedor || '';
+    const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = vendAssin(perfil.nome || p.vendedor || '', p);
     return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
       `Aqui é ${vend || 'a equipe'}, da Argo. Muito obrigado pela confiança em aprovar a proposta nº ${p.numero}${p.cliente ? ' para ' + p.cliente : ''}!\n\n` +
       `Para seguirmos com o contrato, poderia, por gentileza, nos encaminhar por aqui mesmo:\n` +
@@ -1161,7 +1168,7 @@ async function iniciar() {
     const cfg = E2 || E2PUB || window.ETAPA2_PADRAO;
     let t = String(cfg.msgEnvio || window.ETAPA2_PADRAO.msgEnvio);
     if (!t.includes('{link}')) t += '\n{link}';
-    const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: perfil.nome || p.vendedor || '' };
+    const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: vendAssin(perfil.nome || p.vendedor || '', p) };
     return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n');
   }
   // Exclusão pelo ADM, em qualquer etapa: apaga a proposta, os dados das etapas, anexos, arquivos e o card do TASK
@@ -1271,7 +1278,7 @@ async function iniciar() {
     }
     if (a === 'e2cobrar') {
       const pend = p.e2Pendentes || []; if (!pend.length) return;
-      abrirWa(p.waCli, `Olá${p.contato ? ' ' + p.contato : ''}! Recebemos os dados da proposta nº ${p.numero}. Ficou faltando enviar: ${pend.join(', ')}.\n\nQuando tiver em mãos, é só abrir o mesmo link e anexar:\n${linkEtapa2(p)}\n\n${perfil.nome || p.vendedor || ''} - Argo`);
+      abrirWa(p.waCli, `Olá${p.contato ? ' ' + p.contato : ''}! Recebemos os dados da proposta nº ${p.numero}. Ficou faltando enviar: ${pend.join(', ')}.\n\nQuando tiver em mãos, é só abrir o mesmo link e anexar:\n${linkEtapa2(p)}\n\n${vendAssin(perfil.nome || p.vendedor || '', p)} - Argo`);
       pMsg('WhatsApp aberto com a cobrança do documento pendente.'); return;
     }
     if (a === 'etapa2vend') { window.open(linkEtapa2(p) + '&vend=1', '_blank'); pMsg('Formulário do Pré-Contrato aberto em outra aba para você preencher.'); return; }
@@ -1326,7 +1333,7 @@ async function iniciar() {
   function msgEtapa3(p, link) {
     let t = String(cfgE3().msgEnvio || window.ETAPA3_PADRAO.msgEnvio);
     if (!t.includes('{link}')) t += '\n{link}';
-    const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: perfil.nome || p.vendedor || '' };
+    const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: vendAssin(perfil.nome || p.vendedor || '', p) };
     return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n');
   }
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
