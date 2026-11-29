@@ -521,7 +521,7 @@ async function iniciar() {
     } catch (err) { msg('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
   });
   async function publicar() {
-    if (!fb.admin && !fb.gerente) return;
+    if (!fb.admin && !fb.gerente) return false;
     const btn = $('btnPublish'); btn.disabled = true; pubStatus('Publicando…');
     try {
       const dados = JSON.parse(JSON.stringify(cfgParaPublicar()));
@@ -530,9 +530,24 @@ async function iniciar() {
       lsSet(PEND_KEY, false); cfgDirty = false; status('');
       pubStatus('Publicado em ' + fmtQuando(dados._publicado) + (fb.admin ? '. A equipe recebe na próxima vez que abrir o app.' : '. Os usuários da revenda recebem na próxima vez que abrirem o app.'));
       teamStatus(fb.admin ? 'Parâmetros da equipe publicados por você.' : 'Parâmetros da revenda ' + fb.revenda.nome + ' publicados por você.');
-    } catch (e) { pubStatus('Não foi possível publicar (' + (e.code || e.message) + ').'); }
+      return true;
+    } catch (e) { pubStatus('Não foi possível publicar (' + (e.code || e.message) + ').'); return false; }
     finally { btn.disabled = false; }
   }
+  // Reajuste anual (reajuste.js, só ADM): lê cada revenda com os parâmetros próprios e grava os preços reajustados
+  fb.reajRevendas = async () => {
+    if (!fb.admin) return [];
+    const qs = await F.getDocs(F.collection(db, 'revendas'));
+    return Promise.all(qs.docs.map(async d => {
+      let par = null; try { const s = await F.getDoc(paramRev(d.id)); par = s.exists() ? s.data() : null; } catch (e) { par = null; }
+      return { id: d.id, nome: d.data().nome || '', base: d.data().base || {}, par };
+    }));
+  };
+  fb.reajGravarRev = async (rid, par, base) => {
+    if (!fb.admin) throw new Error('só o administrador');
+    if (par) { await F.updateDoc(paramRev(rid), JSON.parse(JSON.stringify(par))); if (revPar[rid]) Object.assign(revPar[rid], par); }
+    if (base) { const u = { atualizado: F.serverTimestamp() }; Object.entries(base).forEach(([k, v]) => { u['base.' + k] = JSON.parse(JSON.stringify(v)); }); await F.updateDoc(F.doc(db, 'revendas', rid), u); }
+  };
 
   /* ---------- Abas ---------- */
   const EXTRA = { tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabTele: 'viewTele', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };

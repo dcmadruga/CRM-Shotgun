@@ -263,6 +263,52 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .ucol3{min-width:0;padding-top:4px;border-top:1px dashed var(--line)}
 @media (max-width:760px){.ucard{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"f n" "f t" "f a" "f p" "f b"}.ucol4{justify-self:start}.uacts{justify-content:flex-start}.uufs{max-width:none}}
 
+/* ---------- Reajuste anual (Parâmetros Proposta, só ADM) ---------- */
+.reajform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,260px));gap:12px}
+.reajform input{font-variant-numeric:tabular-nums;font-weight:700}
+.reajinc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.reajinc .ulabt{width:100%;margin:0}
+.reajinc .uchip{min-height:36px;padding:6px 12px}
+.reajinc .uchip:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.reajinc .uchip input{accent-color:var(--accent)}
+.reajmsg:empty{display:none}.reajmsg.erro{color:var(--danger)}
+.reajpainel{margin-top:12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--raio-lg,16px);background:var(--surface-2,var(--field));padding:16px;display:flex;flex-direction:column;gap:12px}
+.reajpainel[hidden]{display:none}
+.reajpainel.ok{border-left-color:var(--ok-text)}.reajpainel.alerta{border-left-color:var(--danger)}
+.reajtopo{display:flex;flex-direction:column;gap:6px}
+.reajtopo h3{margin:0;font-family:var(--display);font-weight:600;font-size:18px}
+.reajtopo p{margin:0;font-size:13.5px;color:var(--muted)}.reajtopo p b{color:var(--fg)}
+.reajtopo .pill{align-self:flex-start;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text)}
+.reajpainel.ok .reajtopo .pill{background:var(--ok-soft);color:var(--ok-text)}
+.reajpainel.alerta .reajtopo .pill{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.reajkpis{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.reajkpis span{display:inline-flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:var(--raio-sm,8px);background:var(--surface);border:1px solid var(--line);font-size:13px;color:var(--muted)}
+.reajkpis b{font-size:18px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums}
+.reajaviso{margin:0;padding:8px 12px;border-radius:var(--raio-sm,8px);background:var(--warn-soft);color:var(--fg);font-size:13px;border-left:3px solid var(--warn-text)}
+.reajbloco{border:1px solid var(--line);border-radius:var(--raio,12px);background:var(--surface);overflow:hidden}
+.reajbloco>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:10px 14px;background:var(--ink-2,var(--ink));color:var(--ink-fg)}
+.reajbloco>header b{font-weight:600;font-size:14px}.reajbloco>header span{font-size:12px;opacity:.8}
+.reajbloco>.hint{margin:0;padding:10px 14px}
+.reajgrp{padding:4px 14px 10px}
+.reajgrp h4{margin:8px 0 4px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.reajgrp h4 small{font-weight:600;color:var(--accent-text);margin-left:4px}
+.reajgrp ul{list-style:none;margin:0;padding:0}
+.reajgrp li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:8px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.reajgrp li:first-child{border-top:0}
+.reajgrp .ri{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.reajgrp .rv{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.reajgrp .rv s{color:var(--muted)}
+.reajgrp .rv b{font-weight:700;color:var(--fg)}
+.reajgrp .rv em{font-style:normal;font-size:12px;font-weight:600;color:var(--accent-text);min-width:64px;text-align:right}
+.reajgrp .rv svg{width:14px;height:14px;fill:none;stroke:var(--muted);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.reajgrp li.txt .rv{white-space:normal;display:block;flex:1 1 100%;font-size:13px}
+.reajgrp li.txt .rv small{color:var(--muted)}
+.reajnota{margin:0}
+.reajacoes{margin:0}
+.reajdet summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--accent-text);padding:4px 0}
+.reajdet[open] summary{margin-bottom:8px}.reajdet .reajbloco+.reajbloco{margin-top:8px}
+@media (max-width:560px){.reajpainel{padding:12px}.reajgrp .rv{width:100%;justify-content:flex-end}.reajform{grid-template-columns:1fr}}
+
 /* ---------- Módulo TASK ---------- */
 .tkhead h2{font-family:var(--display);font-size:20px;margin:0}
 .tkhead p{margin:0;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -1296,6 +1342,25 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
     <p class="hint">O porte do posto vem da tancagem total registrada na ANP. Acima do limite do Médio, o posto é Grande.</p>
     <label>Bases de deslocamento (uma por linha)<textarea id="c-bases" rows="2"></textarea></label>
+  </div></section>
+
+  <section class="sec admin soadm" id="secReaj"><h2>Reajuste anual <span>só o administrador: atualiza todos os preços de uma vez</span></h2><div class="body">
+    <p class="hint" id="reajUltimo"></p>
+    <div class="reajform">
+      <label>Percentual do reajuste (%)<input id="reajPct" inputmode="decimal" autocomplete="off" placeholder="Ex.: 4,5"></label>
+      <label>Arredondamento<select id="reajArred"><option value="cent">Para centavos</option><option value="real">Para reais inteiros</option></select></label>
+    </div>
+    <div class="reajinc" role="group" aria-label="O que reajustar">
+      <span class="ulabt">O que reajustar</span>
+      <label class="uchip"><input type="checkbox" id="reajLic" checked> Licenças</label>
+      <label class="uchip"><input type="checkbox" id="reajMen" checked> Mensalidades</label>
+      <label class="uchip"><input type="checkbox" id="reajKm" checked> Deslocamento (R$ por km)</label>
+      <label class="uchip fbonly"><input type="checkbox" id="reajRev" checked> Também nas revendas</label>
+    </div>
+    <div class="tools"><button type="button" class="primary" id="reajSim">Simular reajuste</button></div>
+    <p class="hint reajmsg" id="reajMsg" role="status"></p>
+    <div id="reajPainel" class="reajpainel" hidden aria-live="polite"></div>
+    <p class="hint">Vale para o catálogo, os preços próprios dos templates e, marcando "Também nas revendas", os parâmetros e templates próprios de cada revenda. Itens isentos ou com preço zero ficam como estão. Propostas já criadas não mudam.</p>
   </div></section>
 
   <section class="sec admin"><h2>Catálogo de licenças <span>marque “Padrão” para entrar em toda nova proposta</span></h2><div class="body">
@@ -3035,6 +3100,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
 /* Ao abrir: formulário novo, sem dados de cliente */
 (function(){ $('btnNova').click(); msg(''); cnpjMsg(''); try{ document.activeElement.blur() }catch(e){} })();
 </script>
+<script src="reajuste.js"></script>
 <script>
 /* Identidade visual: ícones do menu (Lucide), menu lateral recolhível, tema claro/escuro e tela de carregamento. Só aparência. */
 (function(){

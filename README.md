@@ -37,6 +37,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Logo da revenda (`base.logoRev`, com `logoRevW`/`logoRevH`) e valores de base (R$ por km, validade, portes por tancagem e bases de deslocamento) ficam no cadastro da revenda (`revendas/{id}.base`), editados pelo ADM em Revendas e pelo gerente em Parâmetros Proposta. Campo vazio segue o valor geral (`config/parametros`). O app aplica esses valores por cima dos parâmetros carregados.
 - Precisa das regras de `docs/revendas-firestore.rules` publicadas no Firestore.
 
+## Reajuste anual de preços
+
+- Administração > Parâmetros Proposta > Reajuste anual (só ADM, `reajuste.js`): percentual, arredondamento (centavos ou reais inteiros) e o que reajustar (licenças, mensalidades, R$ por km, revendas). "Simular reajuste" mostra a prévia antes → depois de cada preço sem gravar; "Aplicar" (dois toques) grava e mostra o resumo.
+- Muda: `catLic`/`catMen` (itens isentos ou com preço zero ficam iguais), `vkm`, preços próprios dos templates (`templates[].lic|men[].price`; preço igual ao do catálogo volta a seguir o catálogo) e valores em "R$ ..." escritos no texto de um item quando batem com o preço antigo de um item reajustado (ex.: "PDVs adicionais: R$ 72,00"). Nas revendas: `revendas/{id}/parametros/proposta` (mesmos campos) e `revendas/{id}.base` (`vkm` e `templates`). Usa as regras que já existem.
+- Os parâmetros gerais são publicados na hora (junto com qualquer alteração ainda não publicada no aparelho). O histórico fica em `config/parametros.reajustes` (últimos 20). Propostas já criadas não mudam.
+
 ## Novidades a cada versão
 
 - `novidades.js` guarda o que mudou em cada versão, em linguagem de usuário. Quando o app atualiza, a janela "Novidades" abre sozinha uma vez (por usuário, em cada aparelho), depois do login. Tocar em "Versão A.M.R" no cabeçalho reabre a janela, que também tem o botão "Forçar atualização do app".
