@@ -1387,6 +1387,15 @@
         return;
       }
     }
+      // Salvar parcial com obrigatório vazio: guarda assim mesmo, mas mostra o que falta e leva até o campo
+      // (de preferência um da tela aberta; senão, o primeiro que falta). Mesmo destaque do salvar final.
+    const avisarFaltas = () => {
+      const painelDe = id => { const emb = document.querySelector(`#ptCorpo .ptemb[data-ptp="${id}"]`); return emb ? (emb.parentElement.closest('[data-ptp]') || { dataset: { ptp: 'base' } }).dataset.ptp : id; };
+      const alvo = faltas.find(x => painelDe(x[0]) === C.aba) || faltas[0];
+      mostrar(alvo[0]); validar(true);
+      if (abaP && alvo[0] === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${alvo[0]}"] [data-ptfi="${abaP.fi}"]`)?.click();
+      msg((C.direto ? 'Salvo parcial (o card já está no TASK como "Em preparação"). ' : 'Salvo parcial. ') + faltaTxt(faltas) + ' Preencha para usar o salvar final.'); irParaFalta(alvo[1]);
+    };
     bt.disabled = true; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = true; }); msg(parcial ? 'Salvando parcial…' : 'Salvando…');
     try {
       const { F, db, pid, perfil } = C;
@@ -1405,7 +1414,7 @@
         .concat(blocosBase().map(b => ({ titulo: b.titulo, labels: b.campos.flatMap(c => [c.label, c.label + ' - ' + (c.detalhe || '')]) })))
         .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })));
       const doc = { pre, parcial: !!parcial, valores, campos: { ...cab, ...campos }, secoes, em: F.serverTimestamp(), por, porUid: perfil.uid, porEmail: perfil.email || '' };
-      if (C.direto) { await salvarDireto(doc, pre, e2Lido, parcial, por); return; }
+      if (C.direto) { await salvarDireto(doc, pre, e2Lido, parcial, por); if (parcial && faltas.length) avisarFaltas(); return; }
       await F.setDoc(F.doc(db, 'propostas', pid, 'etapa4', 'dados'), doc);
       // Pré-Contrato alterado: corrige o original e registra quem alterou
       if (C.e2) {
@@ -1441,6 +1450,7 @@
       C.e4 = { ...doc, em: { toDate: () => new Date() } };
       if (C.aoSalvar && !parcial) C.aoSalvar(pre);
       colherCampos(); desenhar();
+      if (parcial && faltas.length) { avisarFaltas(); return; }
       msg(parcial ? 'Salvo parcial. Quando tudo estiver preenchido, use o salvar final.' : 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : '.'));
     } catch (err) { msg('Não foi possível salvar (' + (err.code || err.message) + ').'); }
     finally { bt.disabled = false; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = false; }); }
