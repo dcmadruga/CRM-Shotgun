@@ -91,6 +91,16 @@ button.lnk:hover{text-decoration:underline}
 .opc[aria-checked="true"] strong .ic{color:var(--accent-text)}
 .opc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .lados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.qual{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--raio);padding:10px 12px;background:var(--surface);font-size:13.5px}
+.qual.ok{border-color:color-mix(in srgb,var(--ok-text) 45%,var(--line))}
+.qual.av{border-color:color-mix(in srgb,var(--warn-text) 55%,var(--line));background:var(--warn-soft)}
+.qual .qt{display:flex;align-items:center;gap:8px;min-width:0}
+.qual .qt .ic{width:16px;height:16px;flex:none}
+.qual.ok .qt .ic{color:var(--ok-text)} .qual.av .qt .ic{color:var(--warn-text)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface-2)}
+.seg button{all:unset;cursor:pointer;padding:5px 16px;border-radius:999px;font-weight:600;font-size:13px;color:var(--muted);transition:background-color var(--mov),color var(--mov)}
+.seg button[aria-checked="true"]{background:var(--accent);color:var(--accent-fg)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .lado{border:1px dashed var(--line);border-radius:var(--raio);padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--surface-2);min-width:0}
 .lado.ok{border-style:solid;border-color:color-mix(in srgb,var(--ok-text) 55%,var(--line))}
 .lado .lt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:14px}
@@ -209,6 +219,15 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .camdoc .moldura i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:12px}
 .camdoc .moldura i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:12px}
 .camdoc .dica{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000;padding:0 16px;pointer-events:none}
+.camdoc .contorno{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.camdoc .contorno polygon{fill:color-mix(in srgb,var(--sg-laranja) 14%,transparent);stroke:var(--sg-laranja);stroke-width:3;stroke-linejoin:round;opacity:0;transition:opacity var(--mov-rapido)}
+.camdoc .contorno.ve polygon{opacity:1}
+.camdoc .contorno.firme polygon{stroke:var(--sg-sucesso);fill:color-mix(in srgb,var(--sg-sucesso) 16%,transparent)}
+.camdoc.firme .moldura i{border-color:var(--sg-sucesso)}
+.camdoc .moldura i{transition:border-color var(--mov)}
+.camdoc .barra{position:absolute;left:50%;bottom:40px;width:120px;height:4px;margin-left:-60px;border-radius:999px;background:rgba(255,255,255,.25);overflow:hidden;opacity:0;transition:opacity var(--mov-rapido);pointer-events:none}
+.camdoc .barra b{display:block;height:100%;width:0;background:var(--sg-sucesso);transition:width .14s linear}
+.camdoc.firme .barra{opacity:1}
 .camdoc .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .15s}
 .camdoc .flash.on{opacity:.8;transition:none}
 @media (max-width:640px){
@@ -280,12 +299,10 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
     <!-- 2. Documentos -->
     <section class="painel" data-p="2" aria-labelledby="t2" hidden>
       <h2 id="t2"><span data-i="shield"></span>Documento do representante</h2>
-      <p class="sub">Envie a frente e o verso do RG ou da CNH. Você pode tirar foto ou enviar um arquivo. Se o documento for digital, envie o PDF.</p>
+      <p class="sub">Envie a frente e o verso do RG ou da CNH. Você pode tirar foto ou enviar um arquivo. Se o documento for digital, envie o PDF. Nós identificamos sozinhos se é RG ou CNH.</p>
       <div class="opcoes" role="radiogroup" aria-label="Tipo de documento" id="docTipos">
-        <button type="button" class="opc" role="radio" aria-checked="true" data-t="rg"><strong><span data-i="idcard"></span>RG</strong><span><span data-i="cam"></span>Foto frente e verso</span></button>
-        <button type="button" class="opc" role="radio" aria-checked="false" data-t="rgdig"><strong><span data-i="idcard"></span>RG digital</strong><span><span data-i="cel"></span>Arquivo PDF</span></button>
-        <button type="button" class="opc" role="radio" aria-checked="false" data-t="cnh"><strong><span data-i="carro"></span>CNH</strong><span><span data-i="cam"></span>Foto frente e verso</span></button>
-        <button type="button" class="opc" role="radio" aria-checked="false" data-t="cnhdig"><strong><span data-i="carro"></span>CNH digital</strong><span><span data-i="cel"></span>Arquivo PDF</span></button>
+        <button type="button" class="opc" role="radio" aria-checked="true" data-t="foto"><strong><span data-i="idcard"></span>RG ou CNH</strong><span><span data-i="cam"></span>Foto frente e verso</span></button>
+        <button type="button" class="opc" role="radio" aria-checked="false" data-t="dig"><strong><span data-i="cel"></span>RG ou CNH digital</strong><span><span data-i="filetxt"></span>Arquivo PDF</span></button>
       </div>
       <div class="lados" id="lados"></div>
 
@@ -391,8 +408,8 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 
 <dialog id="dlgCam" aria-labelledby="camTit">
   <h2 id="camTit">Foto do documento</h2>
-  <p class="dsub">Encaixe o documento na moldura, com boa luz e sem reflexo.</p>
-  <div class="camdoc" id="camBox"><video id="camVid" playsinline muted autoplay></video><div class="moldura" id="camMoldura"><i></i><i></i><i></i><i></i></div><div class="dica" id="camDica">Encaixe o documento dentro da moldura</div><div class="flash" id="camFlash"></div></div>
+  <p class="dsub">Encaixe o documento na moldura, com boa luz e sem reflexo. A foto é tirada sozinha quando o documento ficar parado.</p>
+  <div class="camdoc" id="camBox"><video id="camVid" playsinline muted autoplay></video><div class="moldura" id="camMoldura"><i></i><i></i><i></i><i></i></div><svg class="contorno" id="camContorno" aria-hidden="true"><polygon points=""/></svg><div class="barra"><b id="camBarra"></b></div><div class="dica" id="camDica">Encaixe o documento dentro da moldura</div><div class="flash" id="camFlash"></div></div>
   <p class="msg" id="camMsg" role="status"></p>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="camCancelar">Cancelar</button><button type="button" class="b pri" id="camTirar" disabled><span data-i="cam"></span>Tirar foto</button></div>
 </dialog>
@@ -457,6 +474,7 @@ const IC={
   idcard:'<path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
   carro:'<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
   cel:'<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  busca:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   predio:'<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
   refaz:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   cadeado:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
@@ -597,11 +615,13 @@ async function iniciarModoSelfie(){
 /* ---------- assistente ---------- */
 const PASSOS=[['user','Identificação'],['shield','Documentos'],['filepen','Contrato'],['cam','Selfie'],['filecheck','Aceite']];
 const A={ passo:1, max:1, ip:'', local:'', geo:null,
-  doc:{ tipo:'rg', frente:null, verso:null, pdf:null },
+  doc:{ tipo:'foto', qual:'', auto:false, lendo:false, frente:null, verso:null, pdf:null },
   cs:{ precisa:false, existente:null, novo:null, lido:false },
   selfie:null, selfieAid:'', unsub:null, ctHash:'' };
 const NOMES={ rg:'RG', cnh:'CNH', rgdig:'RG digital', cnhdig:'CNH digital' };
-const digital=()=>/dig$/.test(A.doc.tipo);
+const digital=()=>A.doc.tipo==='dig';
+// tipo de verdade (rg, cnh, rgdig, cnhdig): o modo (foto ou digital) vem da opção; RG ou CNH vem da leitura automática ou da escolha do cliente
+const tipoDoc=()=>(A.doc.qual||'')+(digital()?'dig':'');
 
 function desenharPassos(){
   $('passos').innerHTML=PASSOS.map(([i,t],k)=>{ const n=k+1, feito=n<A.passo||(n<=A.max&&n!==A.passo&&validar(n,true)); return `<button type="button" data-n="${n}"${n===A.passo?' aria-current="step"':''}${n>A.max?' disabled':''} class="${feito?'feito':''}">${ic(feito?'ok':i)}<span>${t}</span></button>` }).join('');
@@ -634,8 +654,10 @@ function validar(n, quieto){
   }
   if(n===2){
     const d=A.doc;
-    if(digital()){ if(!d.pdf) return msg('m2',`Envie o arquivo da ${NOMES[d.tipo]}.`) }
+    if(digital()){ if(!d.pdf) return msg('m2','Envie o arquivo do documento digital (PDF).') }
     else { if(!d.frente&&!d.verso) return msg('m2','Envie a frente e o verso do documento.'); if(!d.frente) return msg('m2','Falta a frente do documento.'); if(!d.verso) return msg('m2','Falta o verso do documento.') }
+    if(d.lendo&&!d.qual) return msg('m2','Aguarde: estamos identificando se o documento é RG ou CNH.');
+    if(!d.qual) return msg('m2','Escolha se o documento é RG ou CNH.');
     if(A.cs.precisa&&!A.cs.existente&&!A.cs.novo) return msg('m2','Envie o contrato social da empresa em PDF.');
     return msg('m2','');
   }
@@ -662,7 +684,7 @@ function desenharLados(){
   const st=x=>x?(x.aviso?`<span class="st av">${ic('alerta')}Confira</span>`:`<span class="st ok">${ic('check')}Enviado</span>`):'<span class="st">Pendente</span>';
   if(digital()){
     const x=d.pdf;
-    box.innerHTML=`<div class="lado full${x?' ok':''}" style="grid-column:1/-1"><div class="lt"><span>${esc(NOMES[d.tipo])} · arquivo digital</span>${st(x)}</div>
+    box.innerHTML=`<div class="lado full${x?' ok':''}" style="grid-column:1/-1"><div class="lt"><span>${esc(d.qual?NOMES[tipoDoc()]:'Documento digital')} · arquivo digital</span>${st(x)}</div>
       ${x?`<div class="arq"><button type="button" class="mini ver" data-mini data-ver="doc" aria-label="Abrir o documento em tela" title="Abrir em tela"></button><div class="ad"><strong>${esc(x.nome)}</strong><span>${tamTxt(x.blob.size)}${x.paginas?' · '+x.paginas+(x.paginas>1?' páginas':' página'):''}</span></div></div>`
         :`<div class="drop" data-drop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><small>PDF baixado do app oficial (Carteira Digital de Trânsito ou gov.br) · até 10 MB</small></div>`}
       <div class="bts" style="grid-template-columns:1fr"><button type="button" class="b" data-pdf-sel>${ic('up')}${x?'Trocar arquivo':'Selecionar arquivo'}</button></div>
@@ -670,16 +692,43 @@ function desenharLados(){
     if(x){ const mini=box.querySelector('[data-mini]'); if(x.canvas) mini.appendChild(x.canvas); else if(x.url) mini.innerHTML=`<img src="${x.url}" alt="">`; else mini.innerHTML=ic('filetxt') }
   } else {
     box.innerHTML=['frente','verso'].map(l=>{ const x=d[l]; return `<div class="lado${x?' ok':''}"><div class="lt"><span>${l==='frente'?'Frente':'Verso'} do documento</span>${st(x)}</div>
-      <div class="prev">${x?`<img src="${x.url}" alt="${l} do documento">`:`${ic(d.tipo==='cnh'?'carro':'idcard')}`}</div>
+      <div class="prev">${x?`<img src="${x.url}" alt="${l} do documento">`:`${ic(d.qual==='cnh'?'carro':'idcard')}`}</div>
       <div class="bts"><button type="button" class="b" data-cam="${l}">${ic('cam')}${x?'Refazer foto':'Usar câmera'}</button><button type="button" class="b" data-arq="${l}">${ic('up')}Enviar arquivo</button></div>
       <p class="aviso">${esc(x&&x.aviso||'')}</p></div>` }).join('');
   }
+  box.insertAdjacentHTML('afterbegin', barraQual());
   arrastar(box.querySelector('[data-drop]'), f=>usarPdfDoc(f));
 }
+// Faixa "Identificamos: CNH" com a troca RG / CNH. Aparece depois do primeiro arquivo ou foto.
+function barraQual(){
+  const d=A.doc, tem=digital()?!!d.pdf:!!(d.frente||d.verso);
+  if(!tem&&!d.qual) return '';
+  const txt=d.lendo&&!d.qual?`${ic('busca')}<span>Identificando o documento…</span>`:d.qual&&d.auto?`${ic('check')}<span>Identificamos: <b>${NOMES[d.qual]}</b>. Não é? Toque para trocar.</span>`:d.qual?`${ic(d.qual==='cnh'?'carro':'idcard')}<span>Documento: <b>${NOMES[d.qual]}</b></span>`:`${ic('alerta')}<span>Não conseguimos identificar. É RG ou CNH?</span>`;
+  const cls=d.lendo&&!d.qual?'':d.qual?' ok':' av';
+  return `<div class="qual${cls}" style="grid-column:1/-1"><span class="qt">${txt}</span><div class="seg" role="radiogroup" aria-label="RG ou CNH">${['rg','cnh'].map(k=>`<button type="button" role="radio" data-qual="${k}" aria-checked="${d.qual===k}">${NOMES[k]}</button>`).join('')}</div></div>`;
+}
+// Lê o texto da foto/PDF no aparelho e marca RG ou CNH. Escolha feita pelo cliente não é trocada.
+let leitura=0;
+async function identificarDoc(fonte, lado, pdf){
+  const d=A.doc; if(d.qual&&!(d.auto&&d.qualDe===lado)) return;
+  if(d.auto&&d.qualDe===lado){ d.qual=''; d.auto=false } // arquivo trocado: lê de novo
+  const vez=++leitura; d.lendo=true; desenharLados();
+  try{
+    const m=await import('./tipo-doc.js');
+    const r=pdf?await m.reconhecerPdf(await pdfjs(), fonte):await m.reconhecer(fonte);
+    if(vez!==leitura) return;
+    if(r.tipo&&(!d.qual||d.auto)){ d.qual=r.tipo; d.auto=true; d.qualDe=lado }
+    // documento de cabeça para baixo ou deitado na foto: desvira (só fotos; o PDF fica como veio)
+    const alvo=lado==='pdf'?d.pdf:d[lado];
+    if(r.giro&&alvo&&alvo.blob===fonte){ try{ const nb=await m.girarFoto(fonte, r.giro); if(nb&&d[lado==='pdf'?'pdf':lado]===alvo){ const g90=r.giro%180!==0; Object.assign(alvo,{ blob:nb, url:URL.createObjectURL(nb), w:g90?alvo.h:alvo.w, h:g90?alvo.w:alvo.h }) } }catch(e){} }
+  }catch(e){ console.warn('leitura do documento', e) }
+  if(vez===leitura){ d.lendo=false; desenharLados(); desenharPassos() }
+}
 $('docTipos').addEventListener('click',e=>{ const b=e.target.closest('[data-t]'); if(!b) return;
-  A.doc.tipo=b.dataset.t; $('docTipos').querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-checked',String(x===b))); $('m2').textContent=''; desenharLados() });
+  A.doc.tipo=b.dataset.t; if(A.doc.auto){ A.doc.qual=''; A.doc.auto=false } leitura++; A.doc.lendo=false; $('docTipos').querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-checked',String(x===b))); $('m2').textContent=''; desenharLados() });
 $('docTipos').addEventListener('keydown',e=>{ if(!/Arrow/.test(e.key)) return; const bs=[...$('docTipos').querySelectorAll('[data-t]')], i=bs.findIndex(x=>x.getAttribute('aria-checked')==='true'); const n=bs[(i+(/Right|Down/.test(e.key)?1:bs.length-1))%bs.length]; n.click(); n.focus(); e.preventDefault() });
 $('lados').addEventListener('click',e=>{
+  const qb=e.target.closest('[data-qual]'); if(qb){ A.doc.qual=qb.dataset.qual; A.doc.auto=false; A.doc.lendo=false; leitura++; $('m2').textContent=''; desenharLados(); desenharPassos(); return }
   const c=e.target.closest('[data-cam]'), a=e.target.closest('[data-arq]'), p=e.target.closest('[data-pdf-sel],[data-drop]');
   if(c) abrirCamDoc(c.dataset.cam);
   if(a){ const inp=$('arqFoto'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarFotoDoc(a.dataset.arq, inp.files[0]); inp.click() }
@@ -690,16 +739,18 @@ async function usarFotoDoc(lado, file){
   const r=await prepararFoto(file); $('m2').classList.remove('neutro'); $('m2').textContent='';
   if(r.erro){ $('m2').textContent=(lado==='frente'?'Frente: ':'Verso: ')+r.erro; return }
   A.doc[lado]={...r, nome:file.name||'foto.jpg'}; desenharLados(); desenharPassos();
+  identificarDoc(r.blob, lado);
 }
 async function usarPdfDoc(file){
   $('m2').textContent='';
   if(file.size>10*1048576){ $('m2').textContent='O arquivo passa de 10 MB. Envie um arquivo menor.'; return }
-  if(/^image\//.test(file.type)){ const r=await prepararFoto(file); if(r.erro){ $('m2').textContent=r.erro; return } A.doc.pdf={...r, nome:file.name}; desenharLados(); desenharPassos(); return }
+  if(/^image\//.test(file.type)){ const r=await prepararFoto(file); if(r.erro){ $('m2').textContent=r.erro; return } A.doc.pdf={...r, nome:file.name}; desenharLados(); desenharPassos(); identificarDoc(r.blob, 'pdf'); return }
   if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)){ $('m2').textContent='Envie o documento em PDF (ou uma imagem).'; return }
   $('m2').classList.add('neutro'); $('m2').textContent='Lendo o PDF…';
   try{ const {canvas,paginas}=await miniPdf(file,200); A.doc.pdf={ blob:file, nome:file.name, canvas, paginas, aviso: paginas>4?'O PDF tem muitas páginas. Confira se é mesmo o documento.':'' } }
   catch(e){ $('m2').classList.remove('neutro'); $('m2').textContent=/password/i.test(e&&e.name||'')?'O PDF está protegido por senha. Envie a versão sem senha.':'Não foi possível abrir esse PDF. Confira o arquivo.'; return }
   $('m2').classList.remove('neutro'); $('m2').textContent=''; desenharLados(); desenharPassos();
+  identificarDoc(file, 'pdf', true);
 }
 function arrastar(el, cb){ if(!el) return;
   ['dragenter','dragover'].forEach(t=>el.addEventListener(t,e=>{ e.preventDefault(); el.classList.add('sobre') }));
@@ -713,28 +764,57 @@ async function abrirCamDoc(lado){
   // câmera do aparelho dentro da página, com moldura; sem permissão ou sem câmera, cai na câmera nativa (celular) ou no arquivo
   const nativa=()=>{ const inp=$('arqCamera'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarFotoDoc(lado, inp.files[0]); inp.click() };
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ if(ehCelular()) nativa(); else $('m2').textContent='Este navegador não abre a câmera. Use "Enviar arquivo".'; return }
-  $('camTit').textContent=(lado==='frente'?'Frente':'Verso')+' do documento'; $('camMsg').textContent=''; $('camTirar').disabled=true; $('dlgCam').showModal();
-  try{ camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}},audio:false}); $('camVid').srcObject=camStream; $('camVid').onloadedmetadata=()=>{ $('camTirar').disabled=false } }
+  $('camTit').textContent=(lado==='frente'?'Frente':'Verso')+' do documento'; $('camMsg').textContent=''; mostrarAuto({fase:'procura',txt:'Encaixe o documento dentro da moldura',quad:null,progresso:0}); if(!A.doc.qual) import('./tipo-doc.js').then(m=>m.preparar()).catch(()=>{}); $('camTirar').disabled=true; $('dlgCam').showModal();
+  try{ camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}},audio:false}); $('camVid').srcObject=camStream; $('camVid').onloadedmetadata=()=>{ $('camTirar').disabled=false; iniciarAuto() } }
   catch(e){ if(ehCelular()){ fecharCam(); nativa(); return } $('camMsg').textContent='Não foi possível abrir a câmera. Use "Enviar arquivo".' }
 }
-// Recorta o quadro da câmera na área da moldura (o vídeo aparece com object-fit: cover, então converte a tela em pixels do vídeo)
+// O vídeo aparece com object-fit: cover: k = escala vídeo→tela, dx/dy = deslocamento
+function escalaCam(v){ const box=$('camBox').getBoundingClientRect(), vw=v.videoWidth, vh=v.videoHeight, k=Math.max(box.width/vw, box.height/vh); return { box, k, dx:(box.width-vw*k)/2, dy:(box.height-vh*k)/2 } }
+// Moldura em pixels do vídeo
+function molduraVideo(v){ if(!v.videoWidth) return null; const {box,k,dx,dy}=escalaCam(v), m=$('camMoldura').getBoundingClientRect(); return { x:(m.left-box.left-dx)/k, y:(m.top-box.top-dy)/k, w:m.width/k, h:m.height/k } }
+// Recorta o quadro da câmera na área da moldura (quando não achou o contorno do documento)
 function recorteMoldura(v){
-  const box=$('camBox').getBoundingClientRect(), m=$('camMoldura').getBoundingClientRect(), vw=v.videoWidth, vh=v.videoHeight;
-  const k=Math.max(box.width/vw, box.height/vh), dx=(box.width-vw*k)/2, dy=(box.height-vh*k)/2, folga=0.03;
-  let x=(m.left-box.left-dx)/k, y=(m.top-box.top-dy)/k, w=m.width/k, h=m.height/k;
+  const vw=v.videoWidth, vh=v.videoHeight, folga=0.03;
+  let {x,y,w,h}=molduraVideo(v);
   x-=w*folga; y-=h*folga; w*=1+2*folga; h*=1+2*folga;
   x=Math.max(0,x); y=Math.max(0,y); w=Math.min(vw-x,w); h=Math.min(vh-y,h);
   const c=document.createElement('canvas'); c.width=Math.round(w); c.height=Math.round(h);
   c.getContext('2d').drawImage(v,x,y,w,h,0,0,c.width,c.height); return c;
 }
-const fecharCam=()=>{ if(camStream) camStream.getTracks().forEach(t=>t.stop()); camStream=null; if($('dlgCam').open) $('dlgCam').close() };
-$('camCancelar').addEventListener('click',fecharCam);
-$('dlgCam').addEventListener('close',()=>{ if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null } });
-$('camTirar').addEventListener('click',async()=>{
-  const v=$('camVid'), c=recorteMoldura(v); $('camFlash').classList.add('on'); setTimeout(()=>$('camFlash').classList.remove('on'),60);
+/* Enquadramento automático (documento.js): acha o contorno, espera ficar parado, tira a foto e recorta.
+   Se o módulo não carregar, fica a moldura e o botão "Tirar foto" de sempre. */
+let camAuto=null, camMod=null, camTirando=false;
+async function iniciarAuto(){
+  pararAuto(); const vez=camStream;
+  try{ camMod=camMod||await import('./documento.js') }catch(e){ return }
+  if(!camStream||vez!==camStream) return;
+  camAuto=camMod.vigiar($('camVid'), ()=>molduraVideo($('camVid')), mostrarAuto, quad=>tirarDoc(quad));
+}
+function pararAuto(){ if(camAuto){ camAuto.parar(); camAuto=null } }
+function mostrarAuto(e){
+  const v=$('camVid'), svg=$('camContorno'), box=$('camBox');
+  $('camDica').textContent=e.txt;
+  box.classList.toggle('firme', e.fase==='firme'||e.fase==='pronto');
+  $('camBarra').style.width=Math.round((e.progresso||0)*100)+'%';
+  svg.classList.toggle('ve', !!e.quad); svg.classList.toggle('firme', e.fase==='firme'&&e.progresso>0.25||e.fase==='pronto');
+  if(e.quad&&v.videoWidth){ const {k,dx,dy}=escalaCam(v); svg.querySelector('polygon').setAttribute('points', e.quad.map(p=>`${(p.x*k+dx).toFixed(1)},${(p.y*k+dy).toFixed(1)}`).join(' ')) }
+}
+async function tirarDoc(quad){
+  if(camTirando) return; camTirando=true;
+  const v=$('camVid'); pararAuto();
+  $('camFlash').classList.add('on'); setTimeout(()=>$('camFlash').classList.remove('on'),60);
+  let c=null;
+  try{ if(quad&&camMod) c=camMod.recortar(v, quad) }catch(e){ c=null }
+  if(!c) c=recorteMoldura(v);
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92)); setTimeout(fecharCam,180);
+  camTirando=false;
   usarFotoDoc(camLado, new File([blob], camLado+'.jpg', {type:'image/jpeg'}));
-});
+}
+const fecharCam=()=>{ pararAuto(); if(camStream) camStream.getTracks().forEach(t=>t.stop()); camStream=null; if($('dlgCam').open) $('dlgCam').close() };
+$('camCancelar').addEventListener('click',fecharCam);
+$('dlgCam').addEventListener('close',()=>{ pararAuto(); if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null } });
+// Manual: usa o contorno achado agora (recorte certinho) ou, sem contorno, a área da moldura
+$('camTirar').addEventListener('click',()=>tirarDoc(camAuto&&camAuto.contorno()));
 
 /* Contrato social: se já veio no Pré-Contrato, só a miniatura; senão, pede o PDF */
 async function prepararContratoSocial(){
@@ -873,7 +953,7 @@ $('sfRefazer').addEventListener('click',()=>{ A.selfie=null; if(!ehCelular()&&A.
 
 /* 5. Aceite */
 const ident=()=>({ nome:$('iNome').value.replace(/\s+/g,' ').trim(), cpf:fmtCpf($('iCpf').value), cargo:$('iCargo').value.trim(), email:$('iEmail').value.trim().toLowerCase(), fone:foneFmt($('iFone').value) });
-function docResumo(){ const d=A.doc; return digital()?`${NOMES[d.tipo]} (arquivo digital) · ${d.pdf?'enviado':'pendente'}`:`${NOMES[d.tipo]} (foto) · frente ${d.frente?'✓':'pendente'} / verso ${d.verso?'✓':'pendente'}` }
+function docResumo(){ const d=A.doc; return digital()?`${NOMES[tipoDoc()]||'Documento'} (arquivo digital) · ${d.pdf?'enviado':'pendente'}`:`${NOMES[d.qual]||'Documento'} (foto) · frente ${d.frente?'✓':'pendente'} / verso ${d.verso?'✓':'pendente'}` }
 function csResumo(){ const c=A.cs; return !c.precisa&&!c.existente&&!c.novo?(dig(P.cnpj).length===11?'não se aplica (pessoa física)':'não enviado'):c.existente?'recebido no Pré-Contrato':c.novo?'enviado neste aceite':'pendente' }
 function desenharTermo(){
   const i=ident(), agora=new Date();
@@ -928,8 +1008,8 @@ $('btnAceitar').addEventListener('click',async()=>{
   try{
     // 1) arquivos: documento, contrato social (se novo) e selfie (se não veio do celular)
     const lista=[];
-    if(digital()) lista.push({x:d.pdf, campo:`Aceite: ${NOMES[d.tipo]}`, nome:`${base}_${d.tipo.toUpperCase()}${d.pdf.blob.type==='application/pdf'?'.pdf':'.jpg'}`});
-    else { lista.push({x:d.frente, campo:`Aceite: ${NOMES[d.tipo]} (frente)`, nome:`${base}_${d.tipo.toUpperCase()}-frente.jpg`}); lista.push({x:d.verso, campo:`Aceite: ${NOMES[d.tipo]} (verso)`, nome:`${base}_${d.tipo.toUpperCase()}-verso.jpg`}) }
+    if(digital()) lista.push({x:d.pdf, campo:`Aceite: ${NOMES[tipoDoc()]}`, nome:`${base}_${tipoDoc().toUpperCase()}${d.pdf.blob.type==='application/pdf'?'.pdf':'.jpg'}`});
+    else { lista.push({x:d.frente, campo:`Aceite: ${NOMES[d.qual]} (frente)`, nome:`${base}_${d.qual.toUpperCase()}-frente.jpg`}); lista.push({x:d.verso, campo:`Aceite: ${NOMES[d.qual]} (verso)`, nome:`${base}_${d.qual.toUpperCase()}-verso.jpg`}) }
     if(A.cs.novo) lista.push({x:A.cs.novo, campo:'Contrato social', nome:A.cs.novo.nome, cs:true});
     const sf=A.selfie; if(!sf.aid) lista.push({x:sf, campo:'Aceite: Selfie', nome:`${base}_Selfie${sf.vivo?'_prova-de-vida':''}.jpg`, selfie:true});
     const docs=[]; let csReg=A.cs.existente?{origem:'pre-contrato', aid:A.cs.existente.id||'', nome:A.cs.existente.nome||''}:{origem:A.cs.precisa?'pendente':'nao-enviado'};
@@ -945,7 +1025,7 @@ $('btnAceitar').addEventListener('click',async()=>{
     const agora=new Date();
     const reg={ v:2, proposta:id, numero:P.numero, contrato:D.titulo||'', contratoSha256:A.ctHash,
       contratante:{ nome:P.cliente||'', doc:fmtCnpj(P.cnpj) }, representante:i, assinatura:$('aAssin').value.replace(/\s+/g,' ').trim(),
-      declaracao:($('aTxt').textContent||'').trim(), documento:{ tipo:NOMES[d.tipo], digital:digital(), arquivos:docs },
+      declaracao:($('aTxt').textContent||'').trim(), documento:{ tipo:NOMES[tipoDoc()], digital:digital(), tipoAuto:!!d.auto, arquivos:docs },
       contratoSocial:csReg, selfie:{ aid:sf.aid, sha256:sf.sha, provaDeVida:!!sf.vivo },
       ip:A.ip||'', local:A.local||'', geo:A.geo?{lat:+A.geo.lat.toFixed(6), lng:+A.geo.lng.toFixed(6), prec:Math.round(A.geo.prec)}:null,
       emCliente:agora.toISOString(), fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'', navegador:navigator.userAgent.slice(0,300) };
