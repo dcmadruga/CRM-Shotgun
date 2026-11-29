@@ -76,7 +76,7 @@
   // Pesquisar na ANP (sem o CNPJ): painel com filtros Nome, Estado, Cidade e Bandeira.
   // Usado no Novo lead (CRM) e na Nova proposta. escolher(cnpj) recebe o posto clicado.
   const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
-  // quem não é administrador pesquisa só nos Estados de atuação do cadastro (usuarios/{uid}.estados, a mesma regra do CRM)
+  // quem não é administrador pesquisa só nos Estados de atuação da revenda (perfil.estados vem de revendas/{id}.estados, a mesma regra do CRM)
   let meus = null; // null = todos (administrador ou antes do login)
   window.addEventListener('shotgun-crm', e => { const { perfil, admin } = e.detail || {}; meus = admin ? null : (Array.isArray(perfil?.estados) ? perfil.estados : []).map(u => String(u).toUpperCase()); });
   window.addEventListener('argo-sair', () => { meus = null; });

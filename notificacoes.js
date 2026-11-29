@@ -9,7 +9,7 @@
 // montado a partir da própria proposta (status 'aprovada', últimos 30 dias), sem gravar nada. Tocar abre a proposta.
 // Vias repetidas da mesma proposta (mesmo cliente e valores) aprovadas mais de uma vez viram um aviso só, com todos que aprovaram.
 // Postos novos na ANP: um aviso por dia e por Estado com os postos que entraram na base da ANP (anp/novos.json, a mesma
-// lista da Telemetria ANP), só nos Estados de atuação da pessoa (usuarios/{uid}.estados, a mesma regra dos filtros do CRM).
+// lista da Telemetria ANP), só nos Estados de atuação da revenda da pessoa (perfil.estados, vindo de revendas/{id}.estados).
 // Vale para todos, inclusive o ADM; quem não tem Estado marcado não recebe. Últimos 7 dias, sem gravar nada. Tocar abre a
 // Telemetria ANP já filtrada no Estado. Se mais postos entram no mesmo dia, o aviso volta como não lido.
 // Para criar uma notificação em qualquer parte do app: window.shotgunNotificar({ titulo, texto, setor, para, aba })
@@ -33,7 +33,8 @@
   const nomeSetor = id => id === 'todos' ? 'Todos' : id === 'agenda' ? 'Agenda' : id === 'anp' ? 'Telemetria ANP' : id === 'pessoal' ? 'Para você' : id === 'usuarios' ? 'Usuários' : id === 'propostas' ? 'Propostas' : (setoresTop().find(m => m.id === id) || {}).titulo || id;
   const meusSetores = () => (perfil && Array.isArray(perfil.setores)) ? perfil.setores : [];
   // Quem pode ver (o Firestore aplica a mesma regra no servidor)
-  const podeVer = n => admin || n.auto || n.setor === 'todos' || (n.setor === 'pessoal' && n.para === uid) || meusSetores().includes(n.setor);
+  // ADM não recebe avisos da Telemetria (postos novos da ANP) no sino
+  const podeVer = n => admin ? n.setor !== 'anp' : n.auto || n.setor === 'todos' || (n.setor === 'pessoal' && n.para === uid) || meusSetores().includes(n.setor);
 
   function lista() {
     const m = new Map(); Object.values(porQuery).forEach(arr => arr.forEach(n => m.set(n.id, n)));
@@ -106,8 +107,8 @@
     $('sgnLerTodas').hidden = !nao;
     const ss = meusSetores().map(nomeSetor);
     const ufs = anpUfs();
-    $('sgnEscopo').textContent = (admin ? 'Administrador: você vê as notificações de todos os setores.' : ss.length ? 'Seu setor: ' + ss.join(', ') + '.' : 'Avisos gerais e os enviados para você.')
-      + (anpLiberado() ? ufs.length ? ' Postos novos da ANP em ' + ufs.join(', ') + '.' : ' Marque seus Estados de atuação para receber os postos novos da ANP.' : '');
+    $('sgnEscopo').textContent = (admin ? 'Administrador: você vê as notificações de todos os setores, menos os avisos da Telemetria.' : ss.length ? 'Seu setor: ' + ss.join(', ') + '.' : 'Avisos gerais e os enviados para você.')
+      + (anpLiberado() ? ufs.length ? ' Postos novos da ANP em ' + ufs.join(', ') + '.' : ' Os postos novos da ANP chegam quando a sua revenda tiver Estados de atuação.' : '');
     $('sgnLista').innerHTML = ns.length ? ns.map(n => `<div class="sgnit${lida(n) ? '' : ' nova'}${n.aba || n.prop || n.abrir || n.anp ? ' link' : ''}" data-nid="${esc(n.id)}" role="button" tabindex="0">
         <span class="sgnponto" aria-hidden="true"></span>
         <div class="sgncorpo"><b>${esc(n.titulo)}</b>${n.texto ? `<p>${esc(n.texto)}</p>` : ''}
@@ -163,8 +164,7 @@
   function ouvirCadastros() {
     unsubs.push(F.onSnapshot(F.query(F.collection(db, 'usuarios'), F.where('pendente', '==', true)), s => {
       porQuery.cad = s.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== true && !u.excluido).map(u => {
-        const uf = Array.isArray(u.estados) && u.estados.length ? ' · ' + u.estados.join(', ') : '';
-        return { id: 'cad:' + u.uid, auto: true, titulo: 'Pedido de acesso: ' + (u.nome || u.email || 'novo usuário'), texto: (u.email || '') + uf + '\nAguardando liberação em Usuários.', setor: 'usuarios', aba: 'tabUsers', t: ms(u.cadastroEm) || ms(u.criado) };
+        return { id: 'cad:' + u.uid, auto: true, titulo: 'Pedido de acesso: ' + (u.nome || u.email || 'novo usuário'), texto: (u.email || '') + '\nAguardando liberação em Usuários.', setor: 'usuarios', aba: 'tabUsers', t: ms(u.cadastroEm) || ms(u.criado) };
       });
       desenhar();
     }, e => { console.warn('notificações (cadastros)', e.code || e); porQuery.cad = []; desenhar(); }));
@@ -200,10 +200,10 @@
     }, e => { console.warn('notificações (propostas aceitas)', e.code || e); porQuery.aceitas = []; desenhar(); }));
   }
 
-  // Postos novos na ANP nos Estados de atuação da pessoa (quem é só TASK não tem a Telemetria e não recebe)
+  // Postos novos na ANP nos Estados de atuação da pessoa (quem é só TASK não tem a Telemetria e não recebe; o ADM também não)
   const ANP_DIAS = 7, UF_OK = /^[A-Z]{2}$/;
   let anpTimer = null;
-  const anpLiberado = () => { if (!perfil) return false; if (admin) return true; const ps = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor']; return ps.includes('vendedor') || ps.includes('adm'); };
+  const anpLiberado = () => { if (!perfil || admin) return false; const ps = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor']; if (ps.includes('adm')) return false; return ps.includes('vendedor'); };
   const anpUfs = () => (perfil && Array.isArray(perfil.estados) ? perfil.estados : []).filter(u => UF_OK.test(u)).sort();
   const diaLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const diaMenos = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - n); return diaLocal(d); };

@@ -16,7 +16,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const statusDe = t => STATUS[t.status] ? t.status : t.finalizado ? 'fin' : 'fut';
 const STATUS = { and: 'Em andamento', fut: 'Futuro', fin: 'Finalizado' };
 const progresso = t => { const it = (t.checklists || []).flatMap(c => c.itens || []); return { feitos: it.filter(i => i.ok).length, total: it.length }; };
-// Estados de atuação (Administração → Usuários): quem é vendedor e não é administrador vê só os cards de clientes
+// Estados de atuação (os da revenda da pessoa, Administração → Revendas): quem é vendedor e não é administrador vê só os cards de clientes
 // dos seus Estados. Administrador e equipe só TASK (sem perfil de vendedor) continuam vendo todos.
 // A UF do cliente vem do card, da cidade ("Cuiabá - MT"), das filiais da Central e da proposta vinculada.
 const UFS_BR = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
@@ -130,13 +130,13 @@ function desenhar() {
   const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (statusDe(t) !== 'fin' && !pronto(t)) n.prep++; });
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
   const vis = filtrados().sort((a, b) => statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9')));
-  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação no seu cadastro.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
+  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
 }
 // Linha acima dos cards dizendo que a lista está limitada aos Estados de atuação
 function avisoUfs() {
   const el = $('tkUfs'); if (!el) return;
   el.hidden = !meusUfs;
-  if (meusUfs) el.innerHTML = meusUfs.length ? `Mostrando só clientes dos seus Estados de atuação: <b>${esc(meusUfs.slice().sort().join(', '))}</b>.` : 'Nenhum Estado de atuação no seu cadastro. Peça ao administrador para marcar os seus Estados em Administração → Usuários.';
+  if (meusUfs) el.innerHTML = meusUfs.length ? `Mostrando só clientes dos Estados de atuação da sua revenda: <b>${esc(meusUfs.slice().sort().join(', '))}</b>.` : 'Nenhum Estado de atuação na sua revenda. Peça ao administrador para vincular você a uma revenda e marcar os Estados dela em Administração → Revendas.';
 }
 // Etapas da venda: proposta vinculada pelo id ou, nos cadastros manuais, pelo CNPJ
 function propostaDe(t) {
