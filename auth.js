@@ -801,6 +801,25 @@ async function iniciar() {
 
   const fmtD = iso => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  /* Passos 2 e 3: registro dos envios pelos botões do WhatsApp (último de cada tipo e quantas vezes).
+     Passo 2 grava em e2Envios (form, simples); Passo 3 em ctEnvios (contrato). */
+  const ENVIO_TXT = { form: 'Formulário enviado pelo WhatsApp', simples: 'Solicitação simplificada enviada pelo WhatsApp', contrato: 'Contrato enviado pelo WhatsApp' };
+  function enviosHtml(lista, tipos) {
+    lista = Array.isArray(lista) ? lista : []; if (!lista.length) return '';
+    const linhas = tipos.map(t => {
+      const doTipo = lista.filter(x => x && x.tipo === t); if (!doTipo.length) return '';
+      const u = doTipo.reduce((a, b) => String(b.em) > String(a.em) ? b : a), d = new Date(u.em);
+      const quando = isNaN(d) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+      const para = [u.para, u.fone ? foneBr(u.fone) : ''].filter(Boolean).join(' · ');
+      return `<div class="e2envio"><span class="ok" aria-hidden="true">✓</span><div><b>${ENVIO_TXT[t]}</b>${doTipo.length > 1 ? ` <span class="pill exp">${doTipo.length} envios</span>` : ''}<div class="meta">${doTipo.length > 1 ? 'Último em ' : 'Em '}${esc(quando)}${u.por ? ' · por ' + esc(u.por) : ''}${para ? ' · para ' + esc(para) : ''}</div></div></div>`;
+    }).join('');
+    return `<div class="e2envios">${linhas}</div>`;
+  }
+  async function registrarEnvio(p, campo, tipo, fone) {
+    const reg = { tipo, em: new Date().toISOString(), por: perfil.nome || perfil.email || '', porUid: perfil.uid || '', para: String(p.contato || (p.dados && p.dados.contato) || '').trim(), fone: fone || '' };
+    try { await F.updateDoc(F.doc(db, 'propostas', p.id), { [campo]: F.arrayUnion(reg) }); }
+    catch (err) { console.warn('Registro do envio não salvo', err); }
+  }
   function statusDe(p) {
     if (p.status === 'aprovada') return { cls: 'ok', txt: 'APROVADA' };
     if (ehPend(p)) return { cls: 'salva', txt: 'Pendente de envio' };
@@ -928,14 +947,16 @@ async function iniciar() {
             ${ok ? `<button type="button" class="wa${p.e2Em ? '' : ' primary'}" data-a="etapa2">${ICO_WA}Enviar Formulário no WhatsApp</button><button type="button" class="wa" data-a="e2simples" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} pedindo o Contrato Social e o telefone/WhatsApp do estabelecimento">${ICO_WA}<span class="btxt">Enviar Solicitação de Informação simplificada<small>só para elaboração do contrato</small></span></button><span class="e2quebra" aria-hidden="true"></span><button type="button" data-a="etapa2copy">Copiar link do Pré-Contrato</button><button type="button" data-a="etapa2vend">Preencher pelo vendedor</button>`
                  : '<button type="button" disabled>Enviar Formulário no WhatsApp</button><button type="button" disabled>Copiar link do Pré-Contrato</button><span class="hint">Libera quando o cliente aprovar a proposta.</span>'}
           </div>
+          ${ok ? enviosHtml(p.e2Envios, ['form', 'simples']) : ''}
           <div class="e2dados" hidden></div></div>
         <div class="etapa${p.e2Em ? '' : ' bloq'}" data-passo="2"${oc(2)}><div class="etit">Passo 3 · Contrato ${p.ctAceitoEm ? '<span class="pill ok">CONTRATO ACEITO</span>' : p.ctEm ? '<span class="pill wait">Aguardando aceite</span>' : ''}</div>
           ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}, CPF ${esc(p.ctAceitoCpf || '')}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))}</div>` : ''}
-          <div class="acts">
+          <div class="acts e2acts">
             ${!p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
               : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>'
-              : `<button type="button" class="primary" data-a="ctenviar">${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}`}
-          </div></div>
+              : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}`}
+          </div>
+          ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
         <div class="etapa${p.ctAceitoEm ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : ''}</div>
           <div class="acts">
             ${!p.ctAceitoEm ? '<button type="button" disabled>Preencher dados</button><span class="hint">Libera quando o cliente aceitar o contrato. Responsabilidade do vendedor.</span>'
@@ -1295,7 +1316,8 @@ async function iniciar() {
       const aviso = t => { let m = bt.parentElement.querySelector('.simpmsg'); if (!m) { m = document.createElement('div'); m.className = 'meta simpmsg'; bt.parentElement.after(m); } m.textContent = t; pMsg(t); };
       if (wa.length < 12) { aviso(`A proposta nº ${p.numero} está sem o WhatsApp do contato. Toque em "Atualizar / Refazer proposta", preencha o A/C e o WhatsApp e envie de novo.`); return; }
       abrirWa(wa, msgSimplificada(p));
-      aviso(`WhatsApp aberto para ${nome || 'o contato'} · ${foneBr(wa)} (contato informado na proposta), com a solicitação simplificada.`); return;
+      pMsg(`WhatsApp aberto para ${nome || 'o contato'} · ${foneBr(wa)} (contato informado na proposta), com a solicitação simplificada.`);
+      registrarEnvio(p, 'e2Envios', 'simples', wa); return;
     }
     if (a === 'e2cobrar') {
       const pend = p.e2Pendentes || []; if (!pend.length) return;
@@ -1312,6 +1334,7 @@ async function iniciar() {
       }
       abrirWa(p.waCli, msgEtapa2(p, link));
       pMsg('WhatsApp aberto com o formulário do Pré-Contrato.');
+      registrarEnvio(p, 'e2Envios', 'form', waNum(p.waCli));
     }
     if (a === 'ctenviar' || a === 'ctcopy') {
       if (!p.e2Em) return;
@@ -1323,7 +1346,7 @@ async function iniciar() {
         if (a === 'ctcopy') {
           try { await navigator.clipboard.writeText(link); pMsg('Link do contrato (proposta nº ' + p.numero + ') copiado.'); }
           catch (_) { pMsg('Link do contrato: ' + link); }
-        } else { abrirWa(p.waCli, msgEtapa3(p, link), janela); pMsg('Contrato gerado e WhatsApp aberto com o link.'); }
+        } else { abrirWa(p.waCli, msgEtapa3(p, link), janela); pMsg('Contrato gerado e WhatsApp aberto com o link.'); registrarEnvio(p, 'ctEnvios', 'contrato', waNum(p.waCli)); }
       } catch (err) {
         if (janela) janela.close();
         pMsg('Não foi possível gerar o contrato: ' + (err.code || err.message) + '.');
