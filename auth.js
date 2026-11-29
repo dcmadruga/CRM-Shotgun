@@ -674,6 +674,34 @@ async function iniciar() {
   });
   $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; });
 
+  // Abrir / Atualizar-Refazer uma proposta salva (cards do quadro e aviso de CNPJ já com proposta na Nova proposta)
+  // a === 'base': usa os itens da proposta como ponto de partida de uma proposta nova (não substitui a anterior)
+  function abrirProposta(p, a) {
+    if (a === 'base') {
+      S = { ...JSON.parse(JSON.stringify(p.dados || {})), data: hojeIso() }; save(); renderProp(); aplicarValidade(); totals();
+      ultimo = null; limparRefazer(); propAberta = p.id; window.crmLeadId = p.leadId || window.crmLeadId || '';
+      showTab(false); abrirAba('tabProp');
+      msg(`Itens da proposta nº ${p.numero} carregados como ponto de partida. Esta será uma proposta nova: a nº ${p.numero} continua como está.`); return;
+    }
+    propAberta = p.id;
+    S = { ...JSON.parse(JSON.stringify(p.dados || {})) }; save(); renderProp(); aplicarValidade(); totals();
+    $('waAprov').value = p.waCli ? String(p.waCli).replace(/^55/, '') : '';
+    ultimo = null;
+    // Pendente de envio: abrir e enviar sem mudanças usa a mesma proposta; se mudar algo, a nova versão entra no lugar dela
+    if (a === 'refazer' || ehPend(p)) { refazer = { id: p.id, numero: p.numero, owner: p.owner, vendedor: p.vendedor, vendedorFone: p.vendedorFone, leadId: p.leadId || '', versao: p.versao || 1, pend: a !== 'refazer' }; mostrarRefazer(); }
+    else limparRefazer();
+    if (ehPend(p)) ultimo = { id: p.id, meta: { ...p }, assin: JSON.stringify(S) };
+    showTab(false); abrirAba('tabProp');
+    if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp ou copie o link no fim da página.`); return; }
+    msg(a === 'refazer' ? `Proposta nº ${p.numero} aberta para atualizar. Ajuste o que precisar e envie: a nova versão substitui esta.` : `Proposta nº ${p.numero} carregada. Se mudar algo, envie de novo para aprovação.`);
+  }
+  window.sgAbrirProposta = (id, a) => { const p = propsTodas.find(x => x.id === id); if (p) abrirProposta(p, a); };
+  // Propostas já salvas com este CNPJ (para o aviso na Nova proposta). A proposta aberta agora não entra.
+  let propAberta = '';
+  $('btnNova').addEventListener('click', () => { propAberta = ''; });
+  window.sgPropAberta = () => propAberta || (refazer && refazer.id) || '';
+  window.sgPropostasDoCnpj = cnpj => { const d = dig(cnpj); return d.length === 14 ? propsTodas.filter(p => dig(p.cnpj) === d) : []; };
+
   /* ---------- Aba Propostas ---------- */
   let unsubP = null, props = [], propsTodas = [];
   function ouvirPropostas() {
@@ -1155,18 +1183,7 @@ async function iniciar() {
       else { try { await navigator.clipboard.writeText(linkAprov(p.id)); pMsg('Link da proposta nº ' + p.numero + ' copiado.' + (era ? ' Ela passa para Aguardando aprovação.' : '')); } catch (_) { pMsg('Link: ' + linkAprov(p.id)); } }
       if (era) marcarEnviada(p.id).catch(err => pMsg('O link saiu, mas não consegui marcar a proposta como enviada (' + (err.code || 'erro') + ').'));
     }
-    if (a === 'abrir' || a === 'refazer') {
-      S = { ...JSON.parse(JSON.stringify(p.dados || {})) }; save(); renderProp(); aplicarValidade(); totals();
-      $('waAprov').value = p.waCli ? String(p.waCli).replace(/^55/, '') : '';
-      ultimo = null;
-      // Pendente de envio: abrir e enviar sem mudanças usa a mesma proposta; se mudar algo, a nova versão entra no lugar dela
-      if (a === 'refazer' || ehPend(p)) { refazer = { id: p.id, numero: p.numero, owner: p.owner, vendedor: p.vendedor, vendedorFone: p.vendedorFone, leadId: p.leadId || '', versao: p.versao || 1, pend: a !== 'refazer' }; mostrarRefazer(); }
-      else limparRefazer();
-      if (ehPend(p)) ultimo = { id: p.id, meta: { ...p }, assin: JSON.stringify(S) };
-      showTab(false); abrirAba('tabProp');
-      if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp ou copie o link no fim da página.`); return; }
-      msg(a === 'refazer' ? `Proposta nº ${p.numero} aberta para atualizar. Ajuste o que precisar e envie: a nova versão substitui esta.` : `Proposta nº ${p.numero} carregada. Se mudar algo, envie de novo para aprovação.`);
-    }
+    if (a === 'abrir' || a === 'refazer') abrirProposta(p, a);
     if (a === 'pdf' || a === 'pdfant') {
       pMsg('Abrindo o PDF…');
       try {

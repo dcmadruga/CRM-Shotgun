@@ -297,6 +297,8 @@ window.crmContatosDe = (cnpj, nome) => {
   const cd = docs.find(d => d.id === 'c_' + k); (cd?.contatos || []).forEach(x => out.push({ nome: x.nome || '', fone: dig(x.fone), email: x.email || '', cargo: x.cargo || '' }));
   return out;
 };
+// Leads já cadastrados com este CNPJ (aviso na Nova proposta)
+window.crmLeadsDoCnpj = cnpj => dig(cnpj).length === 14 ? docs.filter(d => d.tipo === 'lead' && dig(d.cnpj) === dig(cnpj)).map(l => ({ id: l.id, empresa: l.empresa || '', etapa: (ETAPAS.find(e => e.id === l.etapa) || {}).nome || 'Lead', vendedor: l.vendedor || '' })) : [];
 window.crmFecharDlg = () => { if (dlg() && dlg().open) dlg().close(); };
 window.crmMicBtn = () => micBtn();
 window.crmDitar = btn => ditar(btn);
