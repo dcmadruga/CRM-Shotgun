@@ -52,7 +52,7 @@
 .ptfil th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
 .ptfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .ptfil input,.ptfil select{width:100%;font:inherit;font-size:13px}
-.ptfil td.cod{width:70px}.ptfil td.tp{width:110px}.ptfil td.cn{width:170px}.ptfil td.f1{width:70px;text-align:center}
+.ptfil td.cod{width:70px}.ptfil td.tp{width:110px}.ptfil td.cn{width:170px}.ptfil td.f1{width:70px;text-align:center}.ptfil td.pdv{width:84px}.ptfil td.pdv input{text-align:center}
 .ptfil tr.f100 td{background:color-mix(in srgb,var(--purple) 12%,transparent)}
 .ptfil .tag100{display:inline-block;margin-left:4px;font-size:10.5px;font-weight:700;background:var(--accent);color:var(--accent-fg);border-radius:999px;padding:1px 6px}
 .ptscroll{overflow-x:auto}
@@ -510,6 +510,22 @@
       });
     });
   }
+  // PDVs TEF da proposta preenchem o campo de quantidade de PDVs / TEF do Pré TASK (só se vazio; continua editável).
+  // Central: os PDVs TEF de cada filial (bloco Central da proposta). Posto: Mensalidade TEF + PDVs adicionais.
+  const ehCampoPdv = c => ['numero', 'texto', 'opcoes'].includes(c.tipo) && !/m[oó]vel|\bpos\b|smart|pix/i.test(c.label || '')
+    && (/(quant\w*|qtde?\.?|n[ºo°.]|n[uú]mero|total)\s.*\b(pdvs?|tef|terminais|caixas|pontos)\b/i.test(c.label || '') || /\b(pdvs?|terminais|caixas)\b.*\b(tef|quant|qtd)/i.test(c.label || '') || /^\s*pdvs?(\s+tef)?\s*$/i.test(c.label || ''));
+  const valorPdv = (c, n) => { if (c.tipo !== 'opcoes') return String(n); const o = opsDe(c).find(x => (String(x).match(/\d+/) || [])[0] === String(n)); return o || ''; };
+  function camposPdv() { const L = []; secoesParam(C.cfg4).forEach(sc => sc.campos.forEach(c => { if (ehCampoPdv(c)) L.push([sc, c]); })); return L; }
+  function pdvsDaProposta() {
+    if (C.direto) return;
+    const d = (C.p && C.p.dados) || {}, men = d.men || [], central = C.pre.tipoBase === 'Central';
+    const q = re => men.filter(r => r && re.test(String(r.desc || '').trim())).reduce((a, r) => a + (parseInt(r.qty, 10) || 0), 0);
+    const tot = q(/^mensalidade tef\b(?!.*pdv adicional)/i) ? 1 + q(/^mensalidade tef\b.*pdv adicional/i) : 0;
+    camposPdv().forEach(([sc, c]) => {
+      const alvos = porFilial(sc) ? C.pre.filiais.map((f, j) => ['f' + j + '__', central ? pdvDe(f) : (j ? 0 : tot)]) : [['', central ? C.pre.filiais.reduce((a, f) => a + pdvDe(f), 0) : tot]];
+      alvos.forEach(([pf, n]) => { const k = pf + c.k, v = n > 0 ? valorPdv(c, n) : ''; if (v && !String(C.v[k] ?? '').trim()) { C.v[k] = v; C.auto[k] = 'Proposta · PDVs TEF' + (central ? ' da ' + (C.pre.filiais[parseInt(pf.slice(1), 10)] || {}).cod : ''); } });
+    });
+  }
   // Mostra embaixo do campo de onde veio a resposta (proposta ou ANP); some quando a pessoa muda a resposta
   function marcarAuto(root) {
     Object.entries(C.auto || {}).forEach(([k, de]) => {
@@ -538,7 +554,7 @@
     const tc = task && task.central;
     let tipo = tc ? (tc.tipo === 'simples' ? 'Simples' : 'Central') : '';
     if (!tipo) { const b = campos.find(([, x]) => /^\s*(posto\s+)?simples\s*$/i.test(x) || /^\s*central\s*$/i.test(x)); if (b) tipo = /simples/i.test(b[1]) ? 'Simples' : 'Central'; else if (filAnt.length > 1) tipo = 'Central'; }
-    const filiais = ((tc && tc.filiais && tc.filiais.length) ? tc.filiais : filAnt).map((f, i) => ({ cod: f.cod || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || (f.info && f.info.razao) || '', cidade: f.cidade || (f.info && f.info.municipio) || '', uf: f.uf || (f.info && f.info.uf) || '', info: f.info || null, dados: f.dados || null }));
+    const filiais = ((tc && tc.filiais && tc.filiais.length) ? tc.filiais : filAnt).map((f, i) => ({ cod: f.cod || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || (f.info && f.info.razao) || '', cidade: f.cidade || (f.info && f.info.municipio) || '', uf: f.uf || (f.info && f.info.uf) || '', ...(f.pdv ? { pdv: f.pdv } : {}), info: f.info || null, dados: f.dados || null }));
     if (!filiais.length) { const cn = (v2 && v2.cnpj) || p.cnpj; if (dig(cn).length === 14) filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: fmtCnpj(cn), razao: (v2 && v2.razao) || '', cidade: (v2 && v2.cidade) || '', uf: (v2 && v2.uf) || '', info: null, dados: null }); }
     return {
       status: (task && task.status) || 'fut', dataBase: (task && task.dataBase) || achaData(/da[dt]a.*base|base.*da[dt]a/i), start: (task && task.start) || achaData(/start|in[ií]cio da implanta/i), modalidade: (task && task.modalidade) || modal,
@@ -602,10 +618,12 @@
         P.tipoBase = 'Central';
         if (String(cen.nome || '').trim() && (!(e4 && e4.pre) || !P.nome)) P.nome = String(cen.nome).trim();
         if (cfs.length) {
-          P.filiais = (cen.filiais || []).filter((f, i) => f && typeof f === 'object' && (i === 0 || dig(f.cnpj) || String(f.razao || '').trim())).slice(0, 60).map((f, i) => ({ cod: String(f.cod || '').trim() || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || '', cidade: f.cidade || '', uf: f.uf || '', info: null, dados: null }));
+          P.filiais = (cen.filiais || []).filter((f, i) => f && typeof f === 'object' && (i === 0 || dig(f.cnpj) || String(f.razao || '').trim())).slice(0, 60).map((f, i) => ({ cod: String(f.cod || '').trim() || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || '', cidade: f.cidade || '', uf: f.uf || '', pdv: f.pdv || 1, info: null, dados: null }));
           if (!P.filiais.some(f => f.cod === P.f100)) P.f100 = '';
         }
       }
+      // PDVs TEF por filial (da proposta) completam as filiais que ainda não têm, casando pelo CNPJ
+      if (cen && P.tipoBase === 'Central') P.filiais.forEach(f => { if (f.pdv) return; const o = cfs.find(x => dig(x.cnpj) && dig(x.cnpj) === dig(f.cnpj)); if (o && o.pdv) f.pdv = o.pdv; });
       if (!P.tipoBase && (tc === 'Posto' || tc === 'Central')) {
         P.tipoBase = tc === 'Posto' ? 'Simples' : 'Central';
         if (P.tipoBase === 'Simples') { P.filiais = P.filiais.slice(0, 1); P.f100 = ''; if (!P.filiais.length) P.filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: fmtCnpj(C.v2.cnpj || p.cnpj), razao: C.v2.razao || '', cidade: C.v2.cidade || '', uf: C.v2.uf || '' }); }
@@ -623,7 +641,7 @@
     C.auto = {};
     if (p.leadId && !direto) { const ld = await ler('crm', p.leadId); C.leadCnpj = (ld && ld.cnpj) || ''; }
     await bandeiraDaAnp(); if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
-    bandeiraDoE2(); legadoDoE2(); itensDaProposta();
+    bandeiraDoE2(); legadoDoE2(); itensDaProposta(); pdvsDaProposta();
     desenhar();
     if (e4 && e4.parcial) msg('Salvo parcial' + (e4.por ? ' por ' + e4.por : '') + (e4.em && e4.em.toDate ? ' em ' + e4.em.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') + '. Complete os obrigatórios para o salvar final.');
   }
@@ -733,10 +751,13 @@
       ${C.direto ? `<div class="ptf"><span>Origem</span><div class="ptro">Cadastro direto no TASK<small>sem proposta e sem contrato</small></div></div>` : `<div class="ptf"><span>Responsável pela Proposta</span><div class="ptro">${esc(p.vendedor || (C.dono && C.dono.nome) || '')}${email ? ' · ' + esc(email) : ''}<small>elaborou e enviou a proposta</small></div></div>`}
     </div></div>`);
   }
+  // PDVs com TEF da filial: vêm da proposta (Central); padrão 1
+  const pdvDe = f => { const n = parseInt(f && f.pdv, 10); return n > 0 ? Math.min(n, 99) : 1; };
   function linhaFil(f, i, central) {
     const on = central && C.pre.f100 === f.cod;
     return `<tr data-fi="${i}" class="${on ? 'f100' : ''}"><td class="cod"><input data-ff="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i + 1}"></td>
       <td class="tp"><select data-ff="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto', 'Loja'].map(o => `<option${f.tipo === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td>
+      ${central ? `<td class="pdv"><input data-ff="pdv" type="number" inputmode="numeric" min="1" max="99" value="${pdvDe(f)}" aria-label="PDVs com TEF da filial ${i + 1}"></td>` : ''}
       <td class="cn"><input data-ff="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ"></td>
       <td><input data-ff="razao" placeholder="Vem da consulta do CNPJ" value="${esc(f.razao)}" aria-label="Razão social"></td>
       <td><input data-ff="cidade" placeholder="Cidade - UF" value="${esc([f.cidade, f.uf].filter(Boolean).join(' - '))}" aria-label="Cidade"></td>
@@ -1010,7 +1031,7 @@
   function painelBase(anexos) {
     const P = C.pre, central = P.tipoBase === 'Central', simples = P.tipoBase === 'Simples';
     const f100 = central && P.f100 ? P.filiais.find(f => f.cod === P.f100) : null;
-    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th>${central ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
+    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo</th>${central ? '<th>PDVs TEF</th>' : ''}<th>CNPJ</th><th>Razão social</th><th>Cidade</th>${central ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
     return painel('base', 'Implantação', '', `<div class="ptsec"><h5>Base</h5><div class="ptgrid">
       <div class="ptf"><span>Tipo de Base <b>*</b></span>${seg('tipoBase', ['Simples', 'Central'], P.tipoBase)}</div>
       <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao)}</div>
@@ -1114,7 +1135,7 @@
     const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
     const P = C.pre;
     corpo.querySelectorAll('[data-hk]').forEach(el => { const k = el.dataset.hk; if (k === 'qtd') return; P[k] = el.dataset.seg ? (el.querySelector('[aria-pressed=true]')?.dataset.v || '') : el.value.trim(); });
-    corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (!f) return; const g = k => tr.querySelector(`[data-ff="${k}"]`); f.cod = g('cod').value.trim() || ('F' + (+tr.dataset.fi + 1)); f.tipo = g('tipo').value; f.cnpj = g('cnpj').value.trim(); f.razao = g('razao').value.trim(); const cu = g('cidade').value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade = (cu && cu[1] || '').trim(); f.uf = (cu && cu[2] || '').toUpperCase(); if (g('f100') && g('f100').checked) P.f100 = f.cod; });
+    corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (!f) return; const g = k => tr.querySelector(`[data-ff="${k}"]`); f.cod = g('cod').value.trim() || ('F' + (+tr.dataset.fi + 1)); f.tipo = g('tipo').value; f.cnpj = g('cnpj').value.trim(); f.razao = g('razao').value.trim(); const cu = g('cidade').value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade = (cu && cu[1] || '').trim(); f.uf = (cu && cu[2] || '').toUpperCase(); if (g('pdv')) f.pdv = pdvDe({ pdv: g('pdv').value }); if (g('f100') && g('f100').checked) P.f100 = f.cod; });
   }
   // Guarda o que já foi digitado nos campos dos parâmetros e do Pré-Contrato antes de redesenhar
   function colherCampos() {
@@ -1159,6 +1180,8 @@
       const rz = tr.querySelector('[data-ff="razao"]'); tr.dataset.raz = rz.value.trim();
       tr.querySelector('[data-ff="tipo"]').addEventListener('change', () => sugerirNomePosto(tr)); // Posto ⇄ Loja troca o começo da sugestão
       rz.addEventListener('input', e => { delete e.target.dataset.auto; sugerirNomePosto(tr); });
+      // PDVs TEF trocados aqui: o campo de PDVs da filial que veio da proposta acompanha (o que a pessoa digitou fica)
+      const pv = tr.querySelector('[data-ff="pdv"]'); if (pv) pv.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); colherCampos(); const pf = 'f' + tr.dataset.fi + '__'; camposPdv().forEach(([, c]) => { const k = pf + c.k; if (String(C.auto[k] || '').startsWith('Proposta · PDVs TEF')) { delete C.v[k]; delete C.auto[k]; } }); pdvsDaProposta(); desenhar(); mostrar('base'); }, 0));
       const r = tr.querySelector('[data-ff="f100"]'); if (r) r.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); colherCampos(); desenhar(); mostrar('base'); }, 0));
       const d = dig(c.value); const f = C.pre.filiais[+tr.dataset.fi]; if (d.length === 14 && f && !f.info) buscarFil(tr, d, true);
     });
