@@ -755,6 +755,16 @@ body.fb #tabProp{display:none!important}
 table.e2resp{min-width:0}
 table.e2resp td:first-child{color:var(--muted);width:40%;font-size:12.5px}
 .pcard .acts button{font-size:13px;padding:6px 10px}
+/* Passo 2 · Pré-Contrato: botões maiores, com resposta ao toque; WhatsApp com o símbolo */
+.pcard .e2acts{gap:10px}
+.pcard .e2acts button{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:10px 16px;min-height:44px;border-radius:12px;transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease,border-color .12s ease}
+.pcard .e2acts button:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent)}
+.pcard .e2acts button:not(:disabled):active{transform:translateY(0) scale(.98);box-shadow:none}
+.pcard .e2acts .icowa{width:20px;height:20px;flex:none;color:#25D366}
+.pcard .e2acts button.primary .icowa{color:currentColor}
+.pcard .e2acts button.wa:not(.primary){border-color:color-mix(in srgb,#25D366 45%,var(--line))}
+.pcard .e2acts button.wa:not(.primary):not(:disabled):hover{border-color:#25D366;box-shadow:0 4px 14px color-mix(in srgb,#25D366 25%,transparent)}
+@media (max-width:560px){.pcard .e2acts button{flex:1 1 100%;justify-content:center}}
 .pill.ok{color:#fff;background:var(--ok-strong);border-color:var(--ok-text)}
 .pill.wait{color:var(--purple);border-color:var(--purple)}
 .pill.exp{color:var(--muted)}
