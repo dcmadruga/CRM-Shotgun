@@ -185,6 +185,7 @@
     let dep = null;
     return campos.map((c, i) => {
       let h = campoHtml(c, pref + c.k, v, anx);
+      if (c.naoBranca) h = `<div class="ptdw" data-naobranca="${esc(pref + c.naoBranca)}">${h}</div>`;
       if (c.seSim && c.seSim.length) h = `<div class="ptdw" data-depou="${esc([].concat(c.seSim).map(k => pref + k).join('|'))}">${h}</div>`;
       if (c.bandTit) h = `<p class="ptbtit full">Perguntas da bandeira ${esc(c.bandTit)}</p>` + h;
       if (c.seOpcao) h = `<div class="ptdw" data-cond="${esc(pref + c.seOpcao[0])}" data-op="${esc(c.seOpcao[1])}">${h}</div>`;
@@ -199,13 +200,14 @@
   function sincronizar(root) {
     const valorDe = k => { const el = root.querySelector(`[data-pk="${CSS.escape(k)}"]`); if (!el) return ''; if (el.dataset.seg) return el.querySelector('[aria-pressed=true]')?.dataset.v || ''; return el.value; };
     root.querySelectorAll('[data-dep]').forEach(w => { w.hidden = valorDe(w.dataset.dep) !== 'Sim'; });
+    root.querySelectorAll('[data-naobranca]').forEach(w => { w.hidden = ehBranca(valorDe(w.dataset.naobranca)); });
     root.querySelectorAll('[data-depou]').forEach(w => { w.hidden = !w.dataset.depou.split('|').some(k => valorDe(k) === 'Sim'); }); // Sim em qualquer uma
     root.querySelectorAll('[data-cond]').forEach(w => { w.hidden = valorDe(w.dataset.cond) !== w.dataset.op; });
     root.querySelectorAll('[data-det]').forEach(w => { w.hidden = !valorDe(w.dataset.det); });
     root.querySelectorAll('[data-outro]').forEach(o => { o.hidden = !ehOutro(valorDe(o.dataset.outro)); });
   }
   // Só os blocos condicionais contam como ocultos (painéis e abas fechados continuam valendo)
-  const oculto = (el, root) => { for (let x = el; x && x !== root; x = x.parentElement) if (x.hidden && x.dataset && (x.dataset.dep !== undefined || x.dataset.depou !== undefined || x.dataset.cond !== undefined || x.dataset.det !== undefined || x.dataset.outro !== undefined || x.classList.contains('ptpfx'))) return true; return false; };
+  const oculto = (el, root) => { for (let x = el; x && x !== root; x = x.parentElement) if (x.hidden && x.dataset && (x.dataset.dep !== undefined || x.dataset.depou !== undefined || x.dataset.naobranca !== undefined || x.dataset.cond !== undefined || x.dataset.det !== undefined || x.dataset.outro !== undefined || x.classList.contains('ptpfx'))) return true; return false; };
   function lerCampo(root, c, key) {
     const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`); if (!el || oculto(el, root)) return '';
     if (el.dataset.seg) return el.querySelector('[aria-pressed=true]')?.dataset.v || '';
@@ -235,6 +237,9 @@
       if (c.tipo === 'opcoes' && val) { const d = lerCampo(root, { tipo: 'textolongo' }, key + '__det'); if (d) { valores[key + '__det'] = d; legiveis[lab + ' - ' + c.detalhe] = d; } }
     };
     campos.forEach(um);
+    // Posto é bandeirado? = Não: a bandeira já fica gravada como Branca (o "Qual bandeira" some da tela nesse caso)
+    const sn = campos.find(c => c.tipo === 'simnao' && /bandeirad/i.test(c.label || '')), qual = campos.find(c => (c.tipo === 'opcoes' || c.tipo === 'multicond') && /bandeir/i.test(c.label || '') && !/bandeirad/i.test(c.label || ''));
+    if (sn && qual && valores[pref + sn.k] === 'Não') { const b = opBandeira(qual, 'Bandeira Branca'); valores[pref + qual.k] = b; legiveis[rotulo ? rotulo(qual.label) : qual.label] = b; }
     return { valores, legiveis, falta };
   }
   // Conta preenchidos e obrigatórios de uma lista de campos, para o marcador do menu
@@ -245,7 +250,7 @@
     campos.forEach((c, i) => {
       const abre = c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0) && i < campos.length - 1;
       if (c.solto || abre) dep = null;
-      const oculto = (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.seOpcao && String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim() !== c.seOpcao[1]);
+      const oculto = (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.naoBranca && ehBranca(v[pref + c.naoBranca])) || (c.seOpcao && String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim() !== c.seOpcao[1]);
       if (abre) dep = c.k;
       if (oculto) return; const x = v[pref + c.k], tem = Array.isArray(x) ? x.length : String(x || '').trim(); if (tem) algum++;
       if (!c.req) return; tot++; if (tem) ok++;
@@ -353,6 +358,14 @@
       sincronizar(root);
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
+    // "Posto é bandeirado?" = Não: o "Qual bandeira" da mesma tela (que some) já fica em Branca
+    root.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-seg] > button'); if (!b || b.dataset.v !== 'Não' || b.getAttribute('aria-pressed') !== 'true') return;
+      const f = b.closest('.ptf'); if (!f || !/bandeirad/i.test(f.textContent || '')) return;
+      const g = f.closest('.ptgrid'), sel = g && [...g.querySelectorAll('select[data-pk]')].find(x => { const l = x.closest('label'); return l && /bandeir/i.test(l.textContent || '') && !/bandeirad/i.test(l.textContent || ''); });
+      const op = sel && [...sel.options].find(o => o.value && ehBranca(o.value)); if (!op || sel.value === op.value) return;
+      sel.value = op.value; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   }
   // Envia os anexos novos (mesmo formato dos anexos do Pré-Contrato), com o nome padrão F1_CNPJ_RAZÃO
   async function subirAnexos(F, db, pid, fila, aviso) {
@@ -407,7 +420,16 @@
   // Perguntas por bandeira (Parâmetros Pré TASK, bloco Perguntas por bandeira): entram logo depois de "Qual bandeira" e só
   // aparecem quando a bandeira escolhida é a do grupo (ex.: Ipiranga: integra PISTA, AMPM, JETOIL…). Cada pergunta tem chave
   // própria, então a resposta continua guardada mesmo se a bandeira mudar e voltar. "seSim": só aparece com Sim em outra pergunta (ou em qualquer uma de uma lista). Tipo "nota": aviso fixo, sem resposta.
+  // Bandeira branca: "Dados para integração com a Bandeira" (e outro campo da bandeira depois de "Qual bandeira") some e não
+  // é exigido, porque posto de bandeira branca não tem integração com bandeira
+  const ehBranca = v => /branca|sem bandeira|livre/i.test(String(v || ''));
+  function semDadosBranca(cs) {
+    const i = cs.findIndex(c => (c.tipo === 'opcoes' || c.tipo === 'multicond') && ehBand(c) && !/bandeirad/i.test(c.label || ''));
+    if (i < 0) return cs;
+    return cs.map((c, j) => j > i && ehBand(c) && !/bandeirad/i.test(c.label || '') && c.tipo !== 'simnao' && !c.perguntaBand ? { ...c, naoBranca: cs[i].k } : c);
+  }
   function comPerguntasBand(cfg, cs) {
+    cs = semDadosBranca(cs);
     const gs = ((cfg && cfg.perguntasBandeira) || []).filter(g => String(g.bandeira || '').trim() && (g.campos || []).some(x => String(x.label || '').trim()));
     if (!gs.length) return cs;
     const i = cs.findIndex(c => (c.tipo === 'opcoes' || c.tipo === 'multicond') && ehBand(c) && !/bandeirad/i.test(c.label || ''));
@@ -469,7 +491,7 @@
       let o = null; try { o = await window.anpPosto(cnpj); } catch (e) {}
       if (!C) return; if (!o || !o.bandeira) continue;
       const fonte = 'Base ANP · CNPJ ' + fmtCnpj(cnpj);
-      if (o.bandeiraBranca) { C.v[pf + sn.k] = 'Não'; C.auto[pf + sn.k] = fonte + ' (bandeira branca)'; continue; }
+      if (o.bandeiraBranca) { C.v[pf + sn.k] = 'Não'; C.auto[pf + sn.k] = fonte + ' (bandeira branca)'; if (qual && !C.v[pf + qual.k] && qual.tipo !== 'texto') C.v[pf + qual.k] = opBandeira(qual, 'Bandeira Branca'); continue; }
       C.v[pf + sn.k] = 'Sim'; C.auto[pf + sn.k] = fonte;
       if (qual && !C.v[pf + qual.k]) { C.v[pf + qual.k] = opBandeira(qual, o.bandeira); C.auto[pf + qual.k] = fonte + ' · ' + o.bandeira; }
     }
