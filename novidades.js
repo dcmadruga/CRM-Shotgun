@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.11.344', data: '2026-11-29', titulo: 'Revendas: filtro só com estados atendidos', itens: ['Administração → Revendas: o filtro Estado de atuação agora lista só os estados que têm alguma revenda vinculada, com a quantidade de revendas ao lado.', '"Sem estado" só aparece se alguma revenda ainda não tem estado marcado.'] },
   { v: '1.11.343', data: '2026-11-29', titulo: 'Bandeiras dos estados também em Usuários e no cadastro', itens: ['Os botões de Estado de atuação em Administração → Usuários e no cadastro do primeiro acesso agora mostram a bandeira do estado em miniatura, igual às Revendas.'] },
   { v: '1.11.342', data: '2026-11-29', titulo: 'Revendas: bandeira de cada estado', itens: ['Administração → Revendas: os botões de Estados de atuação agora mostram a bandeira do estado em miniatura, além da sigla.'] },
   { v: '1.11.341', data: '2026-11-29', titulo: 'Templates de proposta: ordem dos itens', itens: ['Em Parâmetros Proposta → Templates de proposta (e nos templates de cada revenda), cada licença e mensalidade tem setas para subir e descer. No computador também dá para arrastar pela coluna das setas.', 'A proposta que puxa o template recebe os itens nessa ordem, também no PDF.', 'Item acrescentado do catálogo entra no fim da lista.'] },

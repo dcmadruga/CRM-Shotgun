@@ -1997,7 +1997,14 @@ async function iniciar() {
   // Filtros da lista de revendas: estado de atuação e gerente ("-" = sem gerente)
   const RF = ['rfUf', 'rfGer'];
   function opcoesFiltroRev() {
-    const su = $('rfUf'); if (su && su.options.length < 2) su.innerHTML = '<option value="">Todos</option><option value="-">Sem estado</option>' + UFS.map(uf => `<option value="${uf}">${uf} · ${UF_NOMES[uf]}</option>`).join('');
+    // Só os estados que têm alguma revenda vinculada (com a quantidade); "Sem estado" só se alguma revenda não tem estado
+    const su = $('rfUf');
+    if (su) {
+      const vu = su.value, qt = {}; let sem = 0;
+      revendas.forEach(r => { const es = Array.isArray(r.estados) ? r.estados : []; if (!es.length) sem++; es.forEach(uf => { qt[uf] = (qt[uf] || 0) + 1; }); });
+      su.innerHTML = '<option value="">Todos</option>' + (sem ? `<option value="-">Sem estado (${sem})</option>` : '') + UFS.filter(uf => qt[uf]).map(uf => `<option value="${uf}">${uf} · ${UF_NOMES[uf]} (${qt[uf]})</option>`).join('');
+      su.value = [...su.options].some(o => o.value === vu) ? vu : '';
+    }
     const sg = $('rfGer'); if (!sg) return; const v = sg.value;
     const gs = [...new Set(revendas.map(r => r.gerente).filter(Boolean))].map(uid => ({ uid, nome: (lista.find(u => u.uid === uid) || {}).nome || 'Usuário removido' })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     sg.innerHTML = '<option value="">Todos</option><option value="-">Sem gerente</option>' + gs.map(g => `<option value="${esc(g.uid)}">${esc(g.nome)}</option>`).join('');
