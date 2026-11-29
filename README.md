@@ -54,7 +54,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Conferências feitas no aparelho, sem serviço pago: foto do documento com tamanho mínimo, luz e foco; PDF legível; selfie com um rosto só, de frente e piscando (`rosto.js`, o mesmo do cadastro).
 - Selfie no computador: o QR Code abre `contrato.html#{id}/selfie/{anexo}` no celular, que grava a foto nesse anexo; o computador acompanha o anexo e avança sozinho.
 - Grava na proposta os mesmos campos de antes (`ctAceitoNome`, `ctAceitoCpf`, `ctAceitoCargo`, `ctAceitoEm`: funil, Pré TASK e TASK seguem iguais) e o registro em `ctAceite` (representante, assinatura, documento e selfie com SHA-256 de cada arquivo, contrato social, IP e cidade por `ipapi.co`, GPS se o cliente permitir, data, navegador e `hash` SHA-256 de tudo). Os arquivos vão para `propostas/{id}/anexos` (campo "Aceite: ...").
-- Se as regras do Firestore não aceitarem o campo `ctAceite`, o aceite é gravado como antes e o registro vira o anexo "Aceite: registro" (JSON). Regras sugeridas: `docs/aceite-firestore.rules`.
+- Regras do Firestore: `docs/aceite-firestore.rules` (campo `ctAceite` no aceite e leitura da selfie e do contrato social só enquanto o aceite está pendente). Sem elas, o registro vira o anexo "Aceite: registro", a selfie é tirada no próprio aparelho e o contrato social fica opcional. O contrato gerado leva `csAnexo` (contrato social do Pré-Contrato) para a página mostrar a miniatura.
 - Tela final: hash de integridade e "Ver certificado de aceite" (PDF gerado no aparelho). Não há envio de e-mail (o app não tem servidor); o consultor é avisado pelo WhatsApp como antes.
 
 ## Agenda de demonstrações

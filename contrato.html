@@ -498,8 +498,9 @@ async function subirAnexo(blob, nome, campo, aid){
 }
 async function baixarAnexo(aid, meta){
   meta=meta||(await F.getDoc(F.doc(anexos(),aid))).data();
-  const ps=await F.getDocs(F.collection(db,'propostas',id,'anexos',aid,'partes'));
-  const b64=ps.docs.sort((x,y)=>x.id.localeCompare(y.id)).map(x=>x.data().d).join('').replace(/\s/g,'');
+  // parte por parte com get (a regra do cliente libera get, não list)
+  const n=Math.max(1,Number(meta.partes)||1), ps=await Promise.all([...Array(n)].map((_,i)=>F.getDoc(F.doc(db,'propostas',id,'anexos',aid,'partes',String(i).padStart(3,'0')))));
+  const b64=ps.map(x=>x.exists()?x.data().d:'').join('').replace(/\s/g,'');
   if(!b64) throw new Error('vazio'); return { blob:b64Blob(b64, meta.tipo), meta };
 }
 
@@ -686,6 +687,8 @@ async function prepararContratoSocial(){
   if(!A.cs.precisa) return;
   $('csBox').hidden=false;
   let achado=null, leu=false;
+  // contratos gerados a partir da 1.11.319 trazem o anexo do contrato social do Pré-Contrato (o cliente não lê o Pré-Contrato)
+  if(D.csAnexo&&D.csAnexo.id){ A.cs.existente={...D.csAnexo, campo:'Contrato social'}; A.cs.lido=true; desenharCs(); miniaturaCsExistente(); return }
   try{ const r=await F.getDoc(F.doc(db,'propostas',id,'etapa2','resposta')); leu=true; const x=r.exists()?r.data():{};
     achado=(x.anexos||[]).find(a=>/contrato social/i.test(a.campo||'')) || null }catch(e){}
   if(!achado) try{ const an=await F.getDocs(anexos()); leu=true; const a=an.docs.find(x=>/contrato social/i.test(x.data().campo||'')); if(a) achado={id:a.id, ...a.data()} }catch(e){}
@@ -701,14 +704,14 @@ function desenharCs(){
   $('csSub').textContent=A.cs.precisa?'Por se tratar de pessoa jurídica, envie o contrato social da empresa (com a última alteração) em PDF.':'Se ainda não enviou o contrato social da empresa, anexe o PDF aqui (opcional).';
   if(c.novo){ box.innerHTML=`<div class="arq"><div class="mini" data-csmini></div><div class="ad"><strong>${esc(c.novo.nome)}</strong><span>${tamTxt(c.novo.blob.size)}${c.novo.paginas?' · '+c.novo.paginas+(c.novo.paginas>1?' páginas':' página'):''}</span><button type="button" class="lnk" data-cstroca style="align-self:flex-start">Trocar arquivo</button></div></div>`;
     if(c.novo.canvas) box.querySelector('[data-csmini]').appendChild(c.novo.canvas) }
-  else box.innerHTML=`<div class="drop" data-csdrop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><button type="button" class="b" data-cssel>${ic('up')}Selecionar PDF</button><small>Formato aceito: PDF · até 15 MB</small></div>`;
+  else box.innerHTML=`<div class="drop" data-csdrop>${ic('up')}<span>Arraste o PDF aqui ou clique para selecionar</span><button type="button" class="b" data-cssel>${ic('up')}Selecionar PDF</button><small>Formato aceito: PDF · até 10 MB</small></div>`;
   arrastar(box.querySelector('[data-csdrop]'), usarCs);
 }
 $('csConteudo').addEventListener('click',e=>{ if(e.target.closest('[data-cssel],[data-csdrop],[data-cstroca]')){ const inp=$('arqCs'); inp.value=''; inp.onchange=()=>inp.files[0]&&usarCs(inp.files[0]); inp.click() } });
 async function usarCs(file){
   $('m2').textContent='';
   if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)){ $('m2').textContent='O contrato social precisa estar em PDF.'; return }
-  if(file.size>15*1048576){ $('m2').textContent='O contrato social passa de 15 MB. Envie um arquivo menor.'; return }
+  if(file.size>10*1048576){ $('m2').textContent='O contrato social passa de 10 MB. Envie um arquivo menor.'; return }
   try{ const {canvas,paginas}=await miniPdf(file,200); A.cs.novo={blob:file, nome:file.name, canvas, paginas} }
   catch(e){ $('m2').textContent='Não foi possível abrir esse PDF. Confira o arquivo.'; return }
   desenharCs();

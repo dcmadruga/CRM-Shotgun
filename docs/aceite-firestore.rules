@@ -1,19 +1,24 @@
-// Aceite do contrato em etapas (contrato.html, versão 1.11.318).
-// O cliente abre o link sem login. A página grava:
-//   1) propostas/{id}/anexos/{anexo} e .../partes/{parte}: documento (RG/CNH), contrato social e selfie,
-//      no mesmo formato e caminho dos anexos do Pré-Contrato (dados.html) — já funciona com as regras atuais.
-//   2) propostas/{id}: ctAceitoNome, ctAceitoCpf, ctAceitoCargo, ctAceitoEm (como antes) + ctAceite (registro novo).
-//   3) A selfie pelo celular: o computador LÊ propostas/{id}/anexos/{anexo} (onSnapshot) até a foto chegar.
+// Aceite do contrato em etapas (contrato.html, 1.11.318+). Duas mudanças nas regras atuais, dentro de "match /propostas/{id} {".
+// O cliente abre o link sem login; o id da proposta é o segredo do link (o contrato em arquivo/contrato já é "get: if true").
 //
-// Se a regra atual da proposta limita os campos que o cliente pode alterar (hasOnly([...])), acrescente 'ctAceite'
-// na lista. Exemplo (adapte ao bloco que já existe; não apague as demais regras):
+// 1) No "allow update" da proposta, cláusula "Etapa 3: o cliente aceita o contrato uma unica vez", acrescente 'ctAceite'
+//    (registro do aceite: IP, local, documento, selfie, assinatura e hash):
 //
-//   match /propostas/{id} {
-//     allow update: if request.auth == null
-//       && resource.data.get('ctAceitoEm', null) == null
-//       && request.resource.data.diff(resource.data).affectedKeys()
-//            .hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite']);
-//   }
+//        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite'])
 //
-// Sem essa mudança a página continua funcionando: grava o aceite como antes e salva o registro como o anexo
-// "Aceite: registro" (JSON), que aparece em "Ver dados e anexos".
+// 2) Leitura pelo cliente só de dois anexos e só enquanto o contrato espera o aceite:
+//    a selfie tirada no celular pelo QR Code (o computador acompanha o anexo) e o contrato social do Pré-Contrato (miniatura).
+//    Ao lado de "function dono()":
+//
+      function pendAceite() { let p = get(/databases/$(database)/documents/propostas/$(id)).data; return p.get('ctEm', null) != null && p.get('ctAceitoEm', null) == null; }
+//
+//    Dentro de "match /anexos/{aid} {", depois de "allow read: if dono();":
+//
+        allow get: if pendAceite() && (resource == null || resource.data.get('campo', '') in ['Aceite: Selfie', 'Contrato social']);
+//
+//    Dentro de "match /partes/{n} {", depois de "allow read: if dono();":
+//
+          allow get: if pendAceite() && get(/databases/$(database)/documents/propostas/$(id)/anexos/$(aid)).data.get('campo', '') in ['Aceite: Selfie', 'Contrato social'];
+//
+// Sem essas mudanças a página funciona: grava o aceite como antes (o registro vira o anexo "Aceite: registro"), a selfie
+// precisa ser tirada no próprio aparelho e o contrato social fica como envio opcional.
