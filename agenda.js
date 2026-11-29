@@ -665,7 +665,7 @@
   const diaSemana = s => SEM[dt(s).getDay()];
   function textoWa(l, d, c) {
     const onde = d.formato === 'presencial' ? `presencial${d.local ? ', em ' + d.local : ''}` : `online${d.link ? '.\n\nLink da reunião: ' + d.link : ', pelo link que envio antes do horário'}`;
-    return `Olá${c && c.nome ? ' ' + primeiro(c.nome) : ''}! Confirmando a demonstração do sistema para ${l.empresa || 'o posto'}: ${diaSemana(d.data)}, ${fmtDC(d.data)}, às ${d.hora} (duração de ${durTxt(Number(d.dur) || 60)}), ${onde}${d.formato === 'presencial' || !d.link ? '.' : ''}\n\nPode confirmar se o horário continua bom?\n\n${(l.vendedor || quem())} - Argo`;
+    return `Olá${c && c.nome ? ' ' + primeiro(c.nome) : ''}! Confirmando a demonstração do sistema para ${l.empresa || 'o posto'}: ${diaSemana(d.data)}, ${fmtDC(d.data)}, às ${d.hora} (duração de ${durTxt(Number(d.dur) || 60)}), ${onde}${d.formato === 'presencial' || !d.link ? '.' : ''}\n\nPode confirmar se o horário continua bom?\n\n${window.sgVendAssin ? window.sgVendAssin(l.vendedor || quem(), l) : (l.vendedor || quem())} - Argo`;
   }
   function linkGoogle(l, d) {
     const ini = d.data.replace(/-/g, '') + 'T' + d.hora.replace(':', '') + '00';
