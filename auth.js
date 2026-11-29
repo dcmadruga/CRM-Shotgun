@@ -1691,7 +1691,7 @@ async function iniciar() {
   /* ---------- Módulos do TASK (ADM) ---------- */
   const MODDOC = F.doc(db, 'config', 'modulos');
   const TIPOSM = Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo'));
-  let MOD = null, modSujo = false;
+  let MOD = null, modSujo = false, modFiltro = ''; // modFiltro: id do módulo escolhido no filtro ('' = todos)
   const modStatus = t => { $('modStatus').textContent = t; };
   async function carregarMod() {
     try {
@@ -1728,8 +1728,23 @@ async function iniciar() {
       pr.innerHTML = `<h3>Processos (${s.processos.length})</h3><div class="refwrap"><table class="e2tab"><thead><tr><th><span class="sr">Ordem</span></th><th>Processo</th><th>Responsável padrão</th><th>Prazo (dias após a Data da Base)</th><th><span class="sr">Ações</span></th></tr></thead><tbody>${s.processos.map((x, pi) => `<tr data-pi="${pi}"><td class="mdrag"><span class="mhandle" data-mdrag title="Arraste para mudar a ordem" aria-hidden="true">⠿</span></td><td><input data-mp="t" value="${esc(x.t)}" aria-label="Processo"></td><td><input data-mp="resp" value="${esc(x.resp || '')}" placeholder="Ex.: Implantação" aria-label="Responsável padrão"></td><td><input data-mp="prazo" type="number" min="0" value="${esc(x.prazo || '')}" aria-label="Prazo em dias" style="max-width:110px"></td><td class="a"><button type="button" data-mpa="up" ${pi === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" data-mpa="down" ${pi === s.processos.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button><button type="button" data-mpa="del" aria-label="Excluir processo">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="hint">Nenhum processo.</td></tr>'}</tbody></table></div><div class="tools"><button type="button" data-mpa="add">+ Processo</button></div>`;
       body.appendChild(pr);
     });
+    filtrarMod();
   }
+  // Filtro por módulo: mostra só o módulo escolhido (pelo id, para seguir o módulo mesmo se ele mudar de nome ou de posição)
+  const modNome = s => String(s.titulo || '').trim() || 'Sem nome';
+  function modOpcao(s, i) { const pai = s.pai && MOD.secoes.find(x => x.id === s.pai); return `Módulo ${i + 1}: ${modNome(s)}${pai ? ' (etapa de ' + modNome(pai) + ')' : ''}`; }
+  function filtrarMod() {
+    const sel = $('modFiltro'); if (!sel || !MOD) return;
+    if (modFiltro && !MOD.secoes.some(s => s.id === modFiltro)) modFiltro = '';
+    sel.innerHTML = '<option value="">Todos os módulos</option>' + MOD.secoes.map((s, i) => `<option value="${esc(s.id)}">${esc(modOpcao(s, i))}</option>`).join('');
+    sel.value = modFiltro;
+    $('modSecoes').querySelectorAll('.sec[data-si]').forEach(sec => { sec.hidden = !!modFiltro && MOD.secoes[+sec.dataset.si].id !== modFiltro; });
+    $('modFiltroInfo').textContent = modFiltro ? 'Mostrando 1 de ' + MOD.secoes.length + ' módulos.' : MOD.secoes.length + ' módulos.';
+  }
+  $('modFiltro').addEventListener('change', e => { modFiltro = e.target.value; filtrarMod(); });
   ligarSecoes($('modSecoes'), () => MOD, marcarMod, desenharMod);
+  // Nome do módulo alterado: atualiza o texto no filtro sem redesenhar a tela
+  $('modSecoes').addEventListener('input', e => { if (!MOD || e.target.dataset.s !== 'titulo') return; const si = +e.target.closest('[data-si]').dataset.si, op = $('modFiltro').querySelector(`option[value="${CSS.escape(MOD.secoes[si].id)}"]`); if (op) op.textContent = modOpcao(MOD.secoes[si], si); });
   $('modSecoes').addEventListener('input', e => { const t = e.target; if (MOD && t.matches('[data-mdesc]')) { MOD.secoes[+t.closest('[data-si]').dataset.si].desc = t.value; marcarMod(); return; } if (!MOD || !t.dataset.mp) return; const s = MOD.secoes[+t.closest('[data-si]').dataset.si]; s.processos[+t.closest('[data-pi]').dataset.pi][t.dataset.mp] = t.value; marcarMod(); });
   $('modSecoes').addEventListener('change', e => { if (MOD && e.target.matches('[data-mlib]')) { const s = MOD.secoes[+e.target.closest('[data-si]').dataset.si], [tipo, mid, pid] = e.target.value.split(':'); s.libera = tipo === 'proc' ? { tipo, mid, pid } : { tipo }; marcarMod(); return; } if (!MOD || !e.target.matches('[data-mpai]')) return; const s = MOD.secoes[+e.target.closest('[data-si]').dataset.si]; s.pai = e.target.value; if (s.pai) MOD.secoes.forEach(x => { if (x.pai === s.id) x.pai = ''; }); marcarMod(); desenharMod(); });
   $('modSecoes').addEventListener('click', e => {
@@ -1748,7 +1763,7 @@ async function iniciar() {
       const ordem = [...tb.children].map(r => +r.dataset.pi).filter(n => !isNaN(n)); if (ordem.some((n, i) => n !== i)) { s.processos = ordem.map(i => s.processos[i]); marcarMod(); } desenharMod(); };
     window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar); window.addEventListener('pointercancel', soltar);
   });
-  $('btnModNovo').addEventListener('click', () => { if (!MOD) return; MOD.secoes.push({ id: 'm' + Date.now().toString(36), titulo: 'Novo módulo', pai: '', libera: { tipo: 'pronto' }, campos: [], processos: [{ id: 'p' + Date.now().toString(36), t: 'Novo processo', resp: '', prazo: '' }] }); marcarMod(); desenharMod(); });
+  $('btnModNovo').addEventListener('click', () => { if (!MOD) return; const nid = 'm' + Date.now().toString(36); if (modFiltro) modFiltro = nid; MOD.secoes.push({ id: nid, titulo: 'Novo módulo', pai: '', libera: { tipo: 'pronto' }, campos: [], processos: [{ id: 'p' + Date.now().toString(36), t: 'Novo processo', resp: '', prazo: '' }] }); marcarMod(); desenharMod(); });
   let modResetT = 0;
   $('btnModPadrao').addEventListener('click', () => {
     if (Date.now() - modResetT > 4000) { modResetT = Date.now(); modStatus('Clique de novo para confirmar: os módulos voltam ao padrão (só vale depois de publicar).'); return; }
