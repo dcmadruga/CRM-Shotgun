@@ -55,9 +55,11 @@ function iniciar() {
   }, () => {});
   $('crmUsuario').hidden = !admin;
   fUser = fUf = ''; usuarios = {};
-  // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads)
-  if (admin) F.getDocs(F.collection(db, 'usuarios')).then(qs => {
-    qs.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', estados: Array.isArray(u.estados) ? u.estados : [], papeis: Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel || 'vendedor'], ativo: u.ativo !== false }; });
+  // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads).
+  // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
+  if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
+    const estRev = {}; if (rs) rs.forEach(d => { estRev[d.id] = window.sgEstadosDaRevenda ? window.sgEstadosDaRevenda(d.data()) : []; });
+    qs.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', estados: (u.revenda && estRev[u.revenda]) || [], papeis: Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel || 'vendedor'], ativo: u.ativo !== false }; });
     desenhar();
   }).catch(() => {});
   desenhar();

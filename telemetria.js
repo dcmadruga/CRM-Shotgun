@@ -1,6 +1,6 @@
 // Telemetria: monitoramento de postos em construção. As pesquisas são sempre por Estado.
 // Estados integrados abrem o Radar de Novos Postos (radar.js); os outros mostram "em breve". Quem não é administrador
-// só vê os seus Estados de atuação (usuarios/{uid}.estados).
+// só vê os Estados de atuação da sua revenda (revendas/{id}.estados, que o auth.js põe em perfil.estados).
 (function () {
   const ATIVOS = ['MT', 'RS', 'SC', 'PR', 'SP', 'SE', 'PA', 'TO', 'RO', 'GO', 'MS'];
   const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -8,11 +8,11 @@
   if (!sel || !area) return;
   const NOMES = { MT: 'Mato Grosso', RS: 'Rio Grande do Sul', SC: 'Santa Catarina', PR: 'Paraná', SP: 'São Paulo', SE: 'Sergipe', PA: 'Pará', TO: 'Tocantins', RO: 'Rondônia', GO: 'Goiás', MS: 'Mato Grosso do Sul' };
   const lista = us => { const t = us.map(u => `${NOMES[u] || u} (${u})`); return t.length > 1 ? t.slice(0, -1).join(', ') + ' e ' + t.at(-1) : t[0] || ''; };
-  // quem não é administrador vê só os Estados de atuação do cadastro (usuarios/{uid}.estados, a mesma regra do CRM)
+  // quem não é administrador vê só os Estados de atuação da revenda (perfil.estados vem de revendas/{id}.estados, a mesma regra do CRM)
   let meus = null; // null = todos (administrador ou antes do login)
   const ufsVisiveis = () => meus ? UFS.filter(u => meus.includes(u)) : UFS;
   const inicial = () => {
-    if (meus && !meus.length) return '<span class="pill">Sem Estado</span><b>Nenhum Estado de atuação no seu cadastro</b><small>Peça ao administrador para marcar os seus Estados de atuação em Administração → Usuários.</small>';
+    if (meus && !meus.length) return '<span class="pill">Sem Estado</span><b>Nenhum Estado de atuação na sua revenda</b><small>Os Estados vêm da revenda. Peça ao administrador para vincular você a uma revenda e marcar os Estados dela em Administração → Revendas.</small>';
     const ativos = ATIVOS.filter(u => ufsVisiveis().includes(u));
     if (meus) return `<span class="pill">Em construção</span><b>Escolha um Estado</b><small>${ativos.length ? `Seus Estados já monitorados: ${lista(ativos)}.` : 'Nenhum dos seus Estados de atuação está monitorado ainda.'}${ufsVisiveis().length > ativos.length ? ' Os outros entram depois.' : ''}</small>`;
     return `<span class="pill">Em construção</span><b>Escolha um Estado</b><small>Já monitorados: ${lista(ATIVOS)}. Os outros Estados entram depois.</small>`;

@@ -258,6 +258,8 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .uuf input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .uuf input:focus-visible+span{outline:2px solid var(--purple);outline-offset:1px}
 .uufn{font-weight:400;color:var(--muted);margin-left:4px}
+.uufrev{margin:8px 0 0;display:flex;flex-direction:column;gap:4px}.uufrevl{display:flex;flex-wrap:wrap;gap:4px}
+.uufrev .tabuf{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 3px;border:1px solid var(--line);border-radius:999px;font-size:11px;font-weight:600;color:var(--fg);background:var(--field)}.uufrev .tabuf img{height:12px;width:auto;max-width:20px;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
 .uchip{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;margin:0;color:var(--fg);font-weight:500;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;white-space:nowrap;cursor:pointer}
 .uchip input{width:auto!important;height:auto;margin:0!important;flex:none;display:inline-block!important;padding:0}.uchip:has(input:checked){border-color:var(--purple);background:color-mix(in srgb,var(--purple) 10%,transparent)}
 .ucol3{min-width:0;padding-top:4px;border-top:1px dashed var(--line)}
@@ -1708,7 +1710,6 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <p class="hint" id="cadIntro">Antes de entrar, confirme seus dados. É rápido e só acontece uma vez.</p>
   <label>Nome completo<input id="cadNome" autocomplete="name" autocapitalize="words" placeholder="Nome e sobrenome" required></label>
   <div class="cadBloco" id="cadFoneBloco"><label>Telefone / WhatsApp<input id="cadFone" name="sg-whats" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="(00) 00000-0000" required></label></div>
-  <div class="cadBloco"><span class="cadRot">Estado de atuação <small id="cadUfN">marque um ou mais</small></span><div class="uufs ufband cadUfs" id="cadUfs"></div></div>
   <div class="cadBloco"><span class="cadRot">Foto do rosto (selfie)</span>
     <p class="hint cadDica">Fique de frente, em um lugar com boa luz, sem óculos escuros ou boné.</p>
     <div class="fotoArea" id="fotoArea"><video id="fotoVideo" playsinline muted autoplay></video><img id="fotoPrev" alt="Prévia da foto" hidden><div class="fotoOval" aria-hidden="true"></div></div>

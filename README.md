@@ -15,7 +15,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - As faixas de porte (Pequeno, Médio, Grande) ficam em Parâmetros Proposta > Valores de base.
 - `anp/novos.json` alimenta a tela Telemetria > Telemetria ANP (postos novos dos últimos 15 dias, com destaque para os que entraram hoje). Gerado na mesma tarefa diária por `scripts/anp-novos.mjs`: entra o posto cuja autorização na ANP é recente ou cujo CNPJ apareceu pela primeira vez na base naquele dia.
 
-- Os postos novos também viram aviso no sino (`notificacoes.js`): um por dia e por Estado, dos últimos 7 dias, só nos Estados de atuação da pessoa (`usuarios/{uid}.estados`, a mesma regra dos filtros do CRM). Vale para o ADM também; sem Estado marcado não há aviso. Tocar abre a Telemetria ANP filtrada no Estado.
+- Os postos novos também viram aviso no sino (`notificacoes.js`): um por dia e por Estado, dos últimos 7 dias, só nos Estados de atuação da revenda da pessoa (`revendas/{id}.estados`, a mesma regra dos filtros do CRM). Vale para o ADM que estiver em uma revenda; sem Estado na revenda não há aviso. Tocar abre a Telemetria ANP filtrada no Estado.
 
 ## Identidade visual
 
@@ -26,13 +26,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 ## Cadastro no primeiro acesso
 
-- No primeiro login, o app pede nome completo, estado(s) de atuação e uma foto do rosto (selfie). Quem já tem tudo isso preenchido não vê a tela.
+- No primeiro login, o app pede nome completo e uma foto do rosto (selfie). Quem já tem tudo isso preenchido não vê a tela.
 - Na tela de login, "Me cadastrar" cria a conta (e-mail e senha) e leva para o cadastro. Quem entra com uma conta que ainda não está cadastrada em Usuários preenche os mesmos dados e fica "Aguardando liberação": o cadastro aparece no topo da tela Usuários, com a foto, e o administrador clica em Liberar.
 - Precisa das regras de `docs/cadastro-firestore.rules` publicadas no Firestore.
 
 ## Revendas
 
-- Administração > Revendas (só ADM): `revendas/{id}` guarda `nome`, `estados` (UFs de atuação) e `gerente` (uid). O vínculo de cada pessoa fica no cadastro dela (`usuarios/{uid}.revenda`), então cada usuário pertence a uma revenda só. A tela Usuários também troca a revenda.
+- Administração > Revendas (só ADM): `revendas/{id}` guarda `nome`, `estados` (UFs de atuação) e `gerente` (uid). O vínculo de cada pessoa fica no cadastro dela (`usuarios/{uid}.revenda`), então cada usuário pertence a uma revenda só. Os Estados de atuação de cada usuário são os da revenda dele (sem revenda, nenhum; o ADM vê todos). O antigo `usuarios/{uid}.estados` continua no Firestore, mas não é mais lido nem mostrado. A tela Usuários também troca a revenda.
 - O gerente da revenda vê Parâmetros Proposta e publica em `revendas/{id}/parametros/proposta` (cópia completa dos parâmetros). Os usuários da revenda carregam esse documento; se ele não existir, usam `config/parametros`. O ADM sempre edita os gerais e pode apagar os da revenda ("Voltar aos parâmetros gerais").
 - Logo da revenda (`base.logoRev`, com `logoRevW`/`logoRevH`) e valores de base (R$ por km, validade, portes por tancagem e bases de deslocamento) ficam no cadastro da revenda (`revendas/{id}.base`), editados pelo ADM em Revendas e pelo gerente em Parâmetros Proposta. Campo vazio segue o valor geral (`config/parametros`). O app aplica esses valores por cima dos parâmetros carregados.
 - Precisa das regras de `docs/revendas-firestore.rules` publicadas no Firestore.

@@ -20,7 +20,7 @@
   const SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const rotDia = (iso, hoje) => iso === hoje ? 'Hoje' : iso === menos(hoje, 1) ? 'Ontem' : SEM[new Date(iso + 'T12:00:00').getDay()].replace(/^./, c => c.toUpperCase());
 
-  // quem não é administrador vê só os Estados de atuação do cadastro (usuarios/{uid}.estados, a mesma regra do CRM)
+  // quem não é administrador vê só os Estados de atuação da revenda (perfil.estados vem de revendas/{id}.estados, a mesma regra do CRM)
   let meus = null; // null = todos (administrador ou antes do login)
   const ufsVisiveis = () => meus ? UFS.filter(u => meus.includes(u)) : UFS;
   function montarUf() {

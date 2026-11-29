@@ -9,7 +9,7 @@
 // montado a partir da própria proposta (status 'aprovada', últimos 30 dias), sem gravar nada. Tocar abre a proposta.
 // Vias repetidas da mesma proposta (mesmo cliente e valores) aprovadas mais de uma vez viram um aviso só, com todos que aprovaram.
 // Postos novos na ANP: um aviso por dia e por Estado com os postos que entraram na base da ANP (anp/novos.json, a mesma
-// lista da Telemetria ANP), só nos Estados de atuação da pessoa (usuarios/{uid}.estados, a mesma regra dos filtros do CRM).
+// lista da Telemetria ANP), só nos Estados de atuação da revenda da pessoa (perfil.estados, vindo de revendas/{id}.estados).
 // Vale para todos, inclusive o ADM; quem não tem Estado marcado não recebe. Últimos 7 dias, sem gravar nada. Tocar abre a
 // Telemetria ANP já filtrada no Estado. Se mais postos entram no mesmo dia, o aviso volta como não lido.
 // Para criar uma notificação em qualquer parte do app: window.shotgunNotificar({ titulo, texto, setor, para, aba })
@@ -107,7 +107,7 @@
     const ss = meusSetores().map(nomeSetor);
     const ufs = anpUfs();
     $('sgnEscopo').textContent = (admin ? 'Administrador: você vê as notificações de todos os setores.' : ss.length ? 'Seu setor: ' + ss.join(', ') + '.' : 'Avisos gerais e os enviados para você.')
-      + (anpLiberado() ? ufs.length ? ' Postos novos da ANP em ' + ufs.join(', ') + '.' : ' Marque seus Estados de atuação para receber os postos novos da ANP.' : '');
+      + (anpLiberado() ? ufs.length ? ' Postos novos da ANP em ' + ufs.join(', ') + '.' : ' Os postos novos da ANP chegam quando a sua revenda tiver Estados de atuação.' : '');
     $('sgnLista').innerHTML = ns.length ? ns.map(n => `<div class="sgnit${lida(n) ? '' : ' nova'}${n.aba || n.prop || n.abrir || n.anp ? ' link' : ''}" data-nid="${esc(n.id)}" role="button" tabindex="0">
         <span class="sgnponto" aria-hidden="true"></span>
         <div class="sgncorpo"><b>${esc(n.titulo)}</b>${n.texto ? `<p>${esc(n.texto)}</p>` : ''}
@@ -163,8 +163,7 @@
   function ouvirCadastros() {
     unsubs.push(F.onSnapshot(F.query(F.collection(db, 'usuarios'), F.where('pendente', '==', true)), s => {
       porQuery.cad = s.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== true && !u.excluido).map(u => {
-        const uf = Array.isArray(u.estados) && u.estados.length ? ' · ' + u.estados.join(', ') : '';
-        return { id: 'cad:' + u.uid, auto: true, titulo: 'Pedido de acesso: ' + (u.nome || u.email || 'novo usuário'), texto: (u.email || '') + uf + '\nAguardando liberação em Usuários.', setor: 'usuarios', aba: 'tabUsers', t: ms(u.cadastroEm) || ms(u.criado) };
+        return { id: 'cad:' + u.uid, auto: true, titulo: 'Pedido de acesso: ' + (u.nome || u.email || 'novo usuário'), texto: (u.email || '') + '\nAguardando liberação em Usuários.', setor: 'usuarios', aba: 'tabUsers', t: ms(u.cadastroEm) || ms(u.criado) };
       });
       desenhar();
     }, e => { console.warn('notificações (cadastros)', e.code || e); porQuery.cad = []; desenhar(); }));

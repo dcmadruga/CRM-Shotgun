@@ -32,6 +32,9 @@ async function iniciar() {
   let perfil = null;
 
   const fb = window.argoFb = { admin: false, gerente: false, revenda: null, carregar, publicar };
+  // Estados de atuação de uma revenda (siglas válidas, em ordem). É a única fonte dos estados de um usuário.
+  const estadosDaRevenda = r => (r && Array.isArray(r.estados) ? r.estados : []).map(u => String(u).toUpperCase()).filter(u => /^[A-Z]{2}$/.test(u)).sort();
+  window.sgEstadosDaRevenda = estadosDaRevenda;
   // Parâmetros Proposta próprios de uma revenda (publicados pelo gerente dela)
   const paramRev = rid => F.doc(db, 'revendas', rid, 'parametros', 'proposta');
   // Valores de base (km, validade, portes, bases de deslocamento) ficam no cadastro da revenda; campo vazio = valor geral
@@ -190,13 +193,9 @@ async function iniciar() {
     } finally { $('btnSenha').disabled = false; }
   });
 
-  /* ---------- Cadastro no primeiro acesso: nome completo, estado de atuação e foto do rosto ---------- */
+  /* ---------- Cadastro no primeiro acesso: nome completo e foto do rosto ---------- */
+  // Os Estados de atuação não são mais da pessoa: vêm da revenda dela (Administração → Revendas).
   const fbox = $('fotoBox'), fmsg = (t, ok) => { const m = $('fotoMsg'); m.textContent = t || ''; m.classList.toggle('ok', !!ok); };
-  const CAD_UF = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
-  $('cadUfs').innerHTML = Object.keys(CAD_UF).map(uf => `<label class="uuf" title="${CAD_UF[uf]}"><input type="checkbox" data-uf="${uf}"><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('');
-  const cadUfsMarcadas = () => [...$('cadUfs').querySelectorAll('input:checked')].map(x => x.dataset.uf);
-  const cadUfConta = () => { const n = cadUfsMarcadas().length; $('cadUfN').textContent = n ? n + (n === 1 ? ' estado marcado' : ' estados marcados') : 'marque um ou mais'; };
-  $('cadUfs').addEventListener('change', cadUfConta);
   const nomeCompleto = n => String(n || '').trim().split(/\s+/).filter(p => p.length >= 2).length >= 2;
   const limpaNome = n => String(n || '').replace(/\s+/g, ' ').trim();
   // Telefone / WhatsApp: máscara (00) 00000-0000; se colarem com +55, tira o 55
@@ -241,8 +240,6 @@ async function iniciar() {
     $('cadNome').value = nomeCompleto(p.nome) ? p.nome : '';
     // Telefone só no cadastro novo (quem já tem cadastro tem o telefone ajustado pelo administrador em Usuários)
     $('cadFoneBloco').hidden = !novo; $('cadFone').value = foneFmt(p.fone);
-    const ufs = Array.isArray(p.estados) ? p.estados : [];
-    $('cadUfs').querySelectorAll('input').forEach(i => { i.checked = ufs.includes(i.dataset.uf); }); cadUfConta();
     $('fotoAceite').checked = !!ctx.foto;
     if (ctx.foto) { pararCam(); fotoDado = ctx.foto; $('fotoPrev').src = ctx.foto; modoFoto(true); } else ligarCam();
     setTimeout(() => { if (!$('cadNome').value) $('cadNome').focus(); }, 50);
@@ -270,23 +267,23 @@ async function iniciar() {
   $('btnFotoSair').addEventListener('click', () => { pararCam(); fbox.hidden = true; fotoOk = null; cadCtx = null; sair('foto'); });
   $('btnFotoSalvar').addEventListener('click', async () => {
     const ctx = cadCtx, u = auth.currentUser; if (!ctx || !u) return;
-    const nome = limpaNome($('cadNome').value), estados = cadUfsMarcadas();
+    const nome = limpaNome($('cadNome').value);
     if (!nomeCompleto(nome)) { fmsg('Digite seu nome completo (nome e sobrenome).'); sgFalta('cadNome', { msg: 'Digite o nome completo (nome e sobrenome).' }); return; }
     const fone = foneFmt($('cadFone').value);
     if (!ctx.perfil && !foneOk(fone)) { fmsg('Digite seu celular com DDD, o número do WhatsApp. Ex.: (51) 99999-9999.'); sgFalta('cadFone', { msg: 'Digite o celular com DDD. Ex.: (51) 99999-9999.' }); return; }
-    if (!estados.length) { fmsg('Marque pelo menos um estado de atuação.'); return; }
     if (!fotoDado) { fmsg('Tire uma foto do rosto (ou envie uma) para continuar.'); return; }
     if (!$('fotoAceite').checked) { fmsg('Marque a autorização da foto para continuar.'); return; }
     $('btnFotoSalvar').disabled = true; fmsg('Salvando…', true);
     try {
       if (!ctx.perfil && !ctx.criado) {
         // Sem cadastro: cria como vendedor, bloqueado e aguardando o administrador liberar
-        await F.setDoc(F.doc(db, 'usuarios', u.uid), { nome, email: (u.email || '').toLowerCase(), fone, papel: 'vendedor', papeis: ['vendedor'], estados, ativo: false, pendente: true, criado: F.serverTimestamp(), cadastroEm: F.serverTimestamp() });
+        await F.setDoc(F.doc(db, 'usuarios', u.uid), { nome, email: (u.email || '').toLowerCase(), fone, papel: 'vendedor', papeis: ['vendedor'], estados: [], ativo: false, pendente: true, criado: F.serverTimestamp(), cadastroEm: F.serverTimestamp() });
         ctx.criado = true;
       }
       if (fotoDado !== ctx.foto) await F.setDoc(F.doc(db, 'fotos', u.uid), { b64: fotoDado, em: F.serverTimestamp(), aceite: true, verificacao: fotoVerif || { origem: 'desconhecida', rosto: false, vivacidade: false } });
-      if (ctx.perfil) await F.updateDoc(F.doc(db, 'usuarios', u.uid), { nome, estados, cadastroEm: F.serverTimestamp() });
-      pararCam(); fbox.hidden = true; const r = fotoOk; fotoOk = null; cadCtx = null; if (r) r({ nome, estados });
+      // estados: [] só para o cadastro novo passar nas regras do Firestore (o campo não é mais usado); quem já tem o campo não perde nada
+      if (ctx.perfil) await F.updateDoc(F.doc(db, 'usuarios', u.uid), { nome, ...(Array.isArray(ctx.perfil.estados) ? {} : { estados: [] }), cadastroEm: F.serverTimestamp() });
+      pararCam(); fbox.hidden = true; const r = fotoOk; fotoOk = null; cadCtx = null; if (r) r({ nome });
     } catch (err) {
       const c = err.code || 'erro';
       fmsg(/permission/.test(c) ? (ctx.perfil ? 'O sistema ainda não permite salvar seus dados. Avise o administrador.' : 'O sistema ainda não aceita cadastros novos. Fale com o administrador.') + ' (' + c + ')' :
@@ -298,8 +295,8 @@ async function iniciar() {
     try { const sn = await F.getDoc(F.doc(db, 'fotos', uid)); return sn.exists() ? (sn.data().b64 || '') : ''; }
     catch (e) { return null; }
   }
-  // Pede o cadastro quando falta nome completo, estado de atuação ou foto
-  const cadastroIncompleto = (p, foto) => foto === '' || !nomeCompleto(p.nome) || !(Array.isArray(p.estados) && p.estados.length);
+  // Pede o cadastro quando falta nome completo ou foto
+  const cadastroIncompleto = (p, foto) => foto === '' || !nomeCompleto(p.nome);
 
   // Rodapé do menu: nome e, logo abaixo, o e-mail de quem está logado
   function mostrarUsuario() {
@@ -307,7 +304,7 @@ async function iniciar() {
     if (perfil.nome && perfil.email) { const m = document.createElement('small'); m.className = 'tabmail'; m.textContent = perfil.email; tu.append(m); }
     tu.title = [perfil.nome, perfil.email].filter(Boolean).join(' · ');
     // Bandeiras dos estados que a revenda da pessoa atende (Administração → Revendas). ADM não vê.
-    const es = !fb.admin && Array.isArray(fb.revenda?.estados) ? fb.revenda.estados.filter(uf => /^[A-Z]{2}$/.test(uf)).slice().sort() : [];
+    const es = fb.admin ? [] : estadosDaRevenda(fb.revenda);
     if (es.length) {
       const d = document.createElement('span'); d.className = 'tabufs'; d.title = 'Estados atendidos pela ' + (fb.revenda.nome || 'revenda') + ': ' + es.join(', ');
       d.innerHTML = es.map(uf => `<span class="tabuf"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('');
@@ -365,6 +362,10 @@ async function iniciar() {
       catch (e) { /* regras ainda não publicadas: segue com os parâmetros gerais */ }
       if (auth.currentUser?.uid !== user.uid) return;
     }
+    // Estados de atuação: vêm só da revenda (Administração → Revendas). Sobrescreve em memória o antigo usuarios/{uid}.estados
+    // (que fica no Firestore, sem uso), então tudo que lê perfil.estados (TASK, Telemetria, ANP, sino, mensagens) já usa os da revenda.
+    // Quem não tem revenda fica sem estado; o ADM não é limitado por estado.
+    perfil.estados = estadosDaRevenda(fb.revenda);
     fb.gerente = !fb.admin && !fb.task && !!fb.revenda && fb.revenda.gerente === user.uid;
     body.classList.toggle('is-gerente', fb.gerente);
     { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
@@ -663,7 +664,7 @@ async function iniciar() {
   const ICO_WA = '<svg class="icowa" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91C21.95 6.45 17.5 2 12.04 2Zm0 18.15h-.01a8.23 8.23 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.24-.64.8-.78.97-.14.17-.29.18-.54.06a6.77 6.77 0 0 1-1.99-1.23 7.47 7.47 0 0 1-1.38-1.72c-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.12-.56-1.35-.76-1.85-.2-.48-.41-.42-.56-.42h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.52.6.19 1.14.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.16-.48-.29Z"/></svg>';
   const foneBr = n => { const d = dig(n).replace(/^55(?=\d{10,11}$)/, ''); return d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3'); };
   // Nome do vendedor que assina as mensagens ao cliente, com a sigla do estado dele em "Argo Sistemas XX" (cidade-uf.js).
-  // Os estados de atuação só são conhecidos para quem está logado; nome de outra pessoa sai como está.
+  // Os estados de atuação (os da revenda) só são conhecidos para quem está logado; nome de outra pessoa sai como está.
   const vendAssin = (nome, x) => {
     const n = String(nome || '').replace(/\s+/g, ' ').trim(), meu = perfil && n === String(perfil.nome || '').replace(/\s+/g, ' ').trim();
     return window.sgNomeVendUf ? window.sgNomeVendUf(n, meu ? (Array.isArray(perfil.estados) ? perfil.estados : []) : null, x) : n;
@@ -1977,12 +1978,14 @@ async function iniciar() {
   const fotosU = {};
   const pend = u => u.pendente === true && u.ativo !== true ? 1 : 0;
   const UF_NOMES = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' }, UFS = Object.keys(UF_NOMES);
-  // Filtros da lista: revenda, estado de atuação e perfil (o gerente é quem está marcado como gerente de uma revenda)
+  // Filtros da lista: revenda, estado de atuação (o da revenda) e perfil (o gerente é quem está marcado como gerente de uma revenda)
+  // Estados de atuação de um usuário = os da revenda dele (sem revenda, nenhum)
+  const estadosU = u => estadosDaRevenda(u.revenda && revendas.find(r => r.id === u.revenda));
   const papeisDe = u => Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor'];
   const filtroU = () => ({ rev: $('ufRev').value, uf: $('ufUf').value, perfil: $('ufPerfil').value });
   function passaFiltro(u, f) {
     if (f.rev === '-' ? u.revenda && revendas.some(r => r.id === u.revenda) : f.rev && u.revenda !== f.rev) return false;
-    if (f.uf && !(Array.isArray(u.estados) && u.estados.includes(f.uf))) return false;
+    if (f.uf && !estadosU(u).includes(f.uf)) return false;
     if (f.perfil === 'gerente') return revendas.some(r => r.gerente === u.uid);
     if (f.perfil && !papeisDe(u).includes(f.perfil)) return false;
     return true;
@@ -2010,7 +2013,7 @@ async function iniciar() {
         <div class="ucol0">${fotosU[u.uid] ? `<img class="ufoto" src="${fotosU[u.uid]}" alt="Foto de ${esc(u.nome)}">` : `<span class="ufoto" title="${fotosU[u.uid] === '' ? 'Ainda não enviou a foto' : 'Carregando'}"></span>`}</div>
         <div class="ucol1"><label class="ulab">Nome<input data-f="nome" value="${esc(u.nome)}" aria-label="Nome"></label><span class="umail">${esc(u.email)}</span></div>
         <label class="ulab ucol2">Telefone<input data-f="fone" value="${esc(u.fone)}" aria-label="Telefone" inputmode="tel"></label>
-        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; if (!ps.includes('vendedor')) return ''; const us = Array.isArray(u.estados) ? u.estados : []; return `<span class="ulabt" style="display:block;margin-top:8px">Estados de atuação <small class="uufn">${us.length ? us.length + (us.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span><div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-uf="${uf}"${us.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>`; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${r.gerente === u.uid ? ' (gerente)' : ''}</option>`).join('')}</select></label>` : ''}</div>
+        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${r.gerente === u.uid ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
         <div class="ucol4"><span class="pill ${u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
         <div class="uacts">${eu ? '' : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button><button type="button" data-a="excluir" class="danger">Excluir</button>`}<button type="button" data-a="reset">Nova senha</button>${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}</div></div>`;
     }).join('');
@@ -2021,13 +2024,6 @@ async function iniciar() {
       const tr = e.target.closest('[data-uid]');
       try { await vincularRevenda(tr.dataset.uid, e.target.value); const r = revendas.find(x => x.id === e.target.value); uStatus(r ? 'Agora faz parte da revenda ' + r.nome + '.' : 'Saiu da revenda.'); }
       catch (err) { uStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); desenharUsuarios(); }
-      return;
-    }
-    if (e.target.dataset.uf) {
-      const tr = e.target.closest('[data-uid]'), estados = [...tr.querySelectorAll('[data-uf]:checked')].map(x => x.dataset.uf), u = lista.find(x => x.uid === tr.dataset.uid);
-      const n = tr.querySelector('.uufn'); if (n) n.textContent = estados.length ? estados.length + (estados.length === 1 ? ' estado' : ' estados') : 'nenhum marcado';
-      try { await F.updateDoc(F.doc(db, 'usuarios', tr.dataset.uid), { estados }); if (u) u.estados = estados; uStatus(estados.length ? 'Estados de atuação salvos: ' + estados.join(', ') + '.' : 'Nenhum estado de atuação marcado.'); }
-      catch (err) { uStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
       return;
     }
     if (e.target.dataset.setor) {
@@ -2131,7 +2127,6 @@ async function iniciar() {
     el.innerHTML = vis.map(r => {
       const membros = lista.filter(u => u.revenda === r.id).sort((a, b) => (b.uid === r.gerente) - (a.uid === r.gerente) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
       const es = Array.isArray(r.estados) ? r.estados : [];
-      const fora = es.length ? membros.map(u => ({ u, f: (Array.isArray(u.estados) ? u.estados : []).filter(x => !es.includes(x)) })).filter(x => x.f.length) : [];
       const outros = ativos().filter(u => u.revenda !== r.id);
       const ger = lista.find(u => u.uid === r.gerente);
       return `<div class="rvcard" data-rid="${esc(r.id)}">
@@ -2146,7 +2141,7 @@ async function iniciar() {
           ${outros.length ? `<select data-ra="add" aria-label="Adicionar usuário à revenda"><option value="">+ Adicionar usuário…</option>${outros.map(u => `<option value="${esc(u.uid)}">${esc(u.nome)}${u.revenda ? ' · sai de ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}</select>` : ''}</div>
         <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
           <div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-ruf="${uf}"${es.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>
-          ${fora.length ? `<p class="rvaviso">${fora.map(x => `<b>${esc(String(x.u.nome).split(' ')[0])}</b> também atua em ${x.f.join(', ')}`).join('; ')}, fora dos estados da revenda.</p>` : ''}</div>
+          <p class="rvaviso">Valem para todos os usuários desta revenda: TASK, Telemetria, ANP, avisos do sino e mensagens ao cliente.</p></div>
         ${(() => { const b = r.base || {}, v = k => b[k] === undefined || b[k] === null ? '' : esc(b[k]), ph = k => esc(String(((typeof CFG === 'object' && CFG) || {})[k] ?? '')); return `<div class="rvbase">${blocoLogoRev(b, 'data-rlogo')}${blocoTplRev(b, 'data-rtpl')}<span class="ulabt" style="margin-top:8px">Valores de base <small class="uufn">usados no cálculo e nas observações da proposta</small></span>
           <div class="rvbasegrid">
             <label class="ulab">Deslocamento (R$ por km)<input data-rb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
