@@ -1320,6 +1320,8 @@ async function iniciar() {
       total_licencas: brl((dd.lic || []).some(r => r.semContrato) ? sumRows(dd.lic.filter(r => !r.semContrato)) : p.totLic), total_mensalidade: brl((dd.men || []).some(r => r.semContrato) ? sumRows(dd.men.filter(r => !r.semContrato)) : p.totMen), total_deslocamento: brl(p.totDes),
       itens_licencas: itensTexto(dd.lic), itens_mensalidades: itensTexto(dd.men),
       __socios: [...(d.socios || []), ...(d.sociosCnpj || [])],
+      // contrato social enviado no Pré-Contrato: a página de aceite mostra a miniatura em vez de pedir de novo
+      __csAnexo: (d.anexos || []).find(x => /contrato social/i.test(x.campo || '')) || null,
       argo_razao: ar.razao || '', argo_cnpj: ar.cnpj || '', argo_endereco: ar.endereco || '', argo_representante: ar.representante || '', argo_foro: ar.foro || ''
     };
   }
@@ -1347,7 +1349,7 @@ async function iniciar() {
     const b64 = window.contratoPdf({ titulo, texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH }).output('datauristring').split(',')[1];
     if (b64.length + texto.length > 950000) throw new Error('o contrato ficou grande demais (troque o logo por uma imagem menor)');
     const lote = F.writeBatch(db);
-    lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'), { b64, texto, titulo, sugestao: sugestaoAceite(p, VC), aceiteTxt: cfg.textoAceite || window.ETAPA3_PADRAO.textoAceite, final: cfg.final || window.ETAPA3_PADRAO.final });
+    lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'), { b64, texto, titulo, sugestao: sugestaoAceite(p, VC), csAnexo: VC.__csAnexo ? { id: VC.__csAnexo.id, nome: VC.__csAnexo.nome || '' } : null, aceiteTxt: cfg.textoAceite || window.ETAPA3_PADRAO.textoAceite, final: cfg.final || window.ETAPA3_PADRAO.final });
     lote.update(F.doc(db, 'propostas', p.id), { ctEm: F.serverTimestamp() });
     await lote.commit();
   }
