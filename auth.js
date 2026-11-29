@@ -303,7 +303,7 @@ async function iniciar() {
 
   // Rodapé do menu: nome e, logo abaixo, o e-mail de quem está logado
   function mostrarUsuario() {
-    const tu = $('tabUser'); tu.textContent = perfil.nome || perfil.email || '';
+    const tu = $('tabUser'); tu.textContent = ''; const nm = document.createElement('span'); nm.className = 'tabnome'; nm.textContent = perfil.nome || perfil.email || ''; tu.append(nm);
     if (perfil.nome && perfil.email) { const m = document.createElement('small'); m.className = 'tabmail'; m.textContent = perfil.email; tu.append(m); }
     tu.title = [perfil.nome, perfil.email].filter(Boolean).join(' · ');
     // Bandeiras dos estados que a revenda da pessoa atende (Administração → Revendas). ADM não vê.
