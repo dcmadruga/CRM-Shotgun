@@ -680,6 +680,17 @@ async function iniciar() {
       `Assim que recebermos, já damos sequência aos próximos passos. Qualquer dúvida, fico à disposição.\n\n` +
       `Um abraço,\n${vend ? vend + ' - ' : ''}Argo`;
   };
+  // Pré TASK, Solicitação de informações complementares: link do formulário complementar.html, que o cliente preenche
+  // (certificado com senha, logo, cobrança, regime, proprietário, contabilidade e dados bancários). As respostas entram no Pré TASK.
+  const linkComplementar = id => baseUrl('complementar.html') + '#' + id;
+  const msgComplementar = p => {
+    const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = vendAssin(perfil.nome || p.vendedor || '', p);
+    return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
+      `Aqui é ${vend || 'a equipe'}, da Argo. Já estamos preparando a implantação do sistema${p.cliente ? ' para ' + p.cliente : ''} (proposta nº ${p.numero}).\n\n` +
+      `Para deixarmos tudo pronto, poderia, por gentileza, preencher as informações complementares neste link? Leva poucos minutos:\n${linkComplementar(p.id)}\n\n` +
+      `Lá pedimos o certificado digital (com a senha), o logo, os dados de cobrança, o regime tributário, os dados do proprietário, da contabilidade e a conta para a homologação dos boletos.\n\n` +
+      `Qualquer dúvida, fico à disposição.\n\nUm abraço,\n${vend ? vend + ' - ' : ''}Argo`;
+  };
   const marcarEnviada = id => F.updateDoc(F.doc(db, 'propostas', id), { pendenteEnvio: false, enviadaEm: F.serverTimestamp() });
   function validarEnvio() {
     if (!perfil) return null;
@@ -801,9 +812,9 @@ async function iniciar() {
 
   const fmtD = iso => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
-  /* Passos 2 e 3: registro dos envios pelos botões do WhatsApp (último de cada tipo e quantas vezes).
-     Passo 2 grava em e2Envios (form, simples); Passo 3 em ctEnvios (contrato). */
-  const ENVIO_TXT = { form: 'Formulário enviado pelo WhatsApp', simples: 'Solicitação simplificada enviada pelo WhatsApp', contrato: 'Contrato enviado pelo WhatsApp' };
+  /* Passos 2, 3 e 4: registro dos envios pelos botões do WhatsApp (último de cada tipo e quantas vezes).
+     Passo 2 grava em e2Envios (form, simples); Passo 3 em ctEnvios (contrato); Passo 4 em e4Envios (comp). */
+  const ENVIO_TXT = { form: 'Formulário enviado pelo WhatsApp', simples: 'Solicitação simplificada enviada pelo WhatsApp', contrato: 'Contrato enviado pelo WhatsApp', comp: 'Formulário de informações complementares enviado pelo WhatsApp' };
   function enviosHtml(lista, tipos) {
     lista = Array.isArray(lista) ? lista : []; if (!lista.length) return '';
     const linhas = tipos.map(t => {
@@ -958,11 +969,16 @@ async function iniciar() {
           </div>
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
         <div class="etapa${p.ctAceitoEm ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : ''}</div>
-          <div class="acts">
-            ${!p.ctAceitoEm ? '<button type="button" disabled>Preencher dados</button><span class="hint">Libera quando o cliente aceitar o contrato. Responsabilidade do vendedor.</span>'
-              : p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'
-              : '<button type="button" class="primary" data-a="e4">Preencher dados</button><span class="hint">Responsabilidade do vendedor.</span>'}
+          <div class="acts e2acts">
+            ${!p.ctAceitoEm ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">Libera quando o cliente aceitar o contrato. Responsabilidade do vendedor.</span>'
+              : (p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'
+              : '<button type="button" class="primary" data-a="e4">Preencher dados</button>') +
+                `<button type="button" class="wa" data-a="e4comp" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} com o link do formulário de informações complementares do Pré TASK">${ICO_WA}<span class="btxt">Enviar Solicitação de informações complementares<small>formulário para o cliente preencher</small></span></button>` +
+                '<button type="button" data-a="e4compcopy">Copiar link das informações complementares</button>' +
+                (p.e4Em ? '' : '<span class="hint">Responsabilidade do vendedor.</span>')}
           </div>
+          ${p.ctAceitoEm && p.compEm ? `<div class="meta e2pend">Informações complementares recebidas do cliente em <b>${esc(fmtTs(p.compEm))}</b>${p.compN > 1 ? ' (' + p.compN + ' envios)' : ''}. Já aparecem no Pré TASK; o texto completo fica em "Ver dados e anexos" do Passo 2.</div>` : ''}
+          ${p.ctAceitoEm ? enviosHtml(p.e4Envios, ['comp']) : ''}
           <div class="e4box" hidden></div></div>
         <div class="etapa${p.e4Em ? '' : ' bloq'}" data-passo="4"${oc(4)}><div class="etit">Passo 5 · TASK ${p.e4Em ? '<span class="pill ok">NO TASK</span>' : ''}</div>
           <div class="acts">${p.e4Em ? `<span class="hint">O card desta proposta foi para o quadro do TASK, onde a equipe de implantação acompanha os checklists.</span>${fb.admin ? '<button type="button" data-a="irtask">Abrir o TASK</button>' : ''}` : '<span class="hint">O card entra sozinho no TASK quando o passo 4 for salvo.</span>'}</div></div>
@@ -1318,6 +1334,21 @@ async function iniciar() {
       abrirWa(wa, msgSimplificada(p));
       pMsg(`WhatsApp aberto para ${nome || 'o contato'} · ${foneBr(wa)} (contato informado na proposta), com a solicitação simplificada.`);
       registrarEnvio(p, 'e2Envios', 'simples', wa); return;
+    }
+    if (a === 'e4compcopy') {
+      const link = linkComplementar(p.id);
+      try { await navigator.clipboard.writeText(link); pMsg('Link das informações complementares (proposta nº ' + p.numero + ') copiado. Cole no WhatsApp ou e-mail do cliente.'); }
+      catch (_) { pMsg('Link das informações complementares: ' + link); }
+      return;
+    }
+    if (a === 'e4comp') {
+      // Mesmo destinatário da solicitação simplificada: o contato informado na proposta
+      const wa = waNum(p.waCli), nome = String(p.contato || (p.dados && p.dados.contato) || '').trim();
+      const aviso = t => { let m = bt.parentElement.parentElement.querySelector('.simpmsg'); if (!m) { m = document.createElement('div'); m.className = 'meta simpmsg'; bt.parentElement.after(m); } m.textContent = t; pMsg(t); };
+      if (wa.length < 12) { aviso(`A proposta nº ${p.numero} está sem o WhatsApp do contato. Use "Copiar link das informações complementares" e envie ao cliente, ou atualize a proposta com o A/C e o WhatsApp.`); return; }
+      abrirWa(wa, msgComplementar(p));
+      aviso(`WhatsApp aberto para ${nome || 'o contato'} · ${foneBr(wa)} (contato informado na proposta), com o link das informações complementares.`);
+      registrarEnvio(p, 'e4Envios', 'comp', wa); return;
     }
     if (a === 'e2cobrar') {
       const pend = p.e2Pendentes || []; if (!pend.length) return;

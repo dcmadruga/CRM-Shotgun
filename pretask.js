@@ -678,6 +678,8 @@
     if (!doE2.length) return;
     const tipoDe = t => /certificad|pfx|\be-?cnpj/i.test(t || '') ? 'cert' : /logo|marca/i.test(t || '') ? 'logo' : '';
     let senhaE2 = ''; (C.cfg2.secoes || []).forEach(sc => (sc.campos || []).forEach(c => { if (/senha/i.test(c.label || '') && /certificad|pfx/i.test(c.label || '') && C.v2[c.k]) senhaE2 = String(C.v2[c.k]); }));
+    // sem campo de senha nos Parâmetros: a senha que veio no texto (formulário de informações complementares ou documento enviado depois)
+    if (!senhaE2) { const cs = (C.e2 && C.e2.campos) || {}; senhaE2 = String(cs['Arquivos: Senha do certificado'] || cs['Senha do certificado'] || ''); }
     secoesParam(C.cfg4).forEach(sc => sc.campos.forEach(c => {
       if (c.tipo !== 'anexo') return; const t = tipoDe(c.label); if (!t) return;
       const key = (porFilial(sc) ? 'f0__' : '') + c.k; if (C.v[key] !== undefined) return;
