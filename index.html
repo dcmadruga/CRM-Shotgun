@@ -856,6 +856,22 @@ table.e2resp td:first-child{color:var(--muted);width:40%;font-size:12.5px}
 .pcard .e2envio b{font-weight:600}
 .pcard .e2envio .pill{margin-left:4px;font-size:11px}
 .pcard .e2envio .meta{margin-top:2px}
+/* Passo 4: andamento do cliente no formulário de informações complementares */
+.pcard .compst{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--raio,12px);padding:12px 14px;display:grid;gap:10px}
+.pcard .compst.fim{border-color:color-mix(in srgb,var(--ok-text) 45%,var(--line));background:color-mix(in srgb,var(--ok-text) 6%,var(--surface))}
+.pcard .compst .cstit{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pcard .compst .cstit .pill{font-size:11px}
+.pcard .cslinha{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pcard .cslinha li{display:flex;gap:8px;align-items:flex-start;min-width:0;position:relative}
+.pcard .cslinha .b{width:22px;height:22px;border-radius:999px;flex:none;display:grid;place-items:center;font-size:11.5px;font-weight:700;background:var(--surface-2,var(--bg));color:var(--muted);border:1px solid var(--line)}
+.pcard .cslinha li.ok .b{background:var(--ok-text);border-color:var(--ok-text);color:#fff}
+.pcard .cslinha li.atual .b{background:var(--accent);border-color:var(--accent);color:var(--accent-fg,#101010)}
+.pcard .cslinha .tx{display:flex;flex-direction:column;min-width:0;font-size:13px;line-height:1.3}
+.pcard .cslinha li:not(.ok):not(.atual) .tx b{color:var(--muted);font-weight:600}
+.pcard .cslinha .tx small{font-size:11.5px;color:var(--muted);margin-top:2px}
+.pcard .csbar{height:6px;border-radius:999px;background:var(--surface-2,var(--line));overflow:hidden}
+.pcard .csbar span{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .18s ease}
+@media (max-width:560px){.pcard .cslinha{grid-template-columns:1fr 1fr}}
 .pill.ok{color:#fff;background:var(--ok-strong);border-color:var(--ok-text)}
 .pill.wait{color:var(--purple);border-color:var(--purple)}
 .pill.exp{color:var(--muted)}
