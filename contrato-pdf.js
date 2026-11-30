@@ -63,7 +63,11 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
       `em nome de ${safe(aceite.cliente || 'CONTRATANTE')}, em ${safe(aceite.em)},`,
       'pelo link enviado pela Argo, marcando a confirmação de leitura e concordância com todas as cláusulas.'
     ];
-    if (r) {
+    if (r && r.simples) { // PROVISÓRIO aceite simples
+      al.push('Aceite simples (provisório): sem conferência de documento, selfie e assinatura digital.');
+      al.push(`IP ${safe(r.ip || 'não identificado')}${r.local ? ' · ' + safe(r.local) : ''}.`);
+      al.push(`Hash de integridade (SHA-256): ${safe(r.hash)}`);
+    } else if (r) {
       al.push(`Comprovações: ${safe(r.documento && r.documento.tipo || 'documento')}, selfie${r.selfie && r.selfie.provaDeVida ? ' com prova de vida' : ''} e assinatura digital (${safe(r.assinatura)}).`);
       al.push(`IP ${safe(r.ip || 'não identificado')}${r.local ? ' · ' + safe(r.local) : ''}${r.geo ? ' · GPS ' + r.geo.lat + ', ' + r.geo.lng : ''}.`);
       al.push(`Hash de integridade (SHA-256): ${safe(r.hash)}`);

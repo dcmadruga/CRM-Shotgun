@@ -177,6 +177,12 @@ button.lnk:hover{text-decoration:underline}
 .termo{background:var(--field);border:1px solid var(--line);border-radius:var(--raio);padding:16px 18px;max-height:300px;overflow:auto;font-size:13.5px;line-height:1.6;white-space:pre-wrap;font-variant-numeric:tabular-nums}
 .prova{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:10px 14px;font-size:12.5px;color:var(--muted);margin-top:12px;display:grid;gap:3px}
 .prova b{color:var(--fg);font-weight:600}
+.simples{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 24px 0;padding:10px 12px 10px 14px;border:1px dashed color-mix(in srgb,var(--warn-text) 60%,var(--line));background:var(--warn-soft);border-radius:var(--raio-sm);font-size:13px;color:var(--fg)} /* PROVISÓRIO aceite simples */
+.simples>.ic{width:16px;height:16px;color:var(--warn-text);flex:none}
+.simples>div{flex:1;min-width:180px}
+.simples b{color:var(--warn-text);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em}
+.simples .b{min-height:36px;padding:6px 12px;font-size:13px}
+@media (max-width:640px){ .simples{margin:12px 16px 0} .simples .b{width:100%;justify-content:center} } /* fim PROVISÓRIO aceite simples */
 .bloco{border:1px solid var(--line);border-radius:var(--raio);padding:16px;margin-top:16px}
 .bloco h3{margin:0 0 4px}
 .bloco .sub{margin:0 0 10px;font-size:12.5px}
@@ -276,6 +282,23 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
   <!-- Assistente de aceite -->
   <div class="card" id="assistente" hidden>
     <nav class="passos" id="passos" aria-label="Etapas do aceite"></nav>
+    <!-- PROVISÓRIO aceite simples: faixa e painel abaixo. Para tirar, apague tudo o que estiver marcado com "PROVISÓRIO aceite simples" (HTML, CSS e script) -->
+    <div class="simples" id="simplesFaixa"><span data-i="alerta"></span><div><b>Provisório</b><br>Aceitar o contrato direto, sem enviar documentos nem selfie.</div><button type="button" class="b" id="btnSimples">Aceite simples<span data-i="dir"></span></button></div>
+
+    <!-- PROVISÓRIO aceite simples -->
+    <section class="painel" data-p="s" aria-labelledby="tS" hidden>
+      <h2 id="tS"><span data-i="filecheck"></span>Aceite simples</h2>
+      <p class="sub">Caminho provisório: o contrato é aceito sem a conferência dos dados, do documento e da selfie. O registro do aceite fica marcado como aceite simples.</p>
+      <div class="grid">
+        <label class="f"><span>Empresa contratante</span><input id="sEmpresa" readonly></label>
+        <label class="f"><span>Nome de quem aceita</span><input id="sNome" autocomplete="name" maxlength="120"></label>
+      </div>
+      <div class="info"><span data-i="filetxt"></span><div>Antes de aceitar, se quiser, <button type="button" class="lnk" data-pdf>abra o contrato em PDF</button>.</div></div>
+      <div class="bloco"><label class="chk"><input type="checkbox" id="sCiente"><span id="sTxt">Li o contrato e concordo com todas as cláusulas, em nome da empresa contratante.</span></label></div>
+      <p class="msg" id="mS" role="status"></p>
+      <div class="acoes"><button type="button" class="b" id="sVoltar"><span data-i="esq"></span>Voltar ao aceite completo</button><div class="dir"><button type="button" class="b pri" id="btnAceitarS" disabled><span data-i="ok"></span>Confirmar aceite simples</button></div></div>
+    </section>
+    <!-- fim PROVISÓRIO aceite simples -->
 
     <!-- 1. Identificação -->
     <section class="painel" data-p="1" aria-labelledby="t1">
@@ -628,6 +651,7 @@ function desenharPassos(){
 }
 function irPara(n){
   if(n>A.max) return; A.passo=n;
+  $('simplesFaixa').hidden=false; // PROVISÓRIO aceite simples
   document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=+s.dataset.p!==n);
   desenharPassos();
   if(n===4) entrarSelfie(); else pararSelfieLocal();
@@ -998,7 +1022,7 @@ $('aAssin').addEventListener('input',checarAceite); $('aCiente').addEventListene
 
 const vendNum=()=>{ const d=dig(P.vendedorFone); return d.length>=10&&d.length<=11?'55'+d:d };
 function abrirWa(num, texto){ const url='https://wa.me/'+(num||'')+'?text='+encodeURIComponent(texto); window.open(url,'_blank') || (location.href=url) }
-const textoWa=i=>`Olá ${P.vendedor}! Li e aceito o contrato da Argo referente à proposta nº ${P.numero}, em nome de ${P.cliente}.\n\n${i.nome} - ${i.cargo}\nCPF ${i.cpf}`+(A.reg&&A.reg.hash?`\nCódigo do aceite: ${A.reg.hash.slice(0,16)}`:'');
+const textoWa=i=>`Olá ${P.vendedor}! Li e aceito o contrato da Argo referente à proposta nº ${P.numero}, em nome de ${P.cliente}.\n\n${i.nome} - ${i.cargo}\nCPF ${i.cpf}`+(A.reg&&A.reg.hash?`\nCódigo do aceite: ${A.reg.hash.slice(0,16)}`:'')+(A.reg&&A.reg.simples?'\n(aceite simples, sem documentos e selfie)':''); // PROVISÓRIO aceite simples: a última parte
 
 $('btnAceitar').addEventListener('click',async()=>{
   for(const n of [1,2,4]) if(!validar(n,true)){ irPara(n); validar(n); return }
@@ -1050,12 +1074,61 @@ $('btnAceitar').addEventListener('click',async()=>{
   }
 });
 
+/* ---------- PROVISÓRIO aceite simples ----------
+   Pula Identificação, Documentos, Selfie e assinatura: grava os mesmos campos do aceite (ctAceitoNome/Cpf/Cargo/Em)
+   e um ctAceite com simples:true e caminho 'aceite-simples', sem arquivos. Para tirar, apague este bloco e os demais
+   trechos marcados com "PROVISÓRIO aceite simples" (aqui, em auth.js e em contrato-pdf.js). */
+function checarSimples(){ $('btnAceitarS').disabled=!$('sCiente').checked; $('mS').textContent='' }
+$('btnSimples').addEventListener('click',()=>{
+  pararSelfieLocal();
+  document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=s.dataset.p!=='s');
+  $('simplesFaixa').hidden=true; $('sEmpresa').value=P.cliente||'';
+  if(!$('sNome').value) $('sNome').value=$('iNome').value.replace(/\s+/g,' ').trim();
+  checarSimples();
+  const c=$('assistente'); if(c.getBoundingClientRect().top<0) c.scrollIntoView({block:'start'});
+});
+$('sVoltar').addEventListener('click',()=>irPara(A.passo));
+$('sCiente').addEventListener('change',checarSimples);
+$('btnAceitarS').addEventListener('click',async()=>{
+  const janela=window.open('','_blank');
+  const b=$('btnAceitarS'), m=$('mS'); b.disabled=true; m.classList.add('neutro'); m.textContent='Registrando o aceite…';
+  const i={...ident(), nome:$('sNome').value.replace(/\s+/g,' ').trim()||ident().nome||'Não informado'};
+  if(!dig(i.cpf)) i.cpf=''; const base=(dig(P.cnpj)||P.numero)+'_Aceite';
+  try{
+    const agora=new Date();
+    const reg={ v:2, simples:true, caminho:'aceite-simples', proposta:id, numero:P.numero, contrato:D.titulo||'', contratoSha256:A.ctHash,
+      contratante:{ nome:P.cliente||'', doc:fmtCnpj(P.cnpj) }, representante:i, assinatura:'',
+      declaracao:($('sTxt').textContent||'').trim(), documento:null, contratoSocial:null, selfie:null,
+      ip:A.ip||'', local:A.local||'', geo:null,
+      emCliente:agora.toISOString(), fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'', navegador:navigator.userAgent.slice(0,300) };
+    reg.hash=await sha256(JSON.stringify(reg));
+    const base4={ctAceitoNome:i.nome, ctAceitoCpf:i.cpf, ctAceitoCargo:i.cargo, ctAceitoEm:F.serverTimestamp()};
+    try{ await F.updateDoc(ref,{...base4, ctAceite:reg}) }
+    catch(e){
+      if(e.code!=='permission-denied') throw e;
+      await F.updateDoc(ref,base4);
+      try{ await subirAnexo(new Blob([JSON.stringify(reg,null,2)],{type:'application/json'}), `${base}_registro-simples.json`, 'Aceite: registro') }catch(_){}
+    }
+    A.reg=reg; P.ctAceitoNome=i.nome; P.ctAceite=reg; P.ctAceitoEm=agora;
+    m.textContent=''; m.classList.remove('neutro');
+    if(A.unsub){ A.unsub(); A.unsub=null }
+    mostrarFim();
+    const url='https://wa.me/'+vendNum()+'?text='+encodeURIComponent(textoWa(i));
+    if(janela&&!janela.closed) janela.location.href=url; else $('btnWa').hidden=false;
+  }catch(e){
+    if(janela) janela.close(); console.error(e);
+    m.classList.remove('neutro'); m.textContent='Não foi possível registrar o aceite ('+(e.code||e.message||'erro')+'). Tente de novo ou fale com seu consultor.'; b.disabled=false;
+  }
+});
+/* ---------- fim PROVISÓRIO aceite simples ---------- */
+
 /* ---------- aceite registrado ---------- */
 function mostrarFim(){
   $('assistente').hidden=true; $('fim').hidden=false; pararSelfieLocal();
   const r=P.ctAceite;
   $('fimTit').textContent=D.final&&D.final.length<70?D.final:'Contrato aceito com sucesso!';
   if(r&&r.hash){ $('fimHash').hidden=false; $('fimHashV').textContent=r.hash; $('btnCert').hidden=false }
+  if(r&&r.simples) $('fimSub').textContent='Seu aceite foi registrado eletronicamente (aceite simples), com data, hora e IP.'; // PROVISÓRIO aceite simples
   else { $('fimHash').hidden=true; $('btnCert').hidden=true; $('fimSub').textContent='Contrato aceito'+(P.ctAceitoNome?' por '+P.ctAceitoNome:'')+'. Obrigado!'; $('fimNota').textContent='' }
   if(r&&r.hash) $('fimNota').textContent=(D.final?D.final.replace(/^Contrato aceito\.\s*/,'')+' ':'')+'Baixe o certificado e guarde como comprovante do aceite.';
   $('texto2').innerHTML=textoHtml(D.texto);
@@ -1098,17 +1171,22 @@ function certificado(r, selfie, assin){
   sec('Contrato'); lin('Contrato',r.contrato); lin('Contratante',r.contratante.nome+' · '+r.contratante.doc); lin('Hash do contrato',r.contratoSha256);
   const ySelfie=y+3; sec('Representante'); const larg=selfie?LW-46:LW;
   lin('Nome',r.representante.nome,larg); lin('CPF',r.representante.cpf,larg); lin('Cargo',r.representante.cargo,larg); if(r.representante.email) lin('E-mail',r.representante.email,larg); if(r.representante.fone) lin('Telefone',r.representante.fone,larg);
+  if(r.simples) selfie=''; // PROVISÓRIO aceite simples
   if(selfie){ try{ doc.addImage(selfie,'JPEG',W-M-40,ySelfie+6,40,40); font('normal',7.5); doc.setTextColor(94,94,94); doc.text(r.selfie.provaDeVida?'Selfie com prova de vida':'Selfie',W-M-20,ySelfie+50,{align:'center'}); doc.setTextColor(30,30,30) }catch(e){} y=Math.max(y,ySelfie+54) }
   sec('Registro do aceite');
   const em=new Date(r.emCliente); lin('Data e hora',dataHora(em)+(r.fuso?' ('+r.fuso+')':'')); lin('IP',r.ip||'não identificado'); lin('Localização',(r.local||'não identificada')+(r.geo?' · GPS '+r.geo.lat+', '+r.geo.lng+' (±'+r.geo.prec+' m)':'')); lin('Navegador',r.navegador);
   sec('Comprovações');
+  if(r.simples) lin('Caminho','Aceite simples (provisório): sem conferência de dados, documento, contrato social, selfie e assinatura.'); else { // PROVISÓRIO aceite simples
   lin('Documento',r.documento.tipo+(r.documento.digital?' (arquivo digital)':' (foto frente e verso)'));
   (r.documento.arquivos||[]).forEach(a=>lin('  '+a.campo.replace(/^Aceite: /,''),'SHA-256 '+a.sha256));
   lin('Contrato social',{ 'pre-contrato':'recebido no Pré-Contrato', aceite:'enviado no aceite · SHA-256 '+(r.contratoSocial.sha256||''), pendente:'pendente', 'nao-enviado':'não enviado' }[r.contratoSocial.origem]||'-');
   lin('Selfie',(r.selfie.provaDeVida?'com prova de vida (piscar), conferida no aparelho':'foto enviada, conferida no aparelho')+' · SHA-256 '+r.selfie.sha256);
+  } // PROVISÓRIO aceite simples
   sec('Declaração'); font('normal',9); const dl=doc.splitTextToSize(safe(r.declaracao),LW); doc.text(dl,M,y); y+=dl.length*4.4+4;
   if(y>230){ doc.addPage(); y=20 }
+  if(!r.simples){ // PROVISÓRIO aceite simples
   sec('Assinatura digital'); try{ doc.addImage(assin,'PNG',M+LW/2-50,y,100,15) }catch(e){} y+=17; doc.setDrawColor(160,160,160); doc.line(M+30,y,W-M-30,y); y+=4.5; font('normal',8.5); doc.text(safe(r.representante.nome)+' · CPF '+safe(r.representante.cpf),W/2,y,{align:'center'}); y+=10;
+  } // PROVISÓRIO aceite simples
   doc.setFillColor(245,245,245); doc.roundedRect(M,y,LW,18,2,2,'F'); font('bold',9); doc.text('Hash de integridade (SHA-256)',M+4,y+6); doc.setFont('courier','normal'); doc.setFontSize(8.6); doc.text(r.hash,M+4,y+12.5);
   font('normal',7.5); doc.setTextColor(120,120,120); doc.text('Aceite eletrônico registrado pelo link enviado pela Argo. O hash é calculado sobre todos os dados do registro e muda se qualquer dado for alterado.',W/2,287,{align:'center',maxWidth:LW});
   return doc;
