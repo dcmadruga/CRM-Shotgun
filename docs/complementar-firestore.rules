@@ -1,0 +1,17 @@
+// Formulário de informações complementares (complementar.html, 1.11.362). O cliente abre sem login; o id da proposta é o segredo do link.
+//
+// O que a página grava, no mesmo formato do Pré-Contrato (dados.html) e dos "documentos enviados depois":
+//   - propostas/{id}/anexos/{aid} e .../partes/{n}  (certificado digital e logo)
+//   - propostas/{id}/etapa2/resposta                  (setDoc com merge: campos, valores, anexos)
+//   - propostas/{id}  e2Anexos (increment)
+// Isso já funciona com as regras atuais do Pré-Contrato.
+//
+// Única mudança sugerida: deixar o cliente marcar na proposta quando respondeu, para o card do vendedor mostrar
+// "Informações complementares recebidas em ...". Dentro de "match /propostas/{id} {", no "allow update", acrescente a cláusula:
+//
+        || (request.auth == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['compEm', 'compN'])
+            && request.resource.data.compEm == request.time
+            && request.resource.data.compN is int)
+//
+// Sem ela, as respostas são salvas do mesmo jeito (aparecem no Pré TASK e em "Ver dados e anexos"), só o aviso no card não aparece.

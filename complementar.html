@@ -1,0 +1,431 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Informações complementares Argo</title>
+<meta name="theme-color" content="#161616">
+<link rel="icon" href="icons/argo-192.png">
+<script>/* Tema: escuro é o inicial (identidade Shotgun); a escolha fica no aparelho */try{document.documentElement.dataset.theme=localStorage.getItem('sg-tema')=='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap">
+<style>
+/* Visual Shotgun (tokens de tema.css / shotgun-tokens.css); o cabeçalho mostra a marca Argo, que é quem fala com o cliente */
+:root{
+  --sg-laranja:#FF6A00; --sg-preto:#101010; --sg-gelo:#F5F5F5; --sg-chumbo:#2E2E2E;
+  --font:"Montserrat",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --raio-sm:8px; --raio:12px; --raio-lg:16px; --mov:180ms;
+  color-scheme:dark;
+  --bg:#101010; --surface:#1C1C1C; --surface-2:#242424; --field:#151515; --fg:#F5F5F5; --muted:#9E9E9E; --line:#2E2E2E;
+  --ink:#161616; --ink-fg:#F5F5F5; --accent:#FF6A00; --accent-hover:#FF7F24; --accent-fg:#101010; --accent-text:#FF8A3D; --accent-soft:rgba(255,106,0,.14);
+  --danger:#EF4444; --danger-soft:rgba(239,68,68,.12); --ok-text:#22C55E; --ok-soft:rgba(34,197,94,.14); --warn-text:#F3B45C; --warn-soft:rgba(243,180,92,.14);
+  --sombra:0 1px 2px rgba(0,0,0,.4),0 12px 32px rgba(0,0,0,.35);
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#F5F5F5; --surface:#FFFFFF; --surface-2:#FAFAFA; --field:#FFFFFF; --fg:#2E2E2E; --muted:#5E5E5E; --line:#E2E2E2;
+  --ink:#2E2E2E; --ink-fg:#F5F5F5; --accent-text:#B84A00; --accent-soft:#FFF1E6;
+  --danger:#DC2626; --danger-soft:#FDECEC; --ok-text:#15803D; --ok-soft:#E8F8EE; --warn-text:#9A5300; --warn-soft:#FDF0D5;
+  --sombra:0 1px 2px rgba(16,16,16,.06),0 12px 32px rgba(16,16,16,.08);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5}
+[hidden]{display:none!important}
+svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.wrap{max-width:820px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--ink);color:var(--ink-fg);position:relative;overflow:hidden}
+header::after{content:"";position:absolute;right:-40px;top:-30px;width:2px;height:180px;background:var(--accent);opacity:.55;transform:rotate(25deg);box-shadow:-18px 0 0 rgba(255,106,0,.25)}
+header .wrap{display:flex;align-items:center;gap:12px;padding-block:14px;padding-top:max(14px,env(safe-area-inset-top,0px));position:relative;z-index:1}
+header img{width:40px;height:40px;border-radius:8px;object-fit:contain;flex:none}header img.marca-larga{width:auto;max-width:150px}@media(max-width:520px){header img.marca-larga{max-width:96px;height:auto;max-height:40px}}
+header .ht{flex:1;min-width:0}
+header h1{font-weight:600;font-size:17px;margin:0;line-height:1.3;text-wrap:balance}
+header p{margin:0;font-size:12.5px;opacity:.75}
+.tema{background:transparent;border:1px solid rgba(255,255,255,.14);color:var(--ink-fg);width:40px;height:40px;border-radius:999px;display:grid;place-items:center;padding:0;cursor:pointer;flex:none}
+.tema .sol{display:none}:root[data-theme="dark"] .tema .sol{display:block}:root[data-theme="dark"] .tema .lua{display:none}
+.tema:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{display:flex;flex-direction:column;gap:16px;padding-block:20px 48px}
+.intro{margin:0;color:var(--muted);font-size:14px}
+.intro b{color:var(--fg);font-weight:600}
+.warn{background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 40%,var(--line));border-radius:var(--raio);padding:14px 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);box-shadow:var(--sombra);padding:20px}
+.card h2{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:16px;font-weight:600}
+.card h2 .ic{color:var(--accent-text);width:20px;height:20px}
+.card .sub{margin:0 0 16px;color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.full{grid-column:1/-1}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:16px}}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+label.f b{color:var(--danger)}
+input,select{font:inherit;font-size:16px;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:var(--raio-sm);padding:11px 12px;width:100%;min-width:0;min-height:44px;transition:border-color var(--mov)}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.bad{border-color:var(--danger)!important}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font-weight:600;font-size:14px;color:var(--fg);transition:background-color var(--mov),border-color var(--mov)}
+.seg button[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg.bad button{border-color:var(--danger)}
+/* Arquivos */
+.arq{border:1px dashed var(--line);border-radius:var(--raio);padding:14px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;min-width:0}
+.arq.ok{border-style:solid;border-color:color-mix(in srgb,var(--ok-text) 55%,var(--line))}
+.arq.bad{border-color:var(--danger)}
+.arq .at{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.arq .at .ic{color:var(--accent-text)}
+.arq .at b{color:var(--danger)}
+.arq .ad{font-size:12.5px;color:var(--muted);margin:0}
+.arq .esc{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.arq .nome{font-size:13px;word-break:break-all}
+.arq .mini{width:72px;height:72px;border-radius:var(--raio-sm);background:#fff;border:1px solid var(--line);object-fit:contain;flex:none}
+.cst{font-size:12.5px;font-weight:600;margin:0}
+.cst:empty{display:none}
+.cst.ok{color:var(--ok-text)} .cst.erro{color:var(--danger)} .cst.av{color:var(--warn-text)}
+.depois{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;min-height:32px}
+.depois input{width:18px;height:18px;min-height:0;accent-color:var(--accent);margin:0}
+button.b,label.b{font:inherit;font-weight:600;font-size:15px;min-height:44px;border-radius:var(--raio);padding:10px 18px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background-color var(--mov),border-color var(--mov),transform var(--mov)}
+button.b:not(:disabled):hover,label.b:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+label.b{font-size:14px;color:var(--fg)}label.b:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+button.b.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.b.pri:not(:disabled):hover{background:var(--accent-hover)}
+button.b.wa .ic{color:#25D366}
+button.b:not(:disabled):active{transform:translateY(1px)}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button.b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.acoes{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.acoes .b.pri{font-size:16px;min-height:50px}
+.msg{font-size:13.5px;font-weight:600;color:var(--danger);margin:0}
+.msg:empty{display:none}
+.msg.neutro{color:var(--muted)}
+.seguro{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:var(--muted)}
+.seguro .ic{width:16px;height:16px;margin-top:2px;color:var(--ok-text)}
+.fim{text-align:center;padding:36px 20px}
+.fim .selo{width:64px;height:64px;border-radius:999px;background:var(--ok-soft);color:var(--ok-text);display:grid;place-items:center;margin:0 auto 14px}
+.fim .selo .ic{width:32px;height:32px;stroke-width:2.25}
+.fim h2{justify-content:center;font-size:19px}
+.fim p{color:var(--muted);margin:6px auto 18px;max-width:460px}
+.ja{display:flex;gap:10px;align-items:flex-start;background:var(--ok-soft);border-radius:var(--raio);padding:12px 14px;font-size:13.5px}
+.ja .ic{color:var(--ok-text);margin-top:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head><body>
+<header><div class="wrap">
+  <img src="icons/argo-192.png" alt="Argo Sistemas" data-marca style="visibility:hidden"><script src="firebase-config.js"></script><script src="marca-cliente.js"></script>
+  <div class="ht"><h1 id="hTit">Informações complementares</h1><p id="sub">Argo Sistemas · implantação do sistema</p></div>
+  <button type="button" class="tema" id="btnTema" aria-label="Trocar tema claro ou escuro" title="Tema claro / escuro">
+    <svg class="ic sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    <svg class="ic lua" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+  </button>
+</div></header>
+
+<div class="wrap"><main>
+  <p id="carregando">Carregando…</p>
+  <div class="warn" id="erro" hidden></div>
+  <div class="ja" id="ja" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><div id="jaTxt"></div></div>
+
+  <form id="form" novalidate hidden>
+    <p class="intro" id="intro"></p>
+    <div id="secoes" style="display:flex;flex-direction:column;gap:16px;margin-top:16px"></div>
+    <div class="card acoes" style="margin-top:16px">
+      <p class="seguro"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Os dados e os arquivos vão direto para o sistema da Argo e ficam guardados na sua proposta. A senha do certificado é conferida aqui no seu aparelho.</span></p>
+      <p class="msg" id="msg" role="status" aria-live="polite"></p>
+      <button type="submit" class="b pri" id="btnEnviar"><svg class="ic" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>Enviar informações</button>
+    </div>
+  </form>
+
+  <div class="card fim" id="fim" hidden>
+    <div class="selo"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+    <h2>Pronto! Recebemos as informações.</h2>
+    <p id="fimTxt">Elas já estão na sua proposta e a equipe de implantação segue a partir daqui.</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button type="button" class="b wa" id="btnAvisar" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>Avisar meu consultor no WhatsApp</button>
+      <button type="button" class="b" id="btnCorrigir">Corrigir ou completar</button>
+    </div>
+  </div>
+</main></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dig=s=>String(s||'').replace(/\D/g,'');
+const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+$('btnTema').addEventListener('click',()=>{ const t=document.documentElement.dataset.theme==='light'?'dark':'light'; document.documentElement.dataset.theme=t; try{localStorage.setItem('sg-tema',t)}catch(e){} });
+
+/* Link: complementar.html#<id da proposta>. O id é o segredo do link, como no contrato. */
+const id=(location.hash.slice(1).split(/[?&]/)[0]||'').trim();
+const DRAFT='argo-comp-'+id;
+
+/* Campos pedidos (lista passada pelo Diego). map: onde o valor entra no Pré TASK, procurando nos campos do Pré-Contrato
+   marcados "Pré TASK" (Parâmetros Pré-Contrato) pela seção (sec) e pelo rótulo (lab). Campos do contrato não são alterados. */
+const ICO={
+  arq:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6M9 15l3-3 3 3"/>',
+  loja:'<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  calc:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>',
+  banco:'<path d="M3 21h18M3 10h18M5 6l7-3 7 3M6 10v8M10 10v8M14 10v8M18 10v8"/>',
+  chave:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'
+};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24">${ICO[n]}</svg>`;
+const SECOES=[
+  {t:'Arquivos', ic:'arq', sub:'Certificado digital da empresa e logo para cupons e relatórios.', arquivos:true},
+  {t:'Estabelecimento e cobrança', curto:'Estabelecimento', ic:'loja', sub:'Telefone do posto e quem recebe os boletos e notas fiscais.', campos:[
+    {k:'foneEstab', label:'Telefone do estabelecimento', tipo:'telefone', map:{sec:/empresa|estabelec|dados gerais/, lab:/telefone|fone|whats|celular/, nao:/respons|contador|gerente|financ|tecnic|cobran/}},
+    {k:'cobNome', label:'Nome do contato de cobrança', tipo:'texto', map:{sec:/financ|cobran/, lab:/nome/}},
+    {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
+    {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}},
+    {k:'regime', label:'Regime tributário do posto', tipo:'regime', full:true}
+  ]},
+  {t:'Proprietário', ic:'user', sub:'Como está no contrato social.', campos:[
+    {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true},
+    {k:'propEmail', label:'E-mail do proprietário', tipo:'email', map:{sec:/respons|propriet|s[oó]cio/, lab:/e-?mail/}},
+    {k:'propCpf', label:'CPF', tipo:'cpf'},
+    {k:'propRg', label:'RG', tipo:'texto', ph:'número e órgão emissor'}
+  ]},
+  {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
+    {k:'contNome', label:'Nome da contabilidade', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/(nome|raz[aã]o).*(contab|escrit|empresa)|^contabilidade$|escrit[oó]rio/, nao:/contador/}},
+    {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
+    {k:'contContador', label:'Nome do contador', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/contador/, nao:/cpf|crc|fone|telefone|e-?mail|whats/}},
+    {k:'contCpf', label:'CPF do contador', tipo:'cpf', map:{sec:/cont[aá]bil|contador/, lab:/cpf/}},
+    {k:'contCrc', label:'CRC', tipo:'texto', ph:'ex.: MT-012345/O', map:{sec:/cont[aá]bil|contador/, lab:/\bcrc\b/}},
+    {k:'contFone', label:'Telefone', tipo:'telefone', map:{sec:/cont[aá]bil|contador/, lab:/telefone|fone|whats|celular/}},
+    {k:'contEmail', label:'E-mail', tipo:'email', full:true, map:{sec:/cont[aá]bil|contador/, lab:/e-?mail/}}
+  ]},
+  {t:'Dados bancários para homologação de boletos', curto:'Dados bancários', ic:'banco', sub:'Conta em que os boletos serão homologados.', campos:[
+    {k:'banco', label:'Banco', tipo:'texto', full:true, map:{sec:/banc|boleto/, lab:/^banco|banco\b/, nao:/ag[eê]ncia|conta|gerente/}},
+    {k:'agencia', label:'Agência', tipo:'texto', map:{sec:/banc|boleto/, lab:/ag[eê]ncia/}},
+    {k:'conta', label:'Conta', tipo:'texto', ph:'com o dígito', map:{sec:/banc|boleto/, lab:/\bconta\b/, nao:/contato|gerente/}},
+    {k:'gerNome', label:'Nome do gerente', tipo:'texto', map:{sec:/banc|boleto/, lab:/gerente/, nao:/fone|telefone|whats|celular|e-?mail|contato/}},
+    {k:'gerFone', label:'Contato do gerente', tipo:'telefone', ph:'telefone / WhatsApp', map:{sec:/banc|boleto/, lab:/(fone|telefone|whats|celular|contato).*gerente|gerente.*(fone|telefone|whats|celular|contato)/, nao:/e-?mail/}}
+  ]}
+];
+const REGIMES=['Simples Nacional','MEI','Lucro Presumido','Lucro Real'];
+const ARQ=[
+  {k:'cert', campo:'Certificado digital', label:'Certificado digital A1', ic:'chave', desc:'Arquivo .pfx ou .p12 e a senha dele.', accept:'.pfx,.p12,application/x-pkcs12'},
+  {k:'logo', campo:'Logo', label:'Logo do estabelecimento ou da rede', ic:'img', desc:'Imagem (PNG ou JPG), de preferência com fundo branco ou transparente.', accept:'image/*'}
+];
+
+/* ---------- tela ---------- */
+function campoHtml(c){
+  const req=' <b>*</b>';
+  if(c.tipo==='regime') return `<div class="f full" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lbRegime">${esc(c.label)}${req}</span><div class="seg" role="radiogroup" aria-labelledby="lbRegime" data-k="regime">${REGIMES.map(r=>`<button type="button" role="radio" aria-checked="false" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>`;
+  const tp={email:'email',telefone:'tel',cpf:'text',cnpj:'text'}[c.tipo]||'text', im={telefone:'tel',cpf:'numeric',cnpj:'numeric'}[c.tipo];
+  const ac={email:'email',telefone:'tel'}[c.tipo];
+  return `<label class="f${c.full?' full':''}"><span>${esc(c.label)}${req}</span><input name="${c.k}" type="${tp}"${im?` inputmode="${im}"`:''}${ac?` autocomplete="${ac}"`:' autocomplete="off"'}${c.ph?` placeholder="${esc(c.ph)}"`:''} data-tipo="${c.tipo}"></label>`;
+}
+function arqHtml(a){
+  return `<div class="arq" data-arq="${a.k}"><div class="at">${ic(a.ic)}${esc(a.label)} <b>*</b></div><p class="ad">${esc(a.desc)}</p>
+    <div class="esc"><label class="b" style="cursor:pointer"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Escolher arquivo<input type="file" hidden accept="${a.accept}" data-file="${a.k}"></label><span class="nome"></span></div>
+    ${a.k==='cert'?`<label class="f" data-senha hidden><span>Senha do certificado <b>*</b></span><input type="password" name="certSenha" autocomplete="off"></label>`:''}
+    <p class="cst" aria-live="polite"></p>
+    <label class="depois"><input type="checkbox" data-depois="${a.k}">Não tenho agora, envio depois</label></div>`;
+}
+function montar(){
+  $('secoes').innerHTML=SECOES.map(s=>`<section class="card"><h2>${ic(s.ic)}${esc(s.t)}</h2>${s.sub?`<p class="sub">${esc(s.sub)}</p>`:''}<div class="grid">${s.arquivos?ARQ.map(a=>`<div class="full">${arqHtml(a)}</div>`).join(''):s.campos.map(campoHtml).join('')}</div></section>`).join('');
+}
+const F_=()=>$('form');
+const val=k=>{ const el=F_().elements[k]; return el?String(el.value||'').trim():'' };
+
+/* máscaras */
+const mFone=v=>{ const d=dig(v).slice(0,11); if(d.length<=2) return d; if(d.length<=6) return `(${d.slice(0,2)}) ${d.slice(2)}`; if(d.length<=10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`; return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}` };
+const mCpf=v=>{ const d=dig(v).slice(0,11); return d.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/,'.$1-$2') };
+const mCnpj=v=>{ const d=dig(v).slice(0,14); return d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2') };
+const cpfOk=v=>{ const d=dig(v); if(d.length!==11||/^(\d)\1+$/.test(d)) return false; for(const n of [9,10]){ let s=0; for(let i=0;i<n;i++) s+=+d[i]*(n+1-i); if(((s*10)%11)%10!==+d[n]) return false } return true };
+const cnpjOk=v=>{ const d=dig(v); if(d.length!==14||/^(\d)\1+$/.test(d)) return false; const calc=n=>{ let s=0,p=n-7; for(let i=0;i<n;i++){ s+=+d[i]*p--; if(p<2) p=9 } const r=s%11; return r<2?0:11-r }; return calc(12)===+d[12]&&calc(13)===+d[13] };
+const emailOk=v=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+function ligar(){
+  F_().addEventListener('input',e=>{
+    const el=e.target, t=el.dataset.tipo;
+    if(t==='telefone') el.value=mFone(el.value); else if(t==='cpf') el.value=mCpf(el.value); else if(t==='cnpj') el.value=mCnpj(el.value);
+    el.classList.remove('bad'); if($('msg').className==='msg') $('msg').textContent='';
+    if(el.name && el.name!=='certSenha') guardarRascunho();
+  });
+  F_().querySelector('[data-k=regime]').addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); b.parentElement.classList.remove('bad'); guardarRascunho() });
+  F_().querySelectorAll('[data-file]').forEach(inp=>inp.addEventListener('change',()=>escolheu(inp.dataset.file,inp.files[0]||null)));
+  F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois) }));
+  const sn=F_().elements.certSenha; let t=null; sn.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(conferirCert,350) });
+}
+function regimeEscolhido(){ const b=F_().querySelector('[data-k=regime] [aria-checked=true]'); return b?b.dataset.v:'' }
+
+/* rascunho no aparelho (sem a senha e sem os arquivos) */
+function guardarRascunho(){ try{ const o={}; SECOES.forEach(s=>(s.campos||[]).forEach(c=>{ if(c.tipo!=='regime') o[c.k]=val(c.k) })); o.regime=regimeEscolhido(); localStorage.setItem(DRAFT,JSON.stringify(o)) }catch(e){} }
+function lerRascunho(){ try{ const o=JSON.parse(localStorage.getItem(DRAFT)||'null'); if(!o) return; Object.entries(o).forEach(([k,v])=>{ if(k==='regime'){ const b=F_().querySelector(`[data-k=regime] [data-v="${CSS.escape(v||'')}"]`); if(b) b.setAttribute('aria-checked','true') } else if(F_().elements[k]) F_().elements[k].value=v||'' }) }catch(e){} }
+
+/* arquivos: certificado (senha conferida no aparelho) e logo */
+const ARQS={cert:null, logo:null}, CERT={ok:null, info:null};
+const MAXF=10*1024*1024;
+const tamTxt=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+function escolheu(k,file){
+  const box=F_().querySelector(`[data-arq=${k}]`), st=box.querySelector('.cst');
+  if(file && file.size>MAXF){ st.className='cst erro'; st.textContent='Arquivo grande demais ('+tamTxt(file.size)+'). O limite é 10 MB.'; ARQS[k]=null; atualizarArq(k); return }
+  if(file && k==='cert' && !/\.(pfx|p12)$/i.test(file.name)){ st.className='cst erro'; st.textContent='Escolha o arquivo do certificado A1, que termina em .pfx ou .p12.'; ARQS[k]=null; atualizarArq(k); return }
+  if(file && k==='logo' && !/^image\//.test(file.type)){ st.className='cst erro'; st.textContent='Escolha uma imagem (PNG ou JPG).'; ARQS[k]=null; atualizarArq(k); return }
+  ARQS[k]=file; box.classList.remove('bad'); st.textContent=''; st.className='cst';
+  if(k==='cert'){ CERT.ok=null; CERT.info=null; conferirCert() }
+  atualizarArq(k);
+}
+function atualizarArq(k){
+  const box=F_().querySelector(`[data-arq=${k}]`), f=ARQS[k], depois=box.querySelector('[data-depois]').checked;
+  box.querySelector('.nome').textContent=f?f.name+' · '+tamTxt(f.size):'';
+  const old=box.querySelector('img.mini'); if(old){ URL.revokeObjectURL(old.src); old.remove() }
+  if(k==='logo' && f){ const im=document.createElement('img'); im.className='mini'; im.alt='Prévia do logo'; im.src=URL.createObjectURL(f); box.querySelector('.esc').prepend(im) }
+  if(k==='cert') box.querySelector('[data-senha]').hidden=!f;
+  box.classList.toggle('ok', !!f && (k!=='cert' || CERT.ok===true) || (!f && depois));
+}
+let forgeP=null;
+function carregarForge(){ return forgeP||(forgeP=new Promise((ok,erro)=>{ if(window.forge) return ok(window.forge); const sc=document.createElement('script'); sc.src='lib/forge.min.js'; sc.onload=()=>ok(window.forge); sc.onerror=()=>{ forgeP=null; erro(new Error('forge')) }; document.head.appendChild(sc) })) }
+// Abre o certificado com a senha: se a senha não confere, o arquivo não abre (a assinatura MAC falha)
+async function validarCert(file,senha){
+  const forge=await carregarForge(); const buf=new Uint8Array(await file.arrayBuffer()); let bin=''; for(let i=0;i<buf.length;i+=8192) bin+=String.fromCharCode.apply(null,buf.subarray(i,i+8192));
+  try{
+    const p12=forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(bin),false,senha);
+    const bags=(p12.getBags({bagType:forge.pki.oids.certBag})[forge.pki.oids.certBag]||[]).map(b=>b.cert).filter(Boolean);
+    const c=bags.find(c=>!c.extensions||!c.extensions.some(e=>e.name==='basicConstraints'&&e.cA))||bags[0];
+    return {ok:true, cn:c&&((c.subject.getField('CN')||{}).value||''), ate:c&&c.validity.notAfter};
+  }catch(e){ return /MAC|password|Invalid/i.test(e.message||'')?{ok:false}:{ok:false, erro:'Arquivo de certificado inválido ou corrompido.'} }
+}
+async function conferirCert(){
+  const f=ARQS.cert, senha=F_().elements.certSenha.value, box=F_().querySelector('[data-arq=cert]'), st=box.querySelector('.cst');
+  if(!f){ return }
+  if(!senha){ CERT.ok=null; st.className='cst'; st.textContent='Digite a senha do certificado.'; atualizarArq('cert'); return }
+  st.className='cst'; st.textContent='Conferindo a senha…';
+  let r; try{ r=await validarCert(f,senha) }catch(e){ r={ok:null, erro:'Não consegui conferir a senha agora. Ela vai junto e a equipe confere.'} }
+  if(ARQS.cert!==f || F_().elements.certSenha.value!==senha) return;
+  CERT.ok=r.ok; CERT.info=r;
+  if(r.ok){ const venc=r.ate&&r.ate<new Date(), ate=r.ate?r.ate.toLocaleDateString('pt-BR'):''; st.className='cst '+(venc?'av':'ok'); st.textContent=(venc?'⚠ Senha confere, mas o certificado venceu em '+ate+'. Se tiver um novo, envie o novo.':'✓ Senha confere'+(r.cn?' · '+r.cn:'')+(ate?' · válido até '+ate:'')) }
+  else if(r.ok===false){ st.className='cst erro'; st.textContent=r.erro||'A senha não confere com este certificado. Confira e digite de novo.' }
+  else { st.className='cst av'; st.textContent=r.erro; CERT.ok=true }
+  atualizarArq('cert');
+}
+
+/* ---------- validação ---------- */
+function validar(){
+  const faltas=[]; let primeiro=null;
+  const marca=(el,txt)=>{ el.classList.add('bad'); faltas.push(txt); if(!primeiro) primeiro=el };
+  ARQ.forEach(a=>{ const box=F_().querySelector(`[data-arq=${a.k}]`), depois=box.querySelector('[data-depois]').checked;
+    if(depois) return;
+    if(!ARQS[a.k]) return marca(box,a.label);
+    if(a.k==='cert'){ if(!F_().elements.certSenha.value) return marca(F_().elements.certSenha,'senha do certificado'); if(CERT.ok===false) return marca(F_().elements.certSenha,'senha do certificado (não confere)'); }
+  });
+  SECOES.forEach(s=>(s.campos||[]).forEach(c=>{
+    if(c.tipo==='regime'){ if(!regimeEscolhido()) marca(F_().querySelector('[data-k=regime]'),c.label); return }
+    const el=F_().elements[c.k], v=val(c.k);
+    if(!v) return marca(el,c.label);
+    if(c.tipo==='email'&&!emailOk(v)) return marca(el,c.label+' (confira)');
+    if(c.tipo==='telefone'&&dig(v).length<10) return marca(el,c.label+' (com DDD)');
+    if(c.tipo==='cpf'&&!cpfOk(v)) return marca(el,c.label+' (inválido)');
+    if(c.tipo==='cnpj'&&!cnpjOk(v)) return marca(el,c.label+' (inválido)');
+  }));
+  if(primeiro){ primeiro.scrollIntoView({behavior:'smooth',block:'center'}); if(primeiro.focus) setTimeout(()=>primeiro.focus({preventScroll:true}),300) }
+  return faltas;
+}
+
+/* ---------- Firestore ---------- */
+let F=null, db=null, P=null;
+async function configE2(){
+  const C=window.FIREBASE_CONFIG||{};
+  try{ const s=await F.getDoc(F.doc(db,'publico','etapa2')); const t=s.exists()&&s.data().json; if(t) return JSON.parse(t) }catch(e){}
+  try{ const r=await fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/publico/etapa2?key=${C.apiKey}`); if(r.ok){ const j=await r.json(); const t=j.fields&&j.fields.json&&j.fields.json.stringValue; if(t) return JSON.parse(t) } }catch(e){}
+  return null;
+}
+const ehRegime=c=>/regime\s+tribut/i.test(c.label||'')||(/regime/i.test(c.label||'')&&!/bens|casamento|uni[aã]o/i.test(c.label||''));
+// Campo do Pré-Contrato que recebe o valor: só os marcados "Pré TASK" (o vendedor completaria no Pré TASK); nunca um campo do contrato
+function alvo(cfg,m,usados){
+  if(!cfg||!m) return null;
+  for(const s of cfg.secoes||[]){ if(!m.sec.test(nz(s.titulo))) continue;
+    const c=(s.campos||[]).find(c=>c.pretask&&!c.fixo&&c.tipo!=='arquivo'&&!usados.has(c.k)&&m.lab.test(nz(c.label))&&!(m.nao&&m.nao.test(nz(c.label))));
+    if(c) return c }
+  return null;
+}
+function lerB64(blob){ return new Promise((ok,err)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=err; r.readAsDataURL(blob) }) }
+async function comprimir(file){
+  if(!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size<400*1024) return {blob:file, nome:file.name, tipo:file.type};
+  try{
+    const img=await createImageBitmap(file); const m=Math.min(1,1800/Math.max(img.width,img.height));
+    const cv=document.createElement('canvas'); cv.width=Math.round(img.width*m); cv.height=Math.round(img.height*m);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    const tipo=file.type==='image/png'?'image/png':'image/jpeg'; // logo em PNG continua PNG (transparência)
+    const blob=await new Promise(r=>cv.toBlob(r,tipo,0.85));
+    if(blob && blob.size<file.size) return {blob, nome:tipo==='image/jpeg'?file.name.replace(/\.(png|webp|jpe?g)$/i,'')+'.jpg':file.name, tipo};
+  }catch(e){}
+  return {blob:file, nome:file.name, tipo:file.type};
+}
+async function salvar(){
+  const pref=['propostas',id], msg=$('msg');
+  const cfg=await configE2();
+  // 1) anexos: mesmo formato do Pré-Contrato (o Pré TASK já traz certificado e logo para os campos dele)
+  const anexos=[], campos={}, valores={}, usados=new Set();
+  const env=ARQ.filter(a=>ARQS[a.k]&&!F_().querySelector(`[data-depois=${a.k}]`).checked);
+  let n=0;
+  for(const a of env){
+    n++; msg.className='msg neutro'; msg.textContent=`Enviando arquivo ${n} de ${env.length}…`;
+    const z=await comprimir(ARQS[a.k]); const b64=await lerB64(z.blob);
+    if(a.k==='logo'){ const ext=(String(z.nome).match(/\.[^.]+$/)||[''])[0]; const lp=x=>String(x||'').replace(/[\\/:*?"<>|]+/g,'-').trim(); z.nome=[dig(P.cnpj), P.cliente].map(lp).filter(Boolean).concat('Logo').join('_')+ext }
+    const ref=F.doc(F.collection(db,...pref,'anexos')); const PART=700000, partes=Math.ceil(b64.length/PART);
+    for(let i=0;i<partes;i++) await F.setDoc(F.doc(db,...pref,'anexos',ref.id,'partes',String(i).padStart(3,'0')),{d:b64.slice(i*PART,(i+1)*PART)});
+    await F.setDoc(ref,{nome:z.nome, tipo:z.tipo||'application/octet-stream', tamanho:z.blob.size, campo:a.campo, partes, em:F.serverTimestamp()});
+    anexos.push({id:ref.id, nome:z.nome, campo:a.campo});
+  }
+  msg.className='msg neutro'; msg.textContent='Salvando as informações…';
+  // 2) textos: legíveis em "campos" (com o grupo na frente, para não confundir com o Pré-Contrato) e,
+  //    quando o Pré-Contrato tem o campo "Pré TASK" correspondente, também em "valores" (o Pré TASK abre preenchido)
+  ARQ.forEach(a=>{ const depois=F_().querySelector(`[data-depois=${a.k}]`).checked, x=anexos.find(y=>y.campo===a.campo);
+    campos['Arquivos: '+a.label]=x?x.nome+' (anexado)':depois?'O cliente envia depois':'' });
+  const senha=F_().elements.certSenha.value;
+  if(anexos.some(x=>x.campo==='Certificado digital')&&senha){
+    campos['Arquivos: Senha do certificado']=senha;
+    const sc=cfg&&(cfg.secoes||[]).flatMap(x=>x.campos||[]).find(c=>/senha/i.test(c.label||'')&&/certificado|pfx|p12/i.test(c.label||''));
+    if(sc) valores[sc.k]=senha;
+  }
+  SECOES.forEach(s=>(s.campos||[]).forEach(c=>{
+    const v=c.tipo==='regime'?regimeEscolhido():val(c.k); if(!v) return;
+    campos[(s.curto||s.t)+': '+c.label]=v;
+    if(c.tipo==='regime'){ const rc=cfg&&(cfg.secoes||[]).flatMap(x=>x.campos||[]).find(ehRegime); if(rc){ const op=String(rc.opcoes||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).find(x=>nz(x).includes(nz(v).replace('lucro ',''))||nz(v).includes(nz(x))); valores[rc.k]=op||v; valores[rc.k+'__de']='informações complementares do cliente' } return }
+    const t=alvo(cfg,c.map,usados); if(t){ usados.add(t.k); valores[t.k]=v }
+  }));
+  valores.compEm=new Date().toISOString();
+  campos['Informações complementares']='Recebidas do cliente em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  await F.setDoc(F.doc(db,...pref,'etapa2','resposta'),{campos, valores, ...(anexos.length?{anexos:F.arrayUnion(...anexos)}:{})},{merge:true});
+  if(anexos.length) try{ await F.updateDoc(F.doc(db,...pref),{e2Anexos:F.increment(anexos.length)}) }catch(e){}
+  // Marca na proposta (o card do vendedor mostra quando chegou). Precisa da regra de docs/complementar-firestore.rules; sem ela, os dados já estão salvos
+  try{ await F.updateDoc(F.doc(db,...pref),{compEm:F.serverTimestamp(), compN:F.increment(1)}) }catch(e){}
+}
+F_().addEventListener('submit',async e=>{
+  e.preventDefault(); const msg=$('msg'), bt=$('btnEnviar');
+  const faltas=validar();
+  if(faltas.length){ msg.className='msg'; msg.textContent='Falta preencher ou conferir: '+faltas.slice(0,4).join(', ')+(faltas.length>4?' e mais '+(faltas.length-4):'')+'.'; return }
+  if(ARQS.cert&&CERT.ok==null&&F_().elements.certSenha.value){ msg.className='msg neutro'; msg.textContent='Conferindo a senha do certificado…'; await conferirCert(); if(CERT.ok===false){ msg.className='msg'; msg.textContent='A senha do certificado não confere.'; return } }
+  bt.disabled=true;
+  try{ await salvar(); try{ localStorage.removeItem(DRAFT) }catch(_){} mostrarFim() }
+  catch(err){ console.error(err); msg.className='msg'; msg.textContent='Não foi possível enviar ('+(err.code||err.message||'erro')+'). Confira a internet e tente de novo. Se continuar, fale com o seu consultor Argo.' }
+  finally{ bt.disabled=false }
+});
+function mostrarFim(){
+  F_().hidden=true; $('ja').hidden=true; $('fim').hidden=false; window.scrollTo({top:0,behavior:'smooth'});
+  const w=dig(P.vendedorFone); $('btnAvisar').hidden=w.length<10;
+}
+$('btnAvisar').addEventListener('click',()=>{
+  const w=dig(P.vendedorFone), num=w.length<=11?'55'+w:w;
+  const t=`Olá${P.vendedor?', '+String(P.vendedor).split(' ')[0]:''}! Acabei de enviar as informações complementares da proposta nº ${P.numero}${P.cliente?' ('+P.cliente+')':''} pelo formulário.`;
+  window.open('https://wa.me/'+num+'?text='+encodeURIComponent(t),'_blank');
+});
+$('btnCorrigir').addEventListener('click',()=>{ $('fim').hidden=true; F_().hidden=false; $('msg').textContent=''; window.scrollTo({top:0}) });
+function erro(t){ $('carregando').hidden=true; $('erro').hidden=false; $('erro').textContent=t }
+
+/* ---------- carga ---------- */
+(async()=>{
+  if(!id||!/^[A-Za-z0-9]{10,40}$/.test(id)) return erro('Link inválido. Peça um novo link ao seu consultor Argo.');
+  try{
+    const V='10.12.2', bs=`https://www.gstatic.com/firebasejs/${V}/`;
+    const [{initializeApp}, Fs]=await Promise.all([import(bs+'firebase-app.js'), import(bs+'firebase-firestore.js')]);
+    F=Fs; db=F.getFirestore(initializeApp(window.FIREBASE_CONFIG||{}));
+    const snap=await F.getDoc(F.doc(db,'propostas',id));
+    if(!snap.exists()) return erro('Proposta não encontrada. Peça um novo link ao seu consultor Argo.');
+    P=snap.data();
+  }catch(e){ console.error(e); return erro('Não foi possível abrir o formulário. Confira a internet e recarregue a página.') }
+  $('hTit').textContent=P.cliente||'Informações complementares';
+  $('sub').textContent=`Informações complementares · proposta nº ${P.numero||''}${P.vendedor?' · consultor: '+P.vendedor:''}`;
+  document.title='Informações complementares · '+(P.cliente||'Argo');
+  const nome=String(P.contato||'').trim().split(/\s+/)[0];
+  $('intro').innerHTML=`${nome?esc(nome)+', o':'O'}brigado por escolher a Argo! Para deixarmos a implantação do sistema pronta, precisamos das informações abaixo. Os campos com <b style="color:var(--danger)">*</b> são obrigatórios. Leva poucos minutos.`;
+  montar(); ligar(); lerRascunho();
+  if(P.compEm&&P.compEm.toDate){ $('ja').hidden=false; $('jaTxt').innerHTML=`<b>Já recebemos as informações em ${esc(P.compEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}.</b> Se precisar corrigir ou completar algo, preencha e envie de novo.` }
+  $('carregando').hidden=true; F_().hidden=false;
+})();
+</script>
+</body></html>

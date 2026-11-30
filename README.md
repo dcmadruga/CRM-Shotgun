@@ -66,6 +66,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - **Provisório: aceite simples.** Faixa abaixo das etapas com o botão "Aceite simples": nome, "li e concordo" e confirmação, sem documento, contrato social, selfie e assinatura. Grava os mesmos `ctAceito*` e um `ctAceite` com `simples: true` e `caminho: 'aceite-simples'` (com IP, data e hash, sem arquivos); a TASK, o PDF do contrato e o certificado mostram "Aceite simples (provisório)". Para tirar, apague os trechos marcados com `PROVISÓRIO aceite simples` em `contrato.html`, `auth.js` e `contrato-pdf.js` (e este item).
 - Tela final: hash de integridade e "Ver certificado de aceite" (PDF gerado no aparelho). Não há envio de e-mail (o app não tem servidor); o consultor é avisado pelo WhatsApp como antes.
 
+## Informações complementares (complementar.html)
+
+- Botão "Enviar Solicitação de informações complementares" no Passo 4 · Pré TASK do card: abre o WhatsApp do contato da proposta com o link `complementar.html#<id da proposta>` (ou copia o link). Cada envio fica em `propostas/{id}.e4Envios`.
+- O cliente preenche certificado digital A1 (senha conferida no aparelho com `lib/forge.min.js`), logo, telefone do estabelecimento, contato/e-mail/telefone de cobrança, regime tributário, proprietário (e-mail, nome, CPF, RG), contabilidade e contador, e dados bancários para homologação de boletos.
+- Grava como o Pré-Contrato: anexos em `propostas/{id}/anexos` (campos "Certificado digital" e "Logo", que o Pré TASK traz para os campos dele), texto em `etapa2/resposta.campos` (com o grupo na frente) e, quando o Pré-Contrato tem o campo marcado "Pré TASK" correspondente (ou o Regime Tributário), também em `etapa2/resposta.valores`, para o Pré TASK abrir preenchido. Campos do contrato não são alterados.
+- Regra opcional: `docs/complementar-firestore.rules` (marca `compEm`/`compN` na proposta para o card mostrar quando chegou).
+
 ## Agenda de demonstrações
 
 - Menu Agenda (`agenda.js`): demonstrações do sistema, sempre ligadas a um lead do CRM. Quem apresenta é o vendedor dono do lead. Modos Semana, Dia e Próximas; os "Próximo contato" dos leads em aberto aparecem como lembrete (atrasados em vermelho); o lembrete some quando o lead já tem demo válida (não cancelada, não remarcada, não "não compareceu") com data igual ou posterior ao `prox`. Cada lembrete tem os botões Reagendar e Feito, que gravam um novo `prox` e uma anotação no histórico.
