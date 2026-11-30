@@ -234,16 +234,32 @@ function ligar(){
     if(t==='telefone') el.value=mFone(el.value); else if(t==='cpf') el.value=mCpf(el.value); else if(t==='cnpj') el.value=mCnpj(el.value);
     el.classList.remove('bad'); if($('msg').className==='msg') $('msg').textContent='';
     if(el.name && el.name!=='certSenha') guardarRascunho();
+    andamentoDepois();
   });
-  F_().querySelector('[data-k=regime]').addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); b.parentElement.classList.remove('bad'); guardarRascunho() });
+  F_().querySelector('[data-k=regime]').addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); b.parentElement.classList.remove('bad'); guardarRascunho(); andamentoDepois() });
   F_().querySelectorAll('[data-file]').forEach(inp=>inp.addEventListener('change',()=>escolheu(inp.dataset.file,inp.files[0]||null)));
-  F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois) }));
+  F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois); andamentoDepois() }));
   const sn=F_().elements.certSenha; let t=null; sn.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(conferirCert,350) });
 }
 function regimeEscolhido(){ const b=F_().querySelector('[data-k=regime] [aria-checked=true]'); return b?b.dataset.v:'' }
 
 /* rascunho no aparelho (sem a senha e sem os arquivos) */
 function guardarRascunho(){ try{ const o={}; SECOES.forEach(s=>(s.campos||[]).forEach(c=>{ if(c.tipo!=='regime') o[c.k]=val(c.k) })); o.regime=regimeEscolhido(); localStorage.setItem(DRAFT,JSON.stringify(o)) }catch(e){} }
+
+/* Andamento para o consultor acompanhar no card: quando abriu, quantos itens já preencheu (só a contagem, nenhum dado) e quando enviou.
+   Vai em etapa2/resposta.valores.compStatus, o mesmo documento que o Pré-Contrato já grava. Falha aqui nunca atrapalha o cliente. */
+function contagem(){
+  let n=0, tot=0;
+  ARQ.forEach(a=>{ tot++; if(ARQS[a.k]||F_().querySelector(`[data-depois=${a.k}]`).checked) n++ });
+  SECOES.forEach(s=>(s.campos||[]).forEach(c=>{ tot++; if(c.tipo==='regime'?regimeEscolhido():val(c.k)) n++ }));
+  return {n, tot};
+}
+async function andamento(extra){
+  if(!F||!db) return;
+  try{ await F.setDoc(F.doc(db,'propostas',id,'etapa2','resposta'),{valores:{compStatus:extra}},{merge:true}) }catch(e){ console.warn('andamento',e.code||e) }
+}
+let _and=null, _andUlt='';
+function andamentoDepois(){ clearTimeout(_and); _and=setTimeout(()=>{ const c=contagem(), k=c.n+'/'+c.tot; if(k===_andUlt) return; _andUlt=k; andamento({preenchidos:c.n, total:c.tot, progressoEm:new Date().toISOString()}) },3000) }
 function lerRascunho(){ try{ const o=JSON.parse(localStorage.getItem(DRAFT)||'null'); if(!o) return; Object.entries(o).forEach(([k,v])=>{ if(k==='regime'){ const b=F_().querySelector(`[data-k=regime] [data-v="${CSS.escape(v||'')}"]`); if(b) b.setAttribute('aria-checked','true') } else if(F_().elements[k]) F_().elements[k].value=v||'' }) }catch(e){} }
 
 /* arquivos: certificado (senha conferida no aparelho) e logo */
@@ -257,7 +273,7 @@ function escolheu(k,file){
   if(file && k==='logo' && !/^image\//.test(file.type)){ st.className='cst erro'; st.textContent='Escolha uma imagem (PNG ou JPG).'; ARQS[k]=null; atualizarArq(k); return }
   ARQS[k]=file; box.classList.remove('bad'); st.textContent=''; st.className='cst';
   if(k==='cert'){ CERT.ok=null; CERT.info=null; conferirCert() }
-  atualizarArq(k);
+  atualizarArq(k); andamentoDepois();
 }
 function atualizarArq(k){
   const box=F_().querySelector(`[data-arq=${k}]`), f=ARQS[k], depois=box.querySelector('[data-depois]').checked;
@@ -379,6 +395,7 @@ async function salvar(){
     const t=alvo(cfg,c.map,usados); if(t){ usados.add(t.k); valores[t.k]=v }
   }));
   valores.compEm=new Date().toISOString();
+  { const c=contagem(); clearTimeout(_and); valores.compStatus={preenchidos:c.n, total:c.tot, progressoEm:valores.compEm, respondidoEm:valores.compEm, depois:ARQ.filter(a=>F_().querySelector(`[data-depois=${a.k}]`).checked).map(a=>a.label)} }
   campos['Informações complementares']='Recebidas do cliente em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
   await F.setDoc(F.doc(db,...pref,'etapa2','resposta'),{campos, valores, ...(anexos.length?{anexos:F.arrayUnion(...anexos)}:{})},{merge:true});
   if(anexos.length) try{ await F.updateDoc(F.doc(db,...pref),{e2Anexos:F.increment(anexos.length)}) }catch(e){}
@@ -424,6 +441,7 @@ function erro(t){ $('carregando').hidden=true; $('erro').hidden=false; $('erro')
   const nome=String(P.contato||'').trim().split(/\s+/)[0];
   $('intro').innerHTML=`${nome?esc(nome)+', o':'O'}brigado por escolher a Argo! Para deixarmos a implantação do sistema pronta, precisamos das informações abaixo. Os campos com <b style="color:var(--danger)">*</b> são obrigatórios. Leva poucos minutos.`;
   montar(); ligar(); lerRascunho();
+  { const c=contagem(); _andUlt=c.n+'/'+c.tot; andamento({abertoEm:new Date().toISOString(), aberturas:F.increment(1), preenchidos:c.n, total:c.tot}) }
   if(P.compEm&&P.compEm.toDate){ $('ja').hidden=false; $('jaTxt').innerHTML=`<b>Já recebemos as informações em ${esc(P.compEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}.</b> Se precisar corrigir ou completar algo, preencha e envie de novo.` }
   $('carregando').hidden=true; F_().hidden=false;
 })();

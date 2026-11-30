@@ -786,9 +786,60 @@ async function iniciar() {
         .sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
       props = window.sgViaUnica ? window.sgViaUnica(propsTodas) : propsTodas; // vias iguais aprovadas viram um card só (vias.js)
       desenharPropostas();
+      ouvirComp();
     }, e => pMsg('Não foi possível carregar as propostas (' + (e.code || 'erro') + ').'));
   }
   A.onAuthStateChanged(auth, u => { if (!u && unsubP) { unsubP(); unsubP = null; props = []; propsTodas = []; } });
+  /* Informações complementares: andamento do cliente no formulário (complementar.html), lido de etapa2/resposta.valores.compStatus.
+     Só para as propostas do próprio vendedor (ou todas, no ADM) com o formulário já enviado e o Pré TASK ainda não salvo. */
+  const COMP = {}, compUnsub = {};
+  let compT = null;
+  const compDe = p => COMP[p.id] || null;
+  const compRespondido = p => { const c = compDe(p); return !!((c && (c.respondidoEm || c.compEm)) || p.compEm); };
+  function ouvirComp() {
+    const quer = new Set(props.filter(p => p.ctAceitoEm && !p.e4Em && (Array.isArray(p.e4Envios) && p.e4Envios.length || p.compEm)).map(p => p.id));
+    Object.keys(compUnsub).forEach(id => { if (!quer.has(id)) { try { compUnsub[id](); } catch (e) {} delete compUnsub[id]; delete COMP[id]; } });
+    quer.forEach(id => {
+      if (compUnsub[id]) return;
+      compUnsub[id] = F.onSnapshot(F.doc(db, 'propostas', id, 'etapa2', 'resposta'), sn => {
+        const v = (sn.exists() && sn.data().valores) || {}, novo = { ...(v.compStatus || {}), compEm: v.compEm || '' };
+        if (JSON.stringify(novo) === JSON.stringify(COMP[id] || null)) return;
+        COMP[id] = novo; clearTimeout(compT); compT = setTimeout(() => { desenharPropostas(); avisosComp(); }, 150);
+      }, e => console.warn('andamento das informações complementares', e.code || e));
+    });
+    avisosComp();
+  }
+  A.onAuthStateChanged(auth, u => { if (!u) { Object.values(compUnsub).forEach(f => { try { f(); } catch (e) {} }); Object.keys(compUnsub).forEach(k => delete compUnsub[k]); Object.keys(COMP).forEach(k => delete COMP[k]); } });
+  // Sino: o cliente respondeu e o Pré TASK ainda não foi salvo (um aviso por resposta; tocar abre o Passo 4 do card)
+  function avisosComp() {
+    if (!window.shotgunAvisos) return;
+    const out = [];
+    props.forEach(p => {
+      if (p.e4Em || !compRespondido(p)) return;
+      const c = compDe(p) || {}, em = c.respondidoEm || c.compEm || '', t = em ? Date.parse(em) : (p.compEm && p.compEm.toMillis ? p.compEm.toMillis() : Date.now());
+      out.push({ id: 'comp:' + p.id + ':' + (em || 'x'), titulo: 'Cliente respondeu as informações complementares: ' + (p.cliente || p.numero || ''), texto: `Proposta nº ${p.numero}. Toque para preencher o Pré TASK com as respostas.${(c.depois || []).length ? '\nVai enviar depois: ' + c.depois.join(', ') + '.' : ''}`, setor: 'propostas', t, abrir: () => abrirJornada(p.id, 3) });
+    });
+    window.shotgunAvisos('comp', out);
+  }
+  const fmtIso = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
+  // Linha do tempo no Passo 4: enviado → aberto → preenchendo → respondido
+  function compHtml(p) {
+    const env = Array.isArray(p.e4Envios) ? p.e4Envios : [], c = compDe(p) || {}, resp = c.respondidoEm || c.compEm || (p.compEm && p.compEm.toDate ? p.compEm.toDate().toISOString() : '');
+    if (!env.length && !resp) return '';
+    const ult = env.reduce((a, b) => !a || String(b.em) > String(a.em) ? b : a, null);
+    const tot = Number(c.total) || 0, n = Math.min(Number(c.preenchidos) || 0, tot), pct = tot ? Math.round(n / tot * 100) : 0;
+    const passos = [
+      { ok: !!ult || !!resp, t: 'Enviado', d: ult ? fmtIso(ult.em) : '' },
+      { ok: !!c.abertoEm || !!resp, t: 'Aberto pelo cliente', d: c.abertoEm ? (Number(c.aberturas) > 1 ? c.aberturas + ' vezes · última em ' : '') + fmtIso(c.abertoEm) : '' },
+      { ok: !!resp || (tot && n >= tot), atual: !resp && !!c.abertoEm, t: resp ? 'Preenchido' : 'Preenchendo', d: tot ? `${n} de ${tot} itens` : '' },
+      { ok: !!resp, t: 'Respondido', d: resp ? fmtIso(resp) : '' }
+    ];
+    const atual = resp ? -1 : passos.findIndex(x => !x.ok);
+    return `<div class="compst${resp ? ' fim' : ''}"><div class="cstit">Informações complementares · preenchimento pelo cliente${resp ? '' : ' <span class="pill wait">ao vivo</span>'}</div>
+      <ol class="cslinha">${passos.map((x, i) => `<li class="${x.ok ? 'ok' : i === atual ? 'atual' : ''}"><span class="b" aria-hidden="true">${x.ok ? '✓' : i + 1}</span><span class="tx"><b>${x.t}</b>${x.d ? `<small>${esc(x.d)}</small>` : ''}</span></li>`).join('')}</ol>
+      ${tot && !resp ? `<div class="csbar" role="progressbar" aria-valuemin="0" aria-valuemax="${tot}" aria-valuenow="${n}" aria-label="Itens preenchidos pelo cliente"><span style="width:${pct}%"></span></div>` : ''}
+      ${resp ? `<div class="meta">${(c.depois || []).length ? 'Vai enviar depois: <b>' + esc(c.depois.join(', ')) + '</b>. ' : ''}As respostas já estão no Pré TASK. Toque em <b>Preencher Pré TASK</b> para conferir e salvar.</div>` : !c.abertoEm && ult ? '<div class="meta">O cliente ainda não abriu o link. Se demorar, envie de novo.</div>' : ''}</div>`;
+  }
   // Gerente da revenda: a tela Hoje também traz as propostas dos outros usuários da revenda (só leitura)
   let unsubEq = [], propsEq = [], equipe = {};
   const pararEquipe = () => { unsubEq.forEach(f => { try { f(); } catch (e) {} }); unsubEq = []; propsEq = []; equipe = {}; };
@@ -892,6 +943,8 @@ async function iniciar() {
     if (!p.e2Em) return { t: 'Enviar o formulário do Pré-Contrato', d: `Aprovada em ${fmtTs(p.aprovadoEm)}. Envie o link ao cliente ou preencha por ele.`, passo: 1, b: 'Enviar dados' };
     if (!p.ctEm) return { t: 'Gerar e enviar o contrato', d: `Dados recebidos em ${fmtTs(p.e2Em)}.`, passo: 2, b: 'Gerar contrato' };
     if (!p.ctAceitoEm) return { t: 'Aguardando o aceite do contrato', d: `Contrato gerado em ${fmtTs(p.ctEm)}. Se demorar, reenvie o link.`, passo: 2, b: 'Ver contrato', cli: true };
+    if (!p.e4Em && compRespondido(p)) { const c = compDe(p) || {}; return { t: 'Cliente respondeu: preencher o Pré TASK', d: `Informações complementares recebidas${c.respondidoEm || c.compEm ? ' em ' + fmtIso(c.respondidoEm || c.compEm) : ''}. Confira no Pré TASK e salve: o card vai para o TASK.`, passo: 3, b: 'Preencher Pré TASK' }; }
+    if (!p.e4Em && Array.isArray(p.e4Envios) && p.e4Envios.length) { const c = compDe(p) || {}, tot = Number(c.total) || 0; return { t: 'Aguardando o cliente: informações complementares', d: c.abertoEm ? `Aberto pelo cliente em ${fmtIso(c.abertoEm)}${tot ? ' · ' + Math.min(Number(c.preenchidos) || 0, tot) + ' de ' + tot + ' itens preenchidos' : ''}. Você também pode preencher o Pré TASK agora.` : 'Formulário enviado; o cliente ainda não abriu o link. Se demorar, envie de novo.', passo: 3, b: 'Ver andamento', cli: true }; }
     if (!p.e4Em) return { t: 'Preencher o Pré TASK', d: `Contrato aceito em ${fmtTs(p.ctAceitoEm)}. Ao salvar, o card vai para o TASK.`, passo: 3, b: 'Preencher agora' };
     return null;
   }
@@ -972,12 +1025,13 @@ async function iniciar() {
           <div class="acts e2acts">
             ${!p.ctAceitoEm ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">Libera quando o cliente aceitar o contrato. Responsabilidade do vendedor.</span>'
               : (p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'
+              : compRespondido(p) ? '<button type="button" class="primary" data-a="e4" title="Abre o Pré TASK com as respostas do cliente já preenchidas">Preencher Pré TASK</button>'
               : '<button type="button" class="primary" data-a="e4">Preencher dados</button>') +
                 `<button type="button" class="wa" data-a="e4comp" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} com o link do formulário de informações complementares do Pré TASK">${ICO_WA}<span class="btxt">Enviar Solicitação de informações complementares<small>formulário para o cliente preencher</small></span></button>` +
                 '<button type="button" data-a="e4compcopy">Copiar link das informações complementares</button>' +
                 (p.e4Em ? '' : '<span class="hint">Responsabilidade do vendedor.</span>')}
           </div>
-          ${p.ctAceitoEm && p.compEm ? `<div class="meta e2pend">Informações complementares recebidas do cliente em <b>${esc(fmtTs(p.compEm))}</b>${p.compN > 1 ? ' (' + p.compN + ' envios)' : ''}. Já aparecem no Pré TASK; o texto completo fica em "Ver dados e anexos" do Passo 2.</div>` : ''}
+          ${p.ctAceitoEm && !p.e4Em ? compHtml(p) : p.ctAceitoEm && p.compEm ? `<div class="meta">Informações complementares recebidas do cliente em ${esc(fmtTs(p.compEm))}.</div>` : ''}
           ${p.ctAceitoEm ? enviosHtml(p.e4Envios, ['comp']) : ''}
           <div class="e4box" hidden></div></div>
         <div class="etapa${p.e4Em ? '' : ' bloq'}" data-passo="4"${oc(4)}><div class="etit">Passo 5 · TASK ${p.e4Em ? '<span class="pill ok">NO TASK</span>' : ''}</div>
