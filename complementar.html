@@ -53,7 +53,7 @@ main{display:flex;flex-direction:column;gap:16px;padding-block:20px 48px}
 .full{grid-column:1/-1}
 @media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:16px}}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
-label.f b{color:var(--danger)}
+label.f b,div.f b{color:var(--danger)}
 input,select{font:inherit;font-size:16px;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:var(--raio-sm);padding:11px 12px;width:100%;min-width:0;min-height:44px;transition:border-color var(--mov)}
 input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
 .bad{border-color:var(--danger)!important}
@@ -62,6 +62,22 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline
 .seg button[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg.bad button{border-color:var(--danger)}
+/* CNPJ com pesquisa e sócios como sugestão */
+.cbusca{display:flex;gap:8px}.cbusca input{flex:1}
+.cbusca button{font:inherit;font-weight:600;font-size:14px;min-height:44px;border-radius:var(--raio-sm);padding:0 14px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent-text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cbusca button:disabled{opacity:.5;cursor:wait}.cbusca button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cmsg{font-size:12.5px;font-weight:400;margin:0;color:var(--muted)}.cmsg:empty{display:none}.cmsg.ok{color:var(--ok-text)}.cmsg.erro{color:var(--danger)}
+.sug{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;font-weight:400;color:var(--muted)}.sug:empty{display:none}
+.sug button{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--fg);border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:6px 12px;min-height:20px}
+.sug button:hover{border-color:var(--accent)}.sug button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Banco: lista FEBRABAN com busca */
+.bwrap{position:relative}
+.blista{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;margin:0;padding:4px;list-style:none;max-height:260px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--raio-sm);box-shadow:var(--sombra)}
+.blista li{padding:10px 10px;border-radius:6px;font-size:14px;font-weight:400;color:var(--fg);cursor:pointer;line-height:1.3}
+.blista li[aria-selected="true"],.blista li:hover{background:var(--accent-soft)}
+.blista li.vazio{color:var(--muted);cursor:default;background:none}
+.bout{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400;color:var(--muted);cursor:pointer;min-height:32px}
+.bout input{width:18px;height:18px;min-height:0;accent-color:var(--accent);margin:0}
 /* Arquivos */
 .arq{border:1px dashed var(--line);border-radius:var(--raio);padding:14px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;min-width:0}
 .arq.ok{border-style:solid;border-color:color-mix(in srgb,var(--ok-text) 55%,var(--line))}
@@ -139,6 +155,7 @@ button.b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   </div>
 </main></div>
 
+<script src="lib/bancos.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -178,20 +195,21 @@ const SECOES=[
     {k:'propRg', label:'RG', tipo:'texto', ph:'número e órgão emissor'}
   ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
+    {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
     {k:'contNome', label:'Nome da contabilidade', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/(nome|raz[aã]o).*(contab|escrit|empresa)|^contabilidade$|escrit[oó]rio/, nao:/contador/}},
-    {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
-    {k:'contContador', label:'Nome do contador', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/contador/, nao:/cpf|crc|fone|telefone|e-?mail|whats/}},
+    {k:'contContador', label:'Nome do contador', tipo:'texto', socios:true, map:{sec:/cont[aá]bil|contador/, lab:/contador/, nao:/cpf|crc|fone|telefone|e-?mail|whats/}},
     {k:'contCpf', label:'CPF do contador', tipo:'cpf', map:{sec:/cont[aá]bil|contador/, lab:/cpf/}},
     {k:'contCrc', label:'CRC', tipo:'texto', ph:'ex.: MT-012345/O', map:{sec:/cont[aá]bil|contador/, lab:/\bcrc\b/}},
     {k:'contFone', label:'Telefone', tipo:'telefone', map:{sec:/cont[aá]bil|contador/, lab:/telefone|fone|whats|celular/}},
     {k:'contEmail', label:'E-mail', tipo:'email', full:true, map:{sec:/cont[aá]bil|contador/, lab:/e-?mail/}}
   ]},
-  {t:'Dados bancários para homologação de boletos', curto:'Dados bancários', ic:'banco', sub:'Conta em que os boletos serão homologados.', campos:[
-    {k:'banco', label:'Banco', tipo:'texto', full:true, map:{sec:/banc|boleto/, lab:/^banco|banco\b/, nao:/ag[eê]ncia|conta|gerente/}},
-    {k:'agencia', label:'Agência', tipo:'texto', map:{sec:/banc|boleto/, lab:/ag[eê]ncia/}},
-    {k:'conta', label:'Conta', tipo:'texto', ph:'com o dígito', map:{sec:/banc|boleto/, lab:/\bconta\b/, nao:/contato|gerente/}},
-    {k:'gerNome', label:'Nome do gerente', tipo:'texto', map:{sec:/banc|boleto/, lab:/gerente/, nao:/fone|telefone|whats|celular|e-?mail|contato/}},
-    {k:'gerFone', label:'Contato do gerente', tipo:'telefone', ph:'telefone / WhatsApp', map:{sec:/banc|boleto/, lab:/(fone|telefone|whats|celular|contato).*gerente|gerente.*(fone|telefone|whats|celular|contato)/, nao:/e-?mail/}}
+  {t:'Dados bancários para homologação de boletos', curto:'Dados bancários', ic:'banco', sub:'Só se os boletos forem gerados direto no Argo: a conta em que eles serão homologados.', campos:[
+    {k:'boletoArgo', label:'Vai gerar boletos direto no Argo?', tipo:'simnao', full:true},
+    {k:'banco', se:'boletoArgo', label:'Banco', tipo:'banco', full:true, map:{sec:/banc|boleto/, lab:/^banco|banco\b/, nao:/ag[eê]ncia|conta|gerente/}},
+    {k:'agencia', se:'boletoArgo', label:'Agência', tipo:'texto', map:{sec:/banc|boleto/, lab:/ag[eê]ncia/}},
+    {k:'conta', se:'boletoArgo', label:'Conta', tipo:'texto', ph:'com o dígito', map:{sec:/banc|boleto/, lab:/\bconta\b/, nao:/contato|gerente/}},
+    {k:'gerNome', se:'boletoArgo', label:'Nome do gerente', tipo:'texto', map:{sec:/banc|boleto/, lab:/gerente/, nao:/fone|telefone|whats|celular|e-?mail|contato/}},
+    {k:'gerFone', se:'boletoArgo', label:'Contato do gerente', tipo:'telefone', ph:'telefone / WhatsApp', map:{sec:/banc|boleto/, lab:/(fone|telefone|whats|celular|contato).*gerente|gerente.*(fone|telefone|whats|celular|contato)/, nao:/e-?mail/}}
   ]}
 ];
 const REGIMES=['Simples Nacional','MEI','Lucro Presumido','Lucro Real'];
@@ -203,10 +221,14 @@ const ARQ=[
 /* ---------- tela ---------- */
 function campoHtml(c){
   const req=' <b>*</b>';
+  if(c.tipo==='simnao') return `<div class="f full" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lb_${c.k}">${esc(c.label)}${req}</span><div class="seg" role="radiogroup" aria-labelledby="lb_${c.k}" data-k="${c.k}">${['Sim','Não'].map(r=>`<button type="button" role="radio" aria-checked="false" data-v="${r}">${r.toUpperCase()}</button>`).join('')}</div></div>`;
+  if(c.tipo==='banco') return `<div class="f${c.full?' full':''}"${c.se?` data-se="${c.se}" hidden`:''} style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><label for="in_${c.k}">${esc(c.label)}${req}</label><div class="bwrap"><input id="in_${c.k}" name="${c.k}" data-tipo="banco" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="bl_${c.k}" placeholder="Digite o nome ou o código do banco"><ul class="blista" id="bl_${c.k}" role="listbox" hidden></ul></div><label class="bout"><input type="checkbox" data-bout="${c.k}">Meu banco não está na lista</label></div>`;
+  if(c.busca) return `<div class="f${c.full?' full':''}" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><label for="in_${c.k}">${esc(c.label)}${req}</label><div class="cbusca"><input id="in_${c.k}" name="${c.k}" inputmode="numeric" autocomplete="off" data-tipo="cnpj" data-busca placeholder="00.000.000/0000-00"><button type="button" data-buscar="${c.k}"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Pesquisar</button></div><p class="cmsg" data-cmsg="${c.k}" aria-live="polite"></p></div>`;
+  if(c.socios) return `<div class="f${c.full?' full':''}" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><label for="in_${c.k}">${esc(c.label)}${req}</label><input id="in_${c.k}" name="${c.k}" autocomplete="off" data-tipo="texto"><div class="sug" data-sug="${c.k}"></div></div>`;
   if(c.tipo==='regime') return `<div class="f full" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lbRegime">${esc(c.label)}${req}</span><div class="seg" role="radiogroup" aria-labelledby="lbRegime" data-k="regime">${REGIMES.map(r=>`<button type="button" role="radio" aria-checked="false" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>`;
   const tp={email:'email',telefone:'tel',cpf:'text',cnpj:'text'}[c.tipo]||'text', im={telefone:'tel',cpf:'numeric',cnpj:'numeric'}[c.tipo];
   const ac={email:'email',telefone:'tel'}[c.tipo];
-  return `<label class="f${c.full?' full':''}"><span>${esc(c.label)}${req}</span><input name="${c.k}" type="${tp}"${im?` inputmode="${im}"`:''}${ac?` autocomplete="${ac}"`:' autocomplete="off"'}${c.ph?` placeholder="${esc(c.ph)}"`:''} data-tipo="${c.tipo}"></label>`;
+  return `<label class="f${c.full?' full':''}"${c.se?` data-se="${c.se}" hidden`:''}><span>${esc(c.label)}${req}</span><input name="${c.k}" type="${tp}"${im?` inputmode="${im}"`:''}${ac?` autocomplete="${ac}"`:' autocomplete="off"'}${c.ph?` placeholder="${esc(c.ph)}"`:''} data-tipo="${c.tipo}"></label>`;
 }
 function arqHtml(a){
   return `<div class="arq" data-arq="${a.k}"><div class="at">${ic(a.ic)}${esc(a.label)} <b>*</b></div><p class="ad">${esc(a.desc)}</p>
@@ -237,21 +259,85 @@ function ligar(){
     andamentoDepois();
   });
   F_().querySelector('[data-k=regime]').addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); b.parentElement.classList.remove('bad'); guardarRascunho(); andamentoDepois() });
+  F_().querySelectorAll('.seg[data-k]:not([data-k=regime])').forEach(g=>g.addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); g.classList.remove('bad'); mostrarDependentes(); guardarRascunho(); andamentoDepois() }));
+  F_().querySelectorAll('input[data-tipo=banco]').forEach(ligarBanco);
+  F_().querySelectorAll('[data-buscar]').forEach(b=>b.addEventListener('click',()=>buscarCnpj(b.dataset.buscar,true)));
+  F_().querySelectorAll('input[data-busca]').forEach(inp=>inp.addEventListener('input',()=>{ if(dig(inp.value).length===14) buscarCnpj(inp.name,false) }));
+  F_().addEventListener('click',e=>{ const b=e.target.closest('[data-socio]'); if(!b) return; const x=F_().elements.contContador; x.value=b.dataset.socio; x.classList.remove('bad'); x.dispatchEvent(new Event('input',{bubbles:true})) });
   F_().querySelectorAll('[data-file]').forEach(inp=>inp.addEventListener('change',()=>escolheu(inp.dataset.file,inp.files[0]||null)));
   F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois); andamentoDepois() }));
   const sn=F_().elements.certSenha; let t=null; sn.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(conferirCert,350) });
 }
 function regimeEscolhido(){ const b=F_().querySelector('[data-k=regime] [aria-checked=true]'); return b?b.dataset.v:'' }
+// Sim/Não (ex.: "Vai gerar boletos direto no Argo?"): os campos com se=<chave> só aparecem, e só são pedidos, com Sim
+const segVal=k=>{ const b=F_().querySelector(`[data-k="${k}"] [aria-checked=true]`); return b?b.dataset.v:'' };
+const valor=c=>c.tipo==='regime'?regimeEscolhido():c.tipo==='simnao'?segVal(c.k):val(c.k);
+const ativo=c=>!c.se||segVal(c.se)==='Sim';
+const camposAtivos=()=>SECOES.flatMap(s=>(s.campos||[]).filter(ativo).map(c=>({s,c})));
+/* CNPJ da contabilidade: pesquisa na Receita (BrasilAPI, CNPJ.ws ou minhareceita, a mesma busca da página de dados),
+   preenche o nome (e telefone e e-mail, se vazios) e traz os sócios como sugestão para o Nome do contador */
+const tempo=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('tempo')),ms))]);
+const pegaJson=u=>tempo(fetch(u),9000).then(r=>{ if(r.status===404||r.status===400) return {naoAchou:true}; if(!r.ok) throw new Error('HTTP '+r.status); return r.json() });
+async function consultarCnpj(d){
+  const [ba,ws]=await Promise.allSettled([pegaJson('https://brasilapi.com.br/api/cnpj/v1/'+d), pegaJson('https://publica.cnpj.ws/cnpj/'+d)]);
+  const B=ba.status==='fulfilled'&&!ba.value.naoAchou?ba.value:null, W=ws.status==='fulfilled'&&!ws.value.naoAchou?ws.value:null;
+  let M=null; if(!B&&!W){ try{ const m=await pegaJson('https://minhareceita.org/'+d); if(!m.naoAchou) M=m }catch(_){} }
+  if(!B&&!W&&!M) return (ba.value&&ba.value.naoAchou)||(ws.value&&ws.value.naoAchou)?{naoAchou:true}:null;
+  const e=(W&&W.estabelecimento)||{}, X=B||M||{};
+  const socios=[...(X.qsa||[]).map(x=>x.nome_socio||x.nome), ...((W&&W.socios)||[]).map(x=>x.nome)].filter(Boolean).map(n=>String(n).replace(/\s+/g,' ').trim()).filter((n,i,a)=>a.findIndex(x=>x.toUpperCase()===n.toUpperCase())===i);
+  return { razao:X.razao_social||(W&&W.razao_social)||'', fantasia:X.nome_fantasia||e.nome_fantasia||'', fone:dig(X.ddd_telefone_1||((e.ddd1||'')+(e.telefone1||''))), email:String(X.email||e.email||'').toLowerCase(), socios };
+}
+const tituloNome=n=>String(n||'').toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\s(De|Da|Do|Das|Dos|E)\s/g,m=>m.toLowerCase());
+const buscados={};
+async function buscarCnpj(k,forcar){
+  const el=F_().elements[k], d=dig(el.value), msg=F_().querySelector(`[data-cmsg="${k}"]`), bt=F_().querySelector(`[data-buscar="${k}"]`);
+  const aviso=(t,cl)=>{ msg.className='cmsg'+(cl?' '+cl:''); msg.textContent=t||'' };
+  if(!cnpjOk(d)){ if(forcar){ aviso('Digite um CNPJ válido para pesquisar.','erro'); el.classList.add('bad') } return }
+  if(buscados[k]===d&&!forcar) return; buscados[k]=d;
+  bt.disabled=true; aviso('Pesquisando…');
+  try{
+    const j=await consultarCnpj(d);
+    if(!j){ aviso('Não foi possível pesquisar agora. Preencha à mão.','erro'); delete buscados[k]; return }
+    if(j.naoAchou){ aviso('CNPJ não encontrado na Receita.','erro'); return }
+    const set=(n,v)=>{ const x=F_().elements[n]; if(x&&v&&(forcar||!x.value.trim())){ x.value=v; x.classList.remove('bad') } };
+    set('contNome', j.fantasia||j.razao);
+    if(j.fone.length>=10) set('contFone', mFone(j.fone));
+    if(emailOk(j.email)) set('contEmail', j.email);
+    const sug=F_().querySelector('[data-sug=contContador]');
+    sug.innerHTML=j.socios.length?`<span>Sócios no CNPJ:</span>${j.socios.map(n=>`<button type="button" data-socio="${esc(tituloNome(n))}">${esc(tituloNome(n))}</button>`).join('')}`:'';
+    aviso('✓ '+(j.razao||'CNPJ encontrado')+(j.socios.length?' · toque num sócio para usar como contador':''),'ok');
+    guardarRascunho(); andamentoDepois();
+  }catch(e){ aviso('Não foi possível pesquisar agora. Preencha à mão.','erro'); delete buscados[k] }
+  finally{ bt.disabled=false }
+}
+/* Banco (lista FEBRABAN de lib/bancos.js, a mesma do Pré TASK): busca por nome ou código; "não está na lista" libera digitar */
+const BANCOS=window.BANCOS_FEBRABAN||[];
+function ligarBanco(inp){
+  const ul=document.getElementById('bl_'+inp.name), out=F_().querySelector(`[data-bout="${inp.name}"]`); let sel=-1;
+  const fechar=()=>{ ul.hidden=true; inp.setAttribute('aria-expanded','false'); sel=-1 };
+  const abrir=()=>{ if(out.checked) return fechar(); const q=nz(inp.value.trim()), its=(BANCOS.includes(inp.value.trim())||!q?BANCOS:BANCOS.filter(b=>nz(b).includes(q)).sort((x,y)=>(nz(x).startsWith(q)?0:1)-(nz(y).startsWith(q)?0:1)||x.length-y.length)).slice(0,80); // nome curto primeiro: o banco antes das cooperativas
+    ul.innerHTML=its.length?its.map(b=>`<li role="option" aria-selected="false" data-b="${esc(b)}">${esc(b)}</li>`).join(''):'<li class="vazio">Nenhum banco encontrado. Se não estiver na lista, marque "Meu banco não está na lista".</li>';
+    ul.hidden=false; inp.setAttribute('aria-expanded','true'); sel=-1 };
+  const escolher=b=>{ inp.value=b; inp.classList.remove('bad'); fechar(); inp.dispatchEvent(new Event('input',{bubbles:true})) };
+  inp.addEventListener('focus',abrir); inp.addEventListener('input',e=>{ if(e.isTrusted) abrir() });
+  inp.addEventListener('keydown',e=>{ const li=[...ul.querySelectorAll('li[data-b]')]; if(ul.hidden||!li.length) return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); sel=(sel+(e.key==='ArrowDown'?1:-1)+li.length)%li.length; li.forEach((x,i)=>x.setAttribute('aria-selected',String(i===sel))); li[sel].scrollIntoView({block:'nearest'}) }
+    else if(e.key==='Enter'){ e.preventDefault(); escolher((li[sel]||li[0]).dataset.b) } else if(e.key==='Escape') fechar() });
+  ul.addEventListener('mousedown',e=>{ const li=e.target.closest('li[data-b]'); if(li){ e.preventDefault(); escolher(li.dataset.b) } });
+  inp.addEventListener('blur',()=>setTimeout(fechar,120));
+  out.addEventListener('change',()=>{ inp.placeholder=out.checked?'Digite o nome do banco':'Digite o nome ou o código do banco'; if(!out.checked&&!BANCOS.includes(inp.value.trim())) inp.value=''; inp.classList.remove('bad'); fechar(); inp.focus() });
+}
+function mostrarDependentes(){ F_().querySelectorAll('[data-se]').forEach(l=>{ l.hidden=segVal(l.dataset.se)!=='Sim' }) }
 
 /* rascunho no aparelho (sem a senha e sem os arquivos) */
-function guardarRascunho(){ try{ const o={}; SECOES.forEach(s=>(s.campos||[]).forEach(c=>{ if(c.tipo!=='regime') o[c.k]=val(c.k) })); o.regime=regimeEscolhido(); localStorage.setItem(DRAFT,JSON.stringify(o)) }catch(e){} }
+function guardarRascunho(){ try{ const o={}; SECOES.forEach(s=>(s.campos||[]).forEach(c=>{ o[c.k]=valor(c) })); localStorage.setItem(DRAFT,JSON.stringify(o)) }catch(e){} }
 
 /* Andamento para o consultor acompanhar no card: quando abriu, quantos itens já preencheu (só a contagem, nenhum dado) e quando enviou.
    Vai em etapa2/resposta.valores.compStatus, o mesmo documento que o Pré-Contrato já grava. Falha aqui nunca atrapalha o cliente. */
 function contagem(){
   let n=0, tot=0;
   ARQ.forEach(a=>{ tot++; if(ARQS[a.k]||F_().querySelector(`[data-depois=${a.k}]`).checked) n++ });
-  SECOES.forEach(s=>(s.campos||[]).forEach(c=>{ tot++; if(c.tipo==='regime'?regimeEscolhido():val(c.k)) n++ }));
+  camposAtivos().forEach(({c})=>{ tot++; if(valor(c)) n++ });
   return {n, tot};
 }
 async function andamento(extra){
@@ -260,7 +346,7 @@ async function andamento(extra){
 }
 let _and=null, _andUlt='';
 function andamentoDepois(){ clearTimeout(_and); _and=setTimeout(()=>{ const c=contagem(), k=c.n+'/'+c.tot; if(k===_andUlt) return; _andUlt=k; andamento({preenchidos:c.n, total:c.tot, progressoEm:new Date().toISOString()}) },3000) }
-function lerRascunho(){ try{ const o=JSON.parse(localStorage.getItem(DRAFT)||'null'); if(!o) return; Object.entries(o).forEach(([k,v])=>{ if(k==='regime'){ const b=F_().querySelector(`[data-k=regime] [data-v="${CSS.escape(v||'')}"]`); if(b) b.setAttribute('aria-checked','true') } else if(F_().elements[k]) F_().elements[k].value=v||'' }) }catch(e){} }
+function lerRascunho(){ try{ const o=JSON.parse(localStorage.getItem(DRAFT)||'null'); if(!o) return; Object.entries(o).forEach(([k,v])=>{ const g=F_().querySelector(`.seg[data-k="${k}"]`); if(g){ const b=g.querySelector(`[data-v="${CSS.escape(v||'')}"]`); if(b) b.setAttribute('aria-checked','true') } else if(F_().elements[k]) F_().elements[k].value=v||'' }); mostrarDependentes() }catch(e){} }
 
 /* arquivos: certificado (senha conferida no aparelho) e logo */
 const ARQS={cert:null, logo:null}, CERT={ok:null, info:null};
@@ -318,15 +404,16 @@ function validar(){
     if(!ARQS[a.k]) return marca(box,a.label);
     if(a.k==='cert'){ if(!F_().elements.certSenha.value) return marca(F_().elements.certSenha,'senha do certificado'); if(CERT.ok===false) return marca(F_().elements.certSenha,'senha do certificado (não confere)'); }
   });
-  SECOES.forEach(s=>(s.campos||[]).forEach(c=>{
-    if(c.tipo==='regime'){ if(!regimeEscolhido()) marca(F_().querySelector('[data-k=regime]'),c.label); return }
+  camposAtivos().forEach(({c})=>{
+    if(c.tipo==='regime'||c.tipo==='simnao'){ if(!valor(c)) marca(F_().querySelector(`.seg[data-k="${c.k}"]`),c.label); return }
     const el=F_().elements[c.k], v=val(c.k);
     if(!v) return marca(el,c.label);
+    if(c.tipo==='banco'&&!BANCOS.includes(v)&&!F_().querySelector(`[data-bout="${c.k}"]`).checked) return marca(el,c.label+' (escolha da lista)');
     if(c.tipo==='email'&&!emailOk(v)) return marca(el,c.label+' (confira)');
     if(c.tipo==='telefone'&&dig(v).length<10) return marca(el,c.label+' (com DDD)');
     if(c.tipo==='cpf'&&!cpfOk(v)) return marca(el,c.label+' (inválido)');
     if(c.tipo==='cnpj'&&!cnpjOk(v)) return marca(el,c.label+' (inválido)');
-  }));
+  });
   if(primeiro){ primeiro.scrollIntoView({behavior:'smooth',block:'center'}); if(primeiro.focus) setTimeout(()=>primeiro.focus({preventScroll:true}),300) }
   return faltas;
 }
@@ -388,12 +475,12 @@ async function salvar(){
     const sc=cfg&&(cfg.secoes||[]).flatMap(x=>x.campos||[]).find(c=>/senha/i.test(c.label||'')&&/certificado|pfx|p12/i.test(c.label||''));
     if(sc) valores[sc.k]=senha;
   }
-  SECOES.forEach(s=>(s.campos||[]).forEach(c=>{
-    const v=c.tipo==='regime'?regimeEscolhido():val(c.k); if(!v) return;
+  camposAtivos().forEach(({s,c})=>{
+    const v=valor(c); if(!v) return;
     campos[(s.curto||s.t)+': '+c.label]=v;
     if(c.tipo==='regime'){ const rc=cfg&&(cfg.secoes||[]).flatMap(x=>x.campos||[]).find(ehRegime); if(rc){ const op=String(rc.opcoes||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).find(x=>nz(x).includes(nz(v).replace('lucro ',''))||nz(v).includes(nz(x))); valores[rc.k]=op||v; valores[rc.k+'__de']='informações complementares do cliente' } return }
     const t=alvo(cfg,c.map,usados); if(t){ usados.add(t.k); valores[t.k]=v }
-  }));
+  });
   valores.compEm=new Date().toISOString();
   { const c=contagem(); clearTimeout(_and); valores.compStatus={preenchidos:c.n, total:c.tot, progressoEm:valores.compEm, respondidoEm:valores.compEm, depois:ARQ.filter(a=>F_().querySelector(`[data-depois=${a.k}]`).checked).map(a=>a.label)} }
   campos['Informações complementares']='Recebidas do cliente em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
