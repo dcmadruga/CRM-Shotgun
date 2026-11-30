@@ -797,9 +797,16 @@
   function campoRegime() { return [].concat(...secs2().map(s => s.campos)).find(ehRegime); }
   function regimeHtml() {
     const c = campoRegime(); if (!c) return '';
-    if (!C.e2 && !C.direto) return `<div class="ptf"><span>${esc(c.label)}</span><div class="ptro"><small>Libera quando o cliente enviar o Pré-Contrato</small></div></div>`;
+    if (!C.e2 && !C.direto) return `<div class="ptf"><span>Regime Tributário do Estabelecimento</span><div class="ptro"><small>Libera quando o cliente enviar o Pré-Contrato</small></div></div>`;
     const de = C.v2[c.k] && C.v2[c.k + '__de'];
-    return campoHtml({ ...c, req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido pelo ' + esc(de) + '. Confira.' : ''}</small></label>`);
+    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido pelo ' + esc(de) + '. Confira.' : ''}</small></label>`);
+  }
+  // Rótulo fixo "Regime Tributário do Estabelecimento" e sem a opção MEI (o MEI está dentro do Simples Nacional).
+  // Registro antigo com MEI já escolhido continua mostrando MEI até o vendedor trocar.
+  const ehMei = o => /\bmei\b|microempreendedor/i.test(o);
+  function regimeRotuloOps(c, val) {
+    const ops = String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).filter(o => !ehMei(o) || o === val);
+    return { label: 'Regime Tributário do Estabelecimento', opcoes: ops.join(', ') };
   }
   function ligarRegime(corpo) {
     const c = campoRegime(), el = c && corpo.querySelector(`[data-pk="${CSS.escape('e2:' + c.k)}"]`); if (!el) return;
@@ -813,7 +820,7 @@
     const cnpj = [C.v2.cnpj, (C.pre.filiais[0] || {}).cnpj, C.leadCnpj, C.p.cnpj].find(x => dig(x).length === 14); if (!cnpj) return;
     let j = null; try { j = await window.cnpjInfo(dig(cnpj)); } catch (e) {}
     if (!j || !document.body.contains(el) || el.value) return;
-    const re = j.mei ? /\bmei\b|microempreendedor/i : j.simples ? /simples/i : /presumido/i.test(j.regime) ? /presumido/i : /real/i.test(j.regime) ? /\breal\b/i : null;
+    const re = j.mei || j.simples ? /simples/i : /presumido/i.test(j.regime) ? /presumido/i : /real/i.test(j.regime) ? /\breal\b/i : null;
     const o = re && [...el.options].find(o => re.test(o.text)); if (!o) return;
     el.value = o.value; el.classList.remove('erro', 'falta'); el._auto = true; el.dispatchEvent(new Event('change', { bubbles: true }));
     if (n) n.textContent = '✓ Sugerido pela Receita Federal · CNPJ ' + fmtCnpj(cnpj) + '. Confira.';
@@ -899,7 +906,7 @@
     const bt = corpo && corpo.querySelector('[data-sefaz]'); if (!bt) return;
     const uf = ufEmpresa(corpo); bt.querySelector('span').textContent = 'Consultar na SEFAZ' + (window.SefazIE.SINTEGRA[uf] ? ' (' + uf + ')' : '');
   }
-  const REGIME_RE = { mei: /\bmei\b|microempreendedor/i, simples: /simples/i, presumido: /presumido/i, real: /\breal\b/i };
+  const REGIME_RE = { mei: /simples/i, simples: /simples/i, presumido: /presumido/i, real: /\breal\b/i };
   async function lerCartaoE2(file, inp) {
     const corpo = corpoAtual(), c = dig(cnpjEmpresa(corpo));
     notaIe('Lendo o cartão…');

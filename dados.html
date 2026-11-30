@@ -233,7 +233,7 @@ let REGIME=null;
 function guardaRegime(qual,de){
   const c=(CFG&&CFG.secoes||[]).flatMap(s=>s.campos||[]).find(ehRegime); if(!c||!qual) return;
   if(REGIME&&REGIME.de==='cartão de contribuinte'&&de!=='cartão de contribuinte') return;
-  const re={mei:/\bmei\b|microempreendedor/i,simples:/simples/i,presumido:/presumido/i,real:/\breal\b/i}[qual];
+  const re={mei:/simples/i,simples:/simples/i,presumido:/presumido/i,real:/\breal\b/i}[qual];
   const op=re&&String(c.opcoes||'').split(/[,;\n]/).map(x=>x.trim()).find(x=>re.test(x));
   REGIME=op?{c,v:op,de}:REGIME;
 }
@@ -522,7 +522,7 @@ async function buscarCnpj(el,forcar){
         const t=(l.querySelector('span')?.textContent||'').toLowerCase();
         if(/inscri[cç][aã]o estadual|^ie\b/.test(t) && j.ie) inp.value=j.ie;
         else if((inp.dataset.v==='telefone'||/telefone|fone/.test(t)) && fone.length>=10) inp.value=fone.replace(/^(\d{2})(\d{4,5})(\d{4})$/,'($1) $2-$3');
-        else if(/regime/.test(t) && inp.tagName==='SELECT'){ const re=j.mei?/\bmei\b|microempreendedor/i:j.simples?/simples/i:/presumido/i.test(j.regime)?/presumido/i:/real/i.test(j.regime)?/\breal\b/i:null; const o=re&&[...inp.options].find(o=>re.test(o.text)); if(o) inp.value=o.value }
+        else if(/regime/.test(t) && inp.tagName==='SELECT'){ const re=j.mei||j.simples?/simples/i:/presumido/i.test(j.regime)?/presumido/i:/real/i.test(j.regime)?/\breal\b/i:null; const o=re&&[...inp.options].find(o=>re.test(o.text)); if(o) inp.value=o.value }
         else return;
         if(inp.classList.contains('bad')) valida(inp);
       });
