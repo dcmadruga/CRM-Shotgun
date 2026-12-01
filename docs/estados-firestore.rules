@@ -1,0 +1,20 @@
+// Tela Hoje do vendedor: propostas de outros vendedores com cliente nos Estados de atuação da revenda (só leitura).
+// Cole estes blocos DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
+// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem:
+// estes blocos só ACRESCENTAM permissões (no Firestore, basta uma regra permitir).
+//
+// A leitura é pelo campo propostas/{id}.uf (sigla do estado do cliente, tirada da cidade "ALMAS - TO").
+// As propostas novas gravam o campo logo depois de salvas; as antigas o ADM completa sozinho ao abrir o app.
+// Usa as funções rvEu() e rvAtivo() de docs/revendas-firestore.rules (que já precisam estar publicadas).
+
+    function estEstados() {
+      return get(/databases/$(database)/documents/revendas/$(rvEu().get('revenda', ''))).data.get('estados', []);
+    }
+
+    match /propostas/{id} {
+      // listar e abrir propostas cujo cliente está num Estado de atuação da revenda da pessoa
+      allow read: if rvAtivo() && rvEu().get('revenda', '') != '' && resource.data.get('uf', '') in estEstados();
+      // o dono da proposta pode gravar só o campo uf (as regras atuais de update podem não aceitar campos novos)
+      allow update: if request.auth != null && resource.data.owner == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uf']);
+    }

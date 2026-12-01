@@ -63,7 +63,7 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .sum div{display:flex;flex-direction:column}
 .sum small{font-size:11px;opacity:.7;letter-spacing:.03em;text-transform:uppercase}
 .sum strong{font-family:var(--display);font-size:16px;font-weight:600}
-/* Barra de baixo só com os totais: Nova proposta, Recarregar exemplo e Baixar PDF saíram da tela (1.12.17).
+/* Barra de baixo só com os totais: Nova proposta, Recarregar exemplo e Baixar PDF saíram da tela (1.12.23).
    Os botões ficam no HTML, escondidos, porque o app ainda usa o Nova proposta por dentro (limpar a tela ao abrir). */
 .bar .btns{display:none!important}
 .bar button{background:transparent;color:var(--ink-fg);border-color:rgba(255,255,255,.22)}
@@ -235,7 +235,7 @@ body.is-gerente:not(.is-admin) #viewCfg .admin{display:revert!important}
 body.is-gerente:not(.is-admin) #viewCfg .noadmin{display:none!important}
 #viewCfg .sogerente{display:none}body.is-gerente:not(.is-admin) #viewCfg .sogerente{display:revert}
 body.is-gerente:not(.is-admin) #viewCfg .soadm{display:none!important}
-body.is-gerente:not(.is-admin) .hojetools .chk.admin{display:flex!important}
+body.fb:not(.is-admin) .hojetools .chk.admin{display:flex!important}
 body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important}
 .ulista{display:flex;flex-direction:column}
 .ucard{display:grid;grid-template-columns:48px minmax(0,1.4fr) minmax(0,.8fr) auto;grid-template-areas:"f n t a" "f n t b" "f p p p";gap:8px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
@@ -1324,13 +1324,13 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec"><h2>Licenças <span>Quantidade × Preço unitário</span></h2><div class="body">
     <div class="items" id="lic"></div>
-    <div class="tools"><button type="button" data-add="lic">+ Item em branco</button><select id="pick-lic" aria-label="Adicionar licença do catálogo"></select></div>
+    <div class="tools"><select id="pick-lic" aria-label="Adicionar licença do catálogo"></select></div>
     <div class="total"><span>Total de despesas de Licenças</span><b id="totLic">R$ 0,00</b></div>
   </div></section>
 
   <section class="sec"><h2>Mensalidades <span>quantidade vazia aparece como “?” e fica fora do total</span></h2><div class="body">
     <div class="items" id="men"></div>
-    <div class="tools"><button type="button" data-add="men">+ Item em branco</button><select id="pick-men" aria-label="Adicionar mensalidade do catálogo"></select></div>
+    <div class="tools"><select id="pick-men" aria-label="Adicionar mensalidade do catálogo"></select></div>
     <div class="total"><span>Total de custos de mensalidade</span><b id="totMen">R$ 0,00</b></div>
   </div></section>
 

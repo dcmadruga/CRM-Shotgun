@@ -385,7 +385,7 @@ async function iniciar() {
     await carregar(false);
     if (fb.admin) { ouvirUsuarios(); ouvirRevendas(); carregarE2(); carregarE3(); }
     carregarE4(); if (fb.admin) { carregarMod(); carregarBand(); }
-    ouvirPropostas(); if (fb.gerente) ouvirEquipe();
+    ouvirPropostas(); if (fb.gerente) ouvirEquipe(); ouvirEstados();
     window.dispatchEvent(new CustomEvent('shotgun-crm', { detail: { F, db, perfil, admin: fb.admin, temTask: fb.temTask } }));
     abrirAba('tabHoje');
     if (!fb.admin) F.getDoc(F.doc(db, 'publico', 'etapa2')).then(s => { if (s.exists() && s.data().json) E2PUB = JSON.parse(s.data().json); }).catch(() => {});
@@ -646,6 +646,9 @@ async function iniciar() {
     lote.set(ref, meta);
     lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
     await lote.commit();
+    // UF do cliente num campo próprio (leitura por Estado de atuação na tela Hoje). Gravado à parte, como o pendenteEnvio:
+    // se as regras ainda não aceitarem o campo, a proposta fica salva do mesmo jeito e o ADM completa depois.
+    { const uf = window.sgUfDe ? window.sgUfDe({ cidade: S.cidade }) : ''; if (uf) F.updateDoc(ref, { uf }).catch(e => console.warn('uf da proposta', e.code || e)); }
     if (!enviar) {
       try { await F.updateDoc(ref, { pendenteEnvio: true }); meta.pendenteEnvio = true; }
       catch (e) { meta.erroPend = e.code || 'erro'; }
@@ -788,11 +791,24 @@ async function iniciar() {
       propsTodas = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status !== 'substituida') // versões antigas ficam guardadas, mas saem do quadro
         .sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
       props = window.sgViaUnica ? window.sgViaUnica(propsTodas) : propsTodas; // vias iguais aprovadas viram um card só (vias.js)
+      completarUf(qs.docs);
       desenharPropostas();
       ouvirComp();
     }, e => pMsg('Não foi possível carregar as propostas (' + (e.code || 'erro') + ').'));
   }
   A.onAuthStateChanged(auth, u => { if (!u && unsubP) { unsubP(); unsubP = null; props = []; propsTodas = []; } });
+  /* Campo uf da proposta (sigla do estado do cliente): é por ele que o vendedor lê as propostas dos Estados de atuação da revenda
+     (tela Hoje e regra do Firestore em docs/estados-firestore.rules). As propostas novas já saem com ele; as antigas o ADM completa
+     ao abrir o app (uma vez por proposta, só as que têm UF na cidade). Falhou a gravação: fica para a próxima. */
+  const ufFeito = new Set();
+  function completarUf(docs) {
+    if (!fb.admin || !window.sgUfDe) return;
+    docs.forEach(d => {
+      const p = d.data(); if (p.uf !== undefined || ufFeito.has(d.id)) return;
+      const uf = window.sgUfDe(p); if (!uf) return;
+      ufFeito.add(d.id); F.updateDoc(d.ref, { uf }).catch(e => console.warn('uf da proposta', d.id, e.code || e));
+    });
+  }
   /* Informações complementares: andamento do cliente no formulário (complementar.html), lido de etapa2/resposta.valores.compStatus.
      Só para as propostas do próprio vendedor (ou todas, no ADM) com o formulário já enviado e o Pré TASK ainda não salvo. */
   const COMP = {}, compUnsub = {};
@@ -863,6 +879,21 @@ async function iniciar() {
     desenharHoje();
   }
   A.onAuthStateChanged(auth, u => { if (!u) pararEquipe(); });
+  // Vendedor: a tela Hoje também traz as propostas de outros vendedores com cliente nos Estados de atuação da revenda (só leitura).
+  // Lê pelo campo uf (regra em docs/estados-firestore.rules). Sem a regra publicada, o Hoje fica só com as propostas da pessoa.
+  let unsubEst = null, propsEst = [];
+  const pararEstados = () => { if (unsubEst) { try { unsubEst(); } catch (e) {} } unsubEst = null; propsEst = []; };
+  function ouvirEstados() {
+    pararEstados();
+    const ufs = (Array.isArray(perfil.estados) ? perfil.estados : []).slice(0, 30);
+    if (fb.admin || fb.task || !ufs.length) return;
+    unsubEst = F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('uf', 'in', ufs)), qs => {
+      propsEst = qs.docs.map(d => ({ id: d.id, ...d.data(), _estado: true })).filter(p => p.status !== 'substituida' && p.owner !== perfil.uid);
+      if (window.sgViaUnica) propsEst = window.sgViaUnica(propsEst);
+      desenharHoje();
+    }, e => { console.warn('Hoje: propostas dos estados', e.code || e); propsEst = []; desenharHoje(); });
+  }
+  A.onAuthStateChanged(auth, u => { if (!u) pararEstados(); });
 
   const fmtD = iso => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
@@ -963,15 +994,17 @@ async function iniciar() {
   }
   function desenharHoje() {
     if (!$('hList')) return;
-    const minhas = (fb.admin || fb.gerente) && $('hMinhas').checked;
-    const base = fb.gerente && !minhas ? props.concat(propsEq.filter(p => !props.some(q => q.id === p.id))) : props;
+    const minhas = $('hMinhas').checked;
+    // Sem "Só as minhas": as da pessoa + as da equipe (gerente) + as dos Estados de atuação da revenda (vendedor), sem repetir
+    const base = minhas ? props : [props, fb.gerente ? propsEq : [], propsEst].reduce((acc, l) => acc.concat(l.filter(p => !acc.some(q => q.id === p.id))), []);
     const itens = base.filter(p => !minhas || p.owner === perfil?.uid).map(p => ({ p, x: pendencia(p) })).filter(o => o.x)
       .map(o => { if (o.p._vias > 1) o.x = { ...o.x, d: o.x.d + ` O cliente aprovou ${o.p._vias} vias iguais desta proposta (nº ${o.p._viasNums.join(', ')}); aparece só esta.` }; return o; })
       .sort((a, b) => (a.x.cli === b.x.cli ? 0 : a.x.cli ? 1 : -1));
-    const meus = itens.filter(o => !o.x.cli && !o.p._equipe).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length;
-    $('hCount').textContent = itens.length ? `${meus} com você${daEq ? ` · ${daEq} com a equipe` : ''} · ${itens.length - meus - daEq} aguardando cliente` : '';
-    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || o.p._equipe) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${o.p._equipe ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
-      : `<p class="hint">${props.length ? 'Nenhuma pendência. Todas as propostas já estão no TASK.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
+    const outro = p => p._equipe || p._estado;
+    const meus = itens.filter(o => !o.x.cli && !outro(o.p)).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length, daEst = itens.filter(o => !o.x.cli && o.p._estado && !o.p._equipe).length;
+    $('hCount').textContent = itens.length ? `${meus} com você${daEq ? ` · ${daEq} com a equipe` : ''}${daEst ? ` · ${daEst} com outros vendedores dos seus estados` : ''} · ${itens.length - meus - daEq - daEst} aguardando cliente` : '';
+    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
+      : `<p class="hint">${base.length ? (minhas ? 'Nenhuma pendência nas suas propostas.' : 'Nenhuma pendência. Todas as propostas já estão no TASK.') : minhas ? 'Você ainda não tem propostas.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
   }
   $('hList').addEventListener('click', e => { const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
   $('hMinhas').addEventListener('change', desenharHoje);
@@ -1662,7 +1695,7 @@ async function iniciar() {
           <td class="c"><input type="checkbox" data-f="show" ${c.show !== false || c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Mostrar"></td>
           <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Obrigatório"></td>
           ${quem === 'o cliente' ? `<td class="c"><input type="checkbox" data-f="pretask" ${c.pretask && !c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Pedir na Pré TASK" title="O cliente não vê o campo: o vendedor completa na Pré TASK">${c.pretask && !c.fixo && ctUsa.has(c.k) ? '<span class="hint" style="display:block;color:var(--danger)">usado no contrato</span>' : ''}</td>` : ''}
-          <td class="o">${c.tipo === 'simnao' ? `<label class="chk"><input type="checkbox" data-f="abre" ${abreSim(s, ci) ? 'checked' : ''}> Só mostrar os campos abaixo desta seção se responder Sim</label>` : c.tipo === 'multicond' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><span class="hint">Configure abaixo os campos de cada opção.</span>` : c.tipo === 'opcoes' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><label class="chk"><input type="checkbox" data-f="outros" ${c.outros ? 'checked' : ''}> Incluir "Outros" com campo "Qual?"</label>${quem === 'o vendedor' ? `<input data-f="detalhe" value="${esc(c.detalhe || '')}" placeholder="Ao escolher, abrir texto longo com esta descrição (vazio = não abre)" aria-label="Descrição do texto longo">${c.filiaisOp ? `<input data-f="filiaisOp" value="${esc(c.filiaisOp)}" placeholder="Opção que pede filiais" aria-label="Opção que pede filiais">` : ''}` : ''}` : `<input data-f="ph" value="${esc(c.ph || '')}" placeholder="Texto de exemplo" aria-label="Exemplo">`}${c.tipo !== 'simnao' && s.campos.slice(0, ci).some((x, xi) => x.tipo === 'simnao' && abreSim(s, xi)) ? `<label class="chk"><input type="checkbox" data-f="solto" ${c.solto ? 'checked' : ''}> Fora do Sim/Não acima (sempre visível)</label>` : ''}</td>
+          <td class="o">${c.tipo === 'simnao' ? `<label class="chk"><input type="checkbox" data-f="abre" ${abreSim(s, ci) ? 'checked' : ''}> Só mostrar os campos abaixo desta seção se responder Sim</label>${quem === 'o vendedor' ? `<label class="chk"><input type="checkbox" data-f="lista" ${c.lista ? 'checked' : ''}> Com Sim, permitir vários itens (os campos logo abaixo viram linhas, com "+ Adicionar")</label>` : ''}` : c.tipo === 'multicond' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><span class="hint">Configure abaixo os campos de cada opção.</span>` : c.tipo === 'opcoes' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><label class="chk"><input type="checkbox" data-f="outros" ${c.outros ? 'checked' : ''}> Incluir "Outros" com campo "Qual?"</label>${quem === 'o vendedor' ? `<input data-f="detalhe" value="${esc(c.detalhe || '')}" placeholder="Ao escolher, abrir texto longo com esta descrição (vazio = não abre)" aria-label="Descrição do texto longo">${c.filiaisOp ? `<input data-f="filiaisOp" value="${esc(c.filiaisOp)}" placeholder="Opção que pede filiais" aria-label="Opção que pede filiais">` : ''}` : ''}` : `<input data-f="ph" value="${esc(c.ph || '')}" placeholder="Texto de exemplo" aria-label="Exemplo">`}${c.tipo !== 'simnao' && s.campos.slice(0, ci).some((x, xi) => x.tipo === 'simnao' && abreSim(s, xi)) ? `<label class="chk"><input type="checkbox" data-f="solto" ${c.solto ? 'checked' : ''}> Fora do Sim/Não acima (sempre visível)</label>` : ''}</td>
           <td class="a"><button type="button" data-ca="up" ${ci === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" data-ca="down" ${ci === s.campos.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button>${c.fixo ? '' : '<button type="button" data-ca="del" aria-label="Excluir campo" title="Excluir campo">✕</button>'}</td>
         </tr>${c.tipo === 'multicond' ? condEditor(c, ci) : ''}`).join('')}
         </tbody></table></div>
@@ -1728,6 +1761,7 @@ async function iniciar() {
     else if (E4 && E4.bandPergMudou) { delete E4.bandPergMudou; marcarE4(); e4Status('Novo no Pré TASK: Perguntas por bandeira (Charrua e Petronas), no fim desta página. Confira e toque em Publicar para gravar.'); }
     if (E4) delete E4.bandPergMudou;
     if (E4 && E4.concCartoesMudou) { delete E4.concCartoesMudou; marcarE4(); e4Status('Pré TASK: o bloco Conciliação de Cartões agora começa com "Vai ter Conciliação de Cartões?" (Sim / Não). A Adquirente Principal só aparece, e é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.listaMudou) { delete E4.listaMudou; marcarE4(); e4Status('Pré TASK: PDV Móvel e Cartões Frota agora aceitam vários itens com Sim (ex.: várias adquirentes, cada uma com a sua quantidade). Cartões Frota ganhou Quantos e Administradora do cartão. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }

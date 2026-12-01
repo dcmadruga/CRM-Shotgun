@@ -108,6 +108,27 @@ window.ETAPA4_PADRAO = {
       }
       cfg.concCartoesSimNao = true;
     }
+    // 1.12.19: PDV Móvel e Cartões Frota com Sim permitem lançar vários itens, cada um com a sua quantidade ("lista": os
+    // campos logo abaixo do Sim/Não viram linhas, com "+ Adicionar"). PDV Móvel usa os campos que já tem (Quantos +
+    // Adquirente). Cartões Frota sem campos abaixo ganha Quantos + Administradora do cartão. O que já foi preenchido
+    // continua na 1ª linha (mesmas chaves). Uma vez só (marca listaPdvFrota): se o ADM desmarcar e publicar, fica como ele deixou
+    if (!cfg.listaPdvFrota) {
+      const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+      const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+      const ehPdv = c => /pdv\s*m[oó]vel|tef\s*m[oó]vel/i.test(c.label || ''), ehFrota = c => /cart[oõ]es?\s*(de\s*)?frota/i.test(c.label || '');
+      cfg.secoes.forEach(x => {
+        const cs = x.campos || [];
+        cs.slice().forEach(c => {
+          if (c.tipo !== 'simnao' || c.lista || !(ehPdv(c) || ehFrota(c))) return;
+          const i = cs.indexOf(c), prox = cs[i + 1], semCampos = !prox || prox.tipo === 'simnao' || prox.solto;
+          if (semCampos && ehFrota(c)) {
+            cs.splice(i + 1, 0, { k: nova('frotaQtd'), label: 'Quantos', tipo: 'numero', req: true, show: true }, { k: nova('frotaAdm'), label: 'Administradora do cartão', tipo: 'texto', req: true, show: true, ph: 'Ex.: Ticket Log, Valecard, Goodcard' });
+          } else if (semCampos) return;
+          c.lista = true; c.abre = true; cfg.listaMudou = true;
+        });
+      });
+      cfg.listaPdvFrota = true;
+    }
     // v275: o contato vem primeiro dentro do item TEF / PIX (topo). Uma vez só (marca tefPixContatoTopo)
     if (!cfg.tefPixContatoTopo) { const ct = cfg.secoes.find(x => x.id === 'contatoTefPix'); if (ct && !ct.topo) { ct.topo = true; cfg.tefPixMudou = true; } cfg.tefPixContatoTopo = true; }
     // v280: onde tem Nome + Telefone do Gerente (ex.: Homologação de Boleto) entra o E-mail do Gerente logo depois do telefone,
@@ -185,6 +206,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.emailGerente = true;
   window.ETAPA4_PADRAO.concCartoesSimNao = true;
   window.ETAPA4_PADRAO.sistemasLegadoV1124 = true;
+  window.ETAPA4_PADRAO.listaPdvFrota = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
