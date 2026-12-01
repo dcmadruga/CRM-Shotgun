@@ -164,6 +164,13 @@ window.ETAPA4_PADRAO = {
       if (g && (g.campos || []).every(c => /^pbIp/.test(c.k || ''))) { g.campos = IPIRANGA(); cfg.bandPergMudou = true; }
       cfg.perguntasIpirangaV295 = true;
     }
+    // 1.12.26: perguntas Sim / Não das bandeiras passam a ser obrigatórias (pedido do Diego: o Salvar parcial deixava a seção como
+    // completa com "Integra PISTA", "AMPM"… sem resposta). Só as que aparecem contam (as de "Só com Sim em…" só quando abertas).
+    // Uma vez só (marca perguntasBandReqV11226): se o ADM desmarcar Obrigatório e publicar, fica como ele deixou
+    if (!cfg.perguntasBandReqV11226) {
+      (cfg.perguntasBandeira || []).forEach(g => (g.campos || []).forEach(c => { if ((c.tipo || 'simnao') === 'simnao') c.req = true; }));
+      cfg.perguntasBandReqV11226 = true;
+    }
     [['perguntasShellV293', 'Shell', /shell|ra[ií]zen/i], ['perguntasRodoilV294', 'Rodoil', /rodoil/i], ['perguntasCharruaV296', 'Charrua', /charrua/i], ['perguntasPetronasV296', 'Petronas', /petronas/i]].forEach(([marca, nome, re]) => {
       if (cfg[marca]) return;
       const L = cfg.perguntasBandeira = Array.isArray(cfg.perguntasBandeira) ? cfg.perguntasBandeira : [];
@@ -212,35 +219,35 @@ window.ETAPA4_PADRAO = {
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
   const IPIRANGA = () => [
     { k: 'pbIpNotaPre', label: 'Para ativar as integrações, o CNPJ precisa ter cadastro na Ipiranga e os aceites PPI e Conecta. Os cadastros e aceites são feitos com a Ipiranga (portal ou Consultor Ipiranga, que ajuda o posto se precisar). O Suporte Argo não solicita, só consulta se existem.', tipo: 'nota' },
-    { k: 'pbIpCadastro', label: 'CNPJ tem cadastro na Ipiranga', tipo: 'simnao', req: false },
-    { k: 'pbIpPpi', label: 'Aceite PPI', tipo: 'simnao', req: false },
-    { k: 'pbIpConecta', label: 'Aceite Conecta', tipo: 'simnao', req: false },
-    { k: 'pbIpPista', label: 'Integra PISTA', tipo: 'simnao', req: false },
-    { k: 'pbIpAmpm', label: 'Integra AMPM', tipo: 'simnao', req: false },
-    { k: 'pbIpJetoil', label: 'Integra JETOIL', tipo: 'simnao', req: false },
+    { k: 'pbIpCadastro', label: 'CNPJ tem cadastro na Ipiranga', tipo: 'simnao', req: true },
+    { k: 'pbIpPpi', label: 'Aceite PPI', tipo: 'simnao', req: true },
+    { k: 'pbIpConecta', label: 'Aceite Conecta', tipo: 'simnao', req: true },
+    { k: 'pbIpPista', label: 'Integra PISTA', tipo: 'simnao', req: true },
+    { k: 'pbIpAmpm', label: 'Integra AMPM', tipo: 'simnao', req: true },
+    { k: 'pbIpJetoil', label: 'Integra JETOIL', tipo: 'simnao', req: true },
     { k: 'pbIpRespNome', label: 'Responsável no posto por promoções e vínculo de produtos (AMPM / JETOIL)', tipo: 'texto', req: false, ph: 'Nome, para agendarmos o treinamento', seSim: ['pbIpAmpm', 'pbIpJetoil'] },
     { k: 'pbIpRespFone', label: 'Telefone / WhatsApp do responsável', tipo: 'telefone', req: false, seSim: ['pbIpAmpm', 'pbIpJetoil'] },
-    { k: 'pbIpProFrotas', label: 'Integra PRO FROTAS (forma de pagamento)', tipo: 'simnao', req: false },
-    { k: 'pbIpKmv', label: 'Integra KMV (forma de pagamento)', tipo: 'simnao', req: false },
-    { k: 'pbIpIndicar', label: 'Integra INDICAR', tipo: 'simnao', req: false },
-    { k: 'pbIpJetoilAtivo', label: 'Tem Jetoil ativo na Argo (necessário para o INDICAR)', tipo: 'simnao', req: false, seSim: 'pbIpIndicar' },
+    { k: 'pbIpProFrotas', label: 'Integra PRO FROTAS (forma de pagamento)', tipo: 'simnao', req: true },
+    { k: 'pbIpKmv', label: 'Integra KMV (forma de pagamento)', tipo: 'simnao', req: true },
+    { k: 'pbIpIndicar', label: 'Integra INDICAR', tipo: 'simnao', req: true },
+    { k: 'pbIpJetoilAtivo', label: 'Tem Jetoil ativo na Argo (necessário para o INDICAR)', tipo: 'simnao', req: true, seSim: 'pbIpIndicar' },
     { k: 'pbIpIndicarAcesso', label: 'Acesso do Indicar (a Ipiranga disponibiliza)', tipo: 'texto', req: false, ph: 'Acesso enviado pela Ipiranga', seSim: 'pbIpIndicar' },
     { k: 'pbIpNotaFluxo', label: 'Depois: o Suporte consulta os aceites (Postman). Com tudo ok, baixamos a carga de produtos (cerca de 24h) e ativamos as integrações na unidade de negócio.', tipo: 'nota' }
   ];
   window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: [
-    { k: 'pbBrMania', label: 'Integra BrMania', tipo: 'simnao', req: false },
-    { k: 'pbBrPremmia', label: 'Integra Premmia', tipo: 'simnao', req: false },
-    { k: 'pbBrLubrax', label: 'Integra Lubrax+', tipo: 'simnao', req: false }
+    { k: 'pbBrMania', label: 'Integra BrMania', tipo: 'simnao', req: true },
+    { k: 'pbBrPremmia', label: 'Integra Premmia', tipo: 'simnao', req: true },
+    { k: 'pbBrLubrax', label: 'Integra Lubrax+', tipo: 'simnao', req: true }
   ] }, { bandeira: 'Shell', campos: [
-    { k: 'pbShellBox', label: 'Integra ShellBox', tipo: 'simnao', req: false },
-    { k: 'pbShellSelect', label: 'Integra Shell Select/Café', tipo: 'simnao', req: false }
+    { k: 'pbShellBox', label: 'Integra ShellBox', tipo: 'simnao', req: true },
+    { k: 'pbShellSelect', label: 'Integra Shell Select/Café', tipo: 'simnao', req: true }
   ] }, { bandeira: 'Rodoil', campos: [
-    { k: 'pbRodoilTriShop', label: 'Integra TriShop', tipo: 'simnao', req: false },
-    { k: 'pbRodoilPro', label: 'Integra RodoilPró', tipo: 'simnao', req: false }
+    { k: 'pbRodoilTriShop', label: 'Integra TriShop', tipo: 'simnao', req: true },
+    { k: 'pbRodoilPro', label: 'Integra RodoilPró', tipo: 'simnao', req: true }
   ] }, { bandeira: 'Charrua', campos: [
-    { k: 'pbCharrua', label: 'Integra Charrua', tipo: 'simnao', req: false }
+    { k: 'pbCharrua', label: 'Integra Charrua', tipo: 'simnao', req: true }
   ] }, { bandeira: 'Petronas', campos: [
-    { k: 'pbPetronas', label: 'Integra Petronas', tipo: 'simnao', req: false }
+    { k: 'pbPetronas', label: 'Integra Petronas', tipo: 'simnao', req: true }
   ] }];
   window.ETAPA4_PADRAO.perguntasBandeira = window.PERGUNTAS_BANDEIRA_PADRAO();
   window.ETAPA4_PADRAO.perguntasBandeiraV292 = true;
@@ -249,4 +256,5 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.perguntasIpirangaV295 = true;
   window.ETAPA4_PADRAO.perguntasCharruaV296 = true;
   window.ETAPA4_PADRAO.perguntasPetronasV296 = true;
+  window.ETAPA4_PADRAO.perguntasBandReqV11226 = true;
 })();
