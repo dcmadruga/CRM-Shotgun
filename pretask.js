@@ -78,6 +78,7 @@
 .ptanx .bt{align-self:flex-start;cursor:pointer;border:1px dashed var(--line);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--purple)}
 .ptanx .cst{font-size:12.5px;font-weight:500}.ptanx .cst.ok{color:#2f8f57}.ptanx .cst.bad{color:var(--danger)}.ptanx .cst:empty{display:none}.ptanx .ccnpj{display:block;margin-top:4px}.ptanx .ccnpj.alerta{background:#fde2e1;color:#9b1c1c;border-left:4px solid #d93025;border-radius:4px;padding:6px 10px;font-weight:600}.ptanx .cst.venc{display:block;background:#fff3c4;color:#6b4e00;border-left:4px solid #e0a800;border-radius:4px;padding:6px 10px;margin-top:4px}
 .ptbtns{display:flex;gap:8px;flex-wrap:wrap}
+.dgnav.pttrava{opacity:.55;cursor:not-allowed}.dgnav.pttrava .pttrv{margin-left:auto;flex:none;width:14px;height:14px;opacity:.8}.dgnav.pttrava .pttrv+.dgm{margin-left:6px}
 .ptpfoot{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}.ptpfoot .hint{font-size:12.5px}
 .pthist{font-size:12px;color:var(--muted);font-weight:400}
 .dgm.ok,.dgm.parcial,.dgm.vazio{flex:none}
@@ -851,6 +852,8 @@
     await opcional(bandeiraDaAnp(), 8000, null); if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
     bandeiraDoE2(); legadoDoE2(); complementarDoE2(); itensDaProposta(); pdvsDaProposta();
     desenhar();
+    // Pré TASK salvo antes da ordem obrigatória existir: o que já estava completo conta como salvo
+    if (e4 && e4.pre && !Array.isArray(e4.valOk) && liberadas()) { C.valOk = proxValOk(secsComFalta(validar(false)), true); C.aba = null; desenhar(); }
     if (e4 && e4.parcial) msg('Salvo parcial' + (e4.por ? ' por ' + e4.por : '') + (e4.em && e4.em.toDate ? ' em ' + e4.em.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') + '. Complete os obrigatórios para o salvar final.');
   }
 
@@ -911,7 +914,9 @@
   function desenhar() {
     e2DoPosto();
     const body = document.getElementById('ptBody'), M = marcadores(), ps = secoesParam(C.cfg4);
-    const nav = (id, t, ic) => `<button type="button" class="dgnav" data-pt="${id}" aria-selected="false">${ICO(ic || t)}<span>${esc(t)}</span>${M[id] || ''}</button>`;
+    if (C.valOk == null) C.valOk = new Set(Array.isArray(C.e4.valOk) ? C.e4.valOk : []); // seções da Validação já salvas completas (ordem obrigatória do vendedor)
+    const lib = liberadas();
+    const nav = (id, t, ic) => { const tr = lib && ORDEM_IDS.has(id) && !lib.has(id); return `<button type="button" class="dgnav${tr ? ' pttrava' : ''}" data-pt="${id}" aria-selected="false"${tr ? ' aria-disabled="true" title="Salve a seção anterior completa para liberar esta"' : ''}>${ICO(ic || t)}<span>${esc(t)}</span>${tr ? LOCK : ''}${M[id] || ''}</button>`; };
     const g = t => `<span class="ptnote" style="padding:10px 14px 2px;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600">${t}</span>`;
     body.innerHTML = `<div class="dgwrap" id="ptWrap">
       <nav class="dgmenu" aria-label="Seções do Pré TASK">${g('Validação')}${nav('status', 'Status e datas', 'status')}${nav('base', 'Implantação', 'posto')}${secs2Comp().map((sc, i) => destinoComp(sc) !== 'proprio' ? '' : nav('e2c' + i, tituloComp(sc.titulo), 'contato')).join('')}${ps.map((s, i) => setorSec(ps, i) === 'proprio' && ehSecVal(s) ? nav('p' + i, s.titulo, s.titulo) : '').join('')}
@@ -929,16 +934,51 @@
     corpo.addEventListener('input', () => conferirFinal()); corpo.addEventListener('change', () => conferirFinal());
     conferirFinal(true);
     body.querySelector('.dgmenu').addEventListener('click', ev => { const b = ev.target.closest('[data-pt]'); if (b) mostrar(b.dataset.pt); });
-    mostrar(C.aba || 'status');
+    mostrar(C.aba || primeiraAberta() || 'status');
     ligarBase();
     destacarFaltas();
   }
+  /* ---------- Ordem obrigatória da Validação (vendedor) ---------- */
+  // Quem preenche pela proposta (vendedor, sem perfil ADM) só abre a próxima seção da Validação depois de salvar a anterior
+  // com os obrigatórios preenchidos. Seção já salva continua aberta para editar. ADM, equipe do TASK e cadastro direto: livres.
+  // As seções salvas ficam em etapa4/dados.valOk. "Dos passos anteriores" e os Parâmetros fora da Validação não entram na ordem.
+  const LOCK = '<svg class="pttrv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  let ORDEM_IDS = new Set();
+  function ordemVal() {
+    const ps = secoesParam(C.cfg4), ids = ['status', 'base'];
+    if (C.e2) secs2Comp().forEach((sc, i) => { if (destinoComp(sc) === 'proprio') ids.push('e2c' + i); }); // sem o Pré-Contrato do cliente não dá para preencher: fica fora da ordem
+    ps.forEach((s, i) => { if (setorSec(ps, i) === 'proprio' && ehSecVal(s)) ids.push('p' + i); });
+    ORDEM_IDS = new Set(ids); return ids;
+  }
+  const ehAdm = pf => !!pf && (pf.papel === 'adm' || (Array.isArray(pf.papeis) && pf.papeis.includes('adm')));
+  const travaOrdem = () => !!C && C.origem === 'proposta' && !C.direto && !ehAdm(C.perfil) && !(C.e4 && C.e4.pre && !C.e4.parcial);
+  // null = sem trava; senão, as seções abertas: as já salvas + a primeira ainda não salva
+  function liberadas() {
+    const ids = ordemVal(); if (!travaOrdem()) return null;
+    const ok = C.valOk || new Set(), lib = new Set(ids.filter(id => ok.has(id))), prox = ids.find(id => !ok.has(id));
+    if (prox) lib.add(prox); return lib;
+  }
+  function primeiraAberta() { const lib = liberadas(); if (!lib) return null; return ordemVal().find(id => lib.has(id) && !(C.valOk || new Set()).has(id)) || null; }
+  const tituloNav = id => (document.querySelector(`#ptWrap .dgnav[data-pt="${id}"] span`) || {}).textContent || 'a seção anterior';
+  function painelDe(id) { const emb = document.querySelector(`#ptCorpo .ptemb[data-ptp="${id}"]`); return emb ? (emb.parentElement.closest('[data-ptp]') || { dataset: { ptp: 'base' } }).dataset.ptp : id; }
+  const secsComFalta = r => new Set(r.faltas.map(x => x[0]).concat(r.secFalta || []).map(painelDe));
+  // Seções salvas depois deste salvar: em ordem, a partir das já salvas, entram as completas que a pessoa abriu
+  // (sem trava, ou na migração, basta estar completa)
+  function proxValOk(falta, livre) {
+    const ok = new Set(C.valOk || []); livre = livre || !travaOrdem();
+    for (const id of ordemVal()) { if (ok.has(id)) continue; if (falta.has(id) || (!livre && !(C.vistos && C.vistos.has(id)))) break; ok.add(id); }
+    return ok;
+  }
   function mostrar(id) {
-    const emb = document.querySelector(`#ptCorpo .ptemb[data-ptp="${id}"]`);
+    let emb = document.querySelector(`#ptCorpo .ptemb[data-ptp="${id}"]`);
     if (emb) id = (emb.parentElement.closest('[data-ptp]') || { dataset: { ptp: 'base' } }).dataset.ptp;
     // cadastro direto: ao abrir o Pré-Contrato, traz o CNPJ, a razão social e a cidade do posto já informados na Implantação
     // cadastro direto não tem a aba Pré-Contrato (os dados do contrato não se aplicam e não são exigidos)
     if (id === 'e2' && C.direto) id = 'status';
+    // Vendedor: as seções da Validação abrem na ordem, cada uma depois de salva completa a anterior
+    const lib = liberadas();
+    if (lib && ORDEM_IDS.has(id) && !lib.has(id)) { const alvo = primeiraAberta() || 'status'; msg(`Salve "${tituloNav(alvo)}" com os obrigatórios preenchidos para liberar "${tituloNav(id)}".`); id = alvo; emb = null; }
+    if (C.vistos) C.vistos.add(id); else C.vistos = new Set([id]);
     C.aba = id;
     if (emb) setTimeout(() => emb.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
     document.querySelectorAll('#ptWrap .dgnav').forEach(b => b.setAttribute('aria-selected', String(b.dataset.pt === id)));
@@ -1565,8 +1605,8 @@
       const cods = P.filiais.map(f => f.cod); if (new Set(cods).size !== cods.length) faltas.push(['base', 'códigos de filial repetidos']);
     }
     // 2) Pré-Contrato (só o que mudou é gravado)
-    const e2Lido = { valores: {}, legiveis: {} }; let faltaE2 = null, faltaE2c = null;
-    if (C.e2) secs2().forEach(s => { const r = lerCampos(corpo, s.campos.filter(c => !ehComp(c)), 'e2:', C.anx), rc = lerCampos(corpo, s.campos.filter(ehComp), 'e2:', C.anx); [r, rc].forEach(x => { Object.assign(e2Lido.valores, x.valores); Object.assign(e2Lido.legiveis, x.legiveis); }); faltaE2 = faltaE2 || r.falta; faltaE2c = faltaE2c || rc.falta; });
+    const e2Lido = { valores: {}, legiveis: {} }; let faltaE2 = null, faltaE2c = null; const secFalta = []; // todas as seções com obrigatório vazio (para a ordem da Validação)
+    if (C.e2) secs2().forEach(s => { const r = lerCampos(corpo, s.campos.filter(c => !ehComp(c)), 'e2:', C.anx), rc = lerCampos(corpo, s.campos.filter(ehComp), 'e2:', C.anx); [r, rc].forEach(x => { Object.assign(e2Lido.valores, x.valores); Object.assign(e2Lido.legiveis, x.legiveis); }); faltaE2 = faltaE2 || r.falta; faltaE2c = faltaE2c || rc.falta; const pr = rc.falta && rc.falta.closest('[data-ptp]'); if (pr) secFalta.push(pr.dataset.ptp); });
     const fE2 = faltaE2 ? [['e2', 'campos obrigatórios do Pré-Contrato']] : [], pnC = faltaE2c && faltaE2c.closest('[data-ptp]'), fE2c = faltaE2c ? [[pnC ? pnC.dataset.ptp : 'e2c0', 'campos obrigatórios de ' + (pnC ? (pnC.querySelector('h4') || {}).firstChild?.textContent || 'Dados complementares' : 'Dados complementares')]] : [];
     faltas.push(...(C.direto ? fE2.concat(fE2c) : fE2c.concat(fE2))); // na ordem do menu
     // 3) Parâmetros Pré TASK (por filial quando for Central)
@@ -1579,6 +1619,7 @@
         const pref = j == null ? '' : 'f' + j + '__', cod = j == null ? '' : P.filiais[j].cod;
         const r = lerCampos(corpo, s.campos, pref, C.anx, cod ? l => cod + ' - ' + l : null);
         if (r.falta && !faltaP) { faltaP = r.falta; abaP = { aba: 'p' + i, fi: j }; }
+        if (r.falta) secFalta.push('p' + i);
         Object.assign(valores, r.valores); Object.assign(campos, r.legiveis);
         if (j != null) Object.entries(r.legiveis).forEach(([k, x]) => { dadosFil[j][k.replace(cod + ' - ', '')] = x; });
         // anexos novos com o nome padrão
@@ -1589,7 +1630,7 @@
     blocosBase().forEach(b => { const rb = lerCampos(corpo, b.campos, '', C.anx); Object.assign(valores, rb.valores); Object.assign(campos, rb.legiveis); if (rb.falta) faltas.push(['base', 'campos de ' + b.titulo]);
       // anexos dos blocos da aba (ex.: arquivos da conversão quando o sistema legado é Outros), com o nome original
       b.campos.forEach(c => { if (c.tipo !== 'anexo' || rb.valores[c.k] === undefined) return; const st = C.anx[c.k]; if (!st) return; valores[c.k] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: c.label, nome: f.name })); }); });
-    return { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP };
+    return { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP, secFalta };
     } finally { SILENCIO = false; }
   }
   // Leva o cursor ao primeiro campo obrigatório vazio da tela aberta, pisca o destaque e escreve embaixo dele o que falta
@@ -1622,7 +1663,7 @@
   async function salvar(parcial) {
     if (!C || !C.p) return;
     const bt = document.getElementById(parcial ? 'ptParcial' : 'ptSalvar');
-    const { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP } = validar(!parcial);
+    const vres = validar(!parcial), { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP } = vres;
     if (!parcial && faltas.length) {
       const [aba] = faltas[0]; mostrar(aba); validar(true); // marca de novo (abrir o Pré-Contrato pode redesenhar a tela)
       if (abaP && aba === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${aba}"] [data-ptfi="${abaP.fi}"]`)?.click();
@@ -1648,11 +1689,11 @@
       // Salvar parcial com obrigatório vazio: guarda assim mesmo, mas mostra o que falta e leva até o campo
       // (de preferência um da tela aberta; senão, o primeiro que falta). Mesmo destaque do salvar final.
     const avisarFaltas = () => {
-      const painelDe = id => { const emb = document.querySelector(`#ptCorpo .ptemb[data-ptp="${id}"]`); return emb ? (emb.parentElement.closest('[data-ptp]') || { dataset: { ptp: 'base' } }).dataset.ptp : id; };
-      const alvo = faltas.find(x => painelDe(x[0]) === C.aba) || faltas[0];
+      const lib = liberadas(), abertas = lib ? faltas.filter(x => lib.has(painelDe(x[0])) || !ORDEM_IDS.has(painelDe(x[0]))) : faltas; // com a ordem obrigatória, só aponta para seção aberta
+      const alvo = faltas.find(x => painelDe(x[0]) === C.aba) || abertas[0] || faltas[0];
       mostrar(alvo[0]); validar(true);
       if (abaP && alvo[0] === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${alvo[0]}"] [data-ptfi="${abaP.fi}"]`)?.click();
-      msg((C.direto ? 'Salvo parcial (o card já está no TASK como "Em preparação"). ' : 'Salvo parcial. ') + faltaTxt(faltas) + ' Preencha para usar o salvar final.'); irParaFalta(alvo[1]);
+      msg((C.direto ? 'Salvo parcial (o card já está no TASK como "Em preparação"). ' : 'Salvo parcial. ') + faltaTxt(faltas) + (lib && painelDe(alvo[0]) === primeiraAberta() ? ' Preencha os obrigatórios desta seção e salve para liberar a próxima.' : ' Preencha para usar o salvar final.')); irParaFalta(alvo[1]);
     };
     bt.disabled = true; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = true; }); msg(parcial ? 'Salvando parcial…' : 'Salvando…');
     try {
@@ -1671,7 +1712,8 @@
         // Conversão de Dados logo abaixo da Base, antes do Posto simples / Central (mesma ordem do formulário)
         .concat(blocosBase().map(b => ({ titulo: b.titulo, labels: b.campos.flatMap(c => [c.label, c.label + ' - ' + (c.detalhe || '')]) })))
         .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })));
-      const doc = { pre, parcial: !!parcial, valores, campos: { ...cab, ...campos }, secoes, em: F.serverTimestamp(), por, porUid: perfil.uid, porEmail: perfil.email || '' };
+      const libAntes = liberadas(), valOk = proxValOk(secsComFalta(vres));
+      const doc = { pre, parcial: !!parcial, valores, campos: { ...cab, ...campos }, secoes, valOk: [...valOk], em: F.serverTimestamp(), por, porUid: perfil.uid, porEmail: perfil.email || '' };
       if (C.direto) { await salvarDireto(doc, pre, e2Lido, parcial, por); if (parcial && faltas.length) avisarFaltas(); return; }
       await F.setDoc(F.doc(db, 'propostas', pid, 'etapa4', 'dados'), doc);
       // Pré-Contrato alterado: corrige o original e registra quem alterou
@@ -1705,12 +1747,15 @@
       if (parcial && (C.task || C.podeTask)) {
         try { const ref = F.doc(db, 'tasks', (C.task && C.task.id) || pid), ex = await F.getDoc(ref); if (ex.exists() && !ex.data().removido && ex.data().preOk !== false) await F.updateDoc(ref, { preOk: false }); } catch (e) { console.warn('Pré TASK: card do TASK', e); }
       }
-      C.e4 = { ...doc, em: { toDate: () => new Date() } };
+      C.e4 = { ...doc, em: { toDate: () => new Date() } }; C.valOk = valOk;
       const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : '.');
       if (C.aoSalvar && !parcial) C.aoSalvar(pre, txtOk);
       // "Salvar e enviar ao TASK" (aberto pela proposta): salvou, fecha a tela; o aviso aparece na lista de propostas
       if (!parcial && C.origem === 'proposta') { const dd = document.getElementById('ptDlg'); if (dd && dd.open) dd.close(); return; }
       colherCampos(); desenhar();
+      // Ordem obrigatória: a seção aberta ficou completa e liberou a próxima, então já leva para ela
+      const novas = libAntes ? [...(liberadas() || [])].filter(id => !libAntes.has(id)) : [];
+      if (parcial && novas.length) { mostrar(novas[0]); msg(`Salvo. "${tituloNav(novas[0])}" foi liberada.`); return; }
       if (parcial && faltas.length) { avisarFaltas(); return; }
       msg(parcial ? 'Salvo parcial. Quando tudo estiver preenchido, use o salvar final.' : txtOk);
     } catch (err) { msg('Não foi possível salvar (' + (err.code || err.message) + ').'); }
