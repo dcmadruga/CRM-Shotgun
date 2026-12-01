@@ -417,7 +417,8 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .tke.none{color:var(--muted)}
 .tkver{margin-top:4px;font-size:11.5px;padding:3px 8px;border-radius:6px;border-color:currentColor;color:inherit;background:var(--surface)}
 .tkprog{height:6px;background:var(--bg);border-radius:99px;overflow:hidden}
-.tkprog span{display:block;height:100%;background:var(--accent)}
+.tkprog{display:flex}.tkprog span{display:block;height:100%;background:var(--accent)}.tkprog span.ne,.tkmod i b.ne,.mdtopcab i b.ne{background:#b7791f}.mdtopcab i{display:flex}
+.mdnetxt{color:#c98a2a;font-weight:600;font-size:12px}.tkmod em{white-space:nowrap}.mdn.ne{color:#b7791f;border-color:#b7791f}
 .tkprogtxt{font-size:12px;color:var(--muted)}
 .tkacts{display:flex;gap:8px;flex-wrap:wrap}
 .tkcard .tkacts button{flex:1;border-radius:8px;padding:10px}
@@ -470,6 +471,9 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .mdtopcab .mdtopn.ok{color:var(--ok-text,var(--sg-sucesso))}
 .mdtopcab i{flex:1 1 60px;max-width:140px;height:4px;border-radius:999px;background:var(--line);overflow:hidden;display:block}.mdtopcab i b{display:block;height:100%;background:var(--accent);border-radius:999px}
 .mdtopcab .mdtodos{margin-left:auto;min-height:0;padding:2px 12px;font-size:12px;font-weight:600;border-radius:999px;border:1px solid var(--accent);background:transparent;color:var(--accent-text);cursor:pointer}.mdtopcab .mdtodos:hover{background:var(--accent);color:var(--accent-fg)}
+.mdtopcab .mdtodos:disabled{opacity:.45;cursor:not-allowed;background:transparent;color:var(--muted);border-color:var(--line)}
+.mdtopfim{margin-left:auto;font-size:12px;font-weight:600;padding:2px 12px;border-radius:999px;background:color-mix(in srgb,#2f8f57 18%,transparent);color:var(--ok-text,#2f8f57)}
+.mdtopfalta{font-size:12px;color:var(--muted);margin:-2px 0 6px 11px}
 .mdtopcab::before{content:"";width:3px;height:16px;border-radius:2px;background:var(--accent);transform:skewX(-25deg)}
 .mdtopg .mdproc{padding-left:11px}.mdtopg .mdproc:last-child{border-bottom:0}
 /* Não executado: motivo obrigatório */
