@@ -110,9 +110,9 @@ function minhasTarefas() {
   return `<div class="mtwrap"><div class="mttopo">${sel}<span class="hint">${itens.length} processo${itens.length === 1 ? '' : 's'} pendente${itens.length === 1 ? '' : 's'}${nAtr ? ` · <b style="color:var(--danger)">${nAtr} atrasado${nAtr === 1 ? '' : 's'}</b>` : ''}</span></div>
     ${(() => {
       // Fila do setor: separada em grupos, na ordem em que a equipe deve olhar
-      const it = x => { const atr = x.pz && x.pz < hj; return `<button type="button" class="mtit${atr ? ' atr' : ''}${x.st === 'pa' ? ' pa' : x.st === 'an' || x.st === 'in' ? ' an' : ''}" data-mtid="${esc(x.t.id)}" data-mtmod="${esc(x.m.id)}"><span class="t">${esc(x.p.t)}</span><span class="st">${esc(PST[x.st] || '')}</span><span class="s">${esc(x.t.apelido || x.t.razao || '')} · ${esc(x.m.titulo)}${window.topicoDe && window.topicoDe(x.m, x.p) ? ' › ' + esc(window.topicoDe(x.m, x.p)) : ''}${x.pd ? ' · pendência com ' + esc(x.pd.com || 'equipe') + ': ' + esc(x.pd.txt) : x.st === 'pa' && x.s.motivo ? ' · ' + esc(x.s.motivo) : ''}</span><span class="pz">${x.pz ? (atr ? 'atrasado · ' : 'prazo ') + fmtD(x.pz) : 'sem prazo'}</span></button>`; };
+      const it = x => { const atr = x.pz && x.pz < hj; return `<button type="button" class="mtit${atr ? ' atr' : ''}${x.st === 'pa' || x.st === 'ne' ? ' pa' : x.st === 'in' ? ' an' : ''}" data-mtid="${esc(x.t.id)}" data-mtmod="${esc(x.m.id)}"><span class="t">${esc(x.p.t)}</span><span class="st">${esc(PST[x.st] || '')}</span><span class="s">${esc(x.t.apelido || x.t.razao || '')} · ${esc(x.m.titulo)}${window.topicoDe && window.topicoDe(x.m, x.p) ? ' › ' + esc(window.topicoDe(x.m, x.p)) : ''}${x.pd ? ' · pendência com ' + esc(x.pd.com || 'equipe') + ': ' + esc(x.pd.txt) : x.st === 'pa' && x.s.motivo ? ' · ' + esc(x.s.motivo) : ''}</span><span class="pz">${x.pz ? (atr ? 'atrasado · ' : 'prazo ') + fmtD(x.pz) : 'sem prazo'}</span></button>`; };
       itens.forEach(x => { x.lib = liberacao(x.t, x.m).ok; x.pd = pendsDe(x.t, x.m.id).find(q => q.st !== 're' && (q.pid === x.p.id || !q.pid)) || null; });
-      const G = [['Com pendência', x => x.lib && (x.st === 'pa' || x.pd)], ['Atrasados', x => x.lib && x.pz && x.pz < hj], ['Em andamento', x => x.lib && (x.st === 'an' || x.st === 'in')], ['Liberados, a iniciar', x => x.lib && x.st === 'ni'], ['Aguardando liberação', x => !x.lib]];
+      const G = [['Com pendência', x => x.lib && (x.st === 'pa' || x.st === 'ne' || x.pd)], ['Atrasados', x => x.lib && x.pz && x.pz < hj], ['Em andamento', x => x.lib && (x.st === 'an' || x.st === 'in')], ['Liberados, a iniciar', x => x.lib && x.st === 'ni'], ['Aguardando liberação', x => !x.lib]];
       const usados = new Set();
       const html = G.map(([nome, f]) => { const ls = itens.filter(x => !usados.has(x) && f(x)); ls.forEach(x => usados.add(x)); return ls.length ? `<div class="mtgrupo${nome === 'Aguardando liberação' ? ' ag' : ''}"><h4>${nome}<i>${ls.length}</i></h4><div class="mtlista">${ls.map(it).join('')}</div></div>` : ''; }).join('');
       return html || '<p class="hint">Nenhum processo pendente para este setor.</p>';
@@ -185,8 +185,9 @@ function cartao(t) {
 }
 
 /* ---------- Módulos: andamento por processo ---------- */
-const PST = window.PROC_STATUS || { ni: 'Não iniciado', in: 'Iniciado', an: 'Em andamento', pa: 'Parado', fi: 'Finalizado' };
-const procDe = (t, mid, pid) => ((((t.mods || {})[mid] || {}).proc || {})[pid]) || null;
+const PST = window.PROC_STATUS || { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não executado', pa: 'Parado', fi: 'Finalizado' };
+// "Em andamento" (an) saiu na 1.12.10: o que estava gravado assim aparece (e conta) como Iniciado, sem regravar o card
+const procDe = (t, mid, pid) => { const s = ((((t.mods || {})[mid] || {}).proc || {})[pid]) || null; return s && s.st === 'an' ? { ...s, st: 'in' } : s; };
 const filhosDe = m => [m, ...(MODS.secoes || []).filter(x => x.pai === m.id)];
 function contaMod(t, lista) { let f = 0, an = 0, tot = 0; const pa = []; lista.forEach(m => (m.processos || []).forEach(p => { tot++; const s = procDe(t, m.id, p.id); if (s && s.st === 'fi') f++; if (s && (s.st === 'in' || s.st === 'an')) an++; if (s && s.st === 'pa') pa.push(m.titulo + ': ' + p.t); })); return { f, an, tot, pa }; }
 const contaProcs = (t, m, L) => { let f = 0, tot = 0; L.forEach(p => { tot++; const s = procDe(t, m.id, p.id); if (s && s.st === 'fi') f++; }); return { f, tot }; };
@@ -263,15 +264,74 @@ let pedeLink = null; // { id, mid, pid, todos? } enquanto o usuário informa o l
 // "Finalizar todos": marca Finalizado os processos do módulo que ainda não estão. "Criar a base" leva o link junto (url).
 // top: id do tópico para finalizar só os processos dele (undefined = o módulo inteiro; '' = os sem tópico, "Geral")
 const procsDoTopico = (m, top) => top === undefined || top === null ? (m.processos || []) : ((window.procGrupos ? window.procGrupos(m) : []).find(g => g.id === top) || { procs: [] }).procs;
+/* ---------- Foto ao finalizar ----------
+   Processo com "Exigir foto ao finalizar" (p.foto nos Parâmetros Módulos TASK) só vai para Finalizado com uma foto.
+   A foto é reduzida (JPEG, lado maior 1600 px) e gravada como anexo do card: tasks/{id}/anexos/{aid} (+ partes, mesmo formato
+   dos anexos do cadastro direto e com a mesma regra). O processo guarda a referência em proc[pid].foto = { aid, nome, por, em }.
+   "Finalizar todos" e "Finalizar tópico" pulam os processos que exigem foto e ainda não têm. */
+const exigeFoto = p => !!(p && p.foto);
+const semFoto = (t, mid, p) => exigeFoto(p) && !((procDe(t, mid, p.id) || {}).foto || {}).aid;
+let pedeNe = null; // { id, mid, pid } enquanto a pessoa escreve o motivo do Não executado
+let pedeFoto = null; // { id, mid, pid } quando a pessoa tocou em Finalizado e falta a foto
+const fotoCache = {}; // aid -> data URL
+function reduzirFoto(file) {
+  return new Promise((ok, err) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const M = 1600, k = Math.min(1, M / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      const du = c.toDataURL('image/jpeg', 0.8); ok({ du, b64: du.split(',')[1] || '', w, h }); };
+    img.onerror = () => { URL.revokeObjectURL(url); err(new Error('imagem')); };
+    img.src = url;
+  });
+}
+async function enviarFotoProc(id, mid, pid, file, finalizar) {
+  const t = tasks.find(x => x.id === id), m = (MODS.secoes || []).find(x => x.id === mid), p = m && (m.processos || []).find(x => x.id === pid);
+  if (!t || !p) return;
+  if (!podeEditar(t, m)) { dmsg('Só o setor responsável altera este módulo, depois de liberado.'); return; }
+  if (!file || !/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name || '')) { dmsg('Escolha uma imagem (foto).'); return; }
+  dmsg('Enviando a foto…');
+  let r; try { r = await reduzirFoto(file); } catch (e) { dmsg('Não foi possível abrir esta imagem. Tente outra foto (JPG ou PNG).'); return; }
+  const quem = quemSou(), agora = Date.now(), nome = 'foto-' + (m.titulo || mid).replace(/[^\wÀ-ÿ]+/g, '-') + '-' + (p.t || pid).replace(/[^\wÀ-ÿ]+/g, '-').slice(0, 40) + '-' + new Date(agora).toISOString().slice(0, 10) + '.jpg';
+  try {
+    const ref = F.doc(F.collection(db, 'tasks', id, 'anexos')), PART = 700000, partes = Math.max(1, Math.ceil(r.b64.length / PART));
+    for (let i = 0; i < partes; i++) await F.setDoc(F.doc(db, 'tasks', id, 'anexos', ref.id, 'partes', String(i).padStart(3, '0')), { d: r.b64.slice(i * PART, (i + 1) * PART) });
+    await F.setDoc(ref, { nome, orig: file.name || nome, tipo: 'image/jpeg', tamanho: Math.round(r.b64.length * 3 / 4), campo: 'Foto do processo: ' + (m.titulo || '') + ' › ' + (p.t || ''), mid, pid, partes, etapa: 'modulo', em: F.serverTimestamp(), por: quem });
+    fotoCache[ref.id] = r.du;
+    const foto = { aid: ref.id, nome, por: quem, em: agora, w: r.w, h: r.h }, fim = finalizar && !exigeLink(m, p);
+    pedeFoto = null;
+    const ok = await salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.proc = x.proc || {}; const ant = x.proc[pid] || {};
+      x.proc[pid] = fim && ant.st !== 'fi' ? { st: 'fi', por: quem, em: agora, desde: agora, motivo: '', foto } : { ...ant, foto }; },
+      mid, (fim ? 'finalizou "' + p.t + '" com foto.' : 'anexou foto em "' + p.t + '".'));
+    if (ok) { dmsg(fim ? 'Foto anexada e processo finalizado.' : 'Foto anexada.'); if (finalizar && exigeLink(m, p)) { pedeLink = { id, mid, pid }; formMods(id, mid); dmsg('Foto anexada. Agora informe o link da base para finalizar.'); } }
+  } catch (e) { dmsg('Não foi possível enviar a foto (' + (e.code || e.message || 'erro') + ').'); }
+}
+async function fotoDe(id, aid) {
+  if (fotoCache[aid]) return fotoCache[aid];
+  const ps = await F.getDocs(F.collection(db, 'tasks', id, 'anexos', aid, 'partes'));
+  const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('');
+  return (fotoCache[aid] = b64 ? 'data:image/jpeg;base64,' + b64 : '');
+}
+function carregarFotos(id) { document.querySelectorAll('#tkMods img[data-fotoaid]').forEach(im => { if (im.src) return; fotoDe(id, im.dataset.fotoaid).then(u => { if (u) im.src = u; else im.closest('.mdfoto')?.classList.add('erro'); }).catch(() => im.closest('.mdfoto')?.classList.add('erro')); }); }
+function verFoto(id, aid, legenda) {
+  const d = dlg(), ov = document.createElement('div'); ov.className = 'mdfotover'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Foto do processo');
+  ov.innerHTML = `<div class="mdfotobar"><span>${esc(legenda || '')}</span><button type="button" data-fotofechar="1" aria-label="Fechar foto">✕</button></div><img alt="Foto do processo">`;
+  d.appendChild(ov); fotoDe(id, aid).then(u => { ov.querySelector('img').src = u; });
+  const fechar = () => { ov.remove(); document.removeEventListener('keydown', tecla, true); };
+  const tecla = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } };
+  document.addEventListener('keydown', tecla, true);
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-fotofechar]')) fechar(); });
+  ov.querySelector('button').focus();
+}
 function finalizarTodos(id, mid, url, top) {
   const m0 = (MODS.secoes || []).find(x => x.id === mid), quem = perfil.nome || perfil.email, agora = Date.now(), cl = campoLinkBase();
-  const m = { ...m0, processos: procsDoTopico(m0, top) }, nomeTop = top == null ? '' : top ? window.topicoDe(m0, m.processos[0]) : 'Geral';
+  const t0 = tasks.find(x => x.id === id) || {}, pulados = procsDoTopico(m0, top).filter(p => semFoto(t0, mid, p));
+  const m = { ...m0, processos: procsDoTopico(m0, top).filter(p => !pulados.includes(p)) }, nomeTop = top == null ? '' : top ? window.topicoDe(m0, m.processos[0]) : 'Geral';
   return salvarMods(id, mods => {
     const x = mods[mid] = mods[mid] || {}; x.proc = x.proc || {}; let lk = false;
-    (m.processos || []).forEach(p => { const ant = x.proc[p.id] || {}; if (ant.st === 'fi') return; const exige = exigeLink(m, p); if (exige) lk = true; x.proc[p.id] = { st: 'fi', por: quem, em: agora, desde: agora, motivo: '', ...(exige ? { link: url } : {}) }; });
+    (m.processos || []).forEach(p => { const ant = x.proc[p.id] || {}; if (ant.st === 'fi') return; const exige = exigeLink(m, p); if (exige) lk = true; x.proc[p.id] = { st: 'fi', por: quem, em: agora, desde: agora, motivo: '', ...(ant.foto ? { foto: ant.foto } : {}), ...(exige ? { link: url } : {}) }; });
     if (lk && url) { const y = mods[cl.mid] = mods[cl.mid] || {}; y.dados = { ...(y.dados || {}), [cl.k]: url, [cl.lib]: 'Sim' }; }
     pedeLink = null;
-  }, mid, (nomeTop ? 'finalizou todos os processos do tópico "' + nomeTop + '"' : 'finalizou todos os processos do módulo') + (url ? ' (link da base: ' + url + ')' : '') + '.').then(ok => { if (ok) dmsg(nomeTop ? 'Todos os processos de "' + nomeTop + '" foram finalizados.' : 'Todos os processos deste módulo foram finalizados.'); return ok; });
+  }, mid, (nomeTop ? 'finalizou todos os processos do tópico "' + nomeTop + '"' : 'finalizou todos os processos do módulo') + (url ? ' (link da base: ' + url + ')' : '') + '.').then(ok => { if (ok) dmsg(nomeTop ? 'Todos os processos de "' + nomeTop + '" foram finalizados.' : 'Todos os processos deste módulo foram finalizados.'); if (ok && pulados.length) dmsg((nomeTop ? 'Processos de "' + nomeTop + '" finalizados' : 'Processos do módulo finalizados') + ', menos ' + (pulados.length > 1 ? 'os que exigem foto: ' : 'o que exige foto: ') + pulados.map(p => '"' + p.t + '"').join(', ') + '. Anexe a foto em cada um para finalizar.'); return ok; });
 }
 const prazoDe = (t, p) => { if (p.prazo === '' || p.prazo == null || !t.dataBase) return ''; const dt = new Date(t.dataBase + 'T12:00:00'); dt.setDate(dt.getDate() + (+p.prazo || 0)); return dt.toISOString().slice(0, 10); };
 // Lista de módulos do card: escondida por padrão, abre no botão Mostrar (o estado fica só nesta tela)
@@ -313,17 +373,27 @@ function diarioHtml(t, m) {
   </div></div>`;
 }
 const diarioTudo = {};
+function fotoHtml(t, m, p, s, st, pode) {
+  if (!exigeFoto(p) && !(s && s.foto && s.foto.aid)) return '';
+  const f = s && s.foto && s.foto.aid ? s.foto : null, pede = pedeFoto && pedeFoto.id === t.id && pedeFoto.mid === m.id && pedeFoto.pid === p.id;
+  const ins = (rot, cap, prim) => `<label class="mdfotobt${prim ? ' primary' : ''}">${ICO_CAM}<span>${rot}</span><input type="file" accept="image/*"${cap ? ' capture="environment"' : ''} data-fotoin="${esc(p.id)}"${pede ? ' data-fotofim="1"' : ''} hidden></label>`;
+  if (f) return `<div class="mdfotook"><button type="button" class="mdfoto" data-fotover="${esc(f.aid)}" data-fotoleg="${esc(p.t + ' · foto de ' + (f.por || '') + ' em ' + fmtQ(f.em))}" aria-label="Ver foto de ${esc(p.t)}"><img data-fotoaid="${esc(f.aid)}" alt=""></button><div><b>Foto anexada</b><small>${esc([f.por, fmtQ(f.em)].filter(Boolean).join(' · '))}</small>${pode ? ins('Trocar foto', false, false) : ''}</div></div>`;
+  if (st === 'fi') return '';
+  if (!pode) return '<div class="mdlkdica">Exige foto para finalizar.</div>';
+  return `<div class="mdfotopede${pede ? ' ativo' : ''}"><span>${pede ? 'Anexe a foto para finalizar este processo.' : 'Exige foto para finalizar.'}</span>${ins(pede ? 'Tirar foto e finalizar' : 'Tirar foto', true, pede)}${ins(pede ? 'Enviar arquivo e finalizar' : 'Enviar arquivo', false, false)}${pede ? '<button type="button" data-fotocanc="1">Cancelar</button>' : ''}</div>`;
+}
+const ICO_CAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   const L = MODS.secoes || [], ordem = []; L.filter(m => !m.pai).forEach(m => { ordem.push(m); L.filter(x => x.pai === m.id).forEach(x => ordem.push(x)); });
-  const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
+  const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (pedeFoto && (pedeFoto.id !== id || !m || pedeFoto.mid !== m.id)) pedeFoto = null; if (pedeNe && (pedeNe.id !== id || !m || pedeNe.mid !== m.id)) pedeNe = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
   const d = dlg(), top = d.open ? d.scrollTop : 0;
   const nav = x => { const c = contaMod(t, [x]), e = x.pai ? null : estadoMod(t, x); return `<button type="button" class="dgnav${x.pai ? ' sub' : ''}" data-md="${esc(x.id)}" aria-selected="${x.id === m.id}">${iconeDe(x.titulo)}<span>${esc(x.titulo)}${e ? `<em class="mdest ${e.k}">${esc(e.txt)}</em>` : ''}</span><small class="mdn${c.pa.length ? ' pa' : c.tot && c.f === c.tot ? ' ok' : ''}">${c.f}/${c.tot}</small></button>`; };
   const c = contaMod(t, [m]), pct = c.tot ? Math.round(c.f * 100 / c.tot) : 0, dados = ((t.mods || {})[m.id] || {}).dados || {};
   const fmtDia = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '';
   const prazo = p => { const d = prazoDe(t, p); return d ? 'prazo ' + fmtD(d) : ''; };
-  const pode = podeEditar(t, m), lib = liberacao(t, m), pend = (m.processos || []).filter(p => { const s = procDe(t, m.id, p.id); return !s || s.st !== 'fi'; }).length;
-  const meta = (p, s) => { const st = s ? s.st : 'ni'; const quem = s && s.por ? ' · ' + s.por : ''; const txt = st === 'fi' ? `Finalizado em ${fmtDia(s.em)}${quem}` : st === 'pa' ? `Parado desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'an' ? `Em andamento desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'in' ? `Iniciado em ${fmtDia(s.desde || s.em)}${quem}` : 'Não iniciado'; return [txt, p.resp ? 'resp.: ' + p.resp : '', prazo(p)].filter(Boolean).join(' · '); };
+  const pode = podeEditar(t, m), lib = liberacao(t, m), pend = (m.processos || []).filter(p => { const s = procDe(t, m.id, p.id); return (!s || s.st !== 'fi') && !semFoto(t, m.id, p); }).length;
+  const meta = (p, s) => { const st = s ? s.st : 'ni'; const quem = s && s.por ? ' · ' + s.por : ''; const txt = st === 'fi' ? `Finalizado em ${fmtDia(s.em)}${quem}` : st === 'pa' ? `Parado desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'ne' ? `Não executado em ${fmtDia(s.desde || s.em)}${quem}` : st === 'in' ? `Iniciado em ${fmtDia(s.desde || s.em)}${quem}` : 'Não iniciado'; return [txt, p.resp ? 'resp.: ' + p.resp : '', prazo(p)].filter(Boolean).join(' · '); };
   window.PtCampos && window.PtCampos.estilos();
   abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(m.id)}">
     <nav class="dgmenu" aria-label="Módulos">${ordem.map(nav).join('')}</nav>
@@ -334,8 +404,8 @@ function formMods(id, mid) {
       ${libHtml(t, m, lib)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${(m.campos || []).filter(x => x.show !== false).length ? `<div class="ptsec"><h5>Dados</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml((m.campos || []).filter(x => x.show !== false), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
-      <div class="ptsec"><h5>Processos${pode && pend > 1 && !(pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id) ? `<button type="button" class="mdtodos" data-mdtodos="1" title="Marcar como Finalizado os ${pend} processos que ainda não foram finalizados">Finalizar todos</button>` : ''}</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}</div>
-        <div class="ptseg ps" role="group" aria-label="Status de ${esc(p.t)}">${Object.entries(PST).map(([k, n]) => `<button type="button" data-pst="${k}" data-pid="${esc(p.id)}" aria-pressed="${st === k}"${pode ? '' : ' disabled'}>${n}</button>`).join('')}</div></div>`; }; const G = window.procGrupos ? window.procGrupos(m) : [{ id: '', t: '', procs: m.processos || [] }]; if (G.length === 1 && !G[0].t) return G[0].procs.map(linha).join(''); return G.map(g => { const cg = contaProcs(t, m, g.procs), pg = g.procs.length - cg.f, pctg = cg.tot ? cg.f * 100 / cg.tot : 0, pedeG = pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.top === g.id; return `<div class="mdtopg" data-top="${esc(g.id)}"><div class="mdtopcab"><b>${esc(g.t)}</b><i aria-hidden="true"><b style="width:${pctg}%"></b></i><span class="mdtopn${cg.tot && cg.f === cg.tot ? ' ok' : ''}" title="${cg.f} de ${cg.tot} processos finalizados neste tópico">${cg.f}/${cg.tot}</span>${pode && pg > 1 && !pedeG ? `<button type="button" class="mdtodos" data-mdtodos="1" data-top="${esc(g.id)}" title="Marcar como Finalizado os ${pg} processos de ${esc(g.t)} que ainda não foram finalizados">Finalizar tópico</button>` : ''}</div>${g.procs.map(linha).join('') || '<p class="hint">Nenhum processo neste tópico.</p>'}</div>`; }).join(''); })() || '<p class="hint">Nenhum processo neste módulo.</p>'}</div></div>
+      <div class="ptsec"><h5>Processos${pode && pend > 1 && !(pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id) ? `<button type="button" class="mdtodos" data-mdtodos="1" title="Marcar como Finalizado os ${pend} processos que ainda não foram finalizados">Finalizar todos</button>` : ''}</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Motivo de não executado" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Motivo de não executado" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não executado</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}</div>
+        <div class="ptseg ps" role="group" aria-label="Status de ${esc(p.t)}">${Object.entries(PST).map(([k, n]) => `<button type="button" data-pst="${k}" data-pid="${esc(p.id)}" aria-pressed="${st === k}"${pode ? '' : ' disabled'}>${n}</button>`).join('')}</div></div>`; }; const G = window.procGrupos ? window.procGrupos(m) : [{ id: '', t: '', procs: m.processos || [] }]; if (G.length === 1 && !G[0].t) return G[0].procs.map(linha).join(''); return G.map(g => { const cg = contaProcs(t, m, g.procs), pg = g.procs.filter(p => (procDe(t, m.id, p.id) || {}).st !== 'fi' && !semFoto(t, m.id, p)).length, pctg = cg.tot ? cg.f * 100 / cg.tot : 0, pedeG = pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.top === g.id; return `<div class="mdtopg" data-top="${esc(g.id)}"><div class="mdtopcab"><b>${esc(g.t)}</b><i aria-hidden="true"><b style="width:${pctg}%"></b></i><span class="mdtopn${cg.tot && cg.f === cg.tot ? ' ok' : ''}" title="${cg.f} de ${cg.tot} processos finalizados neste tópico">${cg.f}/${cg.tot}</span>${pode && pg > 1 && !pedeG ? `<button type="button" class="mdtodos" data-mdtodos="1" data-top="${esc(g.id)}" title="Marcar como Finalizado os ${pg} processos de ${esc(g.t)} que ainda não foram finalizados">Finalizar tópico</button>` : ''}</div>${g.procs.map(linha).join('') || '<p class="hint">Nenhum processo neste tópico.</p>'}</div>`; }).join(''); })() || '<p class="hint">Nenhum processo neste módulo.</p>'}</div></div>
       ${pendHtml(t, m, pode)}
       ${diarioHtml(t, m)}
     </div></div>`);
@@ -343,7 +413,7 @@ function formMods(id, mid) {
   if (window.PtCampos && $('mdDados')) { window.PtCampos.ligarCampos($('mdDados')); window.PtCampos.sincronizar($('mdDados')); if (!pode) $('mdDados').querySelectorAll('input,select,textarea,button').forEach(x => { x.disabled = true; }); }
   if ($('mdDados')) doPreTask(t, m, dados, $('mdDados'));
   if (!pode) d.querySelectorAll('[data-mot],[data-motok]').forEach(x => { x.disabled = true; });
-  d.scrollTop = top;
+  d.scrollTop = top; carregarFotos(id);
   const li = pedeLink && d.querySelector('[data-lk]'); if (li) { li.focus(); li.select(); }
 }
 // Dados do módulo que ainda estão vazios vêm do que foi preenchido no Pré TASK (e no Pré-Contrato / informações complementares),
@@ -927,10 +997,24 @@ function ligar() {
     const id = $('tkCk').dataset.id, ci = +e.target.closest('[data-ci]').dataset.ci, ok = e.target.checked;
     await salvarChecklists(id, cl => { const it = cl[ci].itens[+ii]; it.ok = ok; it.por = ok ? (perfil.nome || perfil.email) : ''; it.em = ok ? Date.now() : null; });
   });
+  // Foto do processo: câmera (celular) ou arquivo
+  $('tkDlgBody').addEventListener('change', e => { const i = e.target.closest('[data-fotoin]'); if (!i || !$('tkMods')) return; const f = i.files && i.files[0]; i.value = ''; if (f) enviarFotoProc($('tkMods').dataset.id, $('tkMods').dataset.mid, i.dataset.fotoin, f, !!i.dataset.fotofim); });
   $('tkDlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-novo]')) { e.preventDefault(); e.target.closest('.tkck').querySelector('[data-ck=additem]').click(); } });
   $('tkDlgBody').addEventListener('click', async e => {
     const dg = e.target.closest('[data-dg]'); if (dg) return mostrarDg(dg.dataset.dg);
     const md = e.target.closest('[data-md]'); if (md) return formMods($('tkMods').dataset.id, md.dataset.md);
+    if (e.target.closest('[data-necanc]') && $('tkMods')) { pedeNe = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
+    const nok = e.target.closest('[data-neok]');
+    if (nok && $('tkMods')) {
+      const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = nok.dataset.neok, t0 = tasks.find(x => x.id === id) || {}, mm = (MODS.secoes || []).find(x => x.id === mid), pp = mm && (mm.processos || []).find(x => x.id === pid);
+      if (!podeEditar(t0, mm)) { dmsg('Só o setor responsável altera este módulo, depois de liberado.'); return; }
+      const inp = document.querySelector(`[data-nemot="${CSS.escape(pid)}"]`), v = (inp && inp.value || '').trim();
+      if (!v) { dmsg('Escreva o motivo. Sem ele o processo não fica como Não executado.'); if (inp) sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; }
+      pedeNe = null; const quem = quemSou(), agora = Date.now();
+      return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.proc = x.proc || {}; const ant = x.proc[pid] || {}; x.proc[pid] = { st: 'ne', por: quem, em: agora, desde: agora, motivo: v, ...(ant.foto ? { foto: ant.foto } : {}), ...(ant.link ? { link: ant.link } : {}) }; }, mid, `marcou "${pp ? pp.t : pid}" como Não executado. Motivo: ${v}`).then(ok => { if (ok) dmsg('Marcado como Não executado.'); });
+    }
+    const fv = e.target.closest('[data-fotover]'); if (fv && $('tkMods')) return verFoto($('tkMods').dataset.id, fv.dataset.fotover, fv.dataset.fotoleg);
+    if (e.target.closest('[data-fotocanc]') && $('tkMods')) { pedeFoto = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
     const ps = e.target.closest('[data-pst]');
     const tkM = () => tasks.find(x => x.id === $('tkMods').dataset.id) || {}, mdM = () => (MODS.secoes || []).find(x => x.id === $('tkMods').dataset.mid);
     if ((ps || e.target.closest('[data-motok]') || e.target.closest('[data-mdsalvar]') || e.target.closest('[data-pdadd]') || e.target.closest('[data-pdres]')) && $('tkMods') && !podeEditar(tkM(), mdM())) { dmsg(podeMod(mdM()) ? 'Este módulo ainda aguarda liberação.' : 'Só o setor responsável altera este módulo.'); return; }
@@ -951,8 +1035,8 @@ function ligar() {
       const mm = mdM(), pp = p0.pid && (mm.processos || []).find(x => x.id === p0.pid);
       return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.pend = (x.pend || []).map(q => q.id === pdid ? { ...q, st: 're', resEm: Date.now(), resPor: quemSou() } : q);
         const outras = x.pend.some(q => q.st !== 're' && q.pid === p0.pid); const pc = p0.pid && (x.proc || {})[p0.pid];
-        if (pc && pc.st === 'pa' && !outras) x.proc[p0.pid] = { ...pc, st: 'an', por: quemSou(), em: Date.now(), desde: Date.now(), motivo: '' }; },
-        mid, `resolveu a pendência: ${p0.txt}${pp ? '. "' + pp.t + '" voltou para Em andamento' : ''}.`).then(ok => { if (ok) dmsg('Pendência resolvida.'); });
+        if (pc && pc.st === 'pa' && !outras) x.proc[p0.pid] = { ...pc, st: 'in', por: quemSou(), em: Date.now(), desde: Date.now(), motivo: '' }; },
+        mid, `resolveu a pendência: ${p0.txt}${pp ? '. "' + pp.t + '" voltou para Iniciado' : ''}.`).then(ok => { if (ok) dmsg('Pendência resolvida.'); });
     }
     // Diário: anotação livre (qualquer pessoa que abre o TASK)
     if (e.target.closest('[data-hnota]')) { const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, v = $('hNota').value.trim(); if (!v) { $('hNota').focus(); return; } return salvarMods(id, () => {}, mid, 'anotou: ' + v).then(ok => { if (ok) dmsg('Anotado no diário.'); }); }
@@ -960,17 +1044,21 @@ function ligar() {
     if (ps) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = ps.dataset.pid, st = ps.dataset.pst, quem = perfil.nome || perfil.email;
       const mm = (MODS.secoes || []).find(x => x.id === mid), pp = mm && (mm.processos || []).find(x => x.id === pid);
+      if (st === 'ne') { const s0 = procDe(tasks.find(x => x.id === id) || {}, mid, pid); if (s0 && s0.st === 'ne') return; pedeNe = { id, mid, pid }; formMods(id, mid); dmsg('Escreva o motivo para marcar como Não executado.'); const i = document.querySelector(`[data-nemot="${CSS.escape(pid)}"]`); if (i) i.focus(); return; }
+      if (pedeNe && pedeNe.pid === pid) pedeNe = null;
+      if (st === 'fi' && semFoto(tasks.find(x => x.id === id) || {}, mid, pp)) { pedeFoto = { id, mid, pid }; formMods(id, mid); dmsg('Este processo exige foto para finalizar. Tire a foto ou envie um arquivo.'); const b = document.querySelector('.mdfotopede.ativo label'); if (b) b.focus(); return; }
+      if (pedeFoto && pedeFoto.pid === pid) pedeFoto = null;
       if (st === 'fi' && exigeLink(mm, pp)) { const t0 = tasks.find(x => x.id === id), s0 = t0 && procDe(t0, mid, pid); if (s0 && s0.st === 'fi') return; pedeLink = { id, mid, pid }; formMods(id, mid); dmsg('Informe o link da base para finalizar esta etapa.'); return; }
       if (pedeLink && pedeLink.pid === pid) pedeLink = null;
-      return salvarMods(id, mods => { const m = mods[mid] = mods[mid] || {}; m.proc = m.proc || {}; const ant = m.proc[pid] || {}; m.proc[pid] = { st, por: quem, em: Date.now(), desde: ant.st === st ? (ant.desde || ant.em || Date.now()) : Date.now(), motivo: st === 'pa' ? (ant.motivo || '') : '' }; }, mid, `mudou "${pp ? pp.t : pid}" para ${PST[st] || st}.`).then(ok => { if (ok && st === 'pa') { const i = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`); if (i) i.focus(); dmsg('Informe o motivo da parada.'); } });
+      return salvarMods(id, mods => { const m = mods[mid] = mods[mid] || {}; m.proc = m.proc || {}; const ant = m.proc[pid] || {}; m.proc[pid] = { st, por: quem, em: Date.now(), desde: ant.st === st ? (ant.desde || ant.em || Date.now()) : Date.now(), motivo: st === 'pa' ? (ant.motivo || '') : '', ...(ant.foto ? { foto: ant.foto } : {}), ...(ant.link ? { link: ant.link } : {}) }; }, mid, `mudou "${pp ? pp.t : pid}" para ${PST[st] || st}.`).then(ok => { if (ok && st === 'pa') { const i = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`); if (i) i.focus(); dmsg('Informe o motivo da parada.'); } });
     }
     const ft = e.target.closest('[data-mdtodos]');
     if (ft) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, t = tasks.find(x => x.id === id), mm = (MODS.secoes || []).find(x => x.id === mid);
       if (!t || !mm || !podeEditar(t, mm)) { dmsg(mm && podeMod(mm) ? 'Este módulo ainda aguarda liberação.' : 'Só o setor responsável altera este módulo.'); return; }
       const top = ft.dataset.top != null ? ft.dataset.top : undefined;
-      const pend = procsDoTopico(mm, top).filter(p => { const s = procDe(t, mid, p.id); return !s || s.st !== 'fi'; }); if (!pend.length) return;
-      if (!confirmar(ft, 'todos' + id + mid + (top != null ? ':' + top : ''), `Confirmar (${pend.length})`)) { const pa = pend.filter(p => (procDe(t, mid, p.id) || {}).st === 'pa').length; dmsg(`Finalizar ${pend.length} processo${pend.length > 1 ? 's' : ''}${top != null ? ' deste tópico' : ''} de uma vez${pa ? ` (${pa} parado${pa > 1 ? 's' : ''})` : ''}? Clique de novo para confirmar.`); return; }
+      const pend = procsDoTopico(mm, top).filter(p => { const s = procDe(t, mid, p.id); return (!s || s.st !== 'fi') && !semFoto(t, mid, p); }), nf = procsDoTopico(mm, top).filter(p => (procDe(t, mid, p.id) || {}).st !== 'fi' && semFoto(t, mid, p)).length; if (!pend.length) { if (nf) dmsg('Os processos que faltam exigem foto. Anexe a foto em cada um para finalizar.'); return; }
+      if (!confirmar(ft, 'todos' + id + mid + (top != null ? ':' + top : ''), `Confirmar (${pend.length})`)) { const pa = pend.filter(p => (procDe(t, mid, p.id) || {}).st === 'pa').length; dmsg(`Finalizar ${pend.length} processo${pend.length > 1 ? 's' : ''}${top != null ? ' deste tópico' : ''} de uma vez${pa ? ` (${pa} parado${pa > 1 ? 's' : ''})` : ''}?${nf ? ` ${nf} que exige${nf > 1 ? 'm' : ''} foto fica${nf > 1 ? 'm' : ''} de fora.` : ''} Clique de novo para confirmar.`); return; }
       const pl = pend.find(p => exigeLink(mm, p));
       if (pl) { const url = (linkBaseDe(t) || {}).url || ''; if (!url || !urlOk(url)) { pedeLink = { id, mid, pid: pl.id, todos: true, top }; formMods(id, mid); dmsg(`"${pl.t}" só finaliza com o link da base. Informe o link para finalizar todos.`); return; } return finalizarTodos(id, mid, url, top); }
       return finalizarTodos(id, mid, '', top);
@@ -986,10 +1074,10 @@ function ligar() {
       if (!urlOk(url)) { dmsg('Link inválido. Cole o endereço completo da base (ex.: https://…).'); if (inp) sgFalta(inp, { msg: 'Link inválido. Cole o endereço completo (https://…).' }); return; }
       if (pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === mid) return finalizarTodos(id, mid, url, pedeLink.top);
       const cl = campoLinkBase();
-      return salvarMods(id, mods => { const m = mods[mid] = mods[mid] || {}; m.proc = m.proc || {}; const ant = m.proc[pid] || {}; m.proc[pid] = ant.st === 'fi' ? { ...ant, link: url, linkPor: quem, linkEm: Date.now() } : { st: 'fi', por: quem, em: Date.now(), desde: Date.now(), motivo: '', link: url }; const x = mods[cl.mid] = mods[cl.mid] || {}; x.dados = { ...(x.dados || {}), [cl.k]: url, [cl.lib]: 'Sim' }; pedeLink = null; }, mid, `finalizou com o link da base: ${url}`).then(ok => { if (ok) dmsg('Etapa finalizada com o link da base.'); });
+      return salvarMods(id, mods => { const m = mods[mid] = mods[mid] || {}; m.proc = m.proc || {}; const ant = m.proc[pid] || {}; m.proc[pid] = ant.st === 'fi' ? { ...ant, link: url, linkPor: quem, linkEm: Date.now() } : { st: 'fi', por: quem, em: Date.now(), desde: Date.now(), motivo: '', link: url, ...(ant.foto ? { foto: ant.foto } : {}) }; const x = mods[cl.mid] = mods[cl.mid] || {}; x.dados = { ...(x.dados || {}), [cl.k]: url, [cl.lib]: 'Sim' }; pedeLink = null; }, mid, `finalizou com o link da base: ${url}`).then(ok => { if (ok) dmsg('Etapa finalizada com o link da base.'); });
     }
     const mk = e.target.closest('[data-motok]');
-    if (mk) { const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = mk.dataset.motok, v = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`).value.trim(); return salvarMods(id, mods => { const p = ((mods[mid] || {}).proc || {})[pid]; if (p) p.motivo = v; }, mid, v ? 'informou o motivo da parada: ' + v : '').then(ok => { if (ok) dmsg('Motivo salvo.'); }); }
+    if (mk) { const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = mk.dataset.motok, inp = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`), v = inp.value.trim(), ne = !!inp.dataset.motreq; if (ne && !v) { dmsg('O motivo do Não executado é obrigatório.'); sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; } return salvarMods(id, mods => { const p = ((mods[mid] || {}).proc || {})[pid]; if (p) p.motivo = v; }, mid, v ? (ne ? 'alterou o motivo do Não executado: ' : 'informou o motivo da parada: ') + v : '').then(ok => { if (ok) dmsg('Motivo salvo.'); }); }
     const ms = e.target.closest('[data-mdsalvar]');
     if (ms) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, m = (MODS.secoes || []).find(x => x.id === mid), root = $('mdDados');
