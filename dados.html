@@ -195,6 +195,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
 <script src="etapa2-padrao.js"></script>
 <script src="contrato-social.js"></script>
 <script src="sefaz.js"></script>
+<script src="olho-senha.js"></script>
 <script src="lib/municipios.js" defer></script>
 <script>
 const $=s=>document.querySelector(s);
@@ -608,7 +609,7 @@ function desenharArquivos(el){
       d.querySelector('button').addEventListener('click',()=>{ delete senhas[k]; delete st[k]; setArquivos(el,lista.filter((_,j)=>j!==i)); valida(el) });
       if(ehCert(x)){
         const s=document.createElement('div'); s.className='anxs';
-        s.innerHTML=`<input type="text" autocomplete="off" spellcheck="false" placeholder="Senha do certificado" aria-label="Senha do certificado ${esc(x.name)}"><span class="cst"></span>`;
+        s.innerHTML=`${(window.olhoSenha||(h=>h))(`<input type="password" autocomplete="off" spellcheck="false" placeholder="Senha do certificado" aria-label="Senha do certificado ${esc(x.name)}">`)}<span class="cst"></span>`;
         const inp=s.querySelector('input'), cst=s.querySelector('.cst'); inp.value=senhas[k]||'';
         const mostra=()=>{ const r=st[k], venc=!!(inp.value&&r&&r.ok&&r.ate&&r.ate<new Date()); cst.className='cst'+(venc?' venc':r&&r.ok?' ok':r&&r.ok===false?' bad':''); cst.textContent=!inp.value?'Informe a senha deste certificado.':!r?'Conferindo…':r.ok?(venc?'⚠ Senha confere, mas o certificado está VENCIDO desde '+r.ate.toLocaleDateString('pt-BR')+(r.cn?' · '+r.cn:''):'✓ Senha confere'+(r.cn?' · '+r.cn:'')+(r.ate?' · válido até '+r.ate.toLocaleDateString('pt-BR'):'')):r.falha?'Não foi possível conferir agora. A senha será enviada assim mesmo.':(r.erro||'✗ A senha não confere com este certificado.'); inp.classList.toggle('bad',!!(r&&r.ok===false&&!r.falha)) };
         let t=null;
