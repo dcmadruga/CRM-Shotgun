@@ -571,7 +571,7 @@ async function iniciar() {
   };
 
   /* ---------- Abas ---------- */
-  const EXTRA = { tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabTele: 'viewTele', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
+  const EXTRA = { tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabTele: 'viewTele', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
   function abrirAba(tab) {
     Object.entries(EXTRA).forEach(([t, v]) => { const on = t === tab; $(v).hidden = !on; $(t).setAttribute('aria-selected', String(on)); });
     document.body.classList.toggle('semBarra', !!EXTRA[tab]);
@@ -1289,6 +1289,12 @@ async function iniciar() {
     if (!fb.admin) return;
     if (excluirPArm !== p.id) { excluirPArm = p.id; bt.textContent = 'Confirmar exclusão'; pMsg(`Clique de novo em "Confirmar exclusão" para apagar de vez a proposta nº ${p.numero} (${p.cliente}), com os dados das etapas, anexos, contrato e o card do TASK.`); setTimeout(() => { if (excluirPArm === p.id) { excluirPArm = null; bt.textContent = 'Excluir proposta'; } }, 6000); return; }
     excluirPArm = null; bt.disabled = true; bt.textContent = 'Excluindo…';
+    // Mesma exclusão total da tela Administração > Excluir propostas (excluir.js), que também apaga as dúvidas
+    if (window.sgExcluirPropostaTotal) {
+      try { await window.sgExcluirPropostaTotal(p.id); pMsg(`Proposta nº ${p.numero} (${p.cliente}) excluída.`); }
+      catch (err) { bt.disabled = false; bt.textContent = 'Excluir proposta'; pMsg('Não foi possível excluir (' + (err.code || 'erro') + ').'); }
+      return;
+    }
     const base = ['propostas', p.id], del = (...c) => F.deleteDoc(F.doc(db, ...base, ...c)).catch(() => {});
     try {
       const an = await F.getDocs(F.collection(db, ...base, 'anexos')).catch(() => ({ docs: [] }));

@@ -265,6 +265,33 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .ucol3{min-width:0;padding-top:4px;border-top:1px dashed var(--line)}
 @media (max-width:760px){.ucard{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"f n" "f t" "f a" "f p" "f b"}.ucol4{justify-self:start}.uacts{justify-content:flex-start}.uufs{max-width:none}}
 
+/* ---------- Exclusão total de propostas (Administração, só ADM) ---------- */
+.delaviso{margin:0 0 16px;padding:12px 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--danger) 40%,var(--line));border-left:4px solid var(--danger);background:color-mix(in srgb,var(--danger) 7%,transparent)}
+.delaviso b{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--danger);margin-bottom:4px}.delaviso p{margin:0;font-size:13.5px;line-height:1.5}
+.delfiltros{align-items:flex-end}.delfiltros .delbusca{flex:1 1 280px}.delfiltros .delbusca input{width:100%}
+.deltopo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 4px;min-height:24px}
+.dellista{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.delrow{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;gap:4px 16px;align-items:center;padding:12px 8px;border-bottom:1px solid var(--line);cursor:pointer;font-weight:400;color:var(--fg);transition:background 180ms}
+.delrow:hover{background:var(--surface-2,transparent)}.delrow.on{background:color-mix(in srgb,var(--danger) 8%,transparent)}
+.delrow input{width:20px;height:20px;margin:0;accent-color:var(--danger)}
+.delinfo{display:flex;flex-direction:column;gap:2px;min-width:0}.delinfo b{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}.delinfo small{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.delval{display:grid;grid-template-columns:auto auto;gap:0 8px;align-items:baseline;font-variant-numeric:tabular-nums}.delval small{font-size:11.5px;color:var(--muted)}.delval b{font-weight:700;font-size:13px;text-align:right}
+.delsit{justify-self:end;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;background:var(--chip-bg);color:var(--chip-fg)}
+.delsit.ok{background:var(--ok-soft);color:var(--ok-text)}.delsit.env{background:var(--accent-soft);color:var(--accent-text)}.delsit.pend{background:var(--warn-soft);color:var(--warn-text)}.delsit.perd{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.delvazio{padding:16px 8px;margin:0}.delmsg:empty{display:none}.delmsg.erro{color:var(--danger)}
+.delbarra{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 24px;padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--ink-fg);box-shadow:var(--sombra)}
+.delbarra #delSelInfo{flex:1;font-size:13.5px;font-weight:600}.delbarra .lnk{color:var(--ink-fg)}
+.delbtn{min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid #DC2626;background:#DC2626;color:#fff;font-weight:600;cursor:pointer}
+.delbtn:hover:not(:disabled){filter:brightness(1.08)}.delbtn:disabled{opacity:.45;cursor:not-allowed}
+.deldlg{width:min(560px,calc(100vw - 24px))}.deldlg .tkdlghead{border-left:4px solid var(--danger)}
+.deldlgbody{padding:16px;display:flex;flex-direction:column;gap:12px}.deldlgbody>p{margin:0;font-size:14px;line-height:1.5}
+.deldlglista{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.deldlglista li{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13.5px}.deldlglista li:last-child{border-bottom:0}.deldlglista small{color:var(--muted);font-size:12px}
+.delchk{white-space:normal;align-items:flex-start;font-size:13px}.delchk input{margin-top:2px}
+.delconf{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}.delconf input{font-size:15px;font-weight:600;letter-spacing:.08em;color:var(--fg)}
+.deldlgbtns{justify-content:flex-end;margin:0}
+@media (max-width:760px){.delrow{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"c i s" "c v v"}.delrow input{grid-area:c;align-self:start;margin-top:2px}.delinfo{grid-area:i}.delsit{grid-area:s;align-self:start}.delval{grid-area:v;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin-top:4px}.delval b+small{margin-left:8px}.delbarra{bottom:8px}.delbarra .delbtn{width:100%}}
+@media (prefers-reduced-motion:reduce){.delrow{transition:none}}
 /* ---------- Reajuste anual (Parâmetros Proposta, só ADM) ---------- */
 .reajform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,260px));gap:12px}
 .reajform input{font-variant-numeric:tabular-nums;font-weight:700}
@@ -1197,6 +1224,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <div class="subtabs" id="subParam" hidden><div class="wrap" role="tablist" aria-label="Administração">
   <button type="button" role="tab" id="tabUsers" aria-selected="false" class="admin fbonly">Usuários</button>
   <button type="button" role="tab" id="tabRev" aria-selected="false" class="admin fbonly">Revendas</button>
+  <button type="button" role="tab" id="tabDel" aria-selected="false" class="admin fbonly">Excluir propostas</button>
   <button type="button" role="tab" id="tabCfg" aria-selected="false" class="cfgtab">Parâmetros Proposta</button>
   <button type="button" role="tab" id="tabE2" aria-selected="false" class="admin fbonly">Parâmetros Pré‑Contrato</button>
   <button type="button" role="tab" id="tabE3" aria-selected="false" class="admin fbonly">Parâmetros Contrato</button>
@@ -1702,6 +1730,33 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="revBody" class="rvlista"></div>
     <p class="hint">Cada usuário pertence a uma revenda só: ao adicionar alguém que já está em outra revenda, ele muda de revenda. O gerente da revenda tem acesso aos Parâmetros Proposta. Tudo é salvo na hora.</p>
   </div></section>
+</main>
+<main id="viewDel" hidden>
+  <section class="sec admin"><h2>Exclusão total de propostas <span>só o administrador vê esta tela</span></h2><div class="body">
+    <div class="delaviso"><b>Apaga de vez, sem volta</b><p>Sai a proposta com o PDF, o contrato, os anexos, as respostas do cliente, o Pré TASK, as dúvidas e o card do TASK criado dela. Use quando uma proposta trava outra (ex.: "o cliente já aprovou a proposta nº … com os mesmos valores"). O lead do cliente continua no CRM.</p></div>
+    <div class="ufiltros delfiltros" role="search" aria-label="Filtrar propostas">
+      <label class="delbusca">Buscar<input id="delBusca" type="search" autocomplete="off" placeholder="Nº da proposta, cliente, CNPJ ou vendedor"></label>
+      <label>Situação<select id="delSit"><option value="">Todas</option><option value="aprovada">Aprovada</option><option value="enviada">Enviada</option><option value="pend">Pendente de envio</option><option value="perd">Perdida</option><option value="subst">Substituída (versão anterior)</option></select></label>
+      <label>Vendedor<select id="delVend"><option value="">Todos</option></select></label>
+      <button type="button" class="lnk" id="delLimpar" hidden>Limpar filtros</button>
+      <button type="button" class="lnk" id="delRecarregar">Recarregar</button>
+    </div>
+    <div class="deltopo"><span id="delCount" class="hint"></span><button type="button" class="lnk" id="delTodas" hidden>Marcar as da lista</button></div>
+    <div id="delLista" class="dellista"></div>
+    <p id="delMsg" class="hint delmsg" role="status" aria-live="polite"></p>
+  </div></section>
+  <div class="delbarra"><span id="delSelInfo">Marque as propostas que quer apagar de vez.</span><button type="button" class="lnk" id="delDesmarcar" hidden>Desmarcar</button><button type="button" class="delbtn" id="delExcluir" disabled>Excluir selecionadas</button></div>
+  <dialog id="delDlg" class="tkdlg deldlg" aria-labelledby="delDlgTit">
+    <div class="tkdlghead"><h3 id="delDlgTit">Excluir de vez?</h3><button type="button" id="delDlgFechar" aria-label="Fechar">✕</button></div>
+    <div class="deldlgbody">
+      <p id="delDlgResumo"></p>
+      <ul id="delDlgLista" class="deldlglista"></ul>
+      <label class="chk delchk"><input type="checkbox" id="delVersoes" checked> Apagar também as versões anteriores (substituídas) destas propostas</label>
+      <label class="delconf">Para confirmar, digite EXCLUIR<input id="delConf" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="EXCLUIR"></label>
+      <p id="delDlgMsg" class="hint" role="status" aria-live="polite"></p>
+      <div class="tools deldlgbtns"><button type="button" id="delCancelar">Cancelar</button><button type="button" class="delbtn" id="delConfirmar" disabled>Excluir de vez</button></div>
+    </div>
+  </dialog>
 </main></div>
 
 <div id="loginBox" hidden><form id="loginForm" class="loginCard" novalidate>
@@ -1777,7 +1832,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script>
 /* Menu Administração: abre a primeira subaba e mostra a linha de subabas enquanto uma delas estiver aberta */
 (function(){
-  const ids=['tabUsers','tabRev','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
+  const ids=['tabUsers','tabRev','tabDel','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
   const sync=()=>{ const on=ids.some(id=>el(id).getAttribute('aria-selected')==='true'); sub.hidden=!on; bt.setAttribute('aria-selected',String(on)); bt.setAttribute('aria-expanded',String(on)) };
   bt.addEventListener('click',()=>{ const ab=ids.map(el).find(b=>b.getAttribute('aria-selected')==='true'); (ab||(document.body.classList.contains('is-admin')?el('tabUsers'):el('tabCfg'))).click() });
   new MutationObserver(sync).observe(sub,{subtree:true,attributes:true,attributeFilter:['aria-selected']}); sync();
@@ -1799,6 +1854,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="telemetria-anp.js"></script>
 <script src="notificacoes.js"></script>
 <script src="novidades.js"></script>
+<script src="excluir.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const LOGO_PADRAO = $('logo').src;
@@ -3147,6 +3203,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabParam:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     tabUsers:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     tabRev:'<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/>',
+    tabDel:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
     tabCfg:'<path d="M21 4h-7M10 4H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4m-6 4v4m8 4v4"/>',
     tabE2:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
     tabE3:'<path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"/><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/>',
