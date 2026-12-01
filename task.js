@@ -337,9 +337,52 @@ function formMods(id, mid) {
     </div></div>`);
   d.classList.add('largo');
   if (window.PtCampos && $('mdDados')) { window.PtCampos.ligarCampos($('mdDados')); window.PtCampos.sincronizar($('mdDados')); if (!pode) $('mdDados').querySelectorAll('input,select,textarea,button').forEach(x => { x.disabled = true; }); }
+  if ($('mdDados')) doPreTask(t, m, dados, $('mdDados'));
   if (!pode) d.querySelectorAll('[data-mot],[data-motok]').forEach(x => { x.disabled = true; });
   d.scrollTop = top;
   const li = pedeLink && d.querySelector('[data-lk]'); if (li) { li.focus(); li.select(); }
+}
+// Dados do módulo que ainda estão vazios vêm do que foi preenchido no Pré TASK (e no Pré-Contrato / informações complementares),
+// casando pelo nome do campo. Só preenche a tela; grava quando o setor tocar em "Salvar dados". O que já foi salvo no módulo não muda.
+const preCache = new Map();
+async function fontesPre(t) {
+  const ch = t.id; if (preCache.has(ch)) return preCache.get(ch);
+  const pr = (async () => {
+    const ler = async (...c) => { try { const r = await F.getDoc(F.doc(db, ...c)); return r.exists() ? r.data() : null; } catch (e) { return null; } };
+    const json = d => { try { return d && d.json ? JSON.parse(d.json) : null; } catch (e) { return null; } };
+    const pid = t.propostaId || '';
+    const [e2, e4, pub2] = pid ? await Promise.all([ler('propostas', pid, 'etapa2', 'resposta'), ler('propostas', pid, 'etapa4', 'dados'), ler('publico', 'etapa2')])
+      : [{ valores: (t.pre4 && t.pre4.v2) || {}, campos: {} }, t.pre4 || null, await ler('publico', 'etapa2')];
+    const L = []; const add = (lab, v) => { if (v == null || typeof v === 'object') return; v = String(v).trim(); if (v) L.push([String(lab || ''), v]); };
+    // 1) Pré TASK (legível: "Rótulo" ou "F1 - Rótulo")
+    Object.entries((e4 && e4.campos) || {}).forEach(([k, v]) => add(k.replace(/^F\d+\s*-\s*/, ''), v));
+    // 2) Pré-Contrato / campos do vendedor: pelo rótulo dos Parâmetros
+    const cfg2 = json(pub2) || window.ETAPA2_PADRAO || { secoes: [] }, v2 = (e2 && e2.valores) || {};
+    (cfg2.secoes || []).forEach(sc => (sc.campos || []).forEach(c => { add(c.label, v2[c.k]); if (c.tipo === 'multicond') Object.values(c.cond || {}).forEach(l => (l || []).forEach(x => add(x.label, v2[x.k]))); }));
+    // 3) textos da resposta (Pré-Contrato e formulário de informações complementares: "Grupo: Rótulo")
+    Object.entries((e2 && e2.campos) || {}).forEach(([k, v]) => { add(k, v); if (k.includes(': ')) add(k.slice(k.indexOf(': ') + 2), v); });
+    return L;
+  })();
+  preCache.set(ch, pr); setTimeout(() => preCache.delete(ch), 60000); return pr;
+}
+async function doPreTask(t, m, dados, box) {
+  const campos = (m.campos || []).filter(c => c.show !== false && !['anexo', 'arquivo', 'nota', 'filiais'].includes(c.tipo) && !String(dados[c.k] ?? '').trim());
+  if (!campos.length) return;
+  const L = await fontesPre(t); if (!L.length || !box.isConnected) return;
+  const nz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(d[aeo]s?|para|pelo|pela)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  // Nomes diferentes para o mesmo dado (módulo x Pré TASK)
+  const ALIAS = [[/^banco$/, /^banco$|^banco (do )?boleto/], [/^agencia/, /^agencia/], [/^conta$|^conta corrente/, /^conta$|^conta corrente|^numero conta/], [/carteira|convenio/, /carteira|convenio/],
+    [/gerente/, /^nome gerente|^gerente$/]];
+  campos.forEach(c => {
+    const el = box.querySelector(`[data-pk="${CSS.escape(c.k)}"]`); if (!el || el.disabled) return;
+    const a = nz(c.label), al = ALIAS.find(([re]) => re.test(a));
+    const hit = L.find(([lab]) => nz(lab) === a) || (al && L.find(([lab]) => al[1].test(nz(lab)) && !/contato|fone|telefone|whats/.test(nz(lab)) === !/contato|fone|telefone|whats/.test(a)));
+    if (!hit) return; let v = hit[1];
+    if (el.dataset.seg) { v = /^s/i.test(v) ? 'Sim' : /^n/i.test(v) ? 'Não' : ''; const b = v && el.querySelector(`[data-v="${v}"]`); if (!b || el.querySelector('[aria-pressed=true]')) return; b.click(); }
+    else if (el.tagName === 'SELECT') { const o = [...el.options].find(o => o.value && nz(o.text) === nz(v)); if (!o || el.value) return; el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    else { if (el.value) return; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+    const lab = el.closest('.ptf') || el.parentElement; if (lab && !lab.querySelector('.mdpre')) { const n = document.createElement('small'); n.className = 'ptauto mdpre'; n.textContent = '✓ Veio do Pré TASK. Confira e toque em Salvar dados.'; lab.appendChild(n); }
+  });
 }
 async function salvarMods(id, fn, mid, nota) {
   const t = tasks.find(x => x.id === id); if (!t) return;
