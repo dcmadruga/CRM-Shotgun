@@ -94,6 +94,17 @@
 .ptbnota{background:color-mix(in srgb,var(--accent) 8%,transparent);border-left:3px solid var(--accent);border-radius:6px;padding:8px 12px;color:var(--fg);line-height:1.45}
 .ptbtit{margin:4px 0 -2px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-text)}
 .ptcfc{font-size:12px;font-weight:600;color:var(--accent-text);margin-top:4px;align-self:flex-start}
+/* Lista de itens de um Sim/Não (ex.: PDV Móvel: quantos + adquirente, várias linhas) */
+.ptlista{display:flex;flex-direction:column;gap:8px}
+.ptlrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--raio-sm,8px);background:var(--surface-2,var(--field))}
+.ptlrow>.ptf,.ptlrow>.ptdw>.ptf{flex:1 1 200px}
+.ptlrow>.ptf.ptlqtd{flex:0 1 120px}.ptlrow>.ptf.ptlqtd input{text-align:center}
+.ptlnum{flex:none;align-self:center;min-width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:color-mix(in srgb,#FF6A00 16%,transparent);color:var(--accent-text)}
+.ptlrm{flex:none;width:38px;height:38px;min-height:0;padding:0;border-radius:var(--raio-sm,8px);border:1px solid var(--line);background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer}
+.ptlrm:hover{color:var(--danger);border-color:var(--danger)}.ptlrm[hidden]{display:none}
+.ptladd{align-self:flex-start;cursor:pointer;border:1px dashed var(--accent-text);border-radius:var(--raio-sm,8px);background:none;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;color:var(--accent-text);min-height:0}
+.ptladd:hover{background:color-mix(in srgb,#FF6A00 10%,transparent)}
+@media (max-width:560px){.ptlrow>.ptf,.ptlrow>.ptf.ptlqtd{flex:1 1 100%}.ptlnum{order:-2;align-self:center}.ptlrm{order:-1;margin-left:auto;width:34px;height:34px}}
 `;
   function estilos() { if (document.getElementById('ptCss')) return; const s = document.createElement('style'); s.id = 'ptCss'; s.textContent = css; document.head.appendChild(s); }
 
@@ -214,10 +225,76 @@
       ops.forEach((o, j) => o.classList.toggle('foco', j === i)); ops[i].scrollIntoView({ block: 'nearest' });
     });
   }
+  // Lista de itens (1.12.19): Sim/Não com "lista" (ex.: PDV Móvel, Cartões Frota). Com Sim, os campos logo abaixo dele
+  // (ex.: Quantos + Adquirente) viram linhas, e "+ Adicionar" lança mais uma. A 1ª linha usa as chaves de sempre (o que já
+  // estava preenchido aparece nela); as outras usam chave__2, chave__3… Para na próxima pergunta Sim/Não, no campo solto
+  // e nos campos com condição própria ou anexo.
+  const kLin = (k, r) => r ? k + '__' + (r + 1) : k;
+  function gruposLista(campos) {
+    const gs = [], dep = new Map();
+    campos.forEach((c, i) => {
+      if (!(c.lista && c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0))) return;
+      const deps = [];
+      for (let j = i + 1; j < campos.length; j++) {
+        const x = campos[j];
+        if (x.solto || x.tipo === 'simnao' || x.tipo === 'anexo' || x.tipo === 'arquivo' || x.tipo === 'nota' || x.tipo === 'multicond' || x.seSim || x.seOpcao || x.naoBranca || x.bandTit) break;
+        deps.push(x);
+      }
+      if (!deps.length) return;
+      const g = { sn: c, deps }; gs.push(g); deps.forEach(x => dep.set(x.k, g));
+    });
+    return { gs, dep };
+  }
+  const ehQtd = c => c.tipo === 'numero' || /^\s*(quant|qtd|qtde)/i.test(c.label || '');
+  const temValor = x => Array.isArray(x) ? x.length : String(x ?? '').trim() !== '';
+  const nLinhas = (g, pref, v) => { let r = 1; while (r < 200 && g.deps.some(c => temValor(v[pref + kLin(c.k, r)]))) r++; return r; };
+  const nomeItem = g => { const c = g.deps.find(x => !ehQtd(x)) || g.deps[0], l = String(c.label || 'item').trim(); return l.charAt(0).toLowerCase() + l.slice(1); };
+  const LISTAS = new Map(); // chave do Sim/Não (com prefixo de filial) → grupo, para o "+ Adicionar"
+  function linhaHtml(g, pref, v, anx, r, n) {
+    return `<div class="ptlrow" data-lr="${r}"><span class="ptlnum" aria-hidden="true">${r + 1}</span>${g.deps.map(c => { const h = campoHtml(c, pref + kLin(c.k, r), v, anx); return ehQtd(c) ? h.replace(/^<label class="ptf/, '<label class="ptf ptlqtd') : h; }).join('')}<button type="button" class="ptlrm" data-ptlrm aria-label="Remover ${esc(nomeItem(g))} ${r + 1}" title="Remover esta linha"${n > 1 ? '' : ' hidden'}>×</button></div>`;
+  }
+  function listaHtml(g, pref, v, anx) {
+    const key = pref + g.sn.k, n = nLinhas(g, pref, v); LISTAS.set(key, { g, pref, anx });
+    let h = ''; for (let r = 0; r < n; r++) h += linhaHtml(g, pref, v, anx, r, n);
+    return `<div class="ptlista full" data-lista="${esc(key)}">${h}<button type="button" class="ptladd" data-ptladd>+ Adicionar ${esc(nomeItem(g))}</button></div>`;
+  }
+  // Valores digitados nas linhas (como estão na tela), para redesenhar depois de remover uma
+  function valoresLista(box) {
+    const v = {}; box.querySelectorAll('[data-pk]').forEach(el => { let x = el.dataset.seg ? (el.querySelector('[aria-pressed=true]')?.dataset.v || '') : el.value; const o = box.querySelector(`[data-outro="${CSS.escape(el.dataset.pk)}"]`); if (o && x && o.value.trim()) x += ': ' + o.value.trim(); v[el.dataset.pk] = x; }); return v;
+  }
+  function redesenharLista(box, v, n) {
+    const L = LISTAS.get(box.dataset.lista); if (!L) return;
+    box.querySelectorAll('.ptlrow').forEach(x => x.remove());
+    let h = ''; for (let r = 0; r < n; r++) h += linhaHtml(L.g, L.pref, v, L.anx, r, n);
+    box.querySelector('[data-ptladd]').insertAdjacentHTML('beforebegin', h);
+  }
+  function ligarListas(root) {
+    root.addEventListener('click', ev => {
+      const add = ev.target.closest && ev.target.closest('[data-ptladd]'), rm = !add && ev.target.closest && ev.target.closest('[data-ptlrm]');
+      if (!add && !rm) return;
+      const box = (add || rm).closest('[data-lista]'), L = box && LISTAS.get(box.dataset.lista); if (!L) return;
+      const n = box.querySelectorAll('.ptlrow').length, v = valoresLista(box);
+      if (add) {
+        redesenharLista(box, v, n + 1);
+        const nova = box.querySelectorAll('.ptlrow')[n], f = nova && nova.querySelector('input,select,textarea'); if (f) f.focus();
+      } else {
+        const r = +rm.closest('.ptlrow').dataset.lr, w = {};
+        // as linhas de baixo sobem uma posição
+        for (let i = 0, j = 0; i < n; i++) { if (i === r) continue; L.g.deps.forEach(c => { w[L.pref + kLin(c.k, j)] = v[L.pref + kLin(c.k, i)] ?? ''; }); j++; }
+        redesenharLista(box, w, n - 1);
+        // a última posição deixou de existir: não volta ao redesenhar a tela
+        if (C && C.v && root.closest && root.closest('#ptDlg')) L.g.deps.forEach(c => { delete C.v[L.pref + kLin(c.k, n - 1)]; });
+        const ad = box.querySelector('[data-ptladd]'); if (ad) ad.focus();
+      }
+      sincronizar(root); box.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
   // Seção: Sim/Não que "abre" mostra os campos seguintes só com Sim
   function camposHtml(campos, pref, v, anx) {
-    let dep = null;
+    let dep = null; const G = gruposLista(campos);
     return campos.map((c, i) => {
+      const gl = G.dep.get(c.k);
+      if (gl) { if (gl.deps[0] !== c) return ''; let h = listaHtml(gl, pref, v, anx); if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`; return h; }
       let h = campoHtml(c, pref + c.k, v, anx);
       if (c.naoBranca) h = `<div class="ptdw" data-naobranca="${esc(pref + c.naoBranca)}">${h}</div>`;
       if (c.seSim && c.seSim.length) h = `<div class="ptdw" data-depou="${esc([].concat(c.seSim).map(k => pref + k).join('|'))}">${h}</div>`;
@@ -271,7 +348,24 @@
       if (c.tipo === 'multicond' && val) ((c.cond || {})[val] || []).filter(x => x.tipo !== 'filiais').forEach(um);
       if (c.tipo === 'opcoes' && val) { const d = lerCampo(root, { tipo: 'textolongo' }, key + '__det'); if (d) { valores[key + '__det'] = d; legiveis[lab + ' - ' + c.detalhe] = d; } }
     };
-    campos.forEach(um);
+    const G = gruposLista(campos);
+    campos.filter(c => !G.dep.has(c.k)).forEach(um);
+    // Listas: cada linha da tela é lida e gravada em ordem (linhas vazias ficam de fora). Nos campos legíveis vira uma linha
+    // por item, ex.: "PDV Móvel - Adquirente": "5 × Cielo\n3 × Rede"
+    G.gs.forEach(g => {
+      const box = root.querySelector(`[data-lista="${CSS.escape(pref + g.sn.k)}"]`); if (!box || oculto(box, root)) return;
+      const n = box.querySelectorAll('.ptlrow').length, linhas = []; let j = 0;
+      for (let r = 0; r < n; r++) {
+        const vals = g.deps.map(c => lerCampo(root, c, pref + kLin(c.k, r))), vazia = r > 0 && !vals.some(Boolean); // linha extra em branco não conta
+        g.deps.forEach((c, x) => { const el = root.querySelector(`[data-pk="${CSS.escape(pref + kLin(c.k, r))}"]`); if (!el) return; const ruim = !vazia && c.req && !vals[x]; marca(el, ruim); if (ruim) falta = falta || el; });
+        if (vazia) continue;
+        g.deps.forEach((c, x) => { if (vals[x]) valores[pref + kLin(c.k, j)] = vals[x]; });
+        const q = g.deps.map((c, x) => ehQtd(c) && vals[x] ? vals[x] + ' ×' : '').filter(Boolean), t = g.deps.map((c, x) => !ehQtd(c) && vals[x] ? (c.tipo === 'data' ? fmtD(vals[x]) : vals[x]) : '').filter(Boolean);
+        const lin = q.concat(t.join(' · ')).filter(Boolean).join(' '); if (lin) linhas.push(lin); j++;
+      }
+      const naoQ = g.deps.filter(c => !ehQtd(c)).map(c => c.label), lab = g.sn.label + ' - ' + (naoQ.join(' / ') || g.deps[0].label);
+      if (linhas.length) legiveis[rotulo ? rotulo(lab) : lab] = linhas.join('\n');
+    });
     // Posto é bandeirado? = Não: a bandeira já fica gravada como Branca (o "Qual bandeira" some da tela nesse caso)
     const sn = campos.find(c => c.tipo === 'simnao' && /bandeirad/i.test(c.label || '')), qual = campos.find(c => (c.tipo === 'opcoes' || c.tipo === 'multicond') && /bandeir/i.test(c.label || '') && !/bandeirad/i.test(c.label || ''));
     if (sn && qual && valores[pref + sn.k] === 'Não') { const b = opBandeira(qual, 'Bandeira Branca'); valores[pref + qual.k] = b; legiveis[rotulo ? rotulo(qual.label) : qual.label] = b; }
@@ -385,7 +479,7 @@
   }
   // Segmentos (botões de escolha) e campos condicionais
   function ligarCampos(root) {
-    if (root._segLigado) return; root._segLigado = true; ligarBancos(root);
+    if (root._segLigado) return; root._segLigado = true; ligarBancos(root); ligarListas(root);
     root.addEventListener('click', ev => { const b = ev.target.closest('[data-seg] > button'); if (!b) return; const g = b.parentElement; const ja = b.getAttribute('aria-pressed') === 'true'; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b && !(ja && g.dataset.limpa)))); g.classList.remove('erro'); sincronizar(root); g.dispatchEvent(new CustomEvent('pt-mudou', { bubbles: true })); });
     root.addEventListener('change', ev => {
       const bo = ev.target.closest && ev.target.closest('[data-bancooutro]');
@@ -585,6 +679,10 @@
     const d = (C && C.p && C.p.dados) || {};
     return [].concat(d.lic || [], d.men || []).filter(r => r && !r.oculto && String(r.desc || '').trim() && String(r.qty ?? '').trim() !== '0').map(r => String(r.desc) + ' ' + String(r.sub || ''));
   }
+  function qtdProposta(teste) {
+    const d = (C && C.p && C.p.dados) || {};
+    return [].concat(d.lic || [], d.men || []).filter(r => r && !r.oculto && teste(String(r.desc || '') + ' ' + String(r.sub || ''))).reduce((a, r) => a + (parseInt(r.qty, 10) || 0), 0);
+  }
   function itensDaProposta() {
     if (C.direto) return;
     const its = itensProposta(); if (!its.length) return;
@@ -595,6 +693,9 @@
         const vin = VINCULOS.find(x => x.campo.test(c.label || '')); if (!vin) return;
         const it = its.find(vin.item); if (!it) return;
         prefs.forEach(pf => { const k = pf + c.k; if (!C.v[k]) { C.v[k] = 'Sim'; C.auto[k] = 'Proposta · ' + it.split(/[.(]/)[0].trim(); } });
+        // Lista com quantidade (PDV Móvel): a quantidade do item da proposta entra na 1ª linha, se vazia (só onde não é por filial)
+        const g = c.lista && prefs.length === 1 && gruposLista(sc.campos).gs.find(x => x.sn === c), cq = g && g.deps.find(ehQtd);
+        if (cq && vin === VINCULOS[1] && C.v[c.k] === 'Sim' && !temValor(C.v[cq.k]) && nLinhas(g, '', C.v) === 1) { const n = qtdProposta(vin.item); if (n > 0) { C.v[cq.k] = String(n); C.auto[cq.k] = 'Proposta · quantidade do item'; } }
       });
     });
   }
@@ -1412,7 +1513,8 @@
     });
     corpo.addEventListener('click', ev => {
       const t = ev.target.closest('[data-ptfi]'); if (t) { C.filAtiva = +t.dataset.ptfi; const p = t.closest('[data-ptp]'); p.querySelectorAll('[data-ptfi]').forEach(b => b.setAttribute('aria-selected', String(b === t))); p.querySelectorAll('[data-ptfp]').forEach(x => { x.hidden = x.dataset.ptfp !== t.dataset.ptfi; }); return; }
-      const cp = ev.target.closest('[data-ptcopia]'); if (cp) { colherCampos(); const j = cp.dataset.ptcopia, s = secoesParam(C.cfg4)[+cp.dataset.sec]; const ks = []; s.campos.forEach(c => { ks.push(c.k, c.k + '__det'); Object.values(c.cond || {}).forEach(l => (l || []).forEach(x => ks.push(x.k))); }); ks.forEach(k => { if (C.v['f0__' + k] !== undefined && !Array.isArray(C.v['f0__' + k])) C.v['f' + j + '__' + k] = C.v['f0__' + k]; }); colherCabecalho(); desenhar(); mostrar(C.aba); msg('Dados copiados. Confira e salve.'); return; }
+      const cp = ev.target.closest('[data-ptcopia]'); if (cp) { colherCampos(); const j = cp.dataset.ptcopia, s = secoesParam(C.cfg4)[+cp.dataset.sec]; const ks = []; s.campos.forEach(c => { ks.push(c.k, c.k + '__det'); Object.values(c.cond || {}).forEach(l => (l || []).forEach(x => ks.push(x.k))); });
+        gruposLista(s.campos).gs.forEach(g => { g.deps.forEach(c => { for (let r = 1; r < 200; r++) delete C.v['f' + j + '__' + kLin(c.k, r)]; }); for (let r = 1, n = nLinhas(g, 'f0__', C.v); r < n; r++) g.deps.forEach(c => ks.push(kLin(c.k, r))); }); /* linhas das listas (PDV Móvel…) */ ks.forEach(k => { if (C.v['f0__' + k] !== undefined && !Array.isArray(C.v['f0__' + k])) C.v['f' + j + '__' + k] = C.v['f0__' + k]; }); colherCabecalho(); desenhar(); mostrar(C.aba); msg('Dados copiados. Confira e salve.'); return; }
       if (ev.target.closest('[data-ptanp]')) return pesquisarAnp();
       const a = ev.target.closest('[data-pta]'); if (a) { if (a.dataset.pta === 'pdf') return verPdf(a); if (a.dataset.pta === 'contrato' && C.verContrato) return C.verContrato(C.pid, a); }
       const ax = ev.target.closest('[data-ptanexo]'); if (ax) return baixar(ax);
