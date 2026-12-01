@@ -511,6 +511,37 @@
     const ops = String(leg.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean), op = ops.find(o => n(o) === n(sa)) || ops.find(o => n(o) && !ehOutro(o) && (n(sa).includes(n(o)) || n(o).includes(n(sa)))), outra = ops.find(ehOutro);
     C.v[leg.k] = leg.tipo === 'opcoes' ? (op || (outra ? outra + ': ' + sa : sa)) : sa;
   }
+  // Informações complementares (complementar.html): as respostas também ficam em texto (campos "Dados bancários: …").
+  // Preenche os campos do vendedor que ainda estão vazios: o Sim/Não de boletos pelo Argo e os dados bancários
+  // (vale também para quem respondeu antes de esses campos estarem ligados aos Parâmetros)
+  function complementarDoE2() {
+    if (C.direto || !C.e2) return;
+    const cs = C.e2.campos || {}, pega = re => { const k = Object.keys(cs).find(x => re.test(x)); return k ? String(cs[k] || '').trim() : ''; };
+    const r = {
+      boleto: pega(/^dados banc[aá]rios: vai gerar boletos/i), banco: pega(/^dados banc[aá]rios: banco$/i), ag: pega(/^dados banc[aá]rios: ag[eê]ncia$/i),
+      conta: pega(/^dados banc[aá]rios: conta$/i), gerNome: pega(/^dados banc[aá]rios: nome do gerente$/i), gerFone: pega(/^dados banc[aá]rios: contato do gerente$/i)
+    };
+    if (!Object.values(r).some(Boolean)) return;
+    const todos = []; secs2Comp().forEach(sc => sc.campos.forEach(c => { todos.push(c); if (c.tipo === 'multicond') Object.values(c.cond || {}).forEach(l => (l || []).forEach(x => todos.push(x))); }));
+    const lb = c => String(c.label || '');
+    const regras = [
+      [r.boleto, c => /boleto/i.test(lb(c)) && /argo|sistema|gera|emit/i.test(lb(c)) && ['simnao', 'opcoes', 'multicond'].includes(c.tipo)],
+      [r.banco, c => ehBanco(c) && c.tipo !== 'simnao'],
+      [r.ag, c => /ag[eê]ncia/i.test(lb(c))],
+      [r.conta, c => /\bconta\b/i.test(lb(c)) && !/contato|gerente/i.test(lb(c))],
+      [r.gerNome, c => /gerente/i.test(lb(c)) && !/fone|telefone|whats|celular|e-?mail|contato/i.test(lb(c))],
+      [r.gerFone, c => /gerente/i.test(lb(c)) && /fone|telefone|whats|celular|contato/i.test(lb(c)) && !/e-?mail/i.test(lb(c))]
+    ];
+    const usados = new Set();
+    regras.forEach(([val, ok]) => {
+      if (!val) return; const c = todos.find(x => !usados.has(x.k) && ok(x)); if (!c) return; usados.add(c.k);
+      if (String(C.v2[c.k] ?? '').trim()) return;
+      let v = val;
+      if (c.tipo === 'simnao') v = /^s/i.test(val) ? 'Sim' : /^n/i.test(val) ? 'Não' : '';
+      else if (c.tipo === 'opcoes' || c.tipo === 'multicond') { const ops = c.tipo === 'multicond' ? String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean) : opsDe(c); const nz = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); v = ops.find(o => nz(o) === nz(val)) || ops.find(o => nz(o).startsWith(nz(val).slice(0, 3))) || ''; }
+      if (!v) return; C.v2[c.k] = v; C.auto['e2:' + c.k] = 'resposta do cliente (informações complementares)';
+    });
+  }
   // Itens da proposta aceita (os mesmos do contrato) marcam Sim nos campos Sim/Não ligados a eles (só se ainda vazios).
   // Sem o item, o campo fica em branco: não marca Não. Continua editável.
   const VINCULOS = [
@@ -677,7 +708,7 @@
     C.auto = {};
     if (p.leadId && !direto) { const ld = await ler('crm', p.leadId); C.leadCnpj = (ld && ld.cnpj) || ''; }
     await bandeiraDaAnp(); if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
-    bandeiraDoE2(); legadoDoE2(); itensDaProposta(); pdvsDaProposta();
+    bandeiraDoE2(); legadoDoE2(); complementarDoE2(); itensDaProposta(); pdvsDaProposta();
     desenhar();
     if (e4 && e4.parcial) msg('Salvo parcial' + (e4.por ? ' por ' + e4.por : '') + (e4.em && e4.em.toDate ? ' em ' + e4.em.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') + '. Complete os obrigatórios para o salvar final.');
   }
@@ -810,7 +841,7 @@
     const c = campoRegime(); if (!c) return '';
     if (!C.e2 && !C.direto) return `<div class="ptf"><span>Regime Tributário do Estabelecimento</span><div class="ptro"><small>Libera quando o cliente enviar o Pré-Contrato</small></div></div>`;
     const de = C.v2[c.k] && C.v2[c.k + '__de'];
-    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido pelo ' + esc(de) + '. Confira.' : ''}</small></label>`);
+    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido ' + (/^informa/i.test(de) ? 'pelas ' : /^(receita|sefaz|consulta)/i.test(de) ? 'pela ' : 'pelo ') + esc(de) + '. Confira.' : ''}</small></label>`);
   }
   // Rótulo fixo "Regime Tributário do Estabelecimento" e sem a opção MEI (o MEI está dentro do Simples Nacional).
   // Registro antigo com MEI já escolhido continua mostrando MEI até o vendedor trocar.
@@ -1154,7 +1185,7 @@
       if (destinoComp(sc) !== 'proprio') return '';
       const id = 'e2c' + i, tit = tituloComp(sc.titulo);
       if (!C.e2) return painel(id, tit, 'dados complementares', '<p class="ptnote">Libera quando o cliente enviar o Pré-Contrato.</p>');
-      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">Estes dados não são pedidos ao cliente no link do Pré-Contrato. Confirme com ele e preencha aqui.</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
+      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
     }).join('');
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));
@@ -1231,6 +1262,30 @@
     const corpo = document.getElementById('ptCorpo');
     const q = corpo.querySelector('[data-hk="qtd"]');
     if (q) q.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); const n = Math.min(60, Math.max(1, parseInt(q.value, 10) || 1)); const L = C.pre.filiais; while (L.length < n) L.push({ cod: 'F' + (L.length + 1), tipo: 'Posto', cnpj: '', razao: '', cidade: '', uf: '' }); L.length = n; if (!L.some(f => f.cod === C.pre.f100)) C.pre.f100 = ''; colherCampos(); desenhar(); mostrar('base'); }, 0));
+    // Data da Base e Data do Start: não deixa escolher data anterior a hoje, e o Start não pode ser antes da Base.
+    // Uma data já salva antes fica como está (não trava o salvamento), mas não pode ser trocada por outra data passada.
+    { const h = new Date(), hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+      const br = d => d.split('-').reverse().join('/');
+      const base = corpo.querySelector('[data-hk="dataBase"]'), st = corpo.querySelector('[data-hk="start"]');
+      const avisa = (i, t) => { i.classList.add('erro'); setTimeout(() => i.classList.remove('erro'), 2500); msg(t); };
+      const minStart = () => (base && base.value > hoje ? base.value : hoje);
+      if (base) {
+        base.min = hoje;
+        const confere = () => {
+          if (base.value && base.value < hoje && base.value !== base.defaultValue) { base.value = base.defaultValue; avisa(base, 'A Data da Base não pode ser anterior a hoje (' + br(hoje) + ').'); }
+          if (st) { st.min = minStart(); if (st.value && base.value && st.value < base.value) { st.value = ''; avisa(st, 'A Data do Start ficou antes da Data da Base: escolha o Start de novo (a partir de ' + br(base.value) + ').'); st.dispatchEvent(new Event('change', { bubbles: true })); } }
+        };
+        base.addEventListener('input', confere); base.addEventListener('change', confere);
+      }
+      if (st) {
+        st.min = minStart();
+        const confere = () => {
+          if (!st.value || st.value === st.defaultValue) return;
+          if (st.value < hoje) { st.value = st.defaultValue; avisa(st, 'A Data do Start não pode ser anterior a hoje (' + br(hoje) + ').'); }
+          else if (base && base.value && st.value < base.value) { st.value = st.defaultValue >= base.value ? st.defaultValue : ''; avisa(st, 'A Data do Start não pode ser anterior à Data da Base (' + br(base.value) + ').'); }
+        };
+        st.addEventListener('input', confere); st.addEventListener('change', confere);
+      } }
     corpo.querySelectorAll('[data-hk="dataBase"],[data-hk="start"]').forEach(i => i.addEventListener('change', destacarFaltas));
     corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => {
       const c = tr.querySelector('[data-ff="cnpj"]');
@@ -1481,10 +1536,13 @@
         try { const ref = F.doc(db, 'tasks', (C.task && C.task.id) || pid), ex = await F.getDoc(ref); if (ex.exists() && !ex.data().removido && ex.data().preOk !== false) await F.updateDoc(ref, { preOk: false }); } catch (e) { console.warn('Pré TASK: card do TASK', e); }
       }
       C.e4 = { ...doc, em: { toDate: () => new Date() } };
-      if (C.aoSalvar && !parcial) C.aoSalvar(pre);
+      const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : '.');
+      if (C.aoSalvar && !parcial) C.aoSalvar(pre, txtOk);
+      // "Salvar e enviar ao TASK" (aberto pela proposta): salvou, fecha a tela; o aviso aparece na lista de propostas
+      if (!parcial && C.origem === 'proposta') { const dd = document.getElementById('ptDlg'); if (dd && dd.open) dd.close(); return; }
       colherCampos(); desenhar();
       if (parcial && faltas.length) { avisarFaltas(); return; }
-      msg(parcial ? 'Salvo parcial. Quando tudo estiver preenchido, use o salvar final.' : 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : '.'));
+      msg(parcial ? 'Salvo parcial. Quando tudo estiver preenchido, use o salvar final.' : txtOk);
     } catch (err) { msg('Não foi possível salvar (' + (err.code || err.message) + ').'); }
     finally { bt.disabled = false; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = false; }); }
   }

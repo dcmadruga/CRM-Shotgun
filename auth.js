@@ -1274,7 +1274,7 @@ async function iniciar() {
         } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
         finally { bt.disabled = false; }
       },
-      aoSalvar: () => pMsg(`Pré TASK da proposta nº ${p.numero} salvo.`) });
+      aoSalvar: (pre, txt) => pMsg(`Proposta nº ${p.numero}: ${txt || 'Pré TASK salvo.'}`) });
   }
   function msgEtapa2(p, link) {
     const cfg = E2 || E2PUB || window.ETAPA2_PADRAO;
