@@ -511,6 +511,37 @@
     const ops = String(leg.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean), op = ops.find(o => n(o) === n(sa)) || ops.find(o => n(o) && !ehOutro(o) && (n(sa).includes(n(o)) || n(o).includes(n(sa)))), outra = ops.find(ehOutro);
     C.v[leg.k] = leg.tipo === 'opcoes' ? (op || (outra ? outra + ': ' + sa : sa)) : sa;
   }
+  // Informações complementares (complementar.html): as respostas também ficam em texto (campos "Dados bancários: …").
+  // Preenche os campos do vendedor que ainda estão vazios: o Sim/Não de boletos pelo Argo e os dados bancários
+  // (vale também para quem respondeu antes de esses campos estarem ligados aos Parâmetros)
+  function complementarDoE2() {
+    if (C.direto || !C.e2) return;
+    const cs = C.e2.campos || {}, pega = re => { const k = Object.keys(cs).find(x => re.test(x)); return k ? String(cs[k] || '').trim() : ''; };
+    const r = {
+      boleto: pega(/^dados banc[aá]rios: vai gerar boletos/i), banco: pega(/^dados banc[aá]rios: banco$/i), ag: pega(/^dados banc[aá]rios: ag[eê]ncia$/i),
+      conta: pega(/^dados banc[aá]rios: conta$/i), gerNome: pega(/^dados banc[aá]rios: nome do gerente$/i), gerFone: pega(/^dados banc[aá]rios: contato do gerente$/i)
+    };
+    if (!Object.values(r).some(Boolean)) return;
+    const todos = []; secs2Comp().forEach(sc => sc.campos.forEach(c => { todos.push(c); if (c.tipo === 'multicond') Object.values(c.cond || {}).forEach(l => (l || []).forEach(x => todos.push(x))); }));
+    const lb = c => String(c.label || '');
+    const regras = [
+      [r.boleto, c => /boleto/i.test(lb(c)) && /argo|sistema|gera|emit/i.test(lb(c)) && ['simnao', 'opcoes', 'multicond'].includes(c.tipo)],
+      [r.banco, c => ehBanco(c) && c.tipo !== 'simnao'],
+      [r.ag, c => /ag[eê]ncia/i.test(lb(c))],
+      [r.conta, c => /\bconta\b/i.test(lb(c)) && !/contato|gerente/i.test(lb(c))],
+      [r.gerNome, c => /gerente/i.test(lb(c)) && !/fone|telefone|whats|celular|e-?mail|contato/i.test(lb(c))],
+      [r.gerFone, c => /gerente/i.test(lb(c)) && /fone|telefone|whats|celular|contato/i.test(lb(c)) && !/e-?mail/i.test(lb(c))]
+    ];
+    const usados = new Set();
+    regras.forEach(([val, ok]) => {
+      if (!val) return; const c = todos.find(x => !usados.has(x.k) && ok(x)); if (!c) return; usados.add(c.k);
+      if (String(C.v2[c.k] ?? '').trim()) return;
+      let v = val;
+      if (c.tipo === 'simnao') v = /^s/i.test(val) ? 'Sim' : /^n/i.test(val) ? 'Não' : '';
+      else if (c.tipo === 'opcoes' || c.tipo === 'multicond') { const ops = c.tipo === 'multicond' ? String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean) : opsDe(c); const nz = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); v = ops.find(o => nz(o) === nz(val)) || ops.find(o => nz(o).startsWith(nz(val).slice(0, 3))) || ''; }
+      if (!v) return; C.v2[c.k] = v; C.auto['e2:' + c.k] = 'resposta do cliente (informações complementares)';
+    });
+  }
   // Itens da proposta aceita (os mesmos do contrato) marcam Sim nos campos Sim/Não ligados a eles (só se ainda vazios).
   // Sem o item, o campo fica em branco: não marca Não. Continua editável.
   const VINCULOS = [
@@ -677,7 +708,7 @@
     C.auto = {};
     if (p.leadId && !direto) { const ld = await ler('crm', p.leadId); C.leadCnpj = (ld && ld.cnpj) || ''; }
     await bandeiraDaAnp(); if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
-    bandeiraDoE2(); legadoDoE2(); itensDaProposta(); pdvsDaProposta();
+    bandeiraDoE2(); legadoDoE2(); complementarDoE2(); itensDaProposta(); pdvsDaProposta();
     desenhar();
     if (e4 && e4.parcial) msg('Salvo parcial' + (e4.por ? ' por ' + e4.por : '') + (e4.em && e4.em.toDate ? ' em ' + e4.em.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') + '. Complete os obrigatórios para o salvar final.');
   }
@@ -1154,7 +1185,7 @@
       if (destinoComp(sc) !== 'proprio') return '';
       const id = 'e2c' + i, tit = tituloComp(sc.titulo);
       if (!C.e2) return painel(id, tit, 'dados complementares', '<p class="ptnote">Libera quando o cliente enviar o Pré-Contrato.</p>');
-      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">Estes dados não são pedidos ao cliente no link do Pré-Contrato. Confirme com ele e preencha aqui.</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
+      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
     }).join('');
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));

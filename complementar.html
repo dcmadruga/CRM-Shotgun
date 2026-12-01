@@ -254,7 +254,7 @@ const SECOES=[
     {k:'contEmail', label:'E-mail', tipo:'email', full:true, map:{sec:/cont[aá]bil|contador/, lab:/e-?mail/}}
   ]},
   {t:'Dados bancários para homologação de boletos', curto:'Dados bancários', ic:'banco', sub:'Só se os boletos forem gerados direto no Argo: a conta em que eles serão homologados.', campos:[
-    {k:'boletoArgo', label:'Vai gerar boletos direto no Argo?', tipo:'simnao', full:true},
+    {k:'boletoArgo', label:'Vai gerar boletos direto no Argo?', tipo:'simnao', full:true, map:{sec:/banc|boleto/, lab:/boleto.*(argo|sistema|gera|emit)|(argo|sistema|gera|emit).*boleto/}},
     {k:'banco', se:'boletoArgo', label:'Banco', tipo:'banco', full:true, map:{sec:/banc|boleto/, lab:/^banco|banco\b/, nao:/ag[eê]ncia|conta|gerente/}},
     {k:'agencia', se:'boletoArgo', label:'Agência', tipo:'texto', map:{sec:/banc|boleto/, lab:/ag[eê]ncia/}},
     {k:'conta', se:'boletoArgo', label:'Conta', tipo:'texto', ph:'com o dígito', map:{sec:/banc|boleto/, lab:/\bconta\b/, nao:/contato|gerente/}},
