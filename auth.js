@@ -1880,18 +1880,34 @@ async function iniciar() {
   /* ---------- Módulos do TASK (ADM) ---------- */
   const MODDOC = F.doc(db, 'config', 'modulos');
   const TIPOSM = Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo'));
-  let MOD = null, modSujo = false, modFiltro = ''; // modFiltro: id do módulo escolhido no filtro ('' = todos)
-  const modStatus = t => { $('modStatus').textContent = t; };
+  let MOD = null, modSujo = false, modFiltro = '', modRasc = null, modVer = '', modForcaT = 0; // modVer: data da publicação que esta tela carregou // modRasc: { por, em } quando há rascunho salvo (Salvar parcial) // modFiltro: id do módulo escolhido no filtro ('' = todos)
+  // O aviso aparece no topo e também no rodapé de cada módulo (perto do Salvar parcial), para quem está rolado no fim da tela
+  const modStatus = t => { $('modStatus').textContent = t; document.querySelectorAll('#modSecoes [data-mparcialst]').forEach(x => { x.textContent = t; }); };
   async function carregarMod() {
     try {
       const snap = await F.getDoc(MODDOC);
       MOD = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.MODULOS_PADRAO); if (window.modulosCompletar) window.modulosCompletar(MOD);
       if (fb.admin) modStatus(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando os módulos padrão. Ajuste e publique.');
+      // Rascunho (Salvar parcial): fica no mesmo documento, no campo rascunho, e só vale para o ADM até publicar
+      modVer = snap.exists() ? (snap.data().em || '') : '';
+      modRasc = snap.exists() && snap.data().rascunho ? { por: snap.data().rascPor || '', em: snap.data().rascEm || '' } : null;
+      if (modRasc && fb.admin) { try { MOD = JSON.parse(snap.data().rascunho); if (window.modulosCompletar) window.modulosCompletar(MOD); } catch (e) { modRasc = null; } }
     } catch (e) { MOD = copia(window.MODULOS_PADRAO); }
-    modSujo = false; desenharMod();
+    modSujo = !!modRasc; desenharMod(); if (modRasc) modStatus(rascTxt());
     try { if (lista.length) desenharUsuarios(); } catch (e) {}
   }
-  function marcarMod() { modSujo = true; modStatus('Alterações ainda não publicadas.'); }
+  const rascTxt = () => 'Rascunho salvo' + (modRasc.por ? ' por ' + modRasc.por : '') + (modRasc.em ? ' em ' + fmtQuando(modRasc.em) : '') + '. Ainda não publicado: a equipe continua vendo os módulos publicados.';
+  function marcarMod() { modSujo = true; modStatus('Alterações ainda não salvas. Use "Salvar parcial" para guardar sem publicar.'); document.querySelectorAll('#modSecoes [data-mparcialst]').forEach(x => { x.textContent = ''; }); }
+  // Salvar parcial: grava o rascunho de todos os módulos (sem publicar). Ao abrir de novo, o rascunho volta até publicar ou descartar.
+  async function salvarParcialMod(bt) {
+    if (!MOD || !fb.admin) return;
+    const quem = perfil.nome || perfil.email, em = new Date().toISOString(), st = bt && bt.parentElement.querySelector('[data-mparcialst]');
+    document.querySelectorAll('[data-mparcial],#btnModParcial').forEach(b => { b.disabled = true; }); modStatus('Salvando rascunho…');
+    try { await F.setDoc(MODDOC, { rascunho: JSON.stringify(MOD), rascEm: em, rascPor: quem }, { merge: true }); modRasc = { por: quem, em }; modSujo = false; modStatus(rascTxt()); if (st) st.textContent = 'Salvo às ' + new Date(em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Ainda não publicado.'; mostrarDescartar(); }
+    catch (err) { modStatus('Não foi possível salvar o rascunho (' + (err.code || err.message) + ').'); }
+    finally { document.querySelectorAll('[data-mparcial],#btnModParcial').forEach(b => { b.disabled = false; }); }
+  }
+  const mostrarDescartar = () => { const b = $('btnModDescartar'); if (b) b.hidden = !modRasc; };
   function desenharMod() {
     if (!MOD || !fb.admin) return;
     MOD.secoes.forEach(s => { s.processos = s.processos || []; s.campos = s.campos || []; });
@@ -1931,8 +1947,11 @@ async function iniciar() {
       }).join('');
       pr.innerHTML = `<h3>Processos (${s.processos.length})${tem ? `<small>${s.topicos.length} tópico${s.topicos.length === 1 ? '' : 's'}</small>` : ''}</h3><div class="refwrap"><table class="e2tab"><thead><tr><th><span class="sr">Ordem</span></th><th>Processo</th><th>Responsável padrão</th><th>Prazo (dias após a Data da Base)</th><th title="Exigir foto ao finalizar">Foto ao finalizar</th>${tem ? '<th>Tópico</th>' : ''}<th><span class="sr">Ações</span></th></tr></thead><tbody>${corpo || '<tr><td colspan="6" class="hint">Nenhum processo.</td></tr>'}</tbody></table></div><div class="tools"><button type="button" data-mpa="add">+ Processo</button><button type="button" data-mta="add">+ Tópico</button>${tem ? '' : '<span class="hint">Tópicos separam os processos em grupos no card do TASK (ex.: Infra Estrutura, Regra de Negócio).</span>'}</div>`;
       body.appendChild(pr);
+      const pc = document.createElement('div'); pc.className = 'modparcial';
+      pc.innerHTML = '<span class="hint" role="status" data-mparcialst></span><button type="button" data-mparcial="1" title="Guarda as alterações de todos os módulos sem publicar para a equipe">Salvar parcial</button>';
+      body.appendChild(pc);
     });
-    filtrarMod();
+    filtrarMod(); mostrarDescartar();
   }
   // Filtro por módulo: mostra só o módulo escolhido (pelo id, para seguir o módulo mesmo se ele mudar de nome ou de posição)
   const modNome = s => String(s.titulo || '').trim() || 'Sem nome';
@@ -1986,11 +2005,31 @@ async function iniciar() {
     if (Date.now() - modResetT > 4000) { modResetT = Date.now(); modStatus('Clique de novo para confirmar: os módulos voltam ao padrão (só vale depois de publicar).'); return; }
     modResetT = 0; MOD = copia(window.MODULOS_PADRAO); marcarMod(); desenharMod();
   });
+  $('modSecoes').addEventListener('click', e => { const b = e.target.closest('[data-mparcial]'); if (b) salvarParcialMod(b); });
+  $('btnModParcial').addEventListener('click', e => salvarParcialMod(null));
+  let modDescT = 0;
+  $('btnModDescartar').addEventListener('click', async () => {
+    if (!fb.admin || !modRasc) return;
+    if (Date.now() - modDescT > 4000) { modDescT = Date.now(); modStatus('Clique de novo para descartar o rascunho e voltar aos módulos publicados.'); return; }
+    modDescT = 0;
+    try { await F.updateDoc(MODDOC, { rascunho: F.deleteField(), rascEm: F.deleteField(), rascPor: F.deleteField() }); modRasc = null; await carregarMod(); modStatus('Rascunho descartado. Mostrando os módulos publicados.'); }
+    catch (err) { modStatus('Não foi possível descartar o rascunho (' + (err.code || err.message) + ').'); }
+  });
   $('btnModSalvar').addEventListener('click', async () => {
     if (!MOD || !fb.admin) return;
-    if (MOD.secoes.some(s => !String(s.titulo || '').trim()) || MOD.secoes.some(s => (s.processos || []).some(x => !String(x.t || '').trim())) || MOD.secoes.some(s => (s.topicos || []).some(x => !String(x.t || '').trim())) || MOD.secoes.flatMap(s => s.campos).some(c => !String(c.label || '').trim())) { modStatus('Todo módulo, tópico, campo e processo precisa de um nome.'); return; }
+    if (MOD.secoes.some(s => !String(s.titulo || '').trim()) || MOD.secoes.some(s => (s.processos || []).some(x => !String(x.t || '').trim())) || MOD.secoes.some(s => (s.topicos || []).some(x => !String(x.t || '').trim())) || MOD.secoes.flatMap(s => s.campos).some(c => !String(c.label || '').trim())) {
+      modStatus('Não publicado: todo módulo, tópico, campo e processo precisa de um nome.');
+      // Leva até o primeiro nome vazio (mostra todos os módulos se o filtro estiver escondendo)
+      const vazio = [...$('modSecoes').querySelectorAll('[data-s="titulo"],[data-mp="t"],[data-mtt],[data-f="label"]')].find(i => !i.value.trim());
+      if (vazio) { const sec = vazio.closest('.sec'); if (sec && sec.hidden) { modFiltro = ''; filtrarMod(); } if (window.sgFalta) window.sgFalta(vazio, { msg: 'Falta o nome.' }); else vazio.focus(); }
+      return;
+    }
     MOD.secoes.forEach(s => { if (s.desc == null) s.desc = window.MODULO_DESC ? window.MODULO_DESC(s.id) : ''; s.desc = String(s.desc).trim(); }); const btn = $('btnModSalvar'); btn.disabled = true; modStatus('Publicando…');
-    try { const em = new Date().toISOString(); await F.setDoc(MODDOC, { json: JSON.stringify(MOD), em, por: perfil.nome || perfil.email }); modSujo = false; modStatus('Módulos publicados em ' + fmtQuando(em) + '. Valem para todos os cards do TASK.'); }
+    try {
+      // Outra tela (outro aparelho ou aba aberta antes) publicou depois que esta carregou: publicar daqui apagaria aquela alteração
+      const atual = await F.getDoc(MODDOC), verAtual = atual.exists() ? (atual.data().em || '') : '';
+      if (verAtual && verAtual !== modVer && Date.now() - modForcaT > 8000) { modForcaT = Date.now(); modStatus('Atenção: os módulos foram publicados ' + (atual.data().por ? 'por ' + atual.data().por + ' ' : '') + 'em ' + fmtQuando(verAtual) + ', depois que esta tela foi aberta. Publicar daqui apaga aquela alteração. Use "Salvar parcial" e recarregue o app para ver a versão nova, ou toque de novo em Publicar em até 8 segundos para substituir mesmo assim.'); return; }
+      modForcaT = 0; const em = new Date().toISOString(); await F.setDoc(MODDOC, { json: JSON.stringify(MOD), em, por: perfil.nome || perfil.email }); modVer = em; modSujo = false; modRasc = null; mostrarDescartar(); modStatus('Módulos publicados em ' + fmtQuando(em) + '. Valem para todos os cards do TASK.'); }
     catch (err) { modStatus('Não foi possível publicar (' + (err.code || err.message) + ').'); }
     finally { btn.disabled = false; }
   });
