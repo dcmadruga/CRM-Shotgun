@@ -42,6 +42,7 @@
 .ptseg button{border:0;border-radius:0;background:none;font:inherit;font-size:13px;font-weight:500;padding:7px 14px;color:var(--fg);cursor:pointer;min-height:0}
 .ptseg button+button{border-left:1px solid var(--line)}
 .ptseg button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);font-weight:600}
+.ptseg button:disabled{opacity:.4;cursor:not-allowed}
 .ptseg.st button[data-v=fut][aria-pressed=true]{background:#2b6cb0}.ptseg.st button[data-v=and][aria-pressed=true]{background:#b7791f}.ptseg.st button[data-v=fin][aria-pressed=true]{background:#2f8f57}
 .ptseg.erro{border-color:var(--danger)}
 .ptro{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--field);color:var(--fg);font-weight:400;font-size:14px;min-height:38px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -111,7 +112,7 @@
     const full = c.tipo === 'textolongo' || c.full ? ' full' : '';
     if (c.tipo === 'anexo' || c.tipo === 'arquivo') {
       const st = anx[key] = anx[key] || { salvos: Array.isArray(val) ? val.slice() : [], novos: [], senha: v[key + '__senha'] || '', label: c.label }; st.accept = c.accept || '';
-      return `<div class="ptf full ptanx" data-anx="${esc(key)}">${lab}<div class="lista"></div><label class="bt">📎 Escolher arquivos<input type="file" multiple hidden data-anxin="${esc(key)}"${c.accept ? ` accept="${esc(c.accept)}"` : ''}></label><label class="ptf ptpfx" hidden><span>Senha do certificado (.pfx)</span><input data-pfx="${esc(key)}" value="${esc(st.senha)}" autocomplete="off" style="max-width:260px"><span class="cst"></span><span class="cst ccnpj"></span></label></div>`;
+      return `<div class="ptf full ptanx" data-anx="${esc(key)}">${lab}<div class="lista"></div><label class="bt">📎 Escolher arquivos<input type="file" multiple hidden data-anxin="${esc(key)}"${c.accept ? ` accept="${esc(c.accept)}"` : ''}></label><label class="ptf ptpfx" hidden><span>Senha do certificado (.pfx)</span>${(window.olhoSenha || (h => h))(`<input type="password" data-pfx="${esc(key)}" value="${esc(st.senha)}" autocomplete="off" style="max-width:260px">`)}<span class="cst"></span><span class="cst ccnpj"></span></label></div>`;
     }
     if (c.tipo === 'nota') return `<p class="ptnote full ptbnota">${esc(c.label)}</p>`;
     if (c.tipo === 'textolongo') return `<label class="ptf full">${lab}<textarea data-pk="${esc(key)}" rows="3"${c.ph ? ` placeholder="${esc(c.ph)}"` : ''}>${esc(val)}</textarea></label>`;
@@ -614,7 +615,7 @@
     if (!filiais.length) { const cn = (v2 && v2.cnpj) || p.cnpj; if (dig(cn).length === 14) filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: fmtCnpj(cn), razao: (v2 && v2.razao) || '', cidade: (v2 && v2.cidade) || '', uf: (v2 && v2.uf) || '', info: null, dados: null }); }
     return {
       status: (task && task.status) || 'fut', dataBase: (task && task.dataBase) || achaData(/da[dt]a.*base|base.*da[dt]a/i), start: (task && task.start) || achaData(/start|in[ií]cio da implanta/i), modalidade: (task && task.modalidade) || modal,
-      tipoBase: tipo, inclusao: '', centralExistente: '', potencial: '', nome: (tc && tc.nome) || acha(/nome da central|nome do posto/i) || (tipo === 'Simples' ? (nomePosto(filiais[0] && filiais[0].razao, filiais[0] && filiais[0].tipo) || (v2 && v2.fantasia) || p.cliente || '') : ''), f100: (tc && tc.f100) || '', filiais
+      tipoBase: tipo, inclusao: '', centralExistente: '', potencial: '', nome: (tc && tc.nome) || acha(/nome da central|nome do posto/i) || (tipo === 'Simples' ? (((v2 && v2.fantasia) || '').trim() || ((filiais[0] && filiais[0].razao) || '').trim() || p.cliente || '') : ''), f100: (tc && tc.f100) || '', filiais
     };
   }
 
@@ -697,6 +698,7 @@
         if (P.tipoBase === 'Central' && !P.filiais.length) P.filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: '', razao: '', cidade: '', uf: '' });
         if (!P.nome) P.nome = nomeSugerido(P.tipoBase);
       }
+      incluirPorTipo(P);
     }
     d.querySelector('#ptTit').textContent = (direto ? (ctx.novo ? 'Novo cadastro direto' : 'Pré TASK · cadastro direto') : 'Pré TASK') + (p.cliente ? ' · ' + p.cliente : '');
     trazerAnexosE2();
@@ -809,13 +811,16 @@
     const e4 = C.e4; if (e4 && e4.por) return `${esc(e4.por)}${e4.porEmail ? ' · ' + esc(e4.porEmail) : ''}<small>${e4.em ? 'salvou em ' + esc(fmtTs(e4.em)) : ''}</small>`;
     return `<small>Será ${esc(C.perfil.nome || C.perfil.email || 'você')} ao salvar</small>`;
   }
+  // Data do Start = Data da Base + 7 dias corridos (regra fixa)
+  const DIAS_START = 7;
+  const startDaBase = b => { const m = String(b || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return ''; const d = new Date(+m[1], +m[2] - 1, +m[3] + DIAS_START); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   function painelStatus() {
     const P = C.pre, p = C.p, email = (C.dono && C.dono.email) || p.vendedorEmail || '';
     return painel('status', 'Status e datas', 'o status é o mesmo do card no quadro do TASK', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
       <div class="full ptlin1"><div class="ptf"><span>Status</span>${seg('status', [['fut', 'FUTURO'], ['and', 'EM ANDAMENTO'], ['fin', 'FINALIZADO']], P.status, 'st')}</div>
         <div class="ptf"><span>Modalidade <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
       <div class="full ptlin"><label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}"></label>
-        <label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label></div>
+        <label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}" readonly tabindex="-1" title="Calculada: 7 dias corridos depois da Data da Base"><small class="ptauto">Automática: ${DIAS_START} dias corridos depois da Data da Base</small></label></div>
       <div class="full ptlin"><div class="ptf"><span>Responsável pelo Cadastro</span><div class="ptro">${respCadastro()}</div></div>
       ${C.direto ? `<div class="ptf"><span>Origem</span><div class="ptro">Cadastro direto no TASK<small>sem proposta e sem contrato</small></div></div>` : `<div class="ptf"><span>Responsável pela Proposta</span><div class="ptro">${esc(p.vendedor || (C.dono && C.dono.nome) || '')}${email ? ' · ' + esc(email) : ''}<small>elaborou e enviou a proposta</small></div></div>`}</div>
     </div></div>`);
@@ -1123,7 +1128,7 @@
     const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo</th>${central ? '<th>PDVs TEF</th>' : ''}<th>CNPJ</th><th>Razão social</th><th>Cidade</th>${central ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
     return painel('base', 'Implantação', '', `<div class="ptsec"><h5>Base</h5><div class="ptgrid">
       <div class="ptf"><span>Tipo de Base <b>*</b></span>${seg('tipoBase', ['Simples', 'Central'], P.tipoBase)}</div>
-      <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao)}</div>
+      <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao).replace('data-v="Filial Nova em Central"', P.tipoBase === 'Central' ? 'data-v="Filial Nova em Central"' : 'data-v="Filial Nova em Central" disabled title="Só com Tipo de Base Central"')}${P.tipoBase !== 'Central' ? '<small class="ptauto">Filial Nova em Central só com Tipo de Base Central</small>' : ''}</div>
       <div class="ptf"><span>Cliente Potencial + de 5 Unidades <b>*</b></span>${seg('potencial', ['Sim', 'Não'], P.potencial)}</div>
       ${regimeHtml()}
       ${P.inclusao === 'Filial Nova em Central' ? `<label class="ptf"><span>Central que recebe a filial <b>*</b></span>${C.centrais.length ? `<select data-hk="centralExistente"><option value="">Escolha a Central</option>${C.centrais.map(n => `<option${n === P.centralExistente ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : `<input data-hk="centralExistente" value="${esc(P.centralExistente || '')}" placeholder="Nome da Central já existente">`}</label>` : ''}
@@ -1224,6 +1229,7 @@
     const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
     const P = C.pre;
     corpo.querySelectorAll('[data-hk]').forEach(el => { const k = el.dataset.hk; if (k === 'qtd') return; P[k] = el.dataset.seg ? (el.querySelector('[aria-pressed=true]')?.dataset.v || '') : el.value.trim(); });
+    incluirPorTipo(P);
     corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (!f) return; const g = k => tr.querySelector(`[data-ff="${k}"]`); f.cod = g('cod').value.trim() || ('F' + (+tr.dataset.fi + 1)); f.tipo = g('tipo').value; f.cnpj = g('cnpj').value.trim(); f.razao = g('razao').value.trim(); const cu = g('cidade').value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade = (cu && cu[1] || '').trim(); f.uf = (cu && cu[2] || '').toUpperCase(); if (g('pdv')) f.pdv = pdvDe({ pdv: g('pdv').value }); if (g('f100') && g('f100').checked) P.f100 = f.cod; });
   }
   // Guarda o que já foi digitado nos campos dos parâmetros e do Pré-Contrato antes de redesenhar
@@ -1231,18 +1237,33 @@
     const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
     corpo.querySelectorAll('[data-pk]').forEach(el => { const k = el.dataset.pk; const alvo = k.startsWith('e2:') ? C.v2 : C.v, kk = k.startsWith('e2:') ? k.slice(3) : k; let v = el.dataset.seg ? (el.querySelector('[aria-pressed=true]')?.dataset.v || '') : el.value; const o = corpo.querySelector(`[data-outro="${CSS.escape(k)}"]`); if (o && !o.hidden && o.value.trim()) v += ': ' + o.value.trim(); alvo[kk] = v; });
   }
-  // Simples: "Posto - <razão social>" da unidade (sem razão, o nome fantasia). Central: "Central " + nome fantasia
-  function nomeSugerido(tipo) { const f = ((C.v2 && C.v2.fantasia) || C.p.cliente || '').trim(); if (tipo === 'Simples') return nomePosto((C.pre.filiais[0] || {}).razao, (C.pre.filiais[0] || {}).tipo) || f; return !f || !tipo ? '' : /^central\b/i.test(f) ? f : 'Central ' + f; }
-  // O nome do posto ainda é sugestão (pode ser trocado sozinho)? Vazio, o nome fantasia/cliente antigo ou "Posto - <razão anterior>"
-  function nomeEhSugestao(nome, razaoAntes) { const n = String(nome || '').trim(); return !n || n === nomePosto(razaoAntes) || n === nomePosto(razaoAntes, 'Loja') || n === ((C.v2 && C.v2.fantasia) || '').trim() || n === (C.p.cliente || '').trim(); }
-  // Posto simples: ao achar (ou corrigir) a razão social da unidade, o Nome do Posto vira "Posto - <razão>", se ainda for sugestão
-  // tr.dataset.raz guarda a razão social anterior, para reconhecer "Posto - <razão anterior>" como sugestão
+  // Simples: nome fantasia da unidade (consulta do CNPJ); sem nome fantasia, a razão social. Central: "Central " + nome fantasia
+  // Nome fantasia da unidade: o da consulta do CNPJ; sem consulta, o do Pré-Contrato quando o CNPJ é o mesmo do cliente
+  function fantasiaUnid(f) {
+    f = f || {}; const i = f.info || {}; if (String(i.fantasia || '').trim()) return String(i.fantasia).trim();
+    const cc = dig((C.v2 && C.v2.cnpj) || C.p.cnpj); return (!dig(f.cnpj) || dig(f.cnpj) === cc) ? String((C.v2 && C.v2.fantasia) || '').trim() : '';
+  }
+  const sugestaoPosto = f => fantasiaUnid(f) || String((f && f.razao) || '').trim();
+  function nomeSugerido(tipo) { const f = ((C.v2 && C.v2.fantasia) || C.p.cliente || '').trim(); if (tipo === 'Simples') return sugestaoPosto(C.pre.filiais[0]) || f; return !f || !tipo ? '' : /^central\b/i.test(f) ? f : 'Central ' + f; }
+  // O nome do posto ainda é sugestão (pode ser trocado sozinho)? Vazio, a última sugestão, o nome fantasia/razão/cliente
+  // ou o formato antigo "Posto - <razão>" / "Loja - <razão>"
+  function nomeEhSugestao(nome, razaoAntes, sugAntes) { const n = String(nome || '').trim(); return !n || n === String(sugAntes || '').trim() || n === String(razaoAntes || '').trim() || n === nomePosto(razaoAntes) || n === nomePosto(razaoAntes, 'Loja') || n === ((C.v2 && C.v2.fantasia) || '').trim() || n === (C.p.cliente || '').trim(); }
+  // Posto simples: ao achar (ou corrigir) a razão social ou o nome fantasia da unidade, o Nome do Posto acompanha, se ainda for sugestão.
+  // tr.dataset.raz guarda a razão social anterior e tr.dataset.sug a última sugestão, para reconhecê-las como sugestão.
+  // soVazio (abrindo a tela): só preenche se estiver vazio, no formato antigo "Posto - <razão>" ou ainda na sugestão anterior
   function sugerirNomePosto(tr, soVazio) {
     if (!C || C.pre.tipoBase !== 'Simples' || +tr.dataset.fi !== 0) return;
     const ni = document.querySelector('#ptCorpo [data-hk="nome"]'), raz = tr.querySelector('[data-ff="razao"]').value.trim(), razaoAntes = tr.dataset.raz || '';
-    if (!ni || !raz) return; tr.dataset.raz = raz;
-    if (soVazio ? ni.value.trim() : !nomeEhSugestao(ni.value, razaoAntes)) return;
-    ni.value = nomePosto(raz, tr.querySelector('[data-ff="tipo"]').value); C.pre.nome = ni.value; ni.classList.remove('erro', 'falta');
+    const f = { ...(C.pre.filiais[0] || {}), razao: raz, cnpj: tr.querySelector('[data-ff="cnpj"]').value }, sug = sugestaoPosto(f);
+    if (!ni || !sug) return; const sugAntes = tr.dataset.sug || ''; tr.dataset.raz = raz; tr.dataset.sug = sug;
+    const atual = ni.value.trim(), antigo = atual === nomePosto(raz) || atual === nomePosto(raz, 'Loja') || atual === nomePosto(razaoAntes) || atual === nomePosto(razaoAntes, 'Loja');
+    if (soVazio ? (atual && !antigo && atual !== sugAntes) : !nomeEhSugestao(atual, razaoAntes, sugAntes)) return;
+    ni.value = sug; C.pre.nome = sug; ni.classList.remove('erro', 'falta');
+  }
+  // "Filial Nova em Central" só vale com Tipo de Base Central; com Simples a Inclusão fica em Base Nova
+  function incluirPorTipo(P) {
+    if (P.tipoBase === 'Simples') { P.inclusao = 'Base Nova'; P.centralExistente = ''; }
+    else if (P.tipoBase !== 'Central' && P.inclusao === 'Filial Nova em Central') { P.inclusao = ''; P.centralExistente = ''; }
   }
   function redesenhar() { setTimeout(() => { if (!C) return; colherCabecalho(); colherCampos(); bandeiraDoE2(); desenhar(); }, 0); }
   function cabecalhoMudou(ev) {
@@ -1253,6 +1274,7 @@
       const sugAntes = nomeSugerido(antes);
       if (C.pre.tipoBase === 'Simples') { C.pre.filiais = C.pre.filiais.slice(0, 1); C.pre.f100 = ''; if (!C.pre.filiais.length) C.pre.filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: fmtCnpj(C.v2.cnpj || C.p.cnpj), razao: C.v2.razao || '', cidade: C.v2.cidade || '', uf: C.v2.uf || '' }); }
       if (C.pre.tipoBase === 'Central' && !C.pre.filiais.length) C.pre.filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: '', razao: '', cidade: '', uf: '' });
+      incluirPorTipo(C.pre);
       if (!C.pre.nome || C.pre.nome === sugAntes) C.pre.nome = nomeSugerido(C.pre.tipoBase);
       redesenhar(); return;
     }
@@ -1262,36 +1284,34 @@
     const corpo = document.getElementById('ptCorpo');
     const q = corpo.querySelector('[data-hk="qtd"]');
     if (q) q.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); const n = Math.min(60, Math.max(1, parseInt(q.value, 10) || 1)); const L = C.pre.filiais; while (L.length < n) L.push({ cod: 'F' + (L.length + 1), tipo: 'Posto', cnpj: '', razao: '', cidade: '', uf: '' }); L.length = n; if (!L.some(f => f.cod === C.pre.f100)) C.pre.f100 = ''; colherCampos(); desenhar(); mostrar('base'); }, 0));
-    // Data da Base e Data do Start: não deixa escolher data anterior a hoje, e o Start não pode ser antes da Base.
-    // Uma data já salva antes fica como está (não trava o salvamento), mas não pode ser trocada por outra data passada.
+    // Data da Base: não deixa escolher data anterior a hoje (uma data já salva antes fica como está).
+    // Data do Start: fixa em 7 dias corridos depois da Base, calculada sozinha e sem edição à mão.
+    // Um Start já salvo antes continua como está até alguém trocar a Base.
     { const h = new Date(), hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
       const br = d => d.split('-').reverse().join('/');
       const base = corpo.querySelector('[data-hk="dataBase"]'), st = corpo.querySelector('[data-hk="start"]');
       const avisa = (i, t) => { i.classList.add('erro'); setTimeout(() => i.classList.remove('erro'), 2500); msg(t); };
-      const minStart = () => (base && base.value > hoje ? base.value : hoje);
+      const calcStart = () => { if (!st) return; const v = startDaBase(base ? base.value : ''); if (st.value !== v) { st.value = v; st.dispatchEvent(new Event('change', { bubbles: true })); } };
       if (base) {
         base.min = hoje;
+        let ultima = base.value;
         const confere = () => {
           if (base.value && base.value < hoje && base.value !== base.defaultValue) { base.value = base.defaultValue; avisa(base, 'A Data da Base não pode ser anterior a hoje (' + br(hoje) + ').'); }
-          if (st) { st.min = minStart(); if (st.value && base.value && st.value < base.value) { st.value = ''; avisa(st, 'A Data do Start ficou antes da Data da Base: escolha o Start de novo (a partir de ' + br(base.value) + ').'); st.dispatchEvent(new Event('change', { bubbles: true })); } }
+          if (base.value !== ultima) { ultima = base.value; calcStart(); }
         };
         base.addEventListener('input', confere); base.addEventListener('change', confere);
       }
       if (st) {
-        st.min = minStart();
-        const confere = () => {
-          if (!st.value || st.value === st.defaultValue) return;
-          if (st.value < hoje) { st.value = st.defaultValue; avisa(st, 'A Data do Start não pode ser anterior a hoje (' + br(hoje) + ').'); }
-          else if (base && base.value && st.value < base.value) { st.value = st.defaultValue >= base.value ? st.defaultValue : ''; avisa(st, 'A Data do Start não pode ser anterior à Data da Base (' + br(base.value) + ').'); }
-        };
-        st.addEventListener('input', confere); st.addEventListener('change', confere);
+        st.readOnly = true; st.tabIndex = -1;
+        // Base preenchida e Start ainda vazio (cadastro antigo): já calcula
+        if (!st.value && base && base.value) calcStart();
       } }
     corpo.querySelectorAll('[data-hk="dataBase"],[data-hk="start"]').forEach(i => i.addEventListener('change', destacarFaltas));
     corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => {
       const c = tr.querySelector('[data-ff="cnpj"]');
       c.addEventListener('input', () => { const d = dig(c.value).slice(0, 14); c.value = d.length === 14 ? fmtCnpj(d) : d; c.classList.remove('erro'); if (d.length === 14) buscarFil(tr, d); });
-      const rz = tr.querySelector('[data-ff="razao"]'); tr.dataset.raz = rz.value.trim();
-      tr.querySelector('[data-ff="tipo"]').addEventListener('change', () => sugerirNomePosto(tr)); // Posto ⇄ Loja troca o começo da sugestão
+      const rz = tr.querySelector('[data-ff="razao"]'); tr.dataset.raz = rz.value.trim(); sugerirNomePosto(tr, true); // guarda a sugestão atual e troca o formato antigo "Posto - <razão>"
+      tr.querySelector('[data-ff="tipo"]').addEventListener('change', () => sugerirNomePosto(tr));
       rz.addEventListener('input', e => { delete e.target.dataset.auto; sugerirNomePosto(tr); });
       // PDVs TEF trocados aqui: o campo de PDVs da filial que veio da proposta acompanha (o que a pessoa digitou fica)
       const pv = tr.querySelector('[data-ff="pdv"]'); if (pv) pv.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); colherCampos(); const pf = 'f' + tr.dataset.fi + '__'; camposPdv().forEach(([, c]) => { const k = pf + c.k; if (String(C.auto[k] || '').startsWith('Proposta · PDVs TEF')) { delete C.v[k]; delete C.auto[k]; } }); pdvsDaProposta(); desenhar(); mostrar('base'); }, 0));
@@ -1307,7 +1327,7 @@
     });
   }
   // Cadastro direto: pesquisa na base de postos da ANP (sem o CNPJ). O posto escolhido preenche CNPJ, razão social
-  // e cidade da unidade (Posto simples, com a sugestão "Posto - <razão>" do Nome do Posto) ou da primeira filial
+  // e cidade da unidade (Posto simples, com a sugestão do Nome do Posto) ou da primeira filial
   // sem CNPJ (Central; com todas preenchidas, acrescenta uma filial). A Receita completa depois.
   function pesquisarAnp() {
     const box = document.getElementById('ptAnpBusca'); if (!box) return;
