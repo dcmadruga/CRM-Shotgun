@@ -90,5 +90,6 @@
   window.topicoDe = (m, p) => { const x = p && p.top && ((m && m.topicos) || []).find(y => y.id === p.top); return x ? x.t || '' : ''; };
   // Com quem está a pendência
   window.PEND_COM = ['Cliente', 'Equipe interna', 'Outro setor', 'Banco', 'Adquirente', 'Bandeira', 'Fornecedor', 'Outro'];
-  window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', an: 'Em andamento', pa: 'Parado', fi: 'Finalizado' };
+  // "Não executado" (ne, com motivo obrigatório) substituiu "Em andamento" (an) na 1.12.10. Andamento antigo gravado como an aparece como Iniciado.
+  window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não executado', pa: 'Parado', fi: 'Finalizado' };
 })();

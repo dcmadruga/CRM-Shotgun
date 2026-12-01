@@ -455,7 +455,7 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .mdproc{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.mdproc:last-child{border-bottom:0}
 .mdproc .t{font-weight:600}.mdproc .d{font-size:12px;color:var(--muted)}
 .mdproc .ptseg button{padding:5px 10px;font-size:12px}
-.mdproc .ptseg button[data-pst=ni][aria-pressed=true]{background:var(--muted)}.mdproc .ptseg button[data-pst=in][aria-pressed=true]{background:#2b6cb0}.mdproc .ptseg button[data-pst=an][aria-pressed=true]{background:#b7791f}.mdproc .ptseg button[data-pst=pa][aria-pressed=true]{background:var(--danger)}.mdproc .ptseg button[data-pst=fi][aria-pressed=true]{background:#2f8f57}
+.mdproc .ptseg button[data-pst=ni][aria-pressed=true]{background:var(--muted)}.mdproc .ptseg button[data-pst=in][aria-pressed=true]{background:#2b6cb0}.mdproc .ptseg button[data-pst=ne][aria-pressed=true]{background:#b7791f}.mdproc .ptseg button[data-pst=pa][aria-pressed=true]{background:var(--danger)}.mdproc .ptseg button[data-pst=fi][aria-pressed=true]{background:#2f8f57}
 .mdmot{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.mdmot input{flex:1;min-width:200px}
 .mdlink{font-size:12px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}.mdlink span{color:var(--muted)}.mdlink a{color:var(--purple);font-weight:600;word-break:break-all}.mdlink button{padding:2px 8px;font-size:12px}
 .ptsec>h5 .mdtodos{min-height:0;align-self:center;padding:2px 12px;font-size:12px;font-weight:600;font-family:var(--body);letter-spacing:0;border-radius:999px;border:1px solid #fff;background:#fff;color:var(--accent-text);cursor:pointer}.ptsec>h5 .mdtodos:hover{background:transparent;color:#fff}
@@ -471,6 +471,22 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .mdtopcab .mdtodos{margin-left:auto;min-height:0;padding:2px 12px;font-size:12px;font-weight:600;border-radius:999px;border:1px solid var(--accent);background:transparent;color:var(--accent-text);cursor:pointer}.mdtopcab .mdtodos:hover{background:var(--accent);color:var(--accent-fg)}
 .mdtopcab::before{content:"";width:3px;height:16px;border-radius:2px;background:var(--accent);transform:skewX(-25deg)}
 .mdtopg .mdproc{padding-left:11px}.mdtopg .mdproc:last-child{border-bottom:0}
+/* Não executado: motivo obrigatório */
+.mdnebox{padding:8px 10px;border:1px solid #b7791f;border-radius:var(--raio-sm,8px)}.mdnebox small{flex-basis:100%;font-size:12px;color:var(--muted)}
+/* Foto ao finalizar (card do TASK) */
+.mdfotopede{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--muted)}
+.mdfotopede.ativo{padding:8px 10px;border:1px solid var(--accent);border-radius:var(--raio-sm,8px);color:var(--fg)}
+.mdfotobt{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;color:var(--fg);background:var(--surface)}
+.mdproc label.mdfotobt{flex-direction:row;margin:0;width:auto;line-height:1.2;letter-spacing:0;text-transform:none}.mdfotobt:hover{border-color:var(--accent)}.mdfotobt.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.mdfotobt:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.mdfotopede button{padding:4px 10px;font-size:12px}
+.mdfotook{display:flex;gap:10px;align-items:center;margin-top:8px}.mdfotook>div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px}.mdfotook b{font-weight:600}.mdfotook small{color:var(--muted)}
+.mdfoto{width:64px;height:64px;padding:0;border-radius:var(--raio-sm,8px);overflow:hidden;border:1px solid var(--line);background:var(--surface-2,var(--line));cursor:zoom-in;flex:none}.mdfoto img{width:100%;height:100%;object-fit:cover;display:block}.mdfoto img:not([src]){visibility:hidden}.mdfoto.erro{cursor:default}
+.mdfotook .mdfotobt{min-height:26px;padding:2px 10px;margin-top:2px}
+.mdfotover{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px}
+.mdfotover img{max-width:100%;max-height:calc(100% - 56px);object-fit:contain;border-radius:var(--raio-sm,8px)}
+.mdfotobar{display:flex;align-items:center;gap:12px;width:100%;max-width:1100px;color:#F5F5F5;font-size:13px}.mdfotobar span{flex:1}.mdfotobar button{background:transparent;color:#F5F5F5;border:1px solid rgba(245,245,245,.4);border-radius:999px;width:36px;height:36px;padding:0}
+.e2tab td.mtfoto{width:90px;white-space:nowrap}
 /* Tópicos de processos (Parâmetros Módulos TASK) */
 .modproc h3 small{font-weight:400;color:var(--muted);margin-left:8px;font-size:12px}
 .e2tab tr.mtop td{border-top:1px solid var(--line);padding:10px 4px 4px}
@@ -1642,7 +1658,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <button type="button" id="btnModPadrao">Restaurar padrão</button>
     <span id="modStatus" class="hint"></span>
   </div>
-  <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Em andamento, Parado ou Finalizado. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
+  <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Não executado (com motivo obrigatório), Parado ou Finalizado. Marque "Foto ao finalizar" para o processo só ser finalizado com uma foto anexada. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
   <div class="modfil"><label for="modFiltro">Filtrar por módulo</label><select id="modFiltro"><option value="">Todos os módulos</option></select><span id="modFiltroInfo" class="hint"></span></div>
   <div id="modSecoes" style="display:flex;flex-direction:column;gap:18px"></div>
   <div class="tools"><button type="button" id="btnModNovo">+ Novo módulo</button></div>
