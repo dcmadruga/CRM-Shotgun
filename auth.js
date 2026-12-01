@@ -1701,6 +1701,7 @@ async function iniciar() {
     else if (E4 && E4.bandPergMudou) { delete E4.bandPergMudou; marcarE4(); e4Status('Novo no Pré TASK: Perguntas por bandeira (Charrua e Petronas), no fim desta página. Confira e toque em Publicar para gravar.'); }
     if (E4) delete E4.bandPergMudou;
     if (E4 && E4.concCartoesMudou) { delete E4.concCartoesMudou; marcarE4(); e4Status('Pré TASK: o bloco Conciliação de Cartões agora começa com "Vai ter Conciliação de Cartões?" (Sim / Não). A Adquirente Principal só aparece, e é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }
   function marcarE4() { e4Sujo = true; e4Status('Alterações ainda não publicadas.'); }
@@ -1924,7 +1925,7 @@ async function iniciar() {
     if (E4.secoes.flatMap(s => s.campos).some(c => !String(c.label || '').trim()) || E4.secoes.some(s => !String(s.titulo || '').trim())) { e4Status('Todo campo e toda seção precisam de um nome.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).length && !String(g.bandeira || '').trim())) { e4Status('Informe o nome da bandeira em Perguntas por bandeira.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).some(c => !String(c.label || '').trim()))) { e4Status('Toda pergunta da bandeira precisa de um texto.'); return; }
-    delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou;
+    delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou; delete E4.legadoMudou;
     const btn = $('btnE4Salvar'); btn.disabled = true; e4Status('Publicando…');
     try {
       const em = new Date().toISOString();

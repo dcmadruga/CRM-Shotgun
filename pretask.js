@@ -121,7 +121,9 @@
       const ops = c.tipo === 'multicond' ? String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean) : opsDe(c);
       const base = ops.find(o => o === val) || (ehOutro(String(val).split(':')[0]) ? ops.find(ehOutro) : '');
       const outro = base && ehOutro(base) ? String(val).replace(/^[^:]*:\s*/, '') : '';
-      let h = `<label class="ptf${full}">${lab}<select data-pk="${esc(key)}"><option value="">Escolha</option>${ops.map(o => `<option${o === base ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>${c.tipo === 'opcoes' && ops.some(ehOutro) ? `<input data-outro="${esc(key)}" placeholder="Qual?" value="${esc(outro)}">` : ''}</label>`;
+      // valor salvo que saiu da lista dos Parâmetros (ex.: sistema legado antigo): continua aparecendo, selecionado
+      const fora = c.tipo === 'opcoes' && val && !base ? String(val) : '';
+      let h = `<label class="ptf${full}">${lab}<select data-pk="${esc(key)}"><option value="">Escolha</option>${ops.map(o => `<option${o === base ? ' selected' : ''}>${esc(o)}</option>`).join('')}${fora ? `<option selected>${esc(fora)}</option>` : ''}</select>${c.tipo === 'opcoes' && ops.some(ehOutro) ? `<input data-outro="${esc(key)}" placeholder="Qual?" value="${esc(outro)}">` : ''}</label>`;
       if (c.tipo === 'opcoes' && String(c.detalhe || '').trim()) h += `<label class="ptf full" data-det="${esc(key)}"><span>${esc(c.detalhe)}</span><textarea data-pk="${esc(key)}__det" rows="3">${esc(v[key + '__det'] || '')}</textarea></label>`;
       if (c.tipo === 'multicond') {
         const pref = key.slice(0, key.length - c.k.length);
@@ -509,7 +511,7 @@
     if (!leg || C.v[leg.k]) return;
     if (conv && !C.v[conv.k]) C.v[conv.k] = 'Sim';
     const n = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
-    const ops = String(leg.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean), op = ops.find(o => n(o) === n(sa)) || ops.find(o => n(o) && !ehOutro(o) && (n(sa).includes(n(o)) || n(o).includes(n(sa)))), outra = ops.find(ehOutro);
+    const ops = String(leg.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean), parc = ops.filter(o => n(o) && !ehOutro(o) && (n(sa).includes(n(o)) || n(o).includes(n(sa)))), op = ops.find(o => n(o) === n(sa)) || (parc.length === 1 ? parc[0] : ''), outra = ops.find(ehOutro);
     C.v[leg.k] = leg.tipo === 'opcoes' ? (op || (outra ? outra + ': ' + sa : sa)) : sa;
   }
   // Informações complementares (complementar.html): as respostas também ficam em texto (campos "Dados bancários: …").
