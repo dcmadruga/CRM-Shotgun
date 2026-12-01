@@ -36,6 +36,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - O gerente da revenda vê Parâmetros Proposta e publica em `revendas/{id}/parametros/proposta` (cópia completa dos parâmetros). Os usuários da revenda carregam esse documento; se ele não existir, usam `config/parametros`. O ADM sempre edita os gerais e pode apagar os da revenda ("Voltar aos parâmetros gerais").
 - Logo da revenda (`base.logoRev`, com `logoRevW`/`logoRevH`) e valores de base (R$ por km, validade, portes por tancagem e bases de deslocamento) ficam no cadastro da revenda (`revendas/{id}.base`), editados pelo ADM em Revendas e pelo gerente em Parâmetros Proposta. Campo vazio segue o valor geral (`config/parametros`). O app aplica esses valores por cima dos parâmetros carregados.
 - Precisa das regras de `docs/revendas-firestore.rules` publicadas no Firestore.
+- A tela Hoje do vendedor também mostra as propostas de outros vendedores com cliente nos Estados de atuação da revenda (só leitura, pelo campo `propostas/{id}.uf`). Precisa das regras de `docs/estados-firestore.rules`.
 
 ## Exclusão total de propostas
 
