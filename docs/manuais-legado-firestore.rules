@@ -1,0 +1,17 @@
+// Regras dos manuais de extração do Sistema Legado (Parâmetros Pré TASK > Manuais de extração).
+// Cole este bloco DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
+// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem:
+// este bloco só ACRESCENTA permissões (no Firestore, basta uma regra permitir).
+//
+// O arquivo de cada manual fica em manuais_legado/{id} (dados do arquivo) e manuais_legado/{id}/partes/{parte} (conteúdo).
+// Todo usuário ativo lê (para abrir o manual no Pré TASK); só o ADM grava (anexa nos Parâmetros).
+// Manual em link não precisa desta regra.
+
+    function mlEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function mlAtivo() { return request.auth != null && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && mlEu().ativo == true; }
+    function mlAdm() { return mlAtivo() && (mlEu().get('papel', '') == 'adm' || 'adm' in mlEu().get('papeis', [])); }
+
+    match /manuais_legado/{rest=**} {
+      allow read: if mlAtivo();
+      allow write: if mlAdm();
+    }

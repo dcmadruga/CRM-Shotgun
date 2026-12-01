@@ -72,6 +72,9 @@
 .ptanx .it{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:12.5px;font-weight:500;color:var(--fg);background:var(--field);word-break:break-all}
 .ptanx .it.comimg{border-radius:10px;padding:4px 4px 4px 4px}.ptanx .it img.mini{width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;cursor:zoom-in;flex:none}
 .ptanx .it button{border:0;background:none;padding:0 6px;font-size:15px;color:var(--muted);min-height:0}
+.ptleg{display:flex;gap:8px;align-items:stretch}.ptleg select{flex:1;min-width:0}
+.ptleg .ptman{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;min-height:36px;padding:0;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent-text);cursor:pointer}
+.ptleg .ptman:hover{background:var(--accent);color:var(--accent-fg)}.ptleg .ptman[hidden]{display:none}.ptleg .ptman svg{width:20px;height:20px;min-width:20px;flex:none}
 .ptanx .bt{align-self:flex-start;cursor:pointer;border:1px dashed var(--line);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--purple)}
 .ptanx .cst{font-size:12.5px;font-weight:500}.ptanx .cst.ok{color:#2f8f57}.ptanx .cst.bad{color:var(--danger)}.ptanx .cst:empty{display:none}.ptanx .ccnpj{display:block;margin-top:4px}.ptanx .ccnpj.alerta{background:#fde2e1;color:#9b1c1c;border-left:4px solid #d93025;border-radius:4px;padding:6px 10px;font-weight:600}.ptanx .cst.venc{display:block;background:#fff3c4;color:#6b4e00;border-left:4px solid #e0a800;border-radius:4px;padding:6px 10px;margin-top:4px}
 .ptbtns{display:flex;gap:8px;flex-wrap:wrap}
@@ -106,6 +109,30 @@
     const j = o.findIndex(x => /potencial|^outr/i.test(n(x))), r = o.slice(); r.splice(j < 0 ? r.length : j, 0, ...uniq); return r;
   }
   const TIPOIN = { data: 'type="date"', numero: 'type="number" min="0"', email: 'type="email"', telefone: 'inputmode="tel"', cpf: 'inputmode="numeric"', cnpj: 'inputmode="numeric"', cep: 'inputmode="numeric"' };
+  // Manual de extração do Sistema Legado (Parâmetros Pré TASK > Manuais de extração, só o ADM configura):
+  // o ícone ao lado do campo aparece quando o sistema escolhido tem manual (arquivo ou link)
+  const ehLegado = c => c.tipo === 'opcoes' && /legado/i.test(c.label || '');
+  const MAN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg>';
+  const manuais = () => (C && C.cfg4 && C.cfg4.manuaisLegado) || {};
+  const manualDe = sis => { const m = manuais()[String(sis || '').trim()]; return m && (m.link || (m.arq && m.arq.id)) ? m : null; };
+  const manBtn = (key, val) => `<button type="button" class="ptman" data-manual="${esc(key)}" title="Manual de extração dos dados" aria-label="Abrir o manual de extração dos dados deste sistema"${manualDe(val) ? '' : ' hidden'}>${MAN_SVG}</button>`;
+  async function abrirManual(sis, btn) {
+    const m = manualDe(sis); if (!m) return;
+    if (m.link) { window.open(m.link, '_blank', 'noopener'); return; }
+    const w = window.open('', '_blank'); // abre já no toque (o navegador não bloqueia) e recebe o arquivo quando chegar
+    const { F, db } = C || {};
+    try {
+      if (btn) btn.disabled = true;
+      const ps = await F.getDocs(F.collection(db, 'manuais_legado', m.arq.id, 'partes'));
+      const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, ''); if (!b64) throw new Error('vazio');
+      const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([u8], { type: m.arq.tipo || 'application/pdf' }));
+      if (w) w.location.href = url; else window.open(url, '_blank');
+    } catch (e) { if (w) w.close(); alertaMan('Não foi possível abrir o manual agora. Tente de novo em instantes.', btn); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  const alertaMan = (t, btn) => { const l = btn && btn.closest('.ptf'); if (!l) return; let p = l.querySelector('.ptmanerro'); if (!p) { p = document.createElement('small'); p.className = 'ptmanerro hint'; l.appendChild(p); } p.textContent = t; setTimeout(() => p.remove(), 6000); };
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('button[data-manual]'); if (!b) return; const sel = b.parentElement.querySelector('select'); abrirManual(sel ? sel.value : '', b); });
   // c: definição do campo; key: chave completa (com prefixo de filial); v: valores atuais; anx: estado dos anexos
   function campoHtml(c, key, v, anx) {
     const star = c.req ? ' <b>*</b>' : '', lab = `<span>${esc(c.label)}${star}</span>`, val = v[key] == null ? '' : v[key];
@@ -123,7 +150,7 @@
       const outro = base && ehOutro(base) ? String(val).replace(/^[^:]*:\s*/, '') : '';
       // valor salvo que saiu da lista dos Parâmetros (ex.: sistema legado antigo): continua aparecendo, selecionado
       const fora = c.tipo === 'opcoes' && val && !base ? String(val) : '';
-      let h = `<label class="ptf${full}">${lab}<select data-pk="${esc(key)}"><option value="">Escolha</option>${ops.map(o => `<option${o === base ? ' selected' : ''}>${esc(o)}</option>`).join('')}${fora ? `<option selected>${esc(fora)}</option>` : ''}</select>${c.tipo === 'opcoes' && ops.some(ehOutro) ? `<input data-outro="${esc(key)}" placeholder="Qual?" value="${esc(outro)}">` : ''}</label>`;
+      let h = `<label class="ptf${full}">${lab}${ehLegado(c) ? '<span class="ptleg">' : ''}<select data-pk="${esc(key)}"><option value="">Escolha</option>${ops.map(o => `<option${o === base ? ' selected' : ''}>${esc(o)}</option>`).join('')}${fora ? `<option selected>${esc(fora)}</option>` : ''}</select>${ehLegado(c) ? manBtn(key, val) + '</span>' : ''}${c.tipo === 'opcoes' && ops.some(ehOutro) ? `<input data-outro="${esc(key)}" placeholder="Qual?" value="${esc(outro)}">` : ''}</label>`;
       if (c.tipo === 'opcoes' && String(c.detalhe || '').trim()) h += `<label class="ptf full" data-det="${esc(key)}"><span>${esc(c.detalhe)}</span><textarea data-pk="${esc(key)}__det" rows="3">${esc(v[key + '__det'] || '')}</textarea></label>`;
       if (c.tipo === 'multicond') {
         const pref = key.slice(0, key.length - c.k.length);
@@ -211,6 +238,7 @@
     root.querySelectorAll('[data-cond]').forEach(w => { w.hidden = valorDe(w.dataset.cond) !== w.dataset.op; });
     root.querySelectorAll('[data-det]').forEach(w => { w.hidden = !valorDe(w.dataset.det); });
     root.querySelectorAll('[data-outro]').forEach(o => { o.hidden = !ehOutro(valorDe(o.dataset.outro)); });
+    root.querySelectorAll('button[data-manual]').forEach(b => { b.hidden = !manualDe(valorDe(b.dataset.manual)); });
   }
   // Só os blocos condicionais contam como ocultos (painéis e abas fechados continuam valendo)
   const oculto = (el, root) => { for (let x = el; x && x !== root; x = x.parentElement) if (x.hidden && x.dataset && (x.dataset.dep !== undefined || x.dataset.depou !== undefined || x.dataset.naobranca !== undefined || x.dataset.cond !== undefined || x.dataset.det !== undefined || x.dataset.outro !== undefined || x.classList.contains('ptpfx'))) return true; return false; };

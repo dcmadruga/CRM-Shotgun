@@ -1687,7 +1687,7 @@ async function iniciar() {
   const E4DOC = F.doc(db, 'config', 'etapa4');
   const TIPOS4 = { ...Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo')), multicond: 'Multi condicional', anexo: 'Anexo' };
   let E4 = null, e4Sujo = false;
-  const e4Status = t => { $('e4Status').textContent = t; const b = $('pbStatus'); if (b) b.textContent = t; };
+  const e4Status = t => { $('e4Status').textContent = t; const b = $('pbStatus'); if (b) b.textContent = t; const m = $('manStatus'); if (m) m.textContent = t; };
   const cfgE4 = () => E4 || copia(window.ETAPA4_PADRAO);
   async function carregarE4() {
     try {
@@ -1712,7 +1712,7 @@ async function iniciar() {
     $('e4Secoes').querySelectorAll('.sec[data-si]').forEach(sec => { const s = E4.secoes[+sec.dataset.si]; const d = document.createElement('label'); d.className = 'chk secfil'; d.innerHTML = `<input type="checkbox" data-porfil${s.porFilial === false ? '' : ' checked'}> Em Central, preencher esta seção filial por filial`; sec.querySelector('.body').prepend(d); });
     $('e4Secoes').querySelectorAll('.sec[data-si]').forEach(sec => { const si = +sec.dataset.si; sec.querySelector('.body').prepend(setorHtml(E4.secoes[si], si)); });
     if (E2) desenharE2(); // as opções do Setor de Validação no Pré-Contrato usam as seções daqui
-    desenharPb();
+    desenharPb(); desenharMan();
   }
   /* ---------- Perguntas por bandeira (ADM): E4.perguntasBandeira, publicadas junto com o formulário do Pré TASK ---------- */
   // Cada grupo: nome da bandeira + perguntas. No Pré TASK aparecem logo abaixo de "Qual bandeira" quando ela é a do grupo.
@@ -1763,6 +1763,56 @@ async function iniciar() {
   });
   $('btnPbNova').addEventListener('click', () => { if (!E4) return; (E4.perguntasBandeira = E4.perguntasBandeira || []).push({ bandeira: '', campos: [{ k: pbChave(), label: 'Nova pergunta', tipo: 'simnao', req: false }] }); marcarE4(); desenharPb(); $('e4Band').querySelector('.pbgrp:last-of-type [data-pbn]')?.focus(); });
   $('btnPbSalvar').addEventListener('click', () => $('btnE4Salvar').click());
+  /* ---------- Manuais de extração do Sistema Legado (ADM): E4.manuaisLegado, publicados junto com o formulário do Pré TASK ---------- */
+  // { 'Nome do sistema': { link: 'https://…' } ou { arq: { id, nome, tipo, tamanho } } }. O arquivo vai para manuais_legado/{id}
+  // (em partes, como os anexos; regra em docs/manuais-legado-firestore.rules) assim que é escolhido; o vínculo grava ao Publicar.
+  // No Pré TASK, o ícone de manual aparece ao lado do campo Sistema Legado quando o sistema escolhido tem manual.
+  const MAN_MAX = 15 * 1024 * 1024;
+  const manStatus = t => { const el = $('manStatus'); if (el) el.textContent = t; };
+  const sistemasLegado = () => { const sec = (E4.secoes || []).find(x => /convers[aã]o/i.test(x.titulo || '')), c = sec && (sec.campos || []).find(x => x.tipo === 'opcoes' && /legado/i.test(x.label || ''));
+    return c ? String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(x => x && !/^outr[oa]s?(\b|$)/i.test(x)) : []; };
+  const tamTxt = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  function desenharMan() {
+    const box = $('manLista'); if (!box || !E4 || !fb.admin) return;
+    const M = E4.manuaisLegado = E4.manuaisLegado && typeof E4.manuaisLegado === 'object' ? E4.manuaisLegado : {};
+    const L = sistemasLegado(), sobra = Object.keys(M).filter(k => !L.includes(k) && (M[k].link || M[k].arq)); // manual de sistema que saiu da lista: continua guardado e aparece aqui para tirar
+    box.innerHTML = L.concat(sobra).map(n => { const m = M[n] || {};
+      return `<div class="manrow" data-mn="${esc(n)}"><span class="mnome">${esc(n)}${L.includes(n) ? '' : ' <small class="hint">(fora da lista)</small>'}</span>
+        <span class="marq">${m.arq ? `📄 <a href="#" data-mver>${esc(m.arq.nome)}</a> · ${tamTxt(m.arq.tamanho || 0)}` : 'sem arquivo'}</span>
+        <label class="btn">${m.arq ? 'Trocar arquivo' : 'Anexar manual'}<input type="file" accept=".pdf,application/pdf" hidden data-mf></label>
+        <input data-ml type="url" value="${esc(m.link || '')}" placeholder="ou cole um link (https://…)" aria-label="Link do manual de ${esc(n)}">
+        ${m.arq || m.link ? '<button type="button" data-mx>Tirar manual</button>' : ''}</div>`; }).join('') || '<p class="hint">O campo Sistema Legado não foi encontrado na seção Conversão de Dados, ou está sem opções.</p>';
+  }
+  async function subirManual(f) {
+    const b64 = await new Promise((ok, err) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = err; r.readAsDataURL(f); });
+    const ref = F.doc(F.collection(db, 'manuais_legado')), PART = 700000, partes = Math.max(1, Math.ceil(b64.length / PART));
+    for (let i = 0; i < partes; i++) await F.setDoc(F.doc(db, 'manuais_legado', ref.id, 'partes', String(i).padStart(3, '0')), { d: b64.slice(i * PART, (i + 1) * PART) });
+    const arq = { id: ref.id, nome: f.name, tipo: f.type || 'application/pdf', tamanho: f.size };
+    await F.setDoc(ref, { ...arq, partes, em: F.serverTimestamp(), por: perfil.nome || perfil.email });
+    return arq;
+  }
+  $('manLista').addEventListener('change', async e => {
+    const r = e.target.closest('[data-mn]'); if (!r || !E4) return; const n = r.dataset.mn, M = E4.manuaisLegado;
+    if (e.target.matches('[data-ml]')) { const v = e.target.value.trim(); if (v && !/^https?:\/\//i.test(v)) { manStatus('O link precisa começar com https://'); e.target.classList.add('erro'); return; } e.target.classList.remove('erro');
+      M[n] = { ...(M[n] || {}), link: v }; if (!v) delete M[n].link; if (!M[n].link && !M[n].arq) delete M[n]; marcarE4(); desenharMan(); return; }
+    if (!e.target.matches('[data-mf]') || !e.target.files[0]) return; const f = e.target.files[0];
+    if (!/pdf/i.test(f.type || f.name)) { manStatus('Use um arquivo PDF.'); return; }
+    if (f.size > MAN_MAX) { manStatus('O manual tem ' + tamTxt(f.size) + '. O limite é 15 MB; reduza o PDF ou use um link.'); return; }
+    manStatus('Enviando o manual de ' + n + '…');
+    try { M[n] = { ...(M[n] || {}), arq: await subirManual(f) }; marcarE4(); desenharMan(); manStatus('Manual de ' + n + ' anexado. Toque em Salvar e publicar para valer no Pré TASK.'); }
+    catch (err) { manStatus('Não foi possível enviar o manual (' + (err.code || err.message) + '). Se aparecer "permission-denied", falta publicar a regra de docs/manuais-legado-firestore.rules no Firestore.'); }
+  });
+  $('manLista').addEventListener('click', async e => {
+    const r = e.target.closest('[data-mn]'); if (!r || !E4) return; const n = r.dataset.mn, M = E4.manuaisLegado, m = M[n];
+    if (e.target.closest('[data-mx]')) { delete M[n]; marcarE4(); desenharMan(); manStatus('Manual de ' + n + ' tirado. Toque em Salvar e publicar para valer.'); return; }
+    if (e.target.closest('[data-mver]') && m && m.arq) { e.preventDefault(); const w = window.open('', '_blank');
+      try { const ps = await F.getDocs(F.collection(db, 'manuais_legado', m.arq.id, 'partes')); const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('');
+        const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([u8], { type: m.arq.tipo || 'application/pdf' })); if (w) w.location.href = url; else window.open(url, '_blank'); }
+      catch (err) { if (w) w.close(); manStatus('Não foi possível abrir o manual (' + (err.code || err.message) + ').'); } }
+  });
+  $('btnManSalvar').addEventListener('click', () => $('btnE4Salvar').click());
+  $('e4Secoes').addEventListener('change', () => { if (E4) desenharMan(); }); // lista de opções do Sistema Legado editada acima
   // Setor de Validação: em qual tela do Pré TASK a seção aparece (item próprio no menu ou dentro de outra tela)
   const SETOR_ANX = s => /anexo/i.test(s.titulo || '') || (s.campos || []).some(c => c.tipo === 'anexo' && /certificad|pfx|logo/i.test(c.label || ''));
   const SETOR_CONV = s => /convers[aã]o/i.test(s.titulo || '');

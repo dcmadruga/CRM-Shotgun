@@ -425,6 +425,7 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tkst.and{background:var(--warn-soft);color:var(--warn-text)}:root:not([data-theme="light"]) .tkst.fut{background:var(--accent-soft);color:var(--accent-text)}:root:not([data-theme="light"]) .tkst.fin{background:var(--ok-soft);color:var(--ok-text)}:root:not([data-theme="light"]) .tkstart{background:var(--accent-soft)}:root:not([data-theme="light"]) .tkst2{color:var(--warn-text)}}
 :root[data-theme="dark"] .tkst.and{background:var(--warn-soft);color:var(--warn-text)}:root[data-theme="dark"] .tkst.fut{background:var(--accent-soft);color:var(--accent-text)}:root[data-theme="dark"] .tkst.fin{background:var(--ok-soft);color:var(--ok-text)}:root[data-theme="dark"] .tkstart{background:var(--accent-soft)}:root[data-theme="dark"] .tkst2{color:var(--warn-text)}
 .tkdlg{border:1px solid var(--line);border-radius:12px;padding:0;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 32px);background:var(--surface);color:var(--fg)}
+.manlista{display:flex;flex-direction:column;gap:8px;margin-top:8px}.manrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}.manrow .mnome{font-weight:600;min-width:170px;flex:none}.manrow .marq{font-size:13px;color:var(--muted);min-width:120px}.manrow .marq a{color:var(--purple);font-weight:600}.manrow input[data-ml]{flex:1;min-width:200px}.manrow label.btn{cursor:pointer;display:inline-flex;align-items:center;font-size:14px;font-weight:600;color:var(--purple);background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:8px 14px}
 .bandlista{display:flex;flex-direction:column;gap:8px;margin-top:8px}.bandrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}.bandrow .bimg{display:inline-flex;align-items:center;justify-content:center;width:150px;height:52px;background:#fff;border:1px solid #d6d6de;border-radius:8px;font-size:12px;color:#8a8a99;flex:none}.bandrow .bimg img{max-width:136px;max-height:40px;object-fit:contain}.bandrow input[data-bn]{flex:1;min-width:160px}.bandrow label.btn{cursor:pointer;display:inline-flex;align-items:center;font-size:14px;font-weight:600;color:var(--purple);background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:8px 14px}
 .mdrag{width:28px;text-align:center}.mhandle{display:inline-block;cursor:grab;touch-action:none;user-select:none;font-size:18px;line-height:1;color:var(--muted);padding:6px 4px}.mhandle:active{cursor:grabbing}tr.arrastando{background:color-mix(in srgb,var(--purple) 10%,transparent);outline:2px dashed var(--purple)}
 .modtit{font-family:var(--display);font-size:19px;margin:28px 0 4px}
@@ -1589,6 +1590,13 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <p class="hint">Perguntas extras do bloco Integração do Pré TASK. Aparecem logo abaixo de "Qual bandeira", só quando a bandeira escolhida é a do grupo (ex.: Ipiranga). Use o nome como ele aparece na lista de opções. Publicam junto com o formulário acima.</p>
   <div id="e4Band" style="display:flex;flex-direction:column;gap:18px"></div>
   <div class="tools"><button type="button" id="btnPbNova">+ Nova bandeira</button></div>
+  <h2 class="modtit">Manuais de extração (Sistema Legado)</h2>
+  <div class="savebar">
+    <button type="button" class="primary" id="btnManSalvar">Salvar e publicar formulário</button>
+    <span id="manStatus" class="hint"></span>
+  </div>
+  <p class="hint">Para cada sistema da lista do campo Sistema Legado (seção Conversão de Dados), anexe o manual de extração dos dados (PDF, até 15 MB) ou cole um link. No Pré TASK, quando o sistema escolhido tem manual, aparece o ícone de manual ao lado do campo. Sem manual, nada aparece. Publicam junto com o formulário acima.</p>
+  <div id="manLista" class="manlista"></div>
   <h2 class="modtit">Logos das Bandeiras</h2>
   <div class="savebar">
     <button type="button" class="primary" id="btnBandSalvar">Salvar e publicar logos</button>
