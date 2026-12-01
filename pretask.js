@@ -677,6 +677,11 @@
       b.querySelector('#ptDeNovo').addEventListener('click', () => abrir(ctx));
     }
   }
+  // Nenhuma leitura pode deixar a tela parada em "Carregando…" (1.12.16): as essenciais desistem com erro (e botão Tentar de novo),
+  // as opcionais (dono, centrais, lead, bandeira da ANP) seguem sem o dado.
+  const ESGOTOU = 'tempo-esgotado';
+  const prazo = (pr, ms, oque) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('demorou demais para ' + oque + '. Verifique a internet e toque em Tentar de novo'), { code: ESGOTOU })), ms))]);
+  const opcional = (pr, ms, padrao) => prazo(Promise.resolve(pr), ms, '').catch(() => padrao);
   async function montarPre(ctx) {
     const d = dlg(); C = { ...ctx, anx: {}, filAtiva: 0 };
     d.querySelector('#ptTit').textContent = 'Pré TASK';
@@ -687,7 +692,7 @@
     // Cadastro direto no TASK (perfis TASK e ADM): sem proposta nem contrato. Tudo fica no próprio card
     // (tasks/{id}.pre4: cabeçalho, valores e Pré-Contrato; anexos em tasks/{id}/anexos)
     const direto = !pid && !!ctx.task; if (direto) { C.direto = true; C.tid = ctx.task.id; d.querySelector('#ptSalvar').textContent = 'Salvar final'; }
-    const ler = async (...c) => { try { const r = await F.getDoc(F.doc(db, ...c)); return r.exists() ? r.data() : null; } catch (e) { return null; } };
+    const ler = async (...c) => { try { const r = await prazo(F.getDoc(F.doc(db, ...c)), 20000, 'ler os dados'); return r.exists() ? r.data() : null; } catch (e) { if (e && e.code === ESGOTOU) throw e; return null; } };
     const json = x => { try { return x && x.json ? JSON.parse(x.json) : null; } catch (e) { return null; } };
     const tk = direto ? ctx.task : null, pre4 = (tk && tk.pre4) || null;
     const [p, e4, e2, cfg4, pub2, band] = await Promise.all(direto
@@ -696,10 +701,13 @@
     if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
     BAND_LOGOS = json(band);
     if (!p) { d.querySelector('#ptBody').innerHTML = '<p class="hint">Proposta não encontrada.</p>'; return; }
-    let an = []; if (!direto || !ctx.novo) try { an = (await F.getDocs(F.collection(db, ...(direto ? ['tasks', tk.id] : ['propostas', pid]), 'anexos'))).docs.map(x => ({ id: x.id, ...x.data() })); } catch (e) {}
-    let dono = null; if (p.owner) dono = await ler('usuarios', p.owner);
+    // dono e centrais começam junto com os anexos (antes era um depois do outro)
+    const prDono = p.owner ? opcional(ler('usuarios', p.owner), 8000, null) : null, prTasks = opcional(F.getDocs(F.collection(db, 'tasks')), 8000, null);
+    let an = []; if (!direto || !ctx.novo) try { an = (await prazo(F.getDocs(F.collection(db, ...(direto ? ['tasks', tk.id] : ['propostas', pid]), 'anexos')), 20000, 'ler os anexos')).docs.map(x => ({ id: x.id, ...x.data() })); } catch (e) { if (e && e.code === ESGOTOU) throw e; }
+    const dono = await prDono;
     // Centrais já cadastradas no TASK (para "Filial Nova em Central"); quem não lê o TASK digita o nome
-    let centrais = []; try { centrais = [...new Set((await F.getDocs(F.collection(db, 'tasks'))).docs.map(x => x.data()).filter(t => !t.removido && t.central && t.central.tipo !== 'simples' && t.central.nome).map(t => t.central.nome.trim()))].sort((a, b) => a.localeCompare(b, 'pt-BR')); } catch (e) {}
+    const qTasks = await prTasks;
+    let centrais = []; try { centrais = [...new Set((qTasks ? qTasks.docs : []).map(x => x.data()).filter(t => !t.removido && t.central && t.central.tipo !== 'simples' && t.central.nome).map(t => t.central.nome.trim()))].sort((a, b) => a.localeCompare(b, 'pt-BR')); } catch (e) {}
     const task = ctx.task || null;
     const v2 = (e2 && e2.valores) || {};
     const pre = e4 && e4.pre ? copia(e4.pre) : migrar(e4, task, p, v2);
@@ -738,8 +746,8 @@
     // a Bandeira voltou para a aba Integração: na Central ela é por filial, então o valor salvo na aba Implantação vai para a F1
     if (C.pre.tipoBase === 'Central') camposBand().forEach(c => [c.k, c.k + '__det'].forEach(k => { if (C.v['f0__' + k] === undefined && C.v[k] !== undefined) C.v['f0__' + k] = C.v[k]; }));
     C.auto = {};
-    if (p.leadId && !direto) { const ld = await ler('crm', p.leadId); C.leadCnpj = (ld && ld.cnpj) || ''; }
-    await bandeiraDaAnp(); if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
+    if (p.leadId && !direto) { const ld = await opcional(ler('crm', p.leadId), 8000, null); C.leadCnpj = (ld && ld.cnpj) || ''; }
+    await opcional(bandeiraDaAnp(), 8000, null); if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
     bandeiraDoE2(); legadoDoE2(); complementarDoE2(); itensDaProposta(); pdvsDaProposta();
     desenhar();
     if (e4 && e4.parcial) msg('Salvo parcial' + (e4.por ? ' por ' + e4.por : '') + (e4.em && e4.em.toDate ? ' em ' + e4.em.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') + '. Complete os obrigatórios para o salvar final.');
