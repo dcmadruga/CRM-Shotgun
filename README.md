@@ -37,6 +37,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Logo da revenda (`base.logoRev`, com `logoRevW`/`logoRevH`) e valores de base (R$ por km, validade, portes por tancagem e bases de deslocamento) ficam no cadastro da revenda (`revendas/{id}.base`), editados pelo ADM em Revendas e pelo gerente em Parâmetros Proposta. Campo vazio segue o valor geral (`config/parametros`). O app aplica esses valores por cima dos parâmetros carregados.
 - Precisa das regras de `docs/revendas-firestore.rules` publicadas no Firestore.
 
+## Exclusão total de propostas
+
+- Administração > Excluir propostas (só ADM, `excluir.js`): lista todas as propostas, inclusive versões substituídas e vias iguais aprovadas, com busca por número, cliente, CNPJ ou vendedor e filtros de situação e vendedor. Marca uma ou mais e confirma digitando EXCLUIR.
+- Apaga a proposta, `arquivo/pdf` e `arquivo/contrato`, `anexos` (com as `partes`), `etapa2/resposta`, `etapa4/dados`, `duvidas` e os cards do TASK criados dela (`tasks/{id}` e os com `propostaId` igual). Card de cadastro direto só vinculado (`propostaVinc`) fica, sem o vínculo. Com a opção marcada, as versões anteriores (Atualizar / Refazer) saem junto. O lead do CRM fica.
+- Serve para destravar uma proposta nova bloqueada por "o cliente já aprovou a proposta nº ... com os mesmos valores".
+
 ## Reajuste anual de preços
 
 - Administração > Parâmetros Proposta > Reajuste anual (só ADM, `reajuste.js`): percentual, arredondamento (centavos ou reais inteiros) e o que reajustar (licenças, mensalidades, R$ por km, revendas). "Simular reajuste" mostra a prévia antes → depois de cada preço sem gravar; "Aplicar" (dois toques) grava e mostra o resumo.
