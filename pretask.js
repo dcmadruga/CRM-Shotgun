@@ -342,7 +342,8 @@
         const pfx = box.querySelector('[data-pfx]'); if (pfx && !oculto(pfx, root) && pfx.value.trim()) { valores[key + '__senha'] = pfx.value.trim(); legiveis[lab + ' - Senha do certificado'] = pfx.value.trim(); }
         return;
       }
-      const val = lerCampo(root, c, key), el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`);
+      let val = lerCampo(root, c, key); if (val && typeof val === 'string' && /^crc\b/i.test(String(c.label || '').trim())) val = val.toUpperCase();
+      const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`);
       if (el && !oculto(el, root)) { marca(el, c.req && !val); if (c.req && !val) falta = falta || el; }
       if (val) { valores[key] = val; legiveis[lab] = c.tipo === 'data' ? fmtD(val) : val; }
       if (c.tipo === 'multicond' && val) ((c.cond || {})[val] || []).filter(x => x.tipo !== 'filiais').forEach(um);
@@ -487,6 +488,8 @@
       sincronizar(root);
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
+    // CRC do contador: sempre em maiúsculo (ex.: mt-012345/o vira MT-012345/O ao sair do campo)
+    root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !/^crc\b/.test(rotuloDe(el))) return; const up = el.value.toUpperCase(); if (up !== el.value) { el.value = up; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } });
     // "Posto é bandeirado?" = Não: o "Qual bandeira" da mesma tela (que some) já fica em Branca
     root.addEventListener('click', ev => {
       const b = ev.target.closest('[data-seg] > button'); if (!b || b.dataset.v !== 'Não' || b.getAttribute('aria-pressed') !== 'true') return;

@@ -791,6 +791,8 @@ function ligarEnderecoEstab(){
   });
 }
 function ligarAuto(){
+  // CRC do contador: sempre em maiúsculo ao sair do campo
+  f.addEventListener('focusout',e=>{ const el=e.target; if(!el.matches||!el.matches('input')) return; const t=(el.closest('label')?.querySelector('span')?.textContent||'').trim(); if(!/^crc\b/i.test(t)) return; const up=el.value.toUpperCase(); if(up!==el.value){ el.value=up; el.dispatchEvent(new Event('input',{bubbles:true})) } });
   // CRC: link para a consulta oficial do CFC (não há busca automática); copia o nome do contador para facilitar
   f.querySelectorAll('#secoes label').forEach(l=>{
     const t=(l.querySelector('span')?.textContent||'').trim(); if(!/^crc\b/i.test(t)||l.querySelector('.cfclink')) return;
