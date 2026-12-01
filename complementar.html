@@ -68,6 +68,7 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline
 .cbusca button{font:inherit;font-weight:600;font-size:14px;min-height:44px;border-radius:var(--raio-sm);padding:0 14px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent-text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .cbusca button:disabled{opacity:.5;cursor:wait}.cbusca button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cmsg{font-size:12.5px;font-weight:400;margin:0;color:var(--muted)}.cmsg:empty{display:none}.cmsg.ok{color:var(--ok-text)}.cmsg.erro{color:var(--danger)}
+.dica{font-size:12px;font-weight:400;color:var(--muted)}
 .sug{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;font-weight:400;color:var(--muted)}.sug:empty{display:none}
 .sug button{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--fg);border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:6px 12px;min-height:20px}
 .sug button:hover{border-color:var(--accent)}.sug button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -242,7 +243,7 @@ const SECOES=[
   {t:'Dados de cobrança', curto:'Cobrança', ic:'cobranca', sub:'Quem recebe os boletos e as notas fiscais.', campos:[
     {k:'cobNome', label:'Nome do contato de cobrança', tipo:'texto', full:true, map:{sec:/financ|cobran/, lab:/nome/}},
     {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
-    {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}}
+    {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', dica:'Sugerido a partir do telefone do estabelecimento. Pode trocar.', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}}
   ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
     {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
@@ -281,7 +282,7 @@ function campoHtml(c){
   if(c.tipo==='regime') return `<div class="f full" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lbRegime">${esc(c.label)}${req}</span><div class="seg" role="radiogroup" aria-labelledby="lbRegime" data-k="regime">${REGIMES.map(r=>`<button type="button" role="radio" aria-checked="false" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>`;
   const tp={email:'email',telefone:'tel',cpf:'text',cnpj:'text'}[c.tipo]||'text', im={telefone:'tel',cpf:'numeric',cnpj:'numeric'}[c.tipo];
   const ac={email:'email',telefone:'tel'}[c.tipo];
-  return `<label class="f${c.full?' full':''}"${c.se?` data-se="${c.se}" hidden`:''}><span>${esc(c.label)}${req}</span><input name="${c.k}" type="${tp}"${im?` inputmode="${im}"`:''}${ac?` autocomplete="${ac}"`:' autocomplete="off"'}${c.ph?` placeholder="${esc(c.ph)}"`:''} data-tipo="${c.tipo}"></label>`;
+  return `<label class="f${c.full?' full':''}"${c.se?` data-se="${c.se}" hidden`:''}><span>${esc(c.label)}${req}</span><input name="${c.k}" type="${tp}"${im?` inputmode="${im}"`:''}${ac?` autocomplete="${ac}"`:' autocomplete="off"'}${c.ph?` placeholder="${esc(c.ph)}"`:''} data-tipo="${c.tipo}">${c.dica?`<small class="dica" data-dica="${c.k}" hidden>${esc(c.dica)}</small>`:''}</label>`;
 }
 function arqHtml(a){
   return `<div class="arq" data-arq="${a.k}"><div class="at">${ic(a.ic)}${esc(a.label)} <b>*</b></div><p class="ad">${esc(a.desc)}</p>
@@ -303,11 +304,23 @@ const mCnpj=v=>{ const d=dig(v).slice(0,14); return d.replace(/^(\d{2})(\d)/,'$1
 const cpfOk=v=>{ const d=dig(v); if(d.length!==11||/^(\d)\1+$/.test(d)) return false; for(const n of [9,10]){ let s=0; for(let i=0;i<n;i++) s+=+d[i]*(n+1-i); if(((s*10)%11)%10!==+d[n]) return false } return true };
 const cnpjOk=v=>{ const d=dig(v); if(d.length!==14||/^(\d)\1+$/.test(d)) return false; const calc=n=>{ let s=0,p=n-7; for(let i=0;i<n;i++){ s+=+d[i]*p--; if(p<2) p=9 } const r=s%11; return r<2?0:11-r }; return calc(12)===+d[12]&&calc(13)===+d[13] };
 const emailOk=v=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+// Telefone do contato de cobrança: sugere o telefone do estabelecimento enquanto o campo
+// estiver vazio ou ainda igual à sugestão. Se o cliente digitar outro número, não mexe mais.
+let _foneEstabAnt='';
+function sugerirFoneCob(doCob){
+  const est=F_().elements.foneEstab, cob=F_().elements.cobFone, dica=F_().querySelector('[data-dica=cobFone]');
+  if(!est||!cob) return;
+  // doCob: o cliente está mexendo no próprio campo de cobrança (pode ter apagado para digitar outro), então não preenche de volta
+  if(!doCob && (!cob.value || cob.value===_foneEstabAnt)){ if(cob.value!==est.value){ cob.value=est.value; cob.classList.remove('bad') } }
+  _foneEstabAnt=est.value;
+  if(dica) dica.hidden=!(cob.value && cob.value===est.value);
+}
 function ligar(){
   F_().addEventListener('input',e=>{
     const el=e.target, t=el.dataset.tipo;
     if(t==='telefone') el.value=mFone(el.value); else if(t==='cpf') el.value=mCpf(el.value); else if(t==='cnpj') el.value=mCnpj(el.value);
     el.classList.remove('bad'); if($('msg').className==='msg') $('msg').textContent='';
+    if(el.name==='foneEstab'||el.name==='cobFone') sugerirFoneCob(el.name==='cobFone');
     if(el.name && el.name!=='certSenha') guardarRascunho();
     andamentoDepois();
   });
@@ -640,7 +653,7 @@ function erro(t){ $('carregando').hidden=true; $('erro').hidden=false; $('erro')
   document.title='Informações complementares · '+(P.cliente||'Argo');
   const nome=String(P.contato||'').trim().split(/\s+/)[0];
   $('intro').innerHTML=`${nome?esc(nome)+', o':'O'}brigado por escolher a Argo! Para deixarmos a implantação do sistema pronta, precisamos das informações abaixo. Os campos com <b style="color:var(--danger)">*</b> são obrigatórios. Leva poucos minutos.`;
-  montar(); ligar(); lerRascunho();
+  montar(); ligar(); lerRascunho(); sugerirFoneCob();
   { const c=contagem(); _andUlt=c.n+'/'+c.tot; andamento({abertoEm:new Date().toISOString(), aberturas:F.increment(1), preenchidos:c.n, total:c.tot}) }
   if(P.compEm&&P.compEm.toDate){ $('ja').hidden=false; $('jaTxt').innerHTML=`<b>Já recebemos as informações em ${esc(P.compEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}.</b> Se precisar corrigir ou completar algo, preencha e envie de novo.` }
   $('carregando').hidden=true; F_().hidden=false;
