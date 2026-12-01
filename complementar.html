@@ -93,6 +93,8 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline
 .cst{font-size:12.5px;font-weight:600;margin:0}
 .cst:empty{display:none}
 .cst.ok{color:var(--ok-text)} .cst.erro{color:var(--danger)} .cst.av{color:var(--warn-text)}
+.arq .lixo{width:44px;height:44px;display:grid;place-items:center;flex:none;background:none;border:1px solid var(--line);border-radius:var(--raio-sm);color:var(--muted);cursor:pointer;transition:color var(--mov),border-color var(--mov)}.arq .lixo:hover{color:var(--danger);border-color:var(--danger)}.arq .lixo:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.depois[hidden]{display:none}
 .depois{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;min-height:32px}
 .depois input{width:18px;height:18px;min-height:0;accent-color:var(--accent);margin:0}
 button.b,label.b{font:inherit;font-weight:600;font-size:15px;min-height:44px;border-radius:var(--raio);padding:10px 18px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background-color var(--mov),border-color var(--mov),transform var(--mov)}
@@ -177,6 +179,7 @@ const ICO={
   calc:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>',
   banco:'<path d="M3 21h18M3 10h18M5 6l7-3 7 3M6 10v8M10 10v8M14 10v8M18 10v8"/>',
   chave:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  lixo:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
   olho:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   olhoX:'<path d="M9.9 4.2A10 10 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/>',
   img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'
@@ -237,7 +240,7 @@ function campoHtml(c){
 }
 function arqHtml(a){
   return `<div class="arq" data-arq="${a.k}"><div class="at">${ic(a.ic)}${esc(a.label)} <b>*</b></div><p class="ad">${esc(a.desc)}</p>
-    <div class="esc"><label class="b" style="cursor:pointer"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Escolher arquivo<input type="file" hidden accept="${a.accept}" data-file="${a.k}"></label><span class="nome"></span></div>
+    <div class="esc"><label class="b" style="cursor:pointer"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Escolher arquivo<input type="file" hidden accept="${a.accept}" data-file="${a.k}"></label><span class="nome"></span><button type="button" class="lixo" data-lixo="${a.k}" hidden aria-label="Excluir arquivo" title="Excluir arquivo">${ic('lixo')}</button></div>
     ${a.k==='cert'?`<label class="f" data-senha hidden><span>Senha do certificado <b>*</b></span><span class="senhaw"><input type="password" name="certSenha" autocomplete="off"><button type="button" class="olho" data-olho aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">${ic('olho')}</button></span></label>`:''}
     <p class="cst" aria-live="polite"></p>
     ${a.depois===false?'':`<label class="depois"><input type="checkbox" data-depois="${a.k}">Não tenho agora, envio depois</label>`}</div>`;
@@ -270,6 +273,7 @@ function ligar(){
   F_().querySelectorAll('input[data-busca]').forEach(inp=>inp.addEventListener('input',()=>{ if(dig(inp.value).length===14) buscarCnpj(inp.name,false) }));
   F_().addEventListener('click',e=>{ const b=e.target.closest('[data-socio]'); if(!b) return; const x=F_().elements[b.closest('[data-sug]').dataset.sug]; x.value=b.dataset.socio; x.classList.remove('bad'); x.dispatchEvent(new Event('input',{bubbles:true})) });
   F_().querySelectorAll('[data-file]').forEach(inp=>inp.addEventListener('change',()=>escolheu(inp.dataset.file,inp.files[0]||null)));
+  F_().querySelectorAll('[data-lixo]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.lixo, box=F_().querySelector(`[data-arq=${k}]`); box.querySelector('[data-file]').value=''; ARQS[k]=null; const st=box.querySelector('.cst'); st.textContent=''; st.className='cst'; if(k==='cert'){ CERT.ok=null; CERT.info=null; const sn=F_().elements.certSenha; sn.value=''; sn.type='password'; const o=box.querySelector('[data-olho]'); o.setAttribute('aria-pressed','false'); o.setAttribute('aria-label','Mostrar senha'); o.title='Mostrar senha'; o.innerHTML=ic('olho') } atualizarArq(k); andamentoDepois(); box.querySelector('label.b').focus?.() }));
   F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois); andamentoDepois() }));
   F_().querySelector('[data-olho]')?.addEventListener('click',e=>{ const b=e.currentTarget, inp=F_().elements.certSenha, ver=inp.type==='password'; inp.type=ver?'text':'password'; b.setAttribute('aria-pressed',String(ver)); b.setAttribute('aria-label',ver?'Ocultar senha':'Mostrar senha'); b.title=b.getAttribute('aria-label'); b.innerHTML=ic(ver?'olhoX':'olho'); inp.focus() });
   const sn=F_().elements.certSenha; let t=null; sn.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(conferirCert,350) });
@@ -375,6 +379,9 @@ function atualizarArq(k){
   const old=box.querySelector('img.mini'); if(old){ URL.revokeObjectURL(old.src); old.remove() }
   if(k==='logo' && f){ const im=document.createElement('img'); im.className='mini'; im.alt='Prévia do logo'; im.src=URL.createObjectURL(f); box.querySelector('.esc').prepend(im) }
   if(k==='cert') box.querySelector('[data-senha]').hidden=!f;
+  box.querySelector('[data-lixo]').hidden=!f;
+  // Com arquivo carregado, a opção "envio depois" some (e é desmarcada)
+  const dp=box.querySelector('label.depois'); if(dp){ dp.hidden=!!f; if(f) dp.querySelector('input').checked=false }
   box.classList.toggle('ok', !!f && (k!=='cert' || CERT.ok===true) || (!f && depois));
 }
 let forgeP=null;
