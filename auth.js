@@ -692,7 +692,7 @@ async function iniciar() {
       `Qualquer dúvida, fico à disposição.\n\nUm abraço,\n${vend ? vend + ' - ' : ''}Argo`;
   };
   const marcarEnviada = id => F.updateDoc(F.doc(db, 'propostas', id), { pendenteEnvio: false, enviadaEm: F.serverTimestamp() });
-  function validarEnvio() {
+  function validarEnvio(semWa) { // semWa: Enviar Link da Proposta salva e gera o link mesmo sem o WhatsApp do contato (se tiver, confere e guarda)
     if (!perfil) return null;
     if (!String(S.cliente || '').trim()) { sgFalta('cliente'); aprovMsg('Preencha o cliente antes de enviar.'); return null; }
     if (!String(S.contato || '').trim()) { sgFalta('contato', { nome: 'A/C (contato)' }); aprovMsg('Preencha o A/C (contato): o nome da pessoa que vai receber a proposta.'); return null; }
@@ -700,6 +700,7 @@ async function iniciar() {
     if (S.tipoCli === 'Central' && !String((S.central && S.central.nome) || '').trim()) { sgFalta('cenNome', { nome: 'Nome da Central' }); aprovMsg('Preencha o Nome da Central no bloco Central da proposta.'); return null; }
     if (!window.jspdf) { aprovMsg('O gerador de PDF não carregou. Recarregue a página.'); return null; }
     const n = waNum($('waAprov').value);
+    if (semWa && !n) return { n: '' };
     if (!n || n.length < 12) { sgFalta('waAprov', n ? { msg: 'Confira o WhatsApp: DDD e número.' } : { nome: 'WhatsApp do contato do cliente' }); aprovMsg(n ? 'Confira o WhatsApp do contato do cliente: DDD e número.' : 'Preencha o WhatsApp do contato do cliente (com DDD).'); return null; }
     return { n };
   }
@@ -710,14 +711,16 @@ async function iniciar() {
     try {
       const r = await salvarProposta(v.n);
       abrirWa(v.n, textoAprov({ ...r.meta, id: r.id }), janela);
-      aprovMsg(`Proposta nº ${r.meta.numero} salva e enviada. Acompanhe no CRM, no bloco Propostas.`);
+      // o link da proposta (o mesmo que vai na mensagem) já fica gerado aqui embaixo, como no Enviar Link da Proposta
+      $('aprovLink').value = linkAprov(r.id); $('aprovLinkRow').hidden = false;
+      aprovMsg(`Proposta nº ${r.meta.numero} salva e enviada pelo WhatsApp com o link. O link também está aqui embaixo, se quiser copiar. Acompanhe no CRM, no bloco Propostas.`);
     } catch (e) {
       if (janela) janela.close();
       aprovMsg('Não foi possível enviar: ' + (e.code || e.message) + '.');
     } finally { btn.disabled = false; }
   });
   $('btnAprovCopy').addEventListener('click', async () => {
-    const v = validarEnvio(); if (!v) return;
+    const v = validarEnvio(true); if (!v) return;
     const btn = $('btnAprovCopy'); btn.disabled = true; aprovMsg('Salvando a proposta…');
     try {
       const r = await salvarProposta(v.n);
@@ -738,7 +741,7 @@ async function iniciar() {
     finally { btn.disabled = false; }
   });
   // O link só vale para a proposta como foi salva e com os obrigatórios preenchidos: se algo mudou depois, some e pede salvar de novo
-  const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio();
+  const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio(true);
   $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; });
   $('btnAprovLinkCopy').addEventListener('click', async () => {
     if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Enviar Link da Proposta" para salvar e gerar o link de novo.'); return; }
@@ -1337,7 +1340,8 @@ async function iniciar() {
     if (a === 'e4cancelar') { card.querySelector('.e4box').hidden = true; return; }
     if (a === 'reenviar' || a === 'copiar') {
       // Proposta salva antes do A/C e do WhatsApp serem obrigatórios: o link só sai depois de completar
-      if (p.status !== 'aprovada' && (!String(p.contato || '').trim() || dig(p.waCli).length < 12)) { pMsg(`A proposta nº ${p.numero} está sem ${!String(p.contato || '').trim() ? 'A/C (contato)' : 'WhatsApp do contato'}. Toque em "Atualizar / Refazer proposta", preencha e envie de novo.`); return; }
+      // (Enviar Link da Proposta não precisa do WhatsApp: só o Enviar pelo WhatsApp)
+      if (p.status !== 'aprovada' && (!String(p.contato || '').trim() || (a === 'reenviar' && dig(p.waCli).length < 12))) { pMsg(`A proposta nº ${p.numero} está sem ${!String(p.contato || '').trim() ? 'A/C (contato)' : 'WhatsApp do contato'}. Toque em "Atualizar / Refazer proposta", preencha e envie de novo.`); return; }
       const era = ehPend(p);
       if (a === 'reenviar') { abrirWa(p.waCli, textoAprov(p)); pMsg(era ? `WhatsApp aberto com o link. A proposta nº ${p.numero} passa para Aguardando aprovação.` : 'WhatsApp aberto com o link da proposta.'); }
       else { try { await navigator.clipboard.writeText(linkAprov(p.id)); pMsg('Link da proposta nº ' + p.numero + ' copiado.' + (era ? ' Ela passa para Aguardando aprovação.' : '')); } catch (_) { pMsg('Link: ' + linkAprov(p.id)); } }
