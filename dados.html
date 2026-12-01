@@ -89,6 +89,7 @@ textarea{min-height:80px;resize:vertical}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
 input[readonly]{opacity:.8}
 .bad{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--field))}
+#faltaResumo:empty{display:none}
 .faltamsg{display:block;color:var(--danger);font-size:12px;font-weight:600;white-space:normal}
 .alvofalta{animation:alvofalta 1.2s ease-out 2}
 @keyframes alvofalta{from{box-shadow:0 0 0 5px color-mix(in srgb,var(--danger) 45%,transparent)}to{box-shadow:0 0 0 1px var(--danger)}}
@@ -179,6 +180,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
   <p id="travaAviso" class="travaaviso" role="status" hidden><span class="spin" aria-hidden="true"></span><span>Aguarde a leitura do contrato social terminar. Os demais campos serão liberados em seguida.</span></p>
   <div id="secoes" style="display:flex;flex-direction:column;gap:18px"></div>
   <div class="send">
+    <div id="faltaResumo"></div>
     <button type="submit" id="btnEnviar">Enviar pelo WhatsApp</button>
     <p id="msg" role="status" class="err"></p>
     <p class="hint" id="destHint"></p>
@@ -195,6 +197,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
 <script src="etapa2-padrao.js"></script>
 <script src="contrato-social.js"></script>
 <script src="sefaz.js"></script>
+<script src="obrigatorio.js"></script>
 <script src="olho-senha.js"></script>
 <script src="lib/municipios.js" defer></script>
 <script>
@@ -1183,12 +1186,19 @@ f.addEventListener('submit',async e=>{
     const porSec=new Map(); vazios.forEach(el=>{ const c=CAMPOS.find(x=>x.k===String(el.name).replace(/__outro$/,'')), nome=c?c.label:el.name, sec=el.closest('.sec')?.querySelector('h2')?.textContent.trim()||''; const l=porSec.get(sec)||[]; if(!l.includes(nome)) l.push(nome); porSec.set(sec,l) });
     const nv=[...porSec].map(([sec,l])=>l.length===1&&l[0].toLowerCase()===sec.toLowerCase()?l[0]:(sec?sec+': ':'')+l.join(', '));
     $('#msg').textContent = grandes.length ? 'Há arquivo com mais de 10 MB. Escolha um arquivo menor.' : [nv.length?'Falta preencher: '+nv.slice(0,3).join('; ')+(nv.length>3?'; e mais '+(nv.length-3)+' blocos':'')+'.':'', especificos.length?'Confira: '+especificos.join(', ')+'.':''].filter(Boolean).join(' ');
-    f.querySelectorAll('.faltamsg').forEach(x=>x.remove());
-    const lab=prim.closest('label')||prim.parentElement;
-    if(lab&&prim.type!=='radio'){ const m=document.createElement('small'); m.className='faltamsg'; m.setAttribute('role','alert'); const cp=CAMPOS.find(x=>x.k===String(prim.name).replace(/__outro$/,'')), rot=cp?cp.label:''; m.textContent=(prim.type!=='file'&&prim.value.trim())?'Confira '+(rot?'"'+rot+'"':'este campo')+': o valor não é válido.':'Falta preencher'+(rot?': '+rot:' este campo')+'.'; lab.appendChild(m);
-      const tira=()=>{ m.remove(); prim.removeEventListener('input',tira); prim.removeEventListener('change',tira) }; prim.addEventListener('input',tira); prim.addEventListener('change',tira) }
-    prim.scrollIntoView({block:'center',behavior:'smooth'}); prim.focus({preventScroll:true});
-    prim.classList.remove('alvofalta'); void prim.offsetWidth; prim.classList.add('alvofalta'); return;
+    // Cada campo que falta fica em destaque (painel vermelho + aviso embaixo) e entra no quadro de resumo perto do botão Enviar
+    f.querySelectorAll('.faltamsg').forEach(x=>x.remove()); sgFaltaLimpar(f);
+    const vistos=new Set(), regs=[];
+    ruins.concat(radiosFaltando.map(c=>f.querySelector(`input[name="${CSS.escape(c.k)}"]`)).filter(Boolean)).forEach(el=>{
+      const base=String(el.name).replace(/__outro$/,''), cp=CAMPOS.find(x=>x.k===base); if(el.type==='radio'&&vistos.has(base)) return; vistos.add(base);
+      const rot=cp?cp.label+(el.name.endsWith('__outro')?' (qual)':''):'';
+      const grande=el.type==='file'&&arqs(el).some(x=>x.size>MAXF), vazio=el.type==='file'?!arqs(el).length:el.type==='radio'?true:!el.value.trim();
+      const nota=grande?'Arquivo com mais de 10 MB. Escolha um arquivo menor.':el.type==='radio'?'Escolha Sim ou Não.':el.type==='file'?'Falta anexar o arquivo.':vazio?(el.tagName==='SELECT'?'Escolha uma opção.':'Falta preencher este campo.'):'Confira: o valor não é válido.';
+      const r=sgFaltaMarcar(el,{nome:rot||undefined,msg:nota}); if(r) regs.push(r);
+    });
+    sgFaltaResumo($('#faltaResumo'),regs,{aoTerminar:()=>{ $('#msg').textContent='' }}); if(regs.length) $('#msg').textContent='';
+    if(regs[0]) sgFaltaIr(regs[0]); else { prim.scrollIntoView({block:'center',behavior:'smooth'}); prim.focus({preventScroll:true}) }
+    return;
   }
   const pc=problemaCert(); if(pc){ $('#msg').textContent=pc; const c=[...f.querySelectorAll('.anxs input')].find(i=>!i.value||i.classList.contains('bad')); if(c){ c.focus(); c.scrollIntoView({block:'center'}) } return }
   if(PEND && !CAMPOS.some(c=>c.tipo==='arquivo'&&arqs(f.elements[c.k]).length)){ $('#msg').textContent='Escolha pelo menos um arquivo para enviar.'; return }
