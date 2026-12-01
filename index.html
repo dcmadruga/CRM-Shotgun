@@ -48,6 +48,8 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .chk input{width:auto}
 .rowtot{grid-column:1/-1;font-size:12px;color:var(--muted);text-align:right;margin-top:-4px;font-variant-numeric:tabular-nums}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* Descrições dos itens da proposta (Licenças e Mensalidades) vêm do catálogo e não se editam (1.12.23) */
+#lic .desc [readonly],#men .desc [readonly],#catLic .desc [readonly],#catMen .desc [readonly]{background:var(--surface);cursor:default}
 .tools select{width:auto;max-width:100%}
 button{font:inherit;font-size:13.5px;font-weight:600;border-radius:10px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
 button:hover{border-color:var(--purple)}
@@ -63,7 +65,9 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .sum div{display:flex;flex-direction:column}
 .sum small{font-size:11px;opacity:.7;letter-spacing:.03em;text-transform:uppercase}
 .sum strong{font-family:var(--display);font-size:16px;font-weight:600}
-.bar .btns{display:flex;gap:8px;flex-wrap:wrap}
+/* Barra de baixo só com os totais: Nova proposta, Recarregar exemplo e Baixar PDF saíram da tela (1.12.23).
+   Os botões ficam no HTML, escondidos, porque o app ainda usa o Nova proposta por dentro (limpar a tela ao abrir). */
+.bar .btns{display:none!important}
 .bar button{background:transparent;color:var(--ink-fg);border-color:rgba(255,255,255,.22)}
 .bar button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 #msg{font-size:12.5px;min-height:1em;color:var(--ink-fg);opacity:.85;width:100%;margin:0}
@@ -233,7 +237,7 @@ body.is-gerente:not(.is-admin) #viewCfg .admin{display:revert!important}
 body.is-gerente:not(.is-admin) #viewCfg .noadmin{display:none!important}
 #viewCfg .sogerente{display:none}body.is-gerente:not(.is-admin) #viewCfg .sogerente{display:revert}
 body.is-gerente:not(.is-admin) #viewCfg .soadm{display:none!important}
-body.is-gerente:not(.is-admin) .hojetools .chk.admin{display:flex!important}
+body.fb:not(.is-admin) .hojetools .chk.admin{display:flex!important}
 body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important}
 .ulista{display:flex;flex-direction:column}
 .ucard{display:grid;grid-template-columns:48px minmax(0,1.4fr) minmax(0,.8fr) auto;grid-template-areas:"f n t a" "f n t b" "f p p p";gap:8px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
@@ -1322,13 +1326,13 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec"><h2>Licenças <span>Quantidade × Preço unitário</span></h2><div class="body">
     <div class="items" id="lic"></div>
-    <div class="tools"><button type="button" data-add="lic">+ Item em branco</button><select id="pick-lic" aria-label="Adicionar licença do catálogo"></select></div>
+    <div class="tools"><select id="pick-lic" aria-label="Adicionar licença do catálogo"></select></div>
     <div class="total"><span>Total de despesas de Licenças</span><b id="totLic">R$ 0,00</b></div>
   </div></section>
 
   <section class="sec"><h2>Mensalidades <span>quantidade vazia aparece como “?” e fica fora do total</span></h2><div class="body">
     <div class="items" id="men"></div>
-    <div class="tools"><button type="button" data-add="men">+ Item em branco</button><select id="pick-men" aria-label="Adicionar mensalidade do catálogo"></select></div>
+    <div class="tools"><select id="pick-men" aria-label="Adicionar mensalidade do catálogo"></select></div>
     <div class="total"><span>Total de custos de mensalidade</span><b id="totMen">R$ 0,00</b></div>
   </div></section>
 
@@ -1473,12 +1477,12 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
   <section class="sec admin"><h2>Catálogo de licenças <span>marque “Padrão” para entrar em toda nova proposta</span></h2><div class="body">
     <div class="items" id="catLic"></div>
-    <div class="tools"><button type="button" data-add="catLic">+ Item no catálogo</button></div>
+    <div class="tools"><button type="button" data-add="catLic" class="soadm">+ Item no catálogo</button></div>
   </div></section>
 
   <section class="sec admin"><h2>Catálogo de mensalidades <span>quantidade vazia = “?”</span></h2><div class="body">
     <div class="items" id="catMen"></div>
-    <div class="tools"><button type="button" data-add="catMen">+ Item no catálogo</button></div>
+    <div class="tools"><button type="button" data-add="catMen" class="soadm">+ Item no catálogo</button></div>
   </div></section>
 
   <section class="sec admin soadm"><h2>Templates de proposta <span>gerais, para quem não tem revenda</span></h2><div class="body">
@@ -2027,13 +2031,16 @@ const LISTS = {
 // 1.11.348: observação do item em várias linhas. O campo cresce com o texto (field-sizing onde o navegador tem; senão, pela altura do conteúdo).
 const SUB_AUTO = !(window.CSS && CSS.supports && CSS.supports('field-sizing','content'));
 function subAltura(t){ if(!SUB_AUTO || !t.scrollHeight) return; t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px' }
+// Descrição e texto de detalhe dos itens: na proposta ficam travados para todos (1.12.23);
+// no catálogo dos Parâmetros Proposta só o ADM muda (1.12.24). O Gerente segue mudando preço, quantidade e opções.
+function descTrava(L){ return !L.cfg || !isAdmin() }
 function renderItems(key){
   const L=LISTS[key], rows=L.get();
   $(key).innerHTML = rows.length ? rows.map((r,i)=>`
     <div class="item" data-i="${i}">
       <div class="desc">
-        <label>Descrição<input data-f="desc" id="${key}-d-${i}" value="${esc(r.desc)}"></label>
-        <textarea class="sub" data-f="sub" id="${key}-s-${i}" rows="${Math.max(1,String(r.sub??'').split('\n').length)}" aria-label="Observação do item (Enter pula linha)" placeholder="Observação (itálico, Enter pula linha)">${esc(r.sub)}</textarea>
+        <label>Descrição<input data-f="desc" id="${key}-d-${i}" value="${esc(r.desc)}"${descTrava(L)?' readonly':''}></label>
+        <textarea class="sub" data-f="sub" id="${key}-s-${i}" rows="${Math.max(1,String(r.sub??'').split('\n').length)}" aria-label="Observação do item (Enter pula linha)" placeholder="Observação (itálico, Enter pula linha)"${descTrava(L)?' readonly':''}>${esc(r.sub)}</textarea>
       </div>
       <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"></label>
       <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"></label>
@@ -2055,6 +2062,7 @@ Object.keys(LISTS).forEach(key=>{
   const box=$(key), L=LISTS[key];
   box.addEventListener('input',e=>{
     const f=e.target.dataset.f; if(!f) return;
+    if((f==='desc'||f==='sub')&&descTrava(L)) return; // descrições: só o ADM muda, no catálogo dos Parâmetros
     const i=+e.target.closest('.item').dataset.i;
     L.get()[i][f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.diaswrap'); if(w){ w.hidden=!e.target.checked; if(e.target.checked) w.querySelector('input').focus() } }
@@ -3095,7 +3103,7 @@ function repoPadrao(){
 const teamStatus = t => { $('teamStatus').textContent=t };
 const pubStatus = t => { $('pubStatus').textContent=t };
 const fmtQuando = iso => { try{ return new Date(iso).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}) }catch(e){ return '' } };
-function aplicarModo(){ document.body.classList.toggle('is-admin', isAdmin()); document.body.classList.toggle('fb', FB_ON); $('btnEx').hidden=!isAdmin(); $('ghRepo').value=repoPadrao() }
+function aplicarModo(){ document.body.classList.toggle('is-admin', isAdmin()); document.body.classList.toggle('fb', FB_ON); $('btnEx').hidden=!isAdmin(); $('ghRepo').value=repoPadrao(); try{ renderItems('catLic'); renderItems('catMen') }catch(e){} }
 
 async function carregarEquipe(forcar){
   if(FB_ON){ if(window.argoFb) return argoFb.carregar(forcar); return }

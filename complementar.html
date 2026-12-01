@@ -63,6 +63,10 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline
 .seg button[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg.bad button{border-color:var(--danger)}
+/* Campo obrigatório faltando (obrigatorio.js): o grupo de opções não ganha contorno próprio, cada opção fica com borda vermelha */
+.seg.sg-falta{box-shadow:none!important}.seg.sg-falta button:not([aria-checked="true"]){border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger);background:var(--surface)}
+.arq.sg-faltou{border-style:solid;border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)!important;outline:0;border-radius:var(--raio)}.arq.sg-faltou>.at{color:color-mix(in srgb,var(--danger) 82%,var(--fg))}
+#faltaResumo:empty{display:none}
 /* CNPJ com pesquisa e sócios como sugestão */
 .cbusca{display:flex;gap:8px}.cbusca input{flex:1}
 .cbusca button{font:inherit;font-weight:600;font-size:14px;min-height:44px;border-radius:var(--raio-sm);padding:0 14px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent-text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -182,6 +186,7 @@ button.b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <div id="secoes" style="display:flex;flex-direction:column;gap:16px;margin-top:16px"></div>
     <div class="card acoes" style="margin-top:16px">
       <p class="seguro"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Os dados e os arquivos vão direto para o sistema da Argo e ficam guardados na sua proposta. A senha do certificado é conferida aqui no seu aparelho.</span></p>
+      <div id="faltaResumo"></div>
       <p class="msg" id="msg" role="status" aria-live="polite"></p>
       <button type="submit" class="b pri" id="btnEnviar"><svg class="ic" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>Enviar informações</button>
     </div>
@@ -209,6 +214,7 @@ button.b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 <script src="lib/bancos.js"></script>
 <script src="fechar.js"></script>
+<script src="obrigatorio.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -525,24 +531,27 @@ async function conferirCert(){
 
 /* ---------- validação ---------- */
 function validar(){
-  const faltas=[]; let primeiro=null;
-  const marca=(el,txt)=>{ el.classList.add('bad'); faltas.push(txt); if(!primeiro) primeiro=el };
+  const faltas=[], regs=[]; let primeiro=null;
+  sgFaltaLimpar(F_());
+  // Cada campo que falta fica em destaque (painel vermelho + aviso embaixo) e entra no quadro de resumo perto do botão Enviar
+  const marca=(el,txt,nota)=>{ el.classList.add('bad'); faltas.push(txt); const caixa=el.matches('.arq')?el:undefined, r=sgFaltaMarcar(el,{nome:txt,msg:nota,caixa}); if(r) regs.push(r); if(!primeiro) primeiro=r };
   ARQ.forEach(a=>{ const box=F_().querySelector(`[data-arq=${a.k}]`), depois=depoisDe(a.k);
     if(depois) return;
-    if(!ARQS[a.k]) return marca(box,a.label);
-    if(a.k==='cert'){ if(!F_().elements.certSenha.value) return marca(F_().elements.certSenha,'senha do certificado'); if(CERT.ok===false) return marca(F_().elements.certSenha,'senha do certificado (não confere)'); }
+    if(!ARQS[a.k]) return marca(box,a.label,a.depois===false?'Falta anexar o arquivo.':'Falta anexar o arquivo (ou marque que envia depois).');
+    if(a.k==='cert'){ if(!F_().elements.certSenha.value) return marca(F_().elements.certSenha,'Senha do certificado'); if(CERT.ok===false) return marca(F_().elements.certSenha,'Senha do certificado (não confere)','A senha não confere com o certificado.'); }
   });
   camposAtivos().forEach(({c})=>{
     if(c.tipo==='regime'||c.tipo==='simnao'){ if(!valor(c)) marca(F_().querySelector(`.seg[data-k="${c.k}"]`),c.label); return }
     const el=F_().elements[c.k], v=val(c.k);
     if(!v) return marca(el,c.label);
-    if(c.tipo==='banco'&&!BANCOS.includes(v)&&!F_().querySelector(`[data-bout="${c.k}"]`).checked) return marca(el,c.label+' (escolha da lista)');
-    if(c.tipo==='email'&&!emailOk(v)) return marca(el,c.label+' (confira)');
-    if(c.tipo==='telefone'&&dig(v).length<10) return marca(el,c.label+' (com DDD)');
-    if(c.tipo==='cpf'&&!cpfOk(v)) return marca(el,c.label+' (inválido)');
-    if(c.tipo==='cnpj'&&!cnpjOk(v)) return marca(el,c.label+' (inválido)');
+    if(c.tipo==='banco'&&!BANCOS.includes(v)&&!F_().querySelector(`[data-bout="${c.k}"]`).checked) return marca(el,c.label+' (escolha da lista)','Escolha o banco na lista (ou marque que ele não está na lista).');
+    if(c.tipo==='email'&&!emailOk(v)) return marca(el,c.label+' (confira)','Confira o e-mail: ele não parece válido.');
+    if(c.tipo==='telefone'&&dig(v).length<10) return marca(el,c.label+' (com DDD)','Digite o telefone com DDD.');
+    if(c.tipo==='cpf'&&!cpfOk(v)) return marca(el,c.label+' (inválido)','CPF inválido. Confira os números.');
+    if(c.tipo==='cnpj'&&!cnpjOk(v)) return marca(el,c.label+' (inválido)','CNPJ inválido. Confira os números.');
   });
-  if(primeiro){ primeiro.scrollIntoView({behavior:'smooth',block:'center'}); if(primeiro.focus) setTimeout(()=>primeiro.focus({preventScroll:true}),300) }
+  sgFaltaResumo($('faltaResumo'),regs,{aoTerminar:()=>{ if($('msg').className==='msg') $('msg').textContent='' }});
+  if(primeiro) sgFaltaIr(primeiro);
   return faltas;
 }
 
@@ -622,7 +631,7 @@ async function salvar(){
 F_().addEventListener('submit',async e=>{
   e.preventDefault(); const msg=$('msg'), bt=$('btnEnviar');
   const faltas=validar();
-  if(faltas.length){ msg.className='msg'; msg.textContent='Falta preencher ou conferir: '+faltas.slice(0,4).join(', ')+(faltas.length>4?' e mais '+(faltas.length-4):'')+'.'; return }
+  if(faltas.length){ msg.className='msg'; msg.textContent=''; return }
   if(ARQS.cert&&CERT.ok==null&&F_().elements.certSenha.value){ msg.className='msg neutro'; msg.textContent='Conferindo a senha do certificado…'; await conferirCert(); if(CERT.ok===false){ msg.className='msg'; msg.textContent='A senha do certificado não confere.'; return } }
   bt.disabled=true;
   try{ await salvar(); try{ localStorage.removeItem(DRAFT) }catch(_){} mostrarFim() }
