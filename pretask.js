@@ -1231,6 +1231,30 @@
     const corpo = document.getElementById('ptCorpo');
     const q = corpo.querySelector('[data-hk="qtd"]');
     if (q) q.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); const n = Math.min(60, Math.max(1, parseInt(q.value, 10) || 1)); const L = C.pre.filiais; while (L.length < n) L.push({ cod: 'F' + (L.length + 1), tipo: 'Posto', cnpj: '', razao: '', cidade: '', uf: '' }); L.length = n; if (!L.some(f => f.cod === C.pre.f100)) C.pre.f100 = ''; colherCampos(); desenhar(); mostrar('base'); }, 0));
+    // Data da Base e Data do Start: não deixa escolher data anterior a hoje, e o Start não pode ser antes da Base.
+    // Uma data já salva antes fica como está (não trava o salvamento), mas não pode ser trocada por outra data passada.
+    { const h = new Date(), hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+      const br = d => d.split('-').reverse().join('/');
+      const base = corpo.querySelector('[data-hk="dataBase"]'), st = corpo.querySelector('[data-hk="start"]');
+      const avisa = (i, t) => { i.classList.add('erro'); setTimeout(() => i.classList.remove('erro'), 2500); msg(t); };
+      const minStart = () => (base && base.value > hoje ? base.value : hoje);
+      if (base) {
+        base.min = hoje;
+        const confere = () => {
+          if (base.value && base.value < hoje && base.value !== base.defaultValue) { base.value = base.defaultValue; avisa(base, 'A Data da Base não pode ser anterior a hoje (' + br(hoje) + ').'); }
+          if (st) { st.min = minStart(); if (st.value && base.value && st.value < base.value) { st.value = ''; avisa(st, 'A Data do Start ficou antes da Data da Base: escolha o Start de novo (a partir de ' + br(base.value) + ').'); st.dispatchEvent(new Event('change', { bubbles: true })); } }
+        };
+        base.addEventListener('input', confere); base.addEventListener('change', confere);
+      }
+      if (st) {
+        st.min = minStart();
+        const confere = () => {
+          if (!st.value || st.value === st.defaultValue) return;
+          if (st.value < hoje) { st.value = st.defaultValue; avisa(st, 'A Data do Start não pode ser anterior a hoje (' + br(hoje) + ').'); }
+          else if (base && base.value && st.value < base.value) { st.value = st.defaultValue >= base.value ? st.defaultValue : ''; avisa(st, 'A Data do Start não pode ser anterior à Data da Base (' + br(base.value) + ').'); }
+        };
+        st.addEventListener('input', confere); st.addEventListener('change', confere);
+      } }
     corpo.querySelectorAll('[data-hk="dataBase"],[data-hk="start"]').forEach(i => i.addEventListener('change', destacarFaltas));
     corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => {
       const c = tr.querySelector('[data-ff="cnpj"]');
