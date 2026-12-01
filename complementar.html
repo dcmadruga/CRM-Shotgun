@@ -590,7 +590,9 @@ async function salvar(){
     const v=valor(c); if(!v) return;
     campos[(s.curto||s.t)+': '+c.label]=v;
     if(c.tipo==='regime'){ const rc=cfg&&(cfg.secoes||[]).flatMap(x=>x.campos||[]).find(ehRegime); if(rc){ const op=String(rc.opcoes||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).find(x=>nz(x).includes(nz(v).replace('lucro ',''))||nz(v).includes(nz(x))); valores[rc.k]=op||v; valores[rc.k+'__de']='informações complementares do cliente' } return }
-    const t=alvo(cfg,c.map,usados); if(t){ usados.add(t.k); valores[t.k]=v }
+    const t=alvo(cfg,c.map,usados); if(t){ usados.add(t.k); valores[t.k]=v
+      // E-mail de cobrança: se os Parâmetros têm um campo separado para a nota fiscal, ele recebe o mesmo e-mail
+      if(c.k==='emailCobranca'){ const s2=(cfg.secoes||[]).find(x=>(x.campos||[]).includes(t)), nf=s2&&(s2.campos||[]).find(x=>x!==t&&x.pretask&&!usados.has(x.k)&&/e-?mail/.test(nz(x.label))&&/nota|\bnf\b|fiscal/.test(nz(x.label))); if(nf){ usados.add(nf.k); valores[nf.k]=v } } }
   });
   valores.compEm=new Date().toISOString();
   { const c=contagem(); clearTimeout(_and); valores.compStatus={preenchidos:c.n, total:c.tot, progressoEm:valores.compEm, respondidoEm:valores.compEm, depois:ARQ.filter(a=>depoisDe(a.k)).map(a=>a.label)} }

@@ -1007,7 +1007,17 @@
     const grupos = new Map();
     corpo.querySelectorAll('[data-e2]').forEach(g => { const t = tituloGrid(g); grupos.set(t, (grupos.get(t) || []).concat([...g.querySelectorAll('input[data-pk]')].filter(ehEmail))); });
     grupos.forEach(ems => ems.slice(1).forEach(el => {
-      const base = ems[0], lab = el.closest('.ptf'); if (!lab || lab.querySelector('.ptmesmo')) return;
+      const base = ems[0], lab = el.closest('.ptf'); if (!lab || lab.querySelector('.ptmesmo') || lab.hidden) return;
+      // Boleto + nota fiscal: um campo só, com as duas finalidades no rótulo; o valor vai também para o campo da nota
+      // (se o registro já tem e-mails diferentes, os dois continuam aparecendo para não perder nada)
+      if (/boleto|cobran|financ/.test(rotuloDe(base)) && /nota|\bnf\b|fiscal/.test(rotuloDe(el)) && (!el.value || el.value === base.value)) {
+        lab.hidden = true; lab.style.display = 'none';
+        const sp = (base.closest('.ptf') || base.parentElement).querySelector('span'), tx = sp && [...sp.childNodes].find(x => x.nodeType === 3 && x.textContent.trim());
+        if (tx) tx.textContent = 'E-mail para boleto e nota fiscal' + (/\s$/.test(tx.textContent) ? ' ' : '');
+        const copia = () => { if (el.value !== base.value) { el.value = base.value; el.classList.remove('erro', 'falta'); el.dispatchEvent(new Event('input', { bubbles: true })); } };
+        base.addEventListener('input', copia); base.addEventListener('change', copia); copia();
+        return;
+      }
       const resto = rotuloDe(el).replace(/e-?mail/i, '').replace(/^\s*(para|da|de|do)\s+/i, '').trim();
       const box = document.createElement('label'); box.className = 'ptmesmo';
       box.innerHTML = `<input type="checkbox"> <span>Usar o mesmo e-mail ${resto ? 'para ' + esc(resto) : 'de cima'}</span>`;
