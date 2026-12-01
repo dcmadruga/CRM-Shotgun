@@ -229,22 +229,20 @@ const ICO={
   lixo:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
   olho:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   olhoX:'<path d="M9.9 4.2A10 10 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/>',
+  cobranca:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
   img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'
 };
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24">${ICO[n]}</svg>`;
 const SECOES=[
   {t:'Arquivos', ic:'arq', sub:'Certificado digital da empresa e logo para cupons e relatórios.', arquivos:true},
-  {t:'Estabelecimento e cobrança', curto:'Estabelecimento', ic:'loja', sub:'Telefone do posto e quem recebe os boletos e notas fiscais.', campos:[
+  {t:'Estabelecimento', ic:'loja', sub:'Telefone do posto e regime tributário.', campos:[
     {k:'foneEstab', label:'Telefone do estabelecimento', tipo:'telefone', map:{sec:/empresa|estabelec|dados gerais/, lab:/telefone|fone|whats|celular/, nao:/respons|contador|gerente|financ|tecnic|cobran/}},
-    {k:'cobNome', label:'Nome do contato de cobrança', tipo:'texto', map:{sec:/financ|cobran/, lab:/nome/}},
-    {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
-    {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}},
     {k:'regime', label:'Regime Tributário do Estabelecimento', tipo:'regime', full:true}
   ]},
-  {t:'Proprietário', ic:'user', sub:'Como está no contrato social.', campos:[
-    {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true, socios:true},
-    {k:'propEmail', label:'E-mail do proprietário', tipo:'email', map:{sec:/respons|propriet|s[oó]cio/, lab:/e-?mail/}},
-    {k:'propFone', label:'Telefone / WhatsApp', tipo:'telefone', map:{sec:/respons|propriet|socio/, lab:/telefone|fone|whats|celular/}}
+  {t:'Dados de cobrança', curto:'Cobrança', ic:'cobranca', sub:'Quem recebe os boletos e as notas fiscais.', campos:[
+    {k:'cobNome', label:'Nome do contato de cobrança', tipo:'texto', full:true, map:{sec:/financ|cobran/, lab:/nome/}},
+    {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
+    {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}}
   ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
     {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
@@ -353,7 +351,6 @@ const tituloNome=n=>String(n||'').toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a
 const buscados={};
 function sugerirSocios(k,socios,txt){ const sug=F_().querySelector(`[data-sug="${k}"]`); if(!sug) return; sug.innerHTML=socios.length?`<span>${esc(txt)}</span>${socios.map(n=>`<button type="button" data-socio="${esc(tituloNome(n))}">${esc(tituloNome(n))}</button>`).join('')}`:'' }
 // Proprietário: os sócios do CNPJ do posto (consulta da Receita) aparecem como sugestão para tocar e marcar
-async function sociosDoPosto(){ const d=dig(P&&P.cnpj); if(!cnpjOk(d)) return; try{ const j=await consultarCnpj(d); if(j&&j.socios&&j.socios.length) sugerirSocios('propNome',j.socios,'Sócios no CNPJ do posto:') }catch(e){} }
 async function buscarCnpj(k,forcar){
   const el=F_().elements[k], d=dig(el.value), msg=F_().querySelector(`[data-cmsg="${k}"]`), bt=F_().querySelector(`[data-buscar="${k}"]`);
   const aviso=(t,cl)=>{ msg.className='cmsg'+(cl?' '+cl:''); msg.textContent=t||'' };
@@ -641,7 +638,7 @@ function erro(t){ $('carregando').hidden=true; $('erro').hidden=false; $('erro')
   document.title='Informações complementares · '+(P.cliente||'Argo');
   const nome=String(P.contato||'').trim().split(/\s+/)[0];
   $('intro').innerHTML=`${nome?esc(nome)+', o':'O'}brigado por escolher a Argo! Para deixarmos a implantação do sistema pronta, precisamos das informações abaixo. Os campos com <b style="color:var(--danger)">*</b> são obrigatórios. Leva poucos minutos.`;
-  montar(); ligar(); lerRascunho(); sociosDoPosto();
+  montar(); ligar(); lerRascunho();
   { const c=contagem(); _andUlt=c.n+'/'+c.tot; andamento({abertoEm:new Date().toISOString(), aberturas:F.increment(1), preenchidos:c.n, total:c.tot}) }
   if(P.compEm&&P.compEm.toDate){ $('ja').hidden=false; $('jaTxt').innerHTML=`<b>Já recebemos as informações em ${esc(P.compEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}.</b> Se precisar corrigir ou completar algo, preencha e envie de novo.` }
   $('carregando').hidden=true; F_().hidden=false;
