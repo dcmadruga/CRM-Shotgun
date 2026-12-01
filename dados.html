@@ -123,6 +123,7 @@ button{font:inherit;font-weight:600;border-radius:4px;padding:12px 18px;border:1
 .send{display:flex;flex-direction:column;gap:8px}
 .hint{color:var(--muted);font-size:13px;margin:0}
 .ielink{display:block;margin-top:4px}.ielink a{color:var(--purple);font-weight:600}.ielink small{display:block;font-size:12px;margin-top:4px}.ielink small:empty{display:none}
+.ielink.tem .ielinkA,.ielink.tem .iecartao{display:none}
 .ielink small.ok{color:#2f9e5b}.ielink small.erro{color:var(--danger)}.ielink small.lendo{color:var(--purple)}
 .iecartao{display:block;margin-top:6px;padding:2px;border-radius:99px}.iecartao.sobre{outline:2px dashed var(--purple);outline-offset:2px}.iedica{display:inline!important;margin:0 0 0 6px!important;font-size:11.5px;color:var(--muted)}.iearqinp{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0}.iearq{display:block;margin-top:4px;font-size:12.5px;color:var(--fg)}.iearq b{font-weight:600;color:var(--fg);word-break:break-all}.iearq span{color:var(--muted)}.iearq button{font:inherit;font-size:12px;border:0;background:none;color:var(--danger);text-decoration:underline;cursor:pointer;padding:0 2px;width:auto}.iearq[hidden]{display:none}.iecartao button{font:inherit;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:99px;border:1px solid var(--purple);background:var(--surface);color:var(--purple);cursor:pointer;width:auto}
 #msg{font-weight:500}
@@ -437,6 +438,12 @@ function linkSintegra(){
     ['dragenter','dragover'].forEach(ev=>alvo.addEventListener(ev,e=>{ e.preventDefault(); alvo.classList.add('sobre') }));
     ['dragleave','drop'].forEach(ev=>alvo.addEventListener(ev,e=>{ e.preventDefault(); alvo.classList.remove('sobre') }));
     alvo.addEventListener('drop',e=>{ const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])]; if(fs.length) lerCartaoIe(fs, inp, msg) });
+    // Com a IE já preenchida (digitada, vinda da busca do CNPJ, do cartão ou dos dados salvos), some a consulta no SINTEGRA
+    // e o anexo do cartão; voltam se o campo ficar vazio. O valor também é trocado por código sem evento, por isso o setter.
+    const sync=()=>box.classList.toggle('tem', !!String(inp.value||'').trim());
+    const pv=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(inp),'value');
+    if(pv&&pv.set) Object.defineProperty(inp,'value',{configurable:true, get(){ return pv.get.call(this) }, set(v){ pv.set.call(this,v); sync() }});
+    inp.addEventListener('input',sync); inp.addEventListener('change',sync); sync();
   }
   box.querySelector('.ielinkA').innerHTML=`Não sabe? <a href="${esc(url)}" target="_blank" rel="noopener">Consultar no SINTEGRA${SINTEGRA[uf]?' ('+uf+')':''}</a>`;
 }
