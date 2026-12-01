@@ -995,7 +995,6 @@ async function iniciar() {
         <div class="etapa" data-passo="0"${oc(0)}><div class="etit">Passo 1 · Proposta</div>
           <div class="acts">
             <button type="button" data-a="pdf">Ver PDF</button>
-            <button type="button" data-a="abrir">Abrir no formulário</button>
             ${pend ? `<button type="button" class="primary wa" data-a="reenviar">${ICO_WA}Enviar pelo WhatsApp</button>` : ''}
             ${ok ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
             ${ok || pend ? '' : `<button type="button" class="wa" data-a="reenviar">${ICO_WA}Reenviar pelo WhatsApp</button>`}
