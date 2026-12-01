@@ -741,7 +741,7 @@ async function iniciar() {
   const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio();
   $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; });
   $('btnAprovLinkCopy').addEventListener('click', async () => {
-    if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Copiar link da proposta" para salvar e gerar o link de novo.'); return; }
+    if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Enviar Link da Proposta" para salvar e gerar o link de novo.'); return; }
     const i = $('aprovLink'); i.select();
     try { await navigator.clipboard.writeText(i.value); aprovMsg('Link copiado.'); } catch (_) { try { document.execCommand('copy'); aprovMsg('Link copiado.'); } catch (__) { aprovMsg('Selecione o link e copie.'); } }
   });
@@ -995,11 +995,10 @@ async function iniciar() {
         <div class="etapa" data-passo="0"${oc(0)}><div class="etit">Passo 1 · Proposta</div>
           <div class="acts">
             <button type="button" data-a="pdf">Ver PDF</button>
-            <button type="button" data-a="abrir">Abrir no formulário</button>
-            ${pend ? '<button type="button" class="primary" data-a="reenviar">Enviar pelo WhatsApp</button>' : ''}
+            ${pend ? `<button type="button" class="primary wa" data-a="reenviar">${ICO_WA}Enviar pelo WhatsApp</button>` : ''}
             ${ok ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
-            ${ok || pend ? '' : '<button type="button" data-a="reenviar">Reenviar pelo WhatsApp</button>'}
-            <button type="button" data-a="copiar">Copiar link da proposta</button>
+            ${ok || pend ? '' : `<button type="button" class="wa" data-a="reenviar">${ICO_WA}Reenviar pelo WhatsApp</button>`}
+            <button type="button" data-a="copiar">Enviar Link da Proposta</button>
             ${p.duvidaEm ? `<button type="button" data-a="duvidas"${duvNova(p) ? ' class="primary"' : ''}>Dúvidas do cliente${p.duvidaN ? ' (' + p.duvidaN + ')' : ''}${duvNova(p) ? ' · nova' : ''}</button>` : ''}
             <span class="pill ${st.cls}">${st.txt}</span>
           </div><div class="duvbox" hidden></div></div>
@@ -1687,7 +1686,7 @@ async function iniciar() {
   const E4DOC = F.doc(db, 'config', 'etapa4');
   const TIPOS4 = { ...Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo')), multicond: 'Multi condicional', anexo: 'Anexo' };
   let E4 = null, e4Sujo = false;
-  const e4Status = t => { $('e4Status').textContent = t; const b = $('pbStatus'); if (b) b.textContent = t; };
+  const e4Status = t => { $('e4Status').textContent = t; const b = $('pbStatus'); if (b) b.textContent = t; const m = $('manStatus'); if (m) m.textContent = t; };
   const cfgE4 = () => E4 || copia(window.ETAPA4_PADRAO);
   async function carregarE4() {
     try {
@@ -1701,6 +1700,7 @@ async function iniciar() {
     else if (E4 && E4.bandPergMudou) { delete E4.bandPergMudou; marcarE4(); e4Status('Novo no Pré TASK: Perguntas por bandeira (Charrua e Petronas), no fim desta página. Confira e toque em Publicar para gravar.'); }
     if (E4) delete E4.bandPergMudou;
     if (E4 && E4.concCartoesMudou) { delete E4.concCartoesMudou; marcarE4(); e4Status('Pré TASK: o bloco Conciliação de Cartões agora começa com "Vai ter Conciliação de Cartões?" (Sim / Não). A Adquirente Principal só aparece, e é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }
   function marcarE4() { e4Sujo = true; e4Status('Alterações ainda não publicadas.'); }
@@ -1711,7 +1711,7 @@ async function iniciar() {
     $('e4Secoes').querySelectorAll('.sec[data-si]').forEach(sec => { const s = E4.secoes[+sec.dataset.si]; const d = document.createElement('label'); d.className = 'chk secfil'; d.innerHTML = `<input type="checkbox" data-porfil${s.porFilial === false ? '' : ' checked'}> Em Central, preencher esta seção filial por filial`; sec.querySelector('.body').prepend(d); });
     $('e4Secoes').querySelectorAll('.sec[data-si]').forEach(sec => { const si = +sec.dataset.si; sec.querySelector('.body').prepend(setorHtml(E4.secoes[si], si)); });
     if (E2) desenharE2(); // as opções do Setor de Validação no Pré-Contrato usam as seções daqui
-    desenharPb();
+    desenharPb(); desenharMan();
   }
   /* ---------- Perguntas por bandeira (ADM): E4.perguntasBandeira, publicadas junto com o formulário do Pré TASK ---------- */
   // Cada grupo: nome da bandeira + perguntas. No Pré TASK aparecem logo abaixo de "Qual bandeira" quando ela é a do grupo.
@@ -1762,6 +1762,56 @@ async function iniciar() {
   });
   $('btnPbNova').addEventListener('click', () => { if (!E4) return; (E4.perguntasBandeira = E4.perguntasBandeira || []).push({ bandeira: '', campos: [{ k: pbChave(), label: 'Nova pergunta', tipo: 'simnao', req: false }] }); marcarE4(); desenharPb(); $('e4Band').querySelector('.pbgrp:last-of-type [data-pbn]')?.focus(); });
   $('btnPbSalvar').addEventListener('click', () => $('btnE4Salvar').click());
+  /* ---------- Manuais de extração do Sistema Legado (ADM): E4.manuaisLegado, publicados junto com o formulário do Pré TASK ---------- */
+  // { 'Nome do sistema': { link: 'https://…' } ou { arq: { id, nome, tipo, tamanho } } }. O arquivo vai para manuais_legado/{id}
+  // (em partes, como os anexos; regra em docs/manuais-legado-firestore.rules) assim que é escolhido; o vínculo grava ao Publicar.
+  // No Pré TASK, o ícone de manual aparece ao lado do campo Sistema Legado quando o sistema escolhido tem manual.
+  const MAN_MAX = 15 * 1024 * 1024;
+  const manStatus = t => { const el = $('manStatus'); if (el) el.textContent = t; };
+  const sistemasLegado = () => { const sec = (E4.secoes || []).find(x => /convers[aã]o/i.test(x.titulo || '')), c = sec && (sec.campos || []).find(x => x.tipo === 'opcoes' && /legado/i.test(x.label || ''));
+    return c ? String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(x => x && !/^outr[oa]s?(\b|$)/i.test(x)) : []; };
+  const tamTxt = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  function desenharMan() {
+    const box = $('manLista'); if (!box || !E4 || !fb.admin) return;
+    const M = E4.manuaisLegado = E4.manuaisLegado && typeof E4.manuaisLegado === 'object' ? E4.manuaisLegado : {};
+    const L = sistemasLegado(), sobra = Object.keys(M).filter(k => !L.includes(k) && (M[k].link || M[k].arq)); // manual de sistema que saiu da lista: continua guardado e aparece aqui para tirar
+    box.innerHTML = L.concat(sobra).map(n => { const m = M[n] || {};
+      return `<div class="manrow" data-mn="${esc(n)}"><span class="mnome">${esc(n)}${L.includes(n) ? '' : ' <small class="hint">(fora da lista)</small>'}</span>
+        <span class="marq">${m.arq ? `📄 <a href="#" data-mver>${esc(m.arq.nome)}</a> · ${tamTxt(m.arq.tamanho || 0)}` : 'sem arquivo'}</span>
+        <label class="btn">${m.arq ? 'Trocar arquivo' : 'Anexar manual'}<input type="file" accept=".pdf,application/pdf" hidden data-mf></label>
+        <input data-ml type="url" value="${esc(m.link || '')}" placeholder="ou cole um link (https://…)" aria-label="Link do manual de ${esc(n)}">
+        ${m.arq || m.link ? '<button type="button" data-mx>Tirar manual</button>' : ''}</div>`; }).join('') || '<p class="hint">O campo Sistema Legado não foi encontrado na seção Conversão de Dados, ou está sem opções.</p>';
+  }
+  async function subirManual(f) {
+    const b64 = await new Promise((ok, err) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = err; r.readAsDataURL(f); });
+    const ref = F.doc(F.collection(db, 'manuais_legado')), PART = 700000, partes = Math.max(1, Math.ceil(b64.length / PART));
+    for (let i = 0; i < partes; i++) await F.setDoc(F.doc(db, 'manuais_legado', ref.id, 'partes', String(i).padStart(3, '0')), { d: b64.slice(i * PART, (i + 1) * PART) });
+    const arq = { id: ref.id, nome: f.name, tipo: f.type || 'application/pdf', tamanho: f.size };
+    await F.setDoc(ref, { ...arq, partes, em: F.serverTimestamp(), por: perfil.nome || perfil.email });
+    return arq;
+  }
+  $('manLista').addEventListener('change', async e => {
+    const r = e.target.closest('[data-mn]'); if (!r || !E4) return; const n = r.dataset.mn, M = E4.manuaisLegado;
+    if (e.target.matches('[data-ml]')) { const v = e.target.value.trim(); if (v && !/^https?:\/\//i.test(v)) { manStatus('O link precisa começar com https://'); e.target.classList.add('erro'); return; } e.target.classList.remove('erro');
+      M[n] = { ...(M[n] || {}), link: v }; if (!v) delete M[n].link; if (!M[n].link && !M[n].arq) delete M[n]; marcarE4(); desenharMan(); return; }
+    if (!e.target.matches('[data-mf]') || !e.target.files[0]) return; const f = e.target.files[0];
+    if (!/pdf/i.test(f.type || f.name)) { manStatus('Use um arquivo PDF.'); return; }
+    if (f.size > MAN_MAX) { manStatus('O manual tem ' + tamTxt(f.size) + '. O limite é 15 MB; reduza o PDF ou use um link.'); return; }
+    manStatus('Enviando o manual de ' + n + '…');
+    try { M[n] = { ...(M[n] || {}), arq: await subirManual(f) }; marcarE4(); desenharMan(); manStatus('Manual de ' + n + ' anexado. Toque em Salvar e publicar para valer no Pré TASK.'); }
+    catch (err) { manStatus('Não foi possível enviar o manual (' + (err.code || err.message) + '). Se aparecer "permission-denied", falta publicar a regra de docs/manuais-legado-firestore.rules no Firestore.'); }
+  });
+  $('manLista').addEventListener('click', async e => {
+    const r = e.target.closest('[data-mn]'); if (!r || !E4) return; const n = r.dataset.mn, M = E4.manuaisLegado, m = M[n];
+    if (e.target.closest('[data-mx]')) { delete M[n]; marcarE4(); desenharMan(); manStatus('Manual de ' + n + ' tirado. Toque em Salvar e publicar para valer.'); return; }
+    if (e.target.closest('[data-mver]') && m && m.arq) { e.preventDefault(); const w = window.open('', '_blank');
+      try { const ps = await F.getDocs(F.collection(db, 'manuais_legado', m.arq.id, 'partes')); const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('');
+        const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([u8], { type: m.arq.tipo || 'application/pdf' })); if (w) w.location.href = url; else window.open(url, '_blank'); }
+      catch (err) { if (w) w.close(); manStatus('Não foi possível abrir o manual (' + (err.code || err.message) + ').'); } }
+  });
+  $('btnManSalvar').addEventListener('click', () => $('btnE4Salvar').click());
+  $('e4Secoes').addEventListener('change', () => { if (E4) desenharMan(); }); // lista de opções do Sistema Legado editada acima
   // Setor de Validação: em qual tela do Pré TASK a seção aparece (item próprio no menu ou dentro de outra tela)
   const SETOR_ANX = s => /anexo/i.test(s.titulo || '') || (s.campos || []).some(c => c.tipo === 'anexo' && /certificad|pfx|logo/i.test(c.label || ''));
   const SETOR_CONV = s => /convers[aã]o/i.test(s.titulo || '');
@@ -1924,7 +1974,7 @@ async function iniciar() {
     if (E4.secoes.flatMap(s => s.campos).some(c => !String(c.label || '').trim()) || E4.secoes.some(s => !String(s.titulo || '').trim())) { e4Status('Todo campo e toda seção precisam de um nome.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).length && !String(g.bandeira || '').trim())) { e4Status('Informe o nome da bandeira em Perguntas por bandeira.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).some(c => !String(c.label || '').trim()))) { e4Status('Toda pergunta da bandeira precisa de um texto.'); return; }
-    delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou;
+    delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou; delete E4.legadoMudou;
     const btn = $('btnE4Salvar'); btn.disabled = true; e4Status('Publicando…');
     try {
       const em = new Date().toISOString();

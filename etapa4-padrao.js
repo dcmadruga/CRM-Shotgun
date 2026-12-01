@@ -37,6 +37,8 @@ window.ETAPA4_PADRAO = {
     { k: 'tefPixContatoFone', label: 'Telefone / WhatsApp', tipo: 'telefone', req: true, show: true },
     { k: 'tefPixContatoEmail', label: 'E-mail', tipo: 'email', req: false, show: true }
   ] });
+  // Sistemas legados (campo Sistema Legado da Conversão de Dados), em ordem alfabética. Outros entra no fim, à parte
+  window.SISTEMAS_LEGADO_PADRAO = ['AutoSystem (Linx)', 'Databoff', 'EMSys (Linx)', 'Mérito', 'Meta Posto', 'Posto Gestor', 'Quality (Web Posto)', 'Rezende', 'Seller', 'SGA Petro', 'Sigilo', 'SSG', 'Suporte', 'Xpert'];
   const tefPix = x => /\btef\b/i.test(x || '') && /\bpix\b/i.test(x || '');
   window.pretaskCompletar = cfg => {
     if (!cfg || !Array.isArray(cfg.secoes)) return cfg;
@@ -147,6 +149,19 @@ window.ETAPA4_PADRAO = {
       if (!L.some(g => re.test(g.bandeira || ''))) { L.push(window.PERGUNTAS_BANDEIRA_PADRAO().find(g => g.bandeira === nome)); cfg.bandPergMudou = true; }
       cfg[marca] = true;
     });
+    // 1.12.4: lista nova do campo Sistema Legado (seção Conversão de Dados), passada pelo Diego, em ordem alfabética e com
+    // Outros no fim. Uma vez só (marca sistemasLegadoV1124): se o ADM mudar a lista nos Parâmetros e publicar, fica como ele deixou.
+    // Propostas que já tinham um sistema que saiu da lista (ex.: Linx, WebPosto) continuam mostrando o valor salvo.
+    if (!cfg.sistemasLegadoV1124) {
+      const sec = cfg.secoes.find(x => /convers[aã]o/i.test(x.titulo || ''));
+      const c = sec && (sec.campos || []).find(x => x.tipo === 'opcoes' && /legado/i.test(x.label || ''));
+      if (c) {
+        const L = window.SISTEMAS_LEGADO_PADRAO.slice(); if (!c.outros) L.push('Outros');
+        const nova = L.join(', ');
+        if (String(c.opcoes || '') !== nova) { c.opcoes = nova; cfg.legadoMudou = true; }
+      }
+      cfg.sistemasLegadoV1124 = true;
+    }
     return cfg;
   };
   function juntar(cfg) {
@@ -169,6 +184,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.appTerceirosSimNao = true;
   window.ETAPA4_PADRAO.emailGerente = true;
   window.ETAPA4_PADRAO.concCartoesSimNao = true;
+  window.ETAPA4_PADRAO.sistemasLegadoV1124 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
