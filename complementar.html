@@ -212,8 +212,10 @@ const SECOES=[
   ]}
 ];
 const REGIMES=['Simples Nacional','MEI','Lucro Presumido','Lucro Real'];
+// O certificado e a senha são obrigatórios (sem "envio depois"); o logo pode vir depois
+const depoisDe=k=>{ const ch=F_().querySelector(`[data-depois=${k}]`); return !!(ch&&ch.checked) };
 const ARQ=[
-  {k:'cert', campo:'Certificado digital', label:'Certificado digital A1', ic:'chave', desc:'Arquivo .pfx ou .p12 e a senha dele.', accept:'.pfx,.p12,application/x-pkcs12'},
+  {k:'cert', depois:false, campo:'Certificado digital', label:'Certificado digital A1', ic:'chave', desc:'Arquivo .pfx ou .p12 e a senha dele.', accept:'.pfx,.p12,application/x-pkcs12'},
   {k:'logo', campo:'Logo', label:'Logo do estabelecimento ou da rede', ic:'img', desc:'Imagem (PNG ou JPG), de preferência com fundo branco ou transparente.', accept:'image/*'}
 ];
 
@@ -234,7 +236,7 @@ function arqHtml(a){
     <div class="esc"><label class="b" style="cursor:pointer"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Escolher arquivo<input type="file" hidden accept="${a.accept}" data-file="${a.k}"></label><span class="nome"></span></div>
     ${a.k==='cert'?`<label class="f" data-senha hidden><span>Senha do certificado <b>*</b></span><input type="password" name="certSenha" autocomplete="off"></label>`:''}
     <p class="cst" aria-live="polite"></p>
-    <label class="depois"><input type="checkbox" data-depois="${a.k}">Não tenho agora, envio depois</label></div>`;
+    ${a.depois===false?'':`<label class="depois"><input type="checkbox" data-depois="${a.k}">Não tenho agora, envio depois</label>`}</div>`;
 }
 function montar(){
   $('secoes').innerHTML=SECOES.map(s=>`<section class="card"><h2>${ic(s.ic)}${esc(s.t)}</h2>${s.sub?`<p class="sub">${esc(s.sub)}</p>`:''}<div class="grid">${s.arquivos?ARQ.map(a=>`<div class="full">${arqHtml(a)}</div>`).join(''):s.campos.map(campoHtml).join('')}</div></section>`).join('');
@@ -337,7 +339,7 @@ function guardarRascunho(){ try{ const o={}; SECOES.forEach(s=>(s.campos||[]).fo
    Vai em etapa2/resposta.valores.compStatus, o mesmo documento que o Pré-Contrato já grava. Falha aqui nunca atrapalha o cliente. */
 function contagem(){
   let n=0, tot=0;
-  ARQ.forEach(a=>{ tot++; if(ARQS[a.k]||F_().querySelector(`[data-depois=${a.k}]`).checked) n++ });
+  ARQ.forEach(a=>{ tot++; if(ARQS[a.k]||depoisDe(a.k)) n++ });
   camposAtivos().forEach(({c})=>{ tot++; if(valor(c)) n++ });
   return {n, tot};
 }
@@ -363,7 +365,7 @@ function escolheu(k,file){
   atualizarArq(k); andamentoDepois();
 }
 function atualizarArq(k){
-  const box=F_().querySelector(`[data-arq=${k}]`), f=ARQS[k], depois=box.querySelector('[data-depois]').checked;
+  const box=F_().querySelector(`[data-arq=${k}]`), f=ARQS[k], depois=depoisDe(k);
   box.querySelector('.nome').textContent=f?f.name+' · '+tamTxt(f.size):'';
   const old=box.querySelector('img.mini'); if(old){ URL.revokeObjectURL(old.src); old.remove() }
   if(k==='logo' && f){ const im=document.createElement('img'); im.className='mini'; im.alt='Prévia do logo'; im.src=URL.createObjectURL(f); box.querySelector('.esc').prepend(im) }
@@ -400,7 +402,7 @@ async function conferirCert(){
 function validar(){
   const faltas=[]; let primeiro=null;
   const marca=(el,txt)=>{ el.classList.add('bad'); faltas.push(txt); if(!primeiro) primeiro=el };
-  ARQ.forEach(a=>{ const box=F_().querySelector(`[data-arq=${a.k}]`), depois=box.querySelector('[data-depois]').checked;
+  ARQ.forEach(a=>{ const box=F_().querySelector(`[data-arq=${a.k}]`), depois=depoisDe(a.k);
     if(depois) return;
     if(!ARQS[a.k]) return marca(box,a.label);
     if(a.k==='cert'){ if(!F_().elements.certSenha.value) return marca(F_().elements.certSenha,'senha do certificado'); if(CERT.ok===false) return marca(F_().elements.certSenha,'senha do certificado (não confere)'); }
@@ -454,7 +456,7 @@ async function salvar(){
   const cfg=await configE2();
   // 1) anexos: mesmo formato do Pré-Contrato (o Pré TASK já traz certificado e logo para os campos dele)
   const anexos=[], campos={}, valores={}, usados=new Set();
-  const env=ARQ.filter(a=>ARQS[a.k]&&!F_().querySelector(`[data-depois=${a.k}]`).checked);
+  const env=ARQ.filter(a=>ARQS[a.k]&&!depoisDe(a.k));
   let n=0;
   for(const a of env){
     n++; msg.className='msg neutro'; msg.textContent=`Enviando arquivo ${n} de ${env.length}…`;
@@ -468,7 +470,7 @@ async function salvar(){
   msg.className='msg neutro'; msg.textContent='Salvando as informações…';
   // 2) textos: legíveis em "campos" (com o grupo na frente, para não confundir com o Pré-Contrato) e,
   //    quando o Pré-Contrato tem o campo "Pré TASK" correspondente, também em "valores" (o Pré TASK abre preenchido)
-  ARQ.forEach(a=>{ const depois=F_().querySelector(`[data-depois=${a.k}]`).checked, x=anexos.find(y=>y.campo===a.campo);
+  ARQ.forEach(a=>{ const depois=depoisDe(a.k), x=anexos.find(y=>y.campo===a.campo);
     campos['Arquivos: '+a.label]=x?x.nome+' (anexado)':depois?'O cliente envia depois':'' });
   const senha=F_().elements.certSenha.value;
   if(anexos.some(x=>x.campo==='Certificado digital')&&senha){
@@ -483,7 +485,7 @@ async function salvar(){
     const t=alvo(cfg,c.map,usados); if(t){ usados.add(t.k); valores[t.k]=v }
   });
   valores.compEm=new Date().toISOString();
-  { const c=contagem(); clearTimeout(_and); valores.compStatus={preenchidos:c.n, total:c.tot, progressoEm:valores.compEm, respondidoEm:valores.compEm, depois:ARQ.filter(a=>F_().querySelector(`[data-depois=${a.k}]`).checked).map(a=>a.label)} }
+  { const c=contagem(); clearTimeout(_and); valores.compStatus={preenchidos:c.n, total:c.tot, progressoEm:valores.compEm, respondidoEm:valores.compEm, depois:ARQ.filter(a=>depoisDe(a.k)).map(a=>a.label)} }
   campos['Informações complementares']='Recebidas do cliente em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
   await F.setDoc(F.doc(db,...pref,'etapa2','resposta'),{campos, valores, ...(anexos.length?{anexos:F.arrayUnion(...anexos)}:{})},{merge:true});
   if(anexos.length) try{ await F.updateDoc(F.doc(db,...pref),{e2Anexos:F.increment(anexos.length)}) }catch(e){}
