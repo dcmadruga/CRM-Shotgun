@@ -841,7 +841,7 @@
     const c = campoRegime(); if (!c) return '';
     if (!C.e2 && !C.direto) return `<div class="ptf"><span>Regime Tributário do Estabelecimento</span><div class="ptro"><small>Libera quando o cliente enviar o Pré-Contrato</small></div></div>`;
     const de = C.v2[c.k] && C.v2[c.k + '__de'];
-    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido pelo ' + esc(de) + '. Confira.' : ''}</small></label>`);
+    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido ' + (/^informa/i.test(de) ? 'pelas ' : /^(receita|sefaz|consulta)/i.test(de) ? 'pela ' : 'pelo ') + esc(de) + '. Confira.' : ''}</small></label>`);
   }
   // Rótulo fixo "Regime Tributário do Estabelecimento" e sem a opção MEI (o MEI está dentro do Simples Nacional).
   // Registro antigo com MEI já escolhido continua mostrando MEI até o vendedor trocar.
