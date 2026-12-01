@@ -3125,6 +3125,19 @@ $('btnInstall').addEventListener('click', async ()=>{ if(!instalarEvt) return; i
 window.addEventListener('appinstalled',()=>{ $('btnInstall').hidden=true });
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('iosHint').hidden=false;
+// 1.12.5: no computador, o app instalado abre ocupando a tela toda. O Chrome reabre a janela do app com o último tamanho usado,
+// então ao abrir esticamos a janela para a área útil da tela (sem cobrir a barra de tarefas). Só no app instalado (janela própria)
+// e só no computador: na aba normal do navegador e no celular não faz nada. Se a janela já ocupa a tela, não mexe.
+(function maximizarAppNoPC(){
+  try{
+    const instalado = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || matchMedia('(display-mode: minimal-ui)').matches;
+    const celular = /android|iphone|ipad|ipod|mobi/i.test(navigator.userAgent) || (navigator.userAgentData && navigator.userAgentData.mobile) || !matchMedia('(pointer: fine)').matches;
+    if(!instalado || celular) return;
+    const w=screen.availWidth, h=screen.availHeight, x=screen.availLeft||0, y=screen.availTop||0;
+    if(window.outerWidth>=w-8 && window.outerHeight>=h-8) return;
+    window.moveTo(x,y); window.resizeTo(w,h);
+  }catch(e){}
+})();
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 // Versão no cabeçalho: a instalada no aparelho (cache do app). Clicar atualiza tudo, como o Ctrl+Shift+R
 async function atualizarApp(el){
