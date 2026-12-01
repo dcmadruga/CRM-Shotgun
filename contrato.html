@@ -405,6 +405,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
         <button type="button" class="b pri" id="btnCert"><span data-i="filecheck"></span>Ver certificado de aceite</button>
         <button type="button" class="b" id="btnVerCt"><span data-i="olho"></span>Ver contrato</button>
         <button type="button" class="b" id="btnWa" hidden><span data-i="cel"></span>Avisar o consultor pelo WhatsApp</button>
+        <button type="button" class="b" id="btnFecharPag"><span data-i="x"></span>Fechar</button>
       </div>
       <p class="nota" id="fimNota">Baixe o certificado e guarde como comprovante do aceite. Seu consultor também foi avisado.</p>
       <p class="msg" id="mFim" role="status"></p>
@@ -421,7 +422,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
       <h2><span data-i="cam"></span>Selfie para o contrato</h2>
       <p class="sub" id="msSub">Tire uma foto do rosto. Ela vai direto para a tela do computador.</p>
       <div id="msCam" style="display:flex;flex-direction:column;align-items:center;gap:12px"></div>
-      <div id="msOk" hidden class="fim" style="padding:24px 0 8px"><div class="selo"><span data-i="ok"></span></div><h2>Selfie enviada</h2><p>Pode voltar ao computador para terminar o aceite.</p></div>
+      <div id="msOk" hidden class="fim" style="padding:24px 0 8px"><div class="selo"><span data-i="ok"></span></div><h2>Selfie enviada</h2><p>Pode voltar ao computador para terminar o aceite.</p><button type="button" class="b" id="msFechar" style="width:min(420px,100%)"><span data-i="x"></span>Fechar</button></div>
       <p class="msg" id="msMsg" role="status"></p>
     </section>
   </div>
@@ -466,6 +467,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 
 <script src="firebase-config.js"></script>
 <script src="obrigatorio.js"></script>
+<script src="fechar.js"></script>
 <script src="lib/qrcode.js"></script>
 <script type="module">
 /* Aceite do contrato em etapas: Identificação → Documentos → Contrato → Selfie → Aceite.
@@ -1134,6 +1136,7 @@ function mostrarFim(){
   $('texto2').innerHTML=textoHtml(D.texto);
   $('fim').scrollIntoView({block:'start'});
 }
+$('btnFecharPag').addEventListener('click',()=>window.sgFechar()); $('msFechar').addEventListener('click',()=>window.sgFechar());
 $('btnVerCt').addEventListener('click',()=>{ const v=$('vistaCt'); v.hidden=!v.hidden; $('btnVerCt').innerHTML=ic('olho')+(v.hidden?'Ver contrato':'Esconder contrato'); if(!v.hidden) v.scrollIntoView({behavior:'smooth',block:'start'}) });
 $('btnWa').addEventListener('click',()=>abrirWa(vendNum(), textoWa(P.ctAceite?.representante||{nome:P.ctAceitoNome,cargo:P.ctAceitoCargo,cpf:P.ctAceitoCpf})));
 

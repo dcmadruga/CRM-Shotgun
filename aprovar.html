@@ -154,6 +154,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
 </dialog>
 <script src="firebase-config.js"></script>
 <script src="obrigatorio.js"></script>
+<script src="fechar.js"></script>
 <script type="module">
 const $=id=>document.getElementById(id);
 const id=decodeURIComponent(location.hash.slice(1)).trim();
@@ -228,7 +229,8 @@ const vendNum=()=>{ const d=String(P.vendedorFone||'').replace(/\D/g,''); return
     if(P.contato && !$('aNome').value) $('aNome').value=String(P.contato).trim();
 
     const aprovada=()=>{ $('fAprov').hidden=true; $('jaAprovada').hidden=false;
-      $('jaAprovada').innerHTML=`<b>Proposta aprovada.</b> Obrigado${P.aprovadoNome?', '+P.aprovadoNome.replace(/[<>&]/g,''):''}! Seu consultor já foi avisado e vai enviar os próximos passos.` };
+      $('jaAprovada').innerHTML=`<b>Proposta aprovada.</b> Obrigado${P.aprovadoNome?', '+P.aprovadoNome.replace(/[<>&]/g,''):''}! Seu consultor já foi avisado e vai enviar os próximos passos.<div class="row" style="margin-top:12px"><button type="button" class="sec2" id="btnFecharPag">Fechar</button></div>`;
+      $('btnFecharPag').addEventListener('click',()=>window.sgFechar()) };
     if(P.status==='substituida'){ $('fAprov').hidden=true; $('jaAprovada').hidden=false;
       $('jaAprovada').innerHTML='<b>Esta proposta foi atualizada pelo seu consultor.</b> '+(P.substituidaPor?'<a href="#'+encodeURIComponent(P.substituidaPor)+'" id="irNova">Ver a proposta atualizada</a>':'Peça o novo link ao seu consultor.');
       const l=document.getElementById('irNova'); if(l) l.addEventListener('click',e=>{ e.preventDefault(); location.hash=l.getAttribute('href'); location.reload() }); }
