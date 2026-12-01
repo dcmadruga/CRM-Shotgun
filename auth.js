@@ -987,6 +987,8 @@ async function iniciar() {
     const lista = modoQuadro ? vis.filter(p => p.id === foco) : vis;
     if (modoQuadro && !lista.length) { $('pList').innerHTML = vis.length ? '<p class="hint">Clique em um card do quadro para abrir os passos da proposta.</p>' : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Use "+ Nova proposta".'}</p>`; return; }
     $('pList').innerHTML = lista.length ? lista.map(p => {
+      // contrato a gerar: já busca o endereço da sede pelo CNPJ, para o botão Gerar responder na hora
+      if (p.e2Em && !p.ctAceitoEm && dig(p.cnpj).length === 14) setTimeout(() => { try { sedeCnpj(dig(p.cnpj)); } catch (_) {} }, 0);
       const st = statusDe(p), ok = p.status === 'aprovada', pend = ehPend(p);
       const sel = passoSel[p.id] != null ? passoSel[p.id] : passoAtual(p), oc = i => i === sel ? '' : ' hidden';
       return `<div class="pcard" data-id="${esc(p.id)}">
@@ -1484,11 +1486,36 @@ async function iniciar() {
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
   }
+  // Endereço da sede pelo CNPJ (1.12.16). Antes era só a BrasilAPI, sem limite de tempo: quando ela demorava,
+  // a tela ficava minutos em "Gerando o contrato…". Agora consulta BrasilAPI, CNPJ.ws e minhareceita ao mesmo tempo,
+  // usa a primeira que responder, desiste em 7 s (o contrato sai com a cidade da proposta) e guarda o resultado no aparelho.
+  const SEDE = {};
+  function sedeCnpj(d) {
+    const k = 'sg-sede-' + d;
+    try { const c = JSON.parse(localStorage.getItem(k) || 'null'); if (c && c.log) return Promise.resolve(c); } catch (_) {}
+    if (SEDE[d]) return SEDE[d];
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const js = u => fetch(u, ctl ? { signal: ctl.signal } : {}).then(x => { if (!x.ok) throw 0; return x.json(); });
+    const cep = v => v ? String(v).replace(/\D/g, '').padStart(8, '0').replace(/^(\d{5})(\d{3})$/, '$1-$2') : '';
+    const rf = j => { if (!j || !j.logradouro) throw 0; return { log: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '), num: j.numero, comp: j.complemento, bai: j.bairro, cid: j.municipio, uf: j.uf, cep: cep(j.cep) }; };
+    const ws = j => { const e = (j && j.estabelecimento) || {}; if (!e.logradouro) throw 0; return { log: [e.tipo_logradouro, e.logradouro].filter(Boolean).join(' '), num: e.numero, comp: e.complemento, bai: e.bairro, cid: e.cidade && e.cidade.nome, uf: e.estado && e.estado.sigla, cep: cep(e.cep) }; };
+    const limite = new Promise(r => setTimeout(() => r(null), 7000));
+    SEDE[d] = Promise.race([Promise.any([js('https://brasilapi.com.br/api/cnpj/v1/' + d).then(rf), js('https://publica.cnpj.ws/cnpj/' + d).then(ws), js('https://minhareceita.org/' + d).then(rf)]).catch(() => null), limite])
+      .then(r => {
+        if (ctl) try { ctl.abort(); } catch (_) {}
+        if (!r) { delete SEDE[d]; return null; }
+        Object.keys(r).forEach(x => { r[x] = String(r[x] == null ? '' : r[x]).replace(/\s+/g, ' ').trim(); });
+        try { localStorage.setItem(k, JSON.stringify(r)); } catch (_) {}
+        return r;
+      });
+    return SEDE[d];
+  }
+  window.sedeCnpj = sedeCnpj;
   // Dados disponíveis como marcadores: proposta + Pré-Contrato + dados da Argo.
   async function valoresContrato(p) {
     const cfg2 = E2 || E2PUB || window.ETAPA2_PADRAO;
     const campos = (cfg2.secoes || []).flatMap(s => s.campos || []);
-    const r = await F.getDoc(F.doc(db, 'propostas', p.id, 'etapa2', 'resposta'));
+    const r = await prazoCt(F.getDoc(F.doc(db, 'propostas', p.id, 'etapa2', 'resposta')), 20000, 'ler o Pré-Contrato');
     const d = r.exists() ? r.data() : {};
     const V = {};
     if (d.valores) Object.assign(V, d.valores);
@@ -1499,13 +1526,7 @@ async function iniciar() {
     // Sede: campos do Pré-Contrato; se o formulário não pede endereço, busca pelo CNPJ (Receita, via BrasilAPI).
     const E = { log: V.logradouro, num: V.numero, comp: V.complemento, bai: V.bairro, cid: V.cidade, uf: V.uf, cep: V.cep };
     const cnpjD = dig(V.cnpj || p.cnpj);
-    if (!E.log && cnpjD.length === 14) {
-      try {
-        const rr = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + cnpjD);
-        if (rr.ok) { const j = await rr.json();
-          Object.assign(E, { log: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '), num: j.numero, comp: j.complemento, bai: j.bairro, cid: j.municipio, uf: j.uf, cep: j.cep && String(j.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') }); }
-      } catch (_) {}
-    }
+    if (!E.log && cnpjD.length === 14) { const sd = await sedeCnpj(cnpjD); if (sd) Object.assign(E, sd); }
     const cid = E.cid ? E.cid + (E.uf ? '/' + String(E.uf).toUpperCase() : '') : (sc.cidade + (sc.uf ? '/' + sc.uf : ''));
     const end = [[E.log, E.num].filter(Boolean).join(', nº ') + (E.comp ? ' - ' + E.comp : ''), E.bai ? 'bairro ' + E.bai : '', cid, E.cep ? 'CEP ' + E.cep : ''].filter(Boolean).join(', ');
     // Responsável legal: RG e endereço pelos campos da seção do responsável (achados pelo nome do campo).
@@ -1549,6 +1570,8 @@ async function iniciar() {
     const fone = V.respNome ? String(V.fone_responsavel || '').trim() : '';
     return { nome, cpf, cargo, email, fone };
   }
+  // Nada no Gerar contrato fica esperando para sempre (1.12.16): passou do prazo, mostra o erro e o botão volta
+  const prazoCt = (pr, ms, oque) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('demorou demais para ' + oque + '. Verifique a internet e tente de novo')), ms))]);
   async function gerarContrato(p) {
     const cfg = cfgE3();
     const VC = await valoresContrato(p);
@@ -1559,7 +1582,8 @@ async function iniciar() {
     const lote = F.writeBatch(db);
     lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'), { b64, texto, titulo, sugestao: sugestaoAceite(p, VC), csAnexo: VC.__csAnexo ? { id: VC.__csAnexo.id, nome: VC.__csAnexo.nome || '' } : null, aceiteTxt: cfg.textoAceite || window.ETAPA3_PADRAO.textoAceite, final: cfg.final || window.ETAPA3_PADRAO.final });
     lote.update(F.doc(db, 'propostas', p.id), { ctEm: F.serverTimestamp() });
-    await lote.commit();
+    pMsg('Gravando o contrato…');
+    await prazoCt(lote.commit(), 40000, 'gravar o contrato');
   }
 
 
