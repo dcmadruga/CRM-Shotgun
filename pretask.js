@@ -806,6 +806,9 @@
   const ehMei = o => /\bmei\b|microempreendedor/i.test(o);
   function regimeRotuloOps(c, val) {
     const ops = String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).filter(o => !ehMei(o) || o === val);
+    // Ordem na tela: Lucro Real, Lucro Presumido, Simples Nacional (o que mais houver vem depois)
+    const ord = o => /\breal\b/i.test(o) ? 0 : /presumido/i.test(o) ? 1 : /simples/i.test(o) ? 2 : 3;
+    ops.sort((a, b) => ord(a) - ord(b));
     return { label: 'Regime Tributário do Estabelecimento', opcoes: ops.join(', ') };
   }
   function ligarRegime(corpo) {

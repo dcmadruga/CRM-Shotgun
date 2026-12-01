@@ -90,6 +90,45 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline
 .arq .esc{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .arq .nome{font-size:13px;word-break:break-all}
 .arq .mini{width:72px;height:72px;border-radius:var(--raio-sm);background:#fff;border:1px solid var(--line);object-fit:contain;flex:none}
+.arq button.ver{all:unset;box-sizing:border-box;position:relative;cursor:pointer;flex:none;border-radius:var(--raio-sm)}
+.arq button.ver:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.arq button.ver::after{content:"";position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:6px;background:rgba(16,16,16,.75) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E") center/14px no-repeat}
+.arq button.ver .mini{display:block}
+.arq button.ver:has(.cmini)::after{top:4px;bottom:auto;width:18px;height:18px;background-size:11px}
+.cmini{padding-top:6px}
+.cmini{width:72px;height:72px;border-radius:var(--raio-sm);border:1px solid var(--line);background:linear-gradient(160deg,var(--surface) 0%,var(--surface-2) 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--accent-text);box-shadow:inset 0 3px 0 var(--accent)}
+.cmini svg.ic{width:24px;height:24px}
+.cmini b{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--fg)}
+.cmini i{font-style:normal;font-size:9.5px;font-weight:600;color:var(--muted)}
+.cmini.ok{box-shadow:inset 0 3px 0 var(--ok-text)} .cmini.ok i{color:var(--ok-text)}
+.cmini.av{box-shadow:inset 0 3px 0 var(--warn-text)} .cmini.av i{color:var(--warn-text)}
+.cmini.erro{box-shadow:inset 0 3px 0 var(--danger)} .cmini.erro i{color:var(--danger)}
+#dlgConf{width:min(420px,calc(100vw - 32px));padding:20px;border:1px solid var(--line);border-radius:var(--raio-lg);background:var(--surface);color:var(--fg);box-shadow:var(--sombra)}
+#dlgConf::backdrop{background:rgba(16,16,16,.6)}
+#dlgConf h3{margin:0 0 8px;font-size:17px}
+#dlgConf p{margin:0 0 18px;font-size:14.5px;line-height:1.45;color:var(--muted)}
+#dlgConf p b{color:var(--fg)}
+#dlgConf .cbt{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#dlgVer{width:min(560px,calc(100vw - 24px));max-height:min(92dvh,900px);padding:0;border:1px solid var(--line);border-radius:var(--raio-lg);background:var(--surface);color:var(--fg);box-shadow:var(--sombra);display:none;flex-direction:column;overflow:hidden}
+#dlgVer[open]{display:flex}
+#dlgVer::backdrop{background:rgba(16,16,16,.6)}
+#dlgVer .vtopo{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+#dlgVer .vtopo strong{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dlgVer .vcorpo{overflow:auto;padding:16px;-webkit-overflow-scrolling:touch}
+#dlgVer .vimg{background:#fff;border-radius:var(--raio-sm);border:1px solid var(--line);padding:12px;display:grid;place-items:center}
+#dlgVer .vimg img{max-width:100%;max-height:70dvh;object-fit:contain;display:block}
+.vcert{border:1px solid var(--line);border-radius:var(--raio);overflow:hidden;background:var(--surface-2)}
+.vcert .vch{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--line);box-shadow:inset 0 4px 0 var(--accent)}
+.vcert .vch svg.ic{width:32px;height:32px;color:var(--accent-text)}
+.vcert .vch strong{display:block;font-size:15px;line-height:1.3;word-break:break-word}
+.vcert .vch small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.vcert dl{margin:0;padding:6px 16px 12px;display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:13.5px}
+.vcert dt{color:var(--muted);font-weight:600}
+.vcert dd{margin:0;word-break:break-word}
+.vcert .selo{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;border-radius:999px;padding:3px 10px;border:1px solid currentColor}
+.vcert .selo.ok{color:var(--ok-text)} .vcert .selo.av{color:var(--warn-text)} .vcert .selo.erro{color:var(--danger)} .vcert .selo.neutro{color:var(--muted)}
+.vaviso{font-size:13px;color:var(--muted);margin:12px 0 0}
+@media (max-width:640px){#dlgVer{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}#dlgVer .vtopo{padding-top:max(10px,env(safe-area-inset-top,0px))}.vcert dl{grid-template-columns:1fr;gap:2px}.vcert dd{margin-bottom:8px}}
 .cst{font-size:12.5px;font-weight:600;margin:0}
 .cst:empty{display:none}
 .cst.ok{color:var(--ok-text)} .cst.erro{color:var(--danger)} .cst.av{color:var(--warn-text)}
@@ -157,6 +196,14 @@ button.b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     </div>
   </div>
 </main></div>
+<dialog id="dlgConf" aria-labelledby="confTit" aria-describedby="confTxt">
+  <h3 id="confTit"></h3><p id="confTxt"></p>
+  <div class="cbt"><button type="button" class="b" value="nao" id="confNao">Corrigir</button><button type="button" class="b pri" value="sim" id="confSim"></button></div>
+</dialog>
+<dialog id="dlgVer" aria-labelledby="verTit">
+  <div class="vtopo"><strong id="verTit">Visualizar</strong><button type="button" class="b" id="verFechar">Fechar</button></div>
+  <div class="vcorpo" id="verCorpo"></div>
+</dialog>
 
 <script src="lib/bancos.js"></script>
 <script>
@@ -217,8 +264,8 @@ const SECOES=[
     {k:'gerFone', se:'boletoArgo', label:'Contato do gerente', tipo:'telefone', ph:'telefone / WhatsApp', map:{sec:/banc|boleto/, lab:/(fone|telefone|whats|celular|contato).*gerente|gerente.*(fone|telefone|whats|celular|contato)/, nao:/e-?mail/}}
   ]}
 ];
-// MEI saiu das opções (o MEI está dentro do Simples Nacional)
-const REGIMES=['Simples Nacional','Lucro Presumido','Lucro Real'];
+// MEI saiu das opções (o MEI está dentro do Simples Nacional). Ordem na tela: Lucro Real, Lucro Presumido, Simples Nacional
+const REGIMES=['Lucro Real','Lucro Presumido','Simples Nacional'];
 // O certificado e a senha são obrigatórios (sem "envio depois"); o logo pode vir depois
 const depoisDe=k=>{ const ch=F_().querySelector(`[data-depois=${k}]`); return !!(ch&&ch.checked) };
 const ARQ=[
@@ -266,13 +313,18 @@ function ligar(){
     if(el.name && el.name!=='certSenha') guardarRascunho();
     andamentoDepois();
   });
-  F_().querySelector('[data-k=regime]').addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); b.parentElement.classList.remove('bad'); guardarRascunho(); andamentoDepois() });
+  F_().querySelector('[data-k=regime]').addEventListener('click',async e=>{ const b=e.target.closest('[data-v]'); if(!b||b.getAttribute('aria-checked')==='true') return;
+    // Pede confirmação: o regime define a configuração fiscal do sistema
+    if(!await confirmar('Confirmar o regime tributário', `Tem certeza de que o regime tributário do estabelecimento é <b>${esc(b.dataset.v)}</b>?`, 'Sim, é '+b.dataset.v)) return;
+    b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); b.parentElement.classList.remove('bad'); guardarRascunho(); andamentoDepois() });
   F_().querySelectorAll('.seg[data-k]:not([data-k=regime])').forEach(g=>g.addEventListener('click',e=>{ const b=e.target.closest('[data-v]'); if(!b) return; g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b))); g.classList.remove('bad'); mostrarDependentes(); guardarRascunho(); andamentoDepois() }));
   F_().querySelectorAll('input[data-tipo=banco]').forEach(ligarBanco);
   F_().querySelectorAll('[data-buscar]').forEach(b=>b.addEventListener('click',()=>buscarCnpj(b.dataset.buscar,true)));
   F_().querySelectorAll('input[data-busca]').forEach(inp=>inp.addEventListener('input',()=>{ if(dig(inp.value).length===14) buscarCnpj(inp.name,false) }));
   F_().addEventListener('click',e=>{ const b=e.target.closest('[data-socio]'); if(!b) return; const x=F_().elements[b.closest('[data-sug]').dataset.sug]; x.value=b.dataset.socio; x.classList.remove('bad'); x.dispatchEvent(new Event('input',{bubbles:true})) });
   F_().querySelectorAll('[data-file]').forEach(inp=>inp.addEventListener('change',()=>escolheu(inp.dataset.file,inp.files[0]||null)));
+  $('verFechar').addEventListener('click',()=>$('dlgVer').close());
+  $('dlgVer').addEventListener('click',e=>{ if(e.target.id==='dlgVer') e.target.close() });
   F_().querySelectorAll('[data-lixo]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.lixo, box=F_().querySelector(`[data-arq=${k}]`); box.querySelector('[data-file]').value=''; ARQS[k]=null; const st=box.querySelector('.cst'); st.textContent=''; st.className='cst'; if(k==='cert'){ CERT.ok=null; CERT.info=null; const sn=F_().elements.certSenha; sn.value=''; sn.type='password'; const o=box.querySelector('[data-olho]'); o.setAttribute('aria-pressed','false'); o.setAttribute('aria-label','Mostrar senha'); o.title='Mostrar senha'; o.innerHTML=ic('olho') } atualizarArq(k); andamentoDepois(); box.querySelector('label.b').focus?.() }));
   F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois); andamentoDepois() }));
   F_().querySelector('[data-olho]')?.addEventListener('click',e=>{ const b=e.currentTarget, inp=F_().elements.certSenha, ver=inp.type==='password'; inp.type=ver?'text':'password'; b.setAttribute('aria-pressed',String(ver)); b.setAttribute('aria-label',ver?'Ocultar senha':'Mostrar senha'); b.title=b.getAttribute('aria-label'); b.innerHTML=ic(ver?'olhoX':'olho'); inp.focus() });
@@ -376,13 +428,59 @@ function escolheu(k,file){
 function atualizarArq(k){
   const box=F_().querySelector(`[data-arq=${k}]`), f=ARQS[k], depois=depoisDe(k);
   box.querySelector('.nome').textContent=f?f.name+' · '+tamTxt(f.size):'';
-  const old=box.querySelector('img.mini'); if(old){ URL.revokeObjectURL(old.src); old.remove() }
-  if(k==='logo' && f){ const im=document.createElement('img'); im.className='mini'; im.alt='Prévia do logo'; im.src=URL.createObjectURL(f); box.querySelector('.esc').prepend(im) }
+  const old=box.querySelector('button.ver'); if(old){ const im=old.querySelector('img'); if(im) URL.revokeObjectURL(im.src); old.remove() }
+  if(f){
+    const bt=document.createElement('button'); bt.type='button'; bt.className='ver';
+    if(k==='logo'){ bt.setAttribute('aria-label','Ver o logo em tamanho maior'); const im=document.createElement('img'); im.className='mini'; im.alt='Prévia do logo'; im.src=URL.createObjectURL(f); bt.append(im) }
+    else { const e=certEstado(); bt.setAttribute('aria-label','Ver os dados do certificado'); bt.innerHTML=`<span class="cmini ${e.cls}">${ic('chave')}<b>A1</b><i>${esc(e.mini)}</i></span>` }
+    bt.addEventListener('click',()=>verArq(k)); box.querySelector('.esc').prepend(bt);
+  }
   if(k==='cert') box.querySelector('[data-senha]').hidden=!f;
   box.querySelector('[data-lixo]').hidden=!f;
   // Com arquivo carregado, a opção "envio depois" some (e é desmarcada)
   const dp=box.querySelector('label.depois'); if(dp){ dp.hidden=!!f; if(f) dp.querySelector('input').checked=false }
   box.classList.toggle('ok', !!f && (k!=='cert' || CERT.ok===true) || (!f && depois));
+}
+// Situação do certificado para a miniatura e o visualizador
+function certEstado(){
+  const r=CERT.info;
+  if(CERT.ok===true&&r&&r.ok){ const venc=r.ate&&r.ate<new Date(); return venc?{cls:'av',mini:'Vencido',txt:'Vencido'}:{cls:'ok',mini:'Confere',txt:'Senha confere · válido'} }
+  if(CERT.ok===false) return {cls:'erro',mini:'Senha?',txt:'A senha não confere'};
+  return {cls:'',mini:'.pfx',txt:'Aguardando a senha'};
+}
+const dataBR=d=>d?d.toLocaleDateString('pt-BR'):'';
+const fmtCnpj=v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5');
+const fmtCpf=v=>v.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
+// Caixa de confirmação no visual do formulário (sem o confirm() do navegador)
+function confirmar(tit,html,sim){
+  const d=$('dlgConf'); $('confTit').textContent=tit; $('confTxt').innerHTML=html; $('confSim').textContent=sim||'Confirmar';
+  return new Promise(ok=>{ const fim=v=>{ d.removeEventListener('close',fecha); $('confSim').onclick=$('confNao').onclick=null; if(d.open) d.close(); ok(v) }, fecha=()=>fim(false);
+    $('confSim').onclick=()=>fim(true); $('confNao').onclick=()=>fim(false); d.addEventListener('close',fecha); d.showModal(); $('confSim').focus() });
+}
+function verArq(k){
+  const dlg=$('dlgVer'), corpo=$('verCorpo'), f=ARQS[k]; if(!f) return;
+  const velha=corpo.querySelector('img'); if(velha) URL.revokeObjectURL(velha.src);
+  if(k==='logo'){
+    $('verTit').textContent=f.name;
+    corpo.innerHTML='<div class="vimg"><img alt="Logo do estabelecimento"></div>'; corpo.querySelector('img').src=URL.createObjectURL(f);
+  } else {
+    const r=CERT.info, e=certEstado(); $('verTit').textContent='Certificado digital';
+    const lido=CERT.ok===true&&r&&r.ok;
+    // No padrão ICP-Brasil o CN vem como "RAZÃO SOCIAL:CNPJ" (ou "NOME:CPF")
+    const m=lido&&String(r.cn||'').match(/^(.*?)[:\s]+(\d{11}|\d{14})$/), titular=m?m[1]:(lido?r.cn:''), doc=m?m[2]:'';
+    const linhas=lido?[
+      doc.length===14?['CNPJ',fmtCnpj(doc)]:doc?['CPF',fmtCpf(doc)]:null,
+      ['Tipo','A1 (arquivo)'],
+      ['Válido de',dataBR(r.de)],
+      ['Válido até',dataBR(r.ate)],
+      r.emissor?['Emitido por',r.emissor+(r.org&&!r.emissor.includes(r.org)?' · '+r.org:'')]:null,
+      ['Arquivo',f.name+' · '+tamTxt(f.size)]
+    ].filter(Boolean):[['Tipo','A1 (arquivo)'],['Arquivo',f.name+' · '+tamTxt(f.size)]];
+    corpo.innerHTML=`<div class="vcert"><div class="vch">${ic('chave')}<div><strong>${esc(titular||'Certificado digital A1')}</strong><small><span class="selo ${e.cls||'neutro'}">${esc(e.txt)}</span></small></div></div>
+      <dl>${linhas.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div>
+      ${lido?'':`<p class="vaviso">${CERT.ok===false?'Os dados do certificado aparecem quando a senha estiver certa.':'Digite a senha do certificado para ver o titular, o CNPJ e a validade.'}</p>`}`;
+  }
+  dlg.showModal(); $('verFechar').focus();
 }
 let forgeP=null;
 function carregarForge(){ return forgeP||(forgeP=new Promise((ok,erro)=>{ if(window.forge) return ok(window.forge); const sc=document.createElement('script'); sc.src='lib/forge.min.js'; sc.onload=()=>ok(window.forge); sc.onerror=()=>{ forgeP=null; erro(new Error('forge')) }; document.head.appendChild(sc) })) }
@@ -393,7 +491,8 @@ async function validarCert(file,senha){
     const p12=forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(bin),false,senha);
     const bags=(p12.getBags({bagType:forge.pki.oids.certBag})[forge.pki.oids.certBag]||[]).map(b=>b.cert).filter(Boolean);
     const c=bags.find(c=>!c.extensions||!c.extensions.some(e=>e.name==='basicConstraints'&&e.cA))||bags[0];
-    return {ok:true, cn:c&&((c.subject.getField('CN')||{}).value||''), ate:c&&c.validity.notAfter};
+    const cmp=(x,n)=>x&&((x.getField(n)||{}).value||'');
+    return {ok:true, cn:cmp(c&&c.subject,'CN'), emissor:cmp(c&&c.issuer,'CN'), org:cmp(c&&c.issuer,'O'), de:c&&c.validity.notBefore, ate:c&&c.validity.notAfter, serie:c&&c.serialNumber};
   }catch(e){ return /MAC|password|Invalid/i.test(e.message||'')?{ok:false}:{ok:false, erro:'Arquivo de certificado inválido ou corrompido.'} }
 }
 async function conferirCert(){
