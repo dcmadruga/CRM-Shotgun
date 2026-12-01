@@ -1638,16 +1638,12 @@
     setTimeout(() => {
       const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
       corpo.querySelectorAll('.ptfaltamsg').forEach(x => x.remove());
-      const el = [...corpo.querySelectorAll('.erro')].find(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      if (el.focus) el.focus({ preventScroll: true });
-      el.classList.remove('ptalvo'); void el.offsetWidth; el.classList.add('ptalvo');
-      const lab = el.closest('.ptf'); if (!lab) return;
-      const rot = (lab.querySelector('span')?.textContent || nome || '').replace(/\*/g, '').trim();
-      const m = document.createElement('small'); m.className = 'ptfaltamsg'; m.setAttribute('role', 'alert'); m.textContent = 'Falta preencher' + (rot ? ': ' + rot : ' este campo') + '.';
-      el.after(m);
-      const tira = () => { m.remove(); el.removeEventListener('input', tira); el.removeEventListener('change', tira); };
-      el.addEventListener('input', tira); el.addEventListener('change', tira);
+      // Todos os obrigatórios vazios da tela ficam em destaque (painel vermelho + aviso embaixo, o mesmo das páginas do cliente)
+      const els = [...corpo.querySelectorAll('.erro')].filter(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!els.length) return;
+      if (!window.sgFaltaMarcar) { els[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (els[0].focus) els[0].focus({ preventScroll: true }); return; }
+      sgFaltaLimpar(corpo);
+      const regs = els.map(el => { const lab = el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null }); }).filter(Boolean);
+      if (regs[0]) sgFaltaIr(regs[0]);
     }, 80);
   }
   const faltaTxt = faltas => 'Falta: ' + [...new Set(faltas.map(x => x[1]))].slice(0, 4).join(', ') + (faltas.length > 4 ? '…' : '.');
