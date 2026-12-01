@@ -455,12 +455,13 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .mdproc{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.mdproc:last-child{border-bottom:0}
 .mdproc .t{font-weight:600}.mdproc .d{font-size:12px;color:var(--muted)}
 .mdproc .ptseg button{padding:5px 10px;font-size:12px}
-.mdproc .ptseg button[data-pst=ni][aria-pressed=true]{background:var(--muted)}.mdproc .ptseg button[data-pst=in][aria-pressed=true]{background:#2b6cb0}.mdproc .ptseg button[data-pst=ne][aria-pressed=true]{background:#b7791f}.mdproc .ptseg button[data-pst=pa][aria-pressed=true]{background:var(--danger)}.mdproc .ptseg button[data-pst=fi][aria-pressed=true]{background:#2f8f57}
+.mdproc .ptseg button[data-pst=ni][aria-pressed=true]{background:var(--muted)}.mdproc .ptseg button[data-pst=in][aria-pressed=true]{background:#2b6cb0}.mdproc .ptseg button[data-pst=ne][aria-pressed=true]{background:#b7791f}.mdproc .ptseg button[data-pst=pa][aria-pressed=true]{background:var(--danger)}.mdproc .ptseg button[data-pst=fi][aria-pressed=true]{background:#2f8f57}.mdproc .ptseg button[data-pst=fr][aria-pressed=true]{background:#5f7f2a}.mdproc .ptseg button[data-pst]:disabled:not([aria-pressed=true]){opacity:.45;cursor:not-allowed}
 .mdmot{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.mdmot input{flex:1;min-width:200px}
 .mdlink{font-size:12px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}.mdlink span{color:var(--muted)}.mdlink a{color:var(--purple);font-weight:600;word-break:break-all}.mdlink button{padding:2px 8px;font-size:12px}
 .ptsec>h5 .mdtodos{min-height:0;align-self:center;padding:2px 12px;font-size:12px;font-weight:600;font-family:var(--body);letter-spacing:0;border-radius:999px;border:1px solid #fff;background:#fff;color:var(--accent-text);cursor:pointer}.ptsec>h5 .mdtodos:hover{background:transparent;color:#fff}
 .mdlkdica{font-size:12px;color:var(--muted);margin-top:4px}.mdlkbox input{min-width:220px}
-@media (max-width:760px){.mdproc{grid-template-columns:1fr}}
+/* 1.12.12: seis status (com Finalizado com ressalvas) não cabem ao lado do nome: a barra fica embaixo, em qualquer tela */
+.mdproc{grid-template-columns:1fr}.mdproc .ptseg{justify-self:start}
 /* Tópicos de processos (card do TASK) */
 .mdtopg{border-bottom:1px solid var(--line)}.mdtopg:last-child{border-bottom:0}
 .mdtopcab{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 6px;margin-top:4px}
@@ -472,6 +473,7 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .mdtopcab::before{content:"";width:3px;height:16px;border-radius:2px;background:var(--accent);transform:skewX(-25deg)}
 .mdtopg .mdproc{padding-left:11px}.mdtopg .mdproc:last-child{border-bottom:0}
 /* Não executado: motivo obrigatório */
+.mdfrbox{padding:8px 10px;border:1px solid #5f7f2a;border-radius:var(--raio-sm,8px)}.mdfrbox small{flex-basis:100%;font-size:12px;color:var(--muted)}.mdneloc{font-size:12px;color:var(--muted);margin-top:4px}
 .mdnebox{padding:8px 10px;border:1px solid #b7791f;border-radius:var(--raio-sm,8px)}.mdnebox small{flex-basis:100%;font-size:12px;color:var(--muted)}
 /* Foto ao finalizar (card do TASK) */
 .mdfotopede{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--muted)}
@@ -1597,7 +1599,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="savebar">
     <button type="button" class="primary" id="btnE2Salvar">Salvar e publicar formulário</button>
     <button type="button" id="btnE2Ver">Ver formulário</button>
-    <button type="button" id="btnE2Padrao">Restaurar padrão</button>
+    <button type="button" id="btnE2Padrao" class="admin">Restaurar padrão</button>
     <span id="e2Status" class="hint"></span>
   </div>
   <section class="sec"><h2>Mensagem de envio do Pré-Contrato <span>texto padrão do WhatsApp para o cliente</span></h2><div class="body">
@@ -1620,7 +1622,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewE4" hidden>
   <div class="savebar">
     <button type="button" class="primary" id="btnE4Salvar">Salvar e publicar formulário</button>
-    <button type="button" id="btnE4Padrao">Restaurar padrão</button>
+    <button type="button" id="btnE4Padrao" class="admin">Restaurar padrão</button>
     <span id="e4Status" class="hint"></span>
   </div>
   <p class="hint">Formulário da Etapa 4, preenchido pelo vendedor no cartão da proposta depois que o cliente aceita o contrato. Os dados aparecem para a equipe no módulo TASK.</p>
@@ -1655,10 +1657,10 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewMod" hidden>
   <div class="savebar">
     <button type="button" class="primary" id="btnModSalvar">Salvar e publicar módulos</button>
-    <button type="button" id="btnModPadrao">Restaurar padrão</button>
+    <button type="button" id="btnModPadrao" class="admin">Restaurar padrão</button>
     <span id="modStatus" class="hint"></span>
   </div>
-  <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Não executado (com motivo obrigatório), Parado ou Finalizado. Marque "Foto ao finalizar" para o processo só ser finalizado com uma foto anexada. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
+  <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Não executado (com motivo obrigatório; depois não pode ser finalizado), Parado, Finalizado ou Finalizado com ressalvas (com a ressalva obrigatória). Marque "Foto ao finalizar" para o processo só ser finalizado com uma foto anexada. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
   <div class="modfil"><label for="modFiltro">Filtrar por módulo</label><select id="modFiltro"><option value="">Todos os módulos</option></select><span id="modFiltroInfo" class="hint"></span></div>
   <div id="modSecoes" style="display:flex;flex-direction:column;gap:18px"></div>
   <div class="tools"><button type="button" id="btnModNovo">+ Novo módulo</button></div>
@@ -1668,7 +1670,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="savebar">
     <button type="button" class="primary" id="btnE3Salvar">Salvar e publicar contrato</button>
     <button type="button" id="btnE3Ver">Ver exemplo em PDF</button>
-    <button type="button" id="btnE3Padrao">Restaurar padrão</button>
+    <button type="button" id="btnE3Padrao" class="admin">Restaurar padrão</button>
     <span id="e3Status" class="hint"></span>
   </div>
   <section class="sec"><h2>Mensagem de envio do contrato <span>texto padrão do WhatsApp para o cliente</span></h2><div class="body">

@@ -1982,7 +1982,7 @@ async function iniciar() {
   });
   $('btnModNovo').addEventListener('click', () => { if (!MOD) return; const nid = 'm' + Date.now().toString(36); if (modFiltro) modFiltro = nid; MOD.secoes.push({ id: nid, titulo: 'Novo módulo', pai: '', libera: { tipo: 'pronto' }, campos: [], processos: [{ id: 'p' + Date.now().toString(36), t: 'Novo processo', resp: '', prazo: '' }] }); marcarMod(); desenharMod(); });
   let modResetT = 0;
-  $('btnModPadrao').addEventListener('click', () => {
+  $('btnModPadrao').addEventListener('click', () => { if (!fb.admin) return; // Restaurar padrão: só ADM
     if (Date.now() - modResetT > 4000) { modResetT = Date.now(); modStatus('Clique de novo para confirmar: os módulos voltam ao padrão (só vale depois de publicar).'); return; }
     modResetT = 0; MOD = copia(window.MODULOS_PADRAO); marcarMod(); desenharMod();
   });
@@ -1997,7 +1997,7 @@ async function iniciar() {
   ligarSecoes($('e4Secoes'), () => E4, marcarE4, desenharE4);
   $('btnE4Secao').addEventListener('click', () => { if (!E4) return; E4.secoes.push({ id: 's' + Date.now().toString(36), titulo: 'Nova seção', campos: [{ k: 'c' + Date.now().toString(36), label: 'Novo campo', tipo: 'texto', req: false, show: true, custom: true }] }); marcarE4(); desenharE4(); });
   let e4ResetT = 0;
-  $('btnE4Padrao').addEventListener('click', () => {
+  $('btnE4Padrao').addEventListener('click', () => { if (!fb.admin) return; // Restaurar padrão: só ADM
     if (Date.now() - e4ResetT > 4000) { e4ResetT = Date.now(); e4Status('Clique de novo para confirmar: o formulário volta ao padrão (só vale depois de publicar).'); return; }
     e4ResetT = 0; E4 = copia(window.ETAPA4_PADRAO); marcarE4(); desenharE4();
   });
@@ -2017,7 +2017,7 @@ async function iniciar() {
   });
   $('btnE2Secao').addEventListener('click', () => { if (!E2) return; E2.secoes.push({ id: 's' + Date.now().toString(36), titulo: 'Nova seção', campos: [{ k: 'c' + Date.now().toString(36), label: 'Novo campo', tipo: 'texto', req: false, show: true, custom: true }] }); marcarE2(); desenharE2(); });
   let e2ResetT = 0;
-  $('btnE2Padrao').addEventListener('click', () => {
+  $('btnE2Padrao').addEventListener('click', () => { if (!fb.admin) return; // Restaurar padrão: só ADM
     if (Date.now() - e2ResetT > 4000) { e2ResetT = Date.now(); e2Status('Clique de novo para confirmar: o formulário volta ao padrão (só vale depois de publicar).'); return; }
     e2ResetT = 0; E2 = copia(window.ETAPA2_PADRAO); marcarE2(); desenharE2();
   });
@@ -2128,7 +2128,7 @@ async function iniciar() {
     E3.modelo = ta.value; marcarE3();
   });
   let e3ResetT = 0;
-  $('btnE3Padrao').addEventListener('click', () => {
+  $('btnE3Padrao').addEventListener('click', () => { if (!fb.admin) return; // Restaurar padrão: só ADM
     if (Date.now() - e3ResetT > 4000) { e3ResetT = Date.now(); e3Status('Clique de novo para confirmar: o modelo volta ao provisório (só vale depois de publicar).'); return; }
     e3ResetT = 0; const argo = E3 && E3.argo, marca = E3 && E3.marca; E3 = copia(window.ETAPA3_PADRAO); if (argo) E3.argo = argo; if (marca) E3.marca = marca; marcarE3(); desenharE3();
   });

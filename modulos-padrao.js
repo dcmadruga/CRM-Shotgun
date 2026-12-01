@@ -91,5 +91,6 @@
   // Com quem está a pendência
   window.PEND_COM = ['Cliente', 'Equipe interna', 'Outro setor', 'Banco', 'Adquirente', 'Bandeira', 'Fornecedor', 'Outro'];
   // "Não executado" (ne, com motivo obrigatório) substituiu "Em andamento" (an) na 1.12.10. Andamento antigo gravado como an aparece como Iniciado.
-  window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não executado', pa: 'Parado', fi: 'Finalizado' };
+  // "Finalizado com ressalvas" (fr, 1.12.12) é só na tela: grava st 'fi' com o texto em ress, então conta como finalizado em tudo.
+  window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não executado', pa: 'Parado', fi: 'Finalizado', fr: 'Finalizado com ressalvas' };
 })();
