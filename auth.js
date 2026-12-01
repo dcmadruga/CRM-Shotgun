@@ -1883,19 +1883,40 @@ async function iniciar() {
   let MOD = null, modSujo = false, modFiltro = '', modRasc = null, modVer = '', modForcaT = 0; // modVer: data da publicação que esta tela carregou // modRasc: { por, em } quando há rascunho salvo (Salvar parcial) // modFiltro: id do módulo escolhido no filtro ('' = todos)
   // O aviso aparece no topo e também no rodapé de cada módulo (perto do Salvar parcial), para quem está rolado no fim da tela
   const modStatus = t => { $('modStatus').textContent = t; document.querySelectorAll('#modSecoes [data-mparcialst]').forEach(x => { x.textContent = t; }); };
-  async function carregarMod() {
-    try {
-      const snap = await F.getDoc(MODDOC);
-      MOD = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.MODULOS_PADRAO); if (window.modulosCompletar) window.modulosCompletar(MOD);
-      if (fb.admin) modStatus(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando os módulos padrão. Ajuste e publique.');
-      // Rascunho (Salvar parcial): fica no mesmo documento, no campo rascunho, e só vale para o ADM até publicar
-      modVer = snap.exists() ? (snap.data().em || '') : '';
-      modRasc = snap.exists() && snap.data().rascunho ? { por: snap.data().rascPor || '', em: snap.data().rascEm || '' } : null;
-      if (modRasc && fb.admin) { try { MOD = JSON.parse(snap.data().rascunho); if (window.modulosCompletar) window.modulosCompletar(MOD); } catch (e) { modRasc = null; } }
-    } catch (e) { MOD = copia(window.MODULOS_PADRAO); }
+  // Lê os módulos SEMPRE do servidor (1.12.15). Antes usava getDoc, que com o cache local do aparelho pode devolver uma
+  // cópia antiga, ou "não existe", sem avisar: a tela abria com os módulos padrão ou com uma versão velha, e publicar dali
+  // gravava por cima do que já estava publicado (as alterações "sumiam"). Sem conseguir ler do servidor, a tela não abre para editar.
+  const lerModServidor = async () => { let erro; for (let i = 0; i < 3; i++) { try { return await (F.getDocFromServer || F.getDoc)(MODDOC); } catch (e) { erro = e; await new Promise(r => setTimeout(r, 800 * (i + 1))); } } throw erro; };
+  function aplicarSnapMod(snap) {
+    MOD = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.MODULOS_PADRAO); if (window.modulosCompletar) window.modulosCompletar(MOD);
+    if (fb.admin) modStatus(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando os módulos padrão. Ajuste e publique.');
+    // Rascunho (Salvar parcial): fica no mesmo documento, no campo rascunho, e só vale para o ADM até publicar
+    modVer = snap.exists() ? (snap.data().em || '') : '';
+    modRasc = snap.exists() && snap.data().rascunho ? { por: snap.data().rascPor || '', em: snap.data().rascEm || '' } : null;
+    if (modRasc && fb.admin) { try { MOD = JSON.parse(snap.data().rascunho); if (window.modulosCompletar) window.modulosCompletar(MOD); } catch (e) { modRasc = null; } }
     modSujo = !!modRasc; desenharMod(); if (modRasc) modStatus(rascTxt());
-    try { if (lista.length) desenharUsuarios(); } catch (e) {}
   }
+  async function carregarMod() {
+    try { aplicarSnapMod(await lerModServidor()); modErro = false; }
+    catch (e) {
+      MOD = null; modErro = true; $('modSecoes').innerHTML = '<div class="moderro"><p>Não foi possível ler os módulos publicados no servidor' + (e && e.code ? ' (' + esc(e.code) + ')' : '') + '. Para não gravar por cima do que já está publicado, a edição fica bloqueada até a leitura dar certo.</p><button type="button" class="primary" data-modrel="1">Tentar de novo</button></div>';
+      modStatus('Sem conexão com o servidor. Os módulos não foram carregados.');
+    }
+    try { if (lista.length) desenharUsuarios(); } catch (e) {}
+    ouvirMod();
+  }
+  // Acompanha as publicações (outro aparelho ou aba): sem alteração pendente nesta tela, atualiza sozinha
+  let unsubModAdm = null, modErro = false;
+  function ouvirMod() {
+    if (unsubModAdm || !fb.admin || !F.onSnapshot) return;
+    unsubModAdm = F.onSnapshot(MODDOC, { includeMetadataChanges: false }, snap => {
+      if (!snap || (snap.metadata && snap.metadata.fromCache) || !snap.exists()) return;
+      const em = snap.data().em || ''; if (!em || em === modVer) return;
+      if (!modSujo && !modRasc && !modErro) { aplicarSnapMod(snap); modStatus('Atualizado com a publicação ' + (snap.data().por ? 'de ' + snap.data().por + ' ' : '') + 'em ' + fmtQuando(em) + '.'); }
+      else if (MOD) modStatus('Atenção: os módulos foram publicados ' + (snap.data().por ? 'por ' + snap.data().por + ' ' : '') + 'em ' + fmtQuando(em) + ' em outra tela. Esta tela tem alterações suas ainda não publicadas.');
+    }, () => {});
+  }
+  $('modSecoes').addEventListener('click', e => { if (e.target.closest('[data-modrel]')) { $('modSecoes').innerHTML = '<p class="hint">Carregando…</p>'; carregarMod(); } });
   const rascTxt = () => 'Rascunho salvo' + (modRasc.por ? ' por ' + modRasc.por : '') + (modRasc.em ? ' em ' + fmtQuando(modRasc.em) : '') + '. Ainda não publicado: a equipe continua vendo os módulos publicados.';
   function marcarMod() { modSujo = true; modStatus('Alterações ainda não salvas. Use "Salvar parcial" para guardar sem publicar.'); document.querySelectorAll('#modSecoes [data-mparcialst]').forEach(x => { x.textContent = ''; }); }
   // Salvar parcial: grava o rascunho de todos os módulos (sem publicar). Ao abrir de novo, o rascunho volta até publicar ou descartar.
@@ -2027,9 +2048,13 @@ async function iniciar() {
     MOD.secoes.forEach(s => { if (s.desc == null) s.desc = window.MODULO_DESC ? window.MODULO_DESC(s.id) : ''; s.desc = String(s.desc).trim(); }); const btn = $('btnModSalvar'); btn.disabled = true; modStatus('Publicando…');
     try {
       // Outra tela (outro aparelho ou aba aberta antes) publicou depois que esta carregou: publicar daqui apagaria aquela alteração
-      const atual = await F.getDoc(MODDOC), verAtual = atual.exists() ? (atual.data().em || '') : '';
+      const atual = await lerModServidor(), verAtual = atual.exists() ? (atual.data().em || '') : '';
       if (verAtual && verAtual !== modVer && Date.now() - modForcaT > 8000) { modForcaT = Date.now(); modStatus('Atenção: os módulos foram publicados ' + (atual.data().por ? 'por ' + atual.data().por + ' ' : '') + 'em ' + fmtQuando(verAtual) + ', depois que esta tela foi aberta. Publicar daqui apaga aquela alteração. Use "Salvar parcial" e recarregue o app para ver a versão nova, ou toque de novo em Publicar em até 8 segundos para substituir mesmo assim.'); return; }
-      modForcaT = 0; const em = new Date().toISOString(); await F.setDoc(MODDOC, { json: JSON.stringify(MOD), em, por: perfil.nome || perfil.email }); modVer = em; modSujo = false; modRasc = null; mostrarDescartar(); modStatus('Módulos publicados em ' + fmtQuando(em) + '. Valem para todos os cards do TASK.'); }
+      modForcaT = 0; const em = new Date().toISOString(); const js = JSON.stringify(MOD); await F.setDoc(MODDOC, { json: js, em, por: perfil.nome || perfil.email }); modVer = em;
+      // Confere no servidor que ficou gravado
+      const conf = await lerModServidor().catch(() => null);
+      if (!conf || !conf.exists() || conf.data().json !== js) { modStatus('A publicação não foi confirmada pelo servidor. Verifique a internet e publique de novo.'); return; }
+      modSujo = false; modRasc = null; mostrarDescartar(); modStatus('Módulos publicados em ' + fmtQuando(em) + '. Valem para todos os cards do TASK.'); }
     catch (err) { modStatus('Não foi possível publicar (' + (err.code || err.message) + ').'); }
     finally { btn.disabled = false; }
   });
