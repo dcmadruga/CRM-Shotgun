@@ -76,6 +76,18 @@
     delete t.mods.pix;
     return t;
   };
+  // Tópicos de processos: o módulo pode separar os processos em tópicos (ex.: Infra Estrutura, Regra de Negócio).
+  // m.topicos = [{ id, t }] na ordem em que aparecem; cada processo diz o tópico em p.top (id). Processo sem tópico
+  // (ou com tópico que foi removido) fica no grupo "Geral", no fim. Sem tópicos, é uma lista só, como antes.
+  // O andamento continua gravado por processo (tasks/{id}.mods[mid].proc[pid]): mudar o tópico não mexe em status.
+  window.procGrupos = m => {
+    const P = (m && m.processos) || [], T = ((m && m.topicos) || []).filter(x => x && x.id);
+    if (!T.length) return [{ id: '', t: '', procs: P }];
+    const ids = new Set(T.map(x => x.id)), g = T.map(x => ({ id: x.id, t: x.t || 'Tópico', procs: P.filter(p => p.top === x.id) }));
+    const sem = P.filter(p => !p.top || !ids.has(p.top)); if (sem.length) g.push({ id: '', t: 'Geral', procs: sem });
+    return g;
+  };
+  window.topicoDe = (m, p) => { const x = p && p.top && ((m && m.topicos) || []).find(y => y.id === p.top); return x ? x.t || '' : ''; };
   // Com quem está a pendência
   window.PEND_COM = ['Cliente', 'Equipe interna', 'Outro setor', 'Banco', 'Adquirente', 'Bandeira', 'Fornecedor', 'Outro'];
   window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', an: 'Em andamento', pa: 'Parado', fi: 'Finalizado' };
