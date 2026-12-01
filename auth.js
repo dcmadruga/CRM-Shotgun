@@ -741,7 +741,7 @@ async function iniciar() {
   const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio();
   $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; });
   $('btnAprovLinkCopy').addEventListener('click', async () => {
-    if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Copiar link da proposta" para salvar e gerar o link de novo.'); return; }
+    if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Enviar Link da Proposta" para salvar e gerar o link de novo.'); return; }
     const i = $('aprovLink'); i.select();
     try { await navigator.clipboard.writeText(i.value); aprovMsg('Link copiado.'); } catch (_) { try { document.execCommand('copy'); aprovMsg('Link copiado.'); } catch (__) { aprovMsg('Selecione o link e copie.'); } }
   });
@@ -999,7 +999,7 @@ async function iniciar() {
             ${pend ? '<button type="button" class="primary" data-a="reenviar">Enviar pelo WhatsApp</button>' : ''}
             ${ok ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
             ${ok || pend ? '' : '<button type="button" data-a="reenviar">Reenviar pelo WhatsApp</button>'}
-            <button type="button" data-a="copiar">Copiar link da proposta</button>
+            <button type="button" data-a="copiar">Enviar Link da Proposta</button>
             ${p.duvidaEm ? `<button type="button" data-a="duvidas"${duvNova(p) ? ' class="primary"' : ''}>Dúvidas do cliente${p.duvidaN ? ' (' + p.duvidaN + ')' : ''}${duvNova(p) ? ' · nova' : ''}</button>` : ''}
             <span class="pill ${st.cls}">${st.txt}</span>
           </div><div class="duvbox" hidden></div></div>
