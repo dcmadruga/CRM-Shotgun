@@ -681,14 +681,14 @@ async function iniciar() {
       `Um abraço,\n${vend ? vend + ' - ' : ''}Argo`;
   };
   // Pré TASK, Solicitação de informações complementares: link do formulário complementar.html, que o cliente preenche
-  // (certificado com senha, logo, cobrança, regime, proprietário, contabilidade e dados bancários). As respostas entram no Pré TASK.
+  // (certificado com senha, logo, cobrança, regime, contabilidade e dados bancários). As respostas entram no Pré TASK.
   const linkComplementar = id => baseUrl('complementar.html') + '#' + id;
   const msgComplementar = p => {
     const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = vendAssin(perfil.nome || p.vendedor || '', p);
     return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
       `Aqui é ${vend || 'a equipe'}, da Argo. Já estamos preparando a implantação do sistema${p.cliente ? ' para ' + p.cliente : ''} (proposta nº ${p.numero}).\n\n` +
       `Para deixarmos tudo pronto, poderia, por gentileza, preencher as informações complementares neste link? Leva poucos minutos:\n${linkComplementar(p.id)}\n\n` +
-      `Lá pedimos o certificado digital (com a senha), o logo, os dados de cobrança, o regime tributário, os dados do proprietário, da contabilidade e a conta para a homologação dos boletos.\n\n` +
+      `Lá pedimos o certificado digital (com a senha), o logo, os dados de cobrança, o regime tributário, os dados da contabilidade e a conta para a homologação dos boletos.\n\n` +
       `Qualquer dúvida, fico à disposição.\n\nUm abraço,\n${vend ? vend + ' - ' : ''}Argo`;
   };
   const marcarEnviada = id => F.updateDoc(F.doc(db, 'propostas', id), { pendenteEnvio: false, enviadaEm: F.serverTimestamp() });

@@ -244,11 +244,6 @@ const SECOES=[
     {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
     {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}}
   ]},
-  {t:'Proprietário', ic:'user', sub:'Como está no contrato social.', campos:[
-    {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true, socios:true},
-    {k:'propEmail', label:'E-mail do proprietário', tipo:'email', map:{sec:/respons|propriet|s[oó]cio/, lab:/e-?mail/}},
-    {k:'propFone', label:'Telefone / WhatsApp', tipo:'telefone', map:{sec:/respons|propriet|socio/, lab:/telefone|fone|whats|celular/}}
-  ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
     {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
     {k:'contNome', label:'Nome da contabilidade', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/(nome|raz[aã]o).*(contab|escrit|empresa)|^contabilidade$|escrit[oó]rio/, nao:/contador/}},
@@ -356,7 +351,6 @@ const tituloNome=n=>String(n||'').toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a
 const buscados={};
 function sugerirSocios(k,socios,txt){ const sug=F_().querySelector(`[data-sug="${k}"]`); if(!sug) return; sug.innerHTML=socios.length?`<span>${esc(txt)}</span>${socios.map(n=>`<button type="button" data-socio="${esc(tituloNome(n))}">${esc(tituloNome(n))}</button>`).join('')}`:'' }
 // Proprietário: os sócios do CNPJ do posto (consulta da Receita) aparecem como sugestão para tocar e marcar
-async function sociosDoPosto(){ const d=dig(P&&P.cnpj); if(!cnpjOk(d)) return; try{ const j=await consultarCnpj(d); if(j&&j.socios&&j.socios.length) sugerirSocios('propNome',j.socios,'Sócios no CNPJ do posto:') }catch(e){} }
 async function buscarCnpj(k,forcar){
   const el=F_().elements[k], d=dig(el.value), msg=F_().querySelector(`[data-cmsg="${k}"]`), bt=F_().querySelector(`[data-buscar="${k}"]`);
   const aviso=(t,cl)=>{ msg.className='cmsg'+(cl?' '+cl:''); msg.textContent=t||'' };
@@ -644,7 +638,7 @@ function erro(t){ $('carregando').hidden=true; $('erro').hidden=false; $('erro')
   document.title='Informações complementares · '+(P.cliente||'Argo');
   const nome=String(P.contato||'').trim().split(/\s+/)[0];
   $('intro').innerHTML=`${nome?esc(nome)+', o':'O'}brigado por escolher a Argo! Para deixarmos a implantação do sistema pronta, precisamos das informações abaixo. Os campos com <b style="color:var(--danger)">*</b> são obrigatórios. Leva poucos minutos.`;
-  montar(); ligar(); lerRascunho(); sociosDoPosto();
+  montar(); ligar(); lerRascunho();
   { const c=contagem(); _andUlt=c.n+'/'+c.tot; andamento({abertoEm:new Date().toISOString(), aberturas:F.increment(1), preenchidos:c.n, total:c.tot}) }
   if(P.compEm&&P.compEm.toDate){ $('ja').hidden=false; $('jaTxt').innerHTML=`<b>Já recebemos as informações em ${esc(P.compEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}.</b> Se precisar corrigir ou completar algo, preencha e envie de novo.` }
   $('carregando').hidden=true; F_().hidden=false;
