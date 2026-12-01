@@ -841,7 +841,7 @@
     const e4 = C.e4; if (e4 && e4.por) return `${esc(e4.por)}${e4.porEmail ? ' · ' + esc(e4.porEmail) : ''}<small>${e4.em ? 'salvou em ' + esc(fmtTs(e4.em)) : ''}</small>`;
     return `<small>Será ${esc(C.perfil.nome || C.perfil.email || 'você')} ao salvar</small>`;
   }
-  // Data do Start = Data da Base + 7 dias corridos (regra fixa)
+  // Data do Start: mínimo (e sugestão) = Data da Base + 7 dias corridos
   const DIAS_START = 7;
   const startDaBase = b => { const m = String(b || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return ''; const d = new Date(+m[1], +m[2] - 1, +m[3] + DIAS_START); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   function painelStatus() {
@@ -850,7 +850,7 @@
       <div class="full ptlin1"><div class="ptf"><span>Status</span>${seg('status', [['fut', 'FUTURO'], ['and', 'EM ANDAMENTO'], ['fin', 'FINALIZADO']], P.status, 'st')}</div>
         <div class="ptf"><span>Modalidade <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
       <div class="full ptlin"><label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}"></label>
-        <label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}" readonly tabindex="-1" title="Calculada: 7 dias corridos depois da Data da Base"><small class="ptauto">Automática: ${DIAS_START} dias corridos depois da Data da Base</small></label></div>
+        <label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}" title="A partir de ${DIAS_START} dias corridos depois da Data da Base"><small class="ptauto">A partir de ${DIAS_START} dias corridos depois da Data da Base</small></label></div>
       <div class="full ptlin"><div class="ptf"><span>Responsável pelo Cadastro</span><div class="ptro">${respCadastro()}</div></div>
       ${C.direto ? `<div class="ptf"><span>Origem</span><div class="ptro">Cadastro direto no TASK<small>sem proposta e sem contrato</small></div></div>` : `<div class="ptf"><span>Responsável pela Proposta</span><div class="ptro">${esc(p.vendedor || (C.dono && C.dono.nome) || '')}${email ? ' · ' + esc(email) : ''}<small>elaborou e enviou a proposta</small></div></div>`}</div>
     </div></div>`);
@@ -1315,26 +1315,40 @@
     const q = corpo.querySelector('[data-hk="qtd"]');
     if (q) q.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); const n = Math.min(60, Math.max(1, parseInt(q.value, 10) || 1)); const L = C.pre.filiais; while (L.length < n) L.push({ cod: 'F' + (L.length + 1), tipo: 'Posto', cnpj: '', razao: '', cidade: '', uf: '' }); L.length = n; if (!L.some(f => f.cod === C.pre.f100)) C.pre.f100 = ''; colherCampos(); desenhar(); mostrar('base'); }, 0));
     // Data da Base: não deixa escolher data anterior a hoje (uma data já salva antes fica como está).
-    // Data do Start: fixa em 7 dias corridos depois da Base, calculada sozinha e sem edição à mão.
+    // Data do Start: pode ser escolhida, mas o calendário só aceita a partir de 7 dias corridos depois da Base
+    // (sem Base, a partir de hoje). Start vazio com Base preenchida recebe a sugestão Base + 7.
     // Um Start já salvo antes continua como está até alguém trocar a Base.
     { const h = new Date(), hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
       const br = d => d.split('-').reverse().join('/');
       const base = corpo.querySelector('[data-hk="dataBase"]'), st = corpo.querySelector('[data-hk="start"]');
       const avisa = (i, t) => { i.classList.add('erro'); setTimeout(() => i.classList.remove('erro'), 2500); msg(t); };
-      const calcStart = () => { if (!st) return; const v = startDaBase(base ? base.value : ''); if (st.value !== v) { st.value = v; st.dispatchEvent(new Event('change', { bubbles: true })); } };
+      const minStart = () => { const m = startDaBase(base ? base.value : ''); return m && m > hoje ? m : hoje; };
+      const poeStart = v => { if (st.value !== v) { st.value = v; st.dispatchEvent(new Event('change', { bubbles: true })); } };
       if (base) {
         base.min = hoje;
         let ultima = base.value;
         const confere = () => {
           if (base.value && base.value < hoje && base.value !== base.defaultValue) { base.value = base.defaultValue; avisa(base, 'A Data da Base não pode ser anterior a hoje (' + br(hoje) + ').'); }
-          if (base.value !== ultima) { ultima = base.value; calcStart(); }
+          if (base.value === ultima || !st) return; ultima = base.value;
+          st.min = minStart();
+          // Start vazio: sugere Base + 7. Start antes do novo mínimo: vai para Base + 7
+          if (base.value && (!st.value || st.value < st.min)) { const tinha = st.value; poeStart(startDaBase(base.value)); if (tinha) avisa(st, 'A Data do Start passou para ' + br(st.value) + ': precisa ser pelo menos ' + DIAS_START + ' dias depois da Data da Base.'); }
         };
         base.addEventListener('input', confere); base.addEventListener('change', confere);
       }
       if (st) {
-        st.readOnly = true; st.tabIndex = -1;
-        // Base preenchida e Start ainda vazio (cadastro antigo): já calcula
-        if (!st.value && base && base.value) calcStart();
+        st.min = minStart();
+        let ultimoSt = st.value;
+        const confere = e => {
+          if (e && e.type === 'change' && +st.value.slice(0, 4) < 1000) return; // ainda digitando o ano: confere ao sair do campo
+          if (!st.value || st.value === st.defaultValue || st.value >= st.min) { ultimoSt = st.value; return; }
+          const volta = ultimoSt && ultimoSt >= st.min ? ultimoSt : (base && base.value ? startDaBase(base.value) : st.defaultValue);
+          st.value = volta; ultimoSt = volta;
+          avisa(st, base && base.value ? 'A Data do Start precisa ser a partir de ' + br(st.min) + ' (' + DIAS_START + ' dias corridos depois da Data da Base).' : 'A Data do Start não pode ser anterior a hoje (' + br(hoje) + ').');
+        };
+        st.addEventListener('change', confere); st.addEventListener('blur', confere);
+        // Base preenchida e Start ainda vazio (cadastro antigo): já sugere
+        if (!st.value && base && base.value) { poeStart(startDaBase(base.value)); ultimoSt = st.value; }
       } }
     corpo.querySelectorAll('[data-hk="dataBase"],[data-hk="start"]').forEach(i => i.addEventListener('change', destacarFaltas));
     corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => {
