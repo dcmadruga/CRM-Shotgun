@@ -186,7 +186,7 @@ const SECOES=[
     {k:'cobNome', label:'Nome do contato de cobrança', tipo:'texto', map:{sec:/financ|cobran/, lab:/nome/}},
     {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
     {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}},
-    {k:'regime', label:'Regime tributário do posto', tipo:'regime', full:true}
+    {k:'regime', label:'Regime Tributário do Estabelecimento', tipo:'regime', full:true}
   ]},
   {t:'Proprietário', ic:'user', sub:'Como está no contrato social.', campos:[
     {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true, socios:true},
@@ -211,7 +211,8 @@ const SECOES=[
     {k:'gerFone', se:'boletoArgo', label:'Contato do gerente', tipo:'telefone', ph:'telefone / WhatsApp', map:{sec:/banc|boleto/, lab:/(fone|telefone|whats|celular|contato).*gerente|gerente.*(fone|telefone|whats|celular|contato)/, nao:/e-?mail/}}
   ]}
 ];
-const REGIMES=['Simples Nacional','MEI','Lucro Presumido','Lucro Real'];
+// MEI saiu das opções (o MEI está dentro do Simples Nacional)
+const REGIMES=['Simples Nacional','Lucro Presumido','Lucro Real'];
 // O certificado e a senha são obrigatórios (sem "envio depois"); o logo pode vir depois
 const depoisDe=k=>{ const ch=F_().querySelector(`[data-depois=${k}]`); return !!(ch&&ch.checked) };
 const ARQ=[
