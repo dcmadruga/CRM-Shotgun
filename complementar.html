@@ -318,6 +318,8 @@ function sugerirFoneCob(doCob){
   if(dica) dica.hidden=!(cob.value && cob.value===est.value);
 }
 function ligar(){
+  // CRC do contador: sempre em maiúsculo ao sair do campo
+  F_().addEventListener('focusout',e=>{ const el=e.target; if(el.name!=='contCrc') return; const up=el.value.toUpperCase(); if(up!==el.value){ el.value=up; el.dispatchEvent(new Event('input',{bubbles:true})) } });
   F_().addEventListener('input',e=>{
     const el=e.target, t=el.dataset.tipo;
     if(t==='telefone') el.value=mFone(el.value); else if(t==='cpf') el.value=mCpf(el.value); else if(t==='cnpj') el.value=mCnpj(el.value);
@@ -346,7 +348,7 @@ function ligar(){
 function regimeEscolhido(){ const b=F_().querySelector('[data-k=regime] [aria-checked=true]'); return b?b.dataset.v:'' }
 // Sim/Não (ex.: "Vai gerar boletos direto no Argo?"): os campos com se=<chave> só aparecem, e só são pedidos, com Sim
 const segVal=k=>{ const b=F_().querySelector(`[data-k="${k}"] [aria-checked=true]`); return b?b.dataset.v:'' };
-const valor=c=>c.tipo==='regime'?regimeEscolhido():c.tipo==='simnao'?segVal(c.k):val(c.k);
+const valor=c=>c.tipo==='regime'?regimeEscolhido():c.tipo==='simnao'?segVal(c.k):c.k==='contCrc'?val(c.k).toUpperCase():val(c.k);
 const ativo=c=>!c.se||segVal(c.se)==='Sim';
 const camposAtivos=()=>SECOES.flatMap(s=>(s.campos||[]).filter(ativo).map(c=>({s,c})));
 /* CNPJ da contabilidade: pesquisa na Receita (BrasilAPI, CNPJ.ws ou minhareceita, a mesma busca da página de dados),
