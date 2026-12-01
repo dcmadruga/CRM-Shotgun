@@ -385,7 +385,7 @@ async function iniciar() {
     await carregar(false);
     if (fb.admin) { ouvirUsuarios(); ouvirRevendas(); carregarE2(); carregarE3(); }
     carregarE4(); if (fb.admin) { carregarMod(); carregarBand(); }
-    ouvirPropostas(); if (fb.gerente) ouvirEquipe();
+    ouvirPropostas(); if (fb.gerente) ouvirEquipe(); ouvirEstados();
     window.dispatchEvent(new CustomEvent('shotgun-crm', { detail: { F, db, perfil, admin: fb.admin, temTask: fb.temTask } }));
     abrirAba('tabHoje');
     if (!fb.admin) F.getDoc(F.doc(db, 'publico', 'etapa2')).then(s => { if (s.exists() && s.data().json) E2PUB = JSON.parse(s.data().json); }).catch(() => {});
@@ -646,6 +646,9 @@ async function iniciar() {
     lote.set(ref, meta);
     lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
     await lote.commit();
+    // UF do cliente num campo próprio (leitura por Estado de atuação na tela Hoje). Gravado à parte, como o pendenteEnvio:
+    // se as regras ainda não aceitarem o campo, a proposta fica salva do mesmo jeito e o ADM completa depois.
+    { const uf = window.sgUfDe ? window.sgUfDe({ cidade: S.cidade }) : ''; if (uf) F.updateDoc(ref, { uf }).catch(e => console.warn('uf da proposta', e.code || e)); }
     if (!enviar) {
       try { await F.updateDoc(ref, { pendenteEnvio: true }); meta.pendenteEnvio = true; }
       catch (e) { meta.erroPend = e.code || 'erro'; }
@@ -788,11 +791,24 @@ async function iniciar() {
       propsTodas = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status !== 'substituida') // versões antigas ficam guardadas, mas saem do quadro
         .sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
       props = window.sgViaUnica ? window.sgViaUnica(propsTodas) : propsTodas; // vias iguais aprovadas viram um card só (vias.js)
+      completarUf(qs.docs);
       desenharPropostas();
       ouvirComp();
     }, e => pMsg('Não foi possível carregar as propostas (' + (e.code || 'erro') + ').'));
   }
   A.onAuthStateChanged(auth, u => { if (!u && unsubP) { unsubP(); unsubP = null; props = []; propsTodas = []; } });
+  /* Campo uf da proposta (sigla do estado do cliente): é por ele que o vendedor lê as propostas dos Estados de atuação da revenda
+     (tela Hoje e regra do Firestore em docs/estados-firestore.rules). As propostas novas já saem com ele; as antigas o ADM completa
+     ao abrir o app (uma vez por proposta, só as que têm UF na cidade). Falhou a gravação: fica para a próxima. */
+  const ufFeito = new Set();
+  function completarUf(docs) {
+    if (!fb.admin || !window.sgUfDe) return;
+    docs.forEach(d => {
+      const p = d.data(); if (p.uf !== undefined || ufFeito.has(d.id)) return;
+      const uf = window.sgUfDe(p); if (!uf) return;
+      ufFeito.add(d.id); F.updateDoc(d.ref, { uf }).catch(e => console.warn('uf da proposta', d.id, e.code || e));
+    });
+  }
   /* Informações complementares: andamento do cliente no formulário (complementar.html), lido de etapa2/resposta.valores.compStatus.
      Só para as propostas do próprio vendedor (ou todas, no ADM) com o formulário já enviado e o Pré TASK ainda não salvo. */
   const COMP = {}, compUnsub = {};
@@ -863,6 +879,21 @@ async function iniciar() {
     desenharHoje();
   }
   A.onAuthStateChanged(auth, u => { if (!u) pararEquipe(); });
+  // Vendedor: a tela Hoje também traz as propostas de outros vendedores com cliente nos Estados de atuação da revenda (só leitura).
+  // Lê pelo campo uf (regra em docs/estados-firestore.rules). Sem a regra publicada, o Hoje fica só com as propostas da pessoa.
+  let unsubEst = null, propsEst = [];
+  const pararEstados = () => { if (unsubEst) { try { unsubEst(); } catch (e) {} } unsubEst = null; propsEst = []; };
+  function ouvirEstados() {
+    pararEstados();
+    const ufs = (Array.isArray(perfil.estados) ? perfil.estados : []).slice(0, 30);
+    if (fb.admin || fb.task || !ufs.length) return;
+    unsubEst = F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('uf', 'in', ufs)), qs => {
+      propsEst = qs.docs.map(d => ({ id: d.id, ...d.data(), _estado: true })).filter(p => p.status !== 'substituida' && p.owner !== perfil.uid);
+      if (window.sgViaUnica) propsEst = window.sgViaUnica(propsEst);
+      desenharHoje();
+    }, e => { console.warn('Hoje: propostas dos estados', e.code || e); propsEst = []; desenharHoje(); });
+  }
+  A.onAuthStateChanged(auth, u => { if (!u) pararEstados(); });
 
   const fmtD = iso => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
@@ -963,15 +994,17 @@ async function iniciar() {
   }
   function desenharHoje() {
     if (!$('hList')) return;
-    const minhas = (fb.admin || fb.gerente) && $('hMinhas').checked;
-    const base = fb.gerente && !minhas ? props.concat(propsEq.filter(p => !props.some(q => q.id === p.id))) : props;
+    const minhas = $('hMinhas').checked;
+    // Sem "Só as minhas": as da pessoa + as da equipe (gerente) + as dos Estados de atuação da revenda (vendedor), sem repetir
+    const base = minhas ? props : [props, fb.gerente ? propsEq : [], propsEst].reduce((acc, l) => acc.concat(l.filter(p => !acc.some(q => q.id === p.id))), []);
     const itens = base.filter(p => !minhas || p.owner === perfil?.uid).map(p => ({ p, x: pendencia(p) })).filter(o => o.x)
       .map(o => { if (o.p._vias > 1) o.x = { ...o.x, d: o.x.d + ` O cliente aprovou ${o.p._vias} vias iguais desta proposta (nº ${o.p._viasNums.join(', ')}); aparece só esta.` }; return o; })
       .sort((a, b) => (a.x.cli === b.x.cli ? 0 : a.x.cli ? 1 : -1));
-    const meus = itens.filter(o => !o.x.cli && !o.p._equipe).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length;
-    $('hCount').textContent = itens.length ? `${meus} com você${daEq ? ` · ${daEq} com a equipe` : ''} · ${itens.length - meus - daEq} aguardando cliente` : '';
-    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || o.p._equipe) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${o.p._equipe ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
-      : `<p class="hint">${props.length ? 'Nenhuma pendência. Todas as propostas já estão no TASK.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
+    const outro = p => p._equipe || p._estado;
+    const meus = itens.filter(o => !o.x.cli && !outro(o.p)).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length, daEst = itens.filter(o => !o.x.cli && o.p._estado && !o.p._equipe).length;
+    $('hCount').textContent = itens.length ? `${meus} com você${daEq ? ` · ${daEq} com a equipe` : ''}${daEst ? ` · ${daEst} com outros vendedores dos seus estados` : ''} · ${itens.length - meus - daEq - daEst} aguardando cliente` : '';
+    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
+      : `<p class="hint">${base.length ? (minhas ? 'Nenhuma pendência nas suas propostas.' : 'Nenhuma pendência. Todas as propostas já estão no TASK.') : minhas ? 'Você ainda não tem propostas.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
   }
   $('hList').addEventListener('click', e => { const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
   $('hMinhas').addEventListener('change', desenharHoje);
