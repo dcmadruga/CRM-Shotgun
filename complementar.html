@@ -189,10 +189,9 @@ const SECOES=[
     {k:'regime', label:'Regime tributário do posto', tipo:'regime', full:true}
   ]},
   {t:'Proprietário', ic:'user', sub:'Como está no contrato social.', campos:[
-    {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true},
+    {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true, socios:true},
     {k:'propEmail', label:'E-mail do proprietário', tipo:'email', map:{sec:/respons|propriet|s[oó]cio/, lab:/e-?mail/}},
-    {k:'propCpf', label:'CPF', tipo:'cpf'},
-    {k:'propRg', label:'RG', tipo:'texto', ph:'número e órgão emissor'}
+    {k:'propFone', label:'Telefone / WhatsApp', tipo:'telefone', map:{sec:/respons|propriet|socio/, lab:/telefone|fone|whats|celular/}}
   ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
     {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
@@ -263,7 +262,7 @@ function ligar(){
   F_().querySelectorAll('input[data-tipo=banco]').forEach(ligarBanco);
   F_().querySelectorAll('[data-buscar]').forEach(b=>b.addEventListener('click',()=>buscarCnpj(b.dataset.buscar,true)));
   F_().querySelectorAll('input[data-busca]').forEach(inp=>inp.addEventListener('input',()=>{ if(dig(inp.value).length===14) buscarCnpj(inp.name,false) }));
-  F_().addEventListener('click',e=>{ const b=e.target.closest('[data-socio]'); if(!b) return; const x=F_().elements.contContador; x.value=b.dataset.socio; x.classList.remove('bad'); x.dispatchEvent(new Event('input',{bubbles:true})) });
+  F_().addEventListener('click',e=>{ const b=e.target.closest('[data-socio]'); if(!b) return; const x=F_().elements[b.closest('[data-sug]').dataset.sug]; x.value=b.dataset.socio; x.classList.remove('bad'); x.dispatchEvent(new Event('input',{bubbles:true})) });
   F_().querySelectorAll('[data-file]').forEach(inp=>inp.addEventListener('change',()=>escolheu(inp.dataset.file,inp.files[0]||null)));
   F_().querySelectorAll('[data-depois]').forEach(ch=>ch.addEventListener('change',()=>{ const box=F_().querySelector(`[data-arq=${ch.dataset.depois}]`); box.classList.remove('bad'); atualizarArq(ch.dataset.depois); andamentoDepois() }));
   const sn=F_().elements.certSenha; let t=null; sn.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(conferirCert,350) });
@@ -289,6 +288,9 @@ async function consultarCnpj(d){
 }
 const tituloNome=n=>String(n||'').toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\s(De|Da|Do|Das|Dos|E)\s/g,m=>m.toLowerCase());
 const buscados={};
+function sugerirSocios(k,socios,txt){ const sug=F_().querySelector(`[data-sug="${k}"]`); if(!sug) return; sug.innerHTML=socios.length?`<span>${esc(txt)}</span>${socios.map(n=>`<button type="button" data-socio="${esc(tituloNome(n))}">${esc(tituloNome(n))}</button>`).join('')}`:'' }
+// Proprietário: os sócios do CNPJ do posto (consulta da Receita) aparecem como sugestão para tocar e marcar
+async function sociosDoPosto(){ const d=dig(P&&P.cnpj); if(!cnpjOk(d)) return; try{ const j=await consultarCnpj(d); if(j&&j.socios&&j.socios.length) sugerirSocios('propNome',j.socios,'Sócios no CNPJ do posto:') }catch(e){} }
 async function buscarCnpj(k,forcar){
   const el=F_().elements[k], d=dig(el.value), msg=F_().querySelector(`[data-cmsg="${k}"]`), bt=F_().querySelector(`[data-buscar="${k}"]`);
   const aviso=(t,cl)=>{ msg.className='cmsg'+(cl?' '+cl:''); msg.textContent=t||'' };
@@ -303,8 +305,7 @@ async function buscarCnpj(k,forcar){
     set('contNome', j.fantasia||j.razao);
     if(j.fone.length>=10) set('contFone', mFone(j.fone));
     if(emailOk(j.email)) set('contEmail', j.email);
-    const sug=F_().querySelector('[data-sug=contContador]');
-    sug.innerHTML=j.socios.length?`<span>Sócios no CNPJ:</span>${j.socios.map(n=>`<button type="button" data-socio="${esc(tituloNome(n))}">${esc(tituloNome(n))}</button>`).join('')}`:'';
+    sugerirSocios('contContador',j.socios,'Sócios no CNPJ:');
     aviso('✓ '+(j.razao||'CNPJ encontrado')+(j.socios.length?' · toque num sócio para usar como contador':''),'ok');
     guardarRascunho(); andamentoDepois();
   }catch(e){ aviso('Não foi possível pesquisar agora. Preencha à mão.','erro'); delete buscados[k] }
@@ -527,7 +528,7 @@ function erro(t){ $('carregando').hidden=true; $('erro').hidden=false; $('erro')
   document.title='Informações complementares · '+(P.cliente||'Argo');
   const nome=String(P.contato||'').trim().split(/\s+/)[0];
   $('intro').innerHTML=`${nome?esc(nome)+', o':'O'}brigado por escolher a Argo! Para deixarmos a implantação do sistema pronta, precisamos das informações abaixo. Os campos com <b style="color:var(--danger)">*</b> são obrigatórios. Leva poucos minutos.`;
-  montar(); ligar(); lerRascunho();
+  montar(); ligar(); lerRascunho(); sociosDoPosto();
   { const c=contagem(); _andUlt=c.n+'/'+c.tot; andamento({abertoEm:new Date().toISOString(), aberturas:F.increment(1), preenchidos:c.n, total:c.tot}) }
   if(P.compEm&&P.compEm.toDate){ $('ja').hidden=false; $('jaTxt').innerHTML=`<b>Já recebemos as informações em ${esc(P.compEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}.</b> Se precisar corrigir ou completar algo, preencha e envie de novo.` }
   $('carregando').hidden=true; F_().hidden=false;
