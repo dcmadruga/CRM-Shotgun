@@ -63,7 +63,9 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .sum div{display:flex;flex-direction:column}
 .sum small{font-size:11px;opacity:.7;letter-spacing:.03em;text-transform:uppercase}
 .sum strong{font-family:var(--display);font-size:16px;font-weight:600}
-.bar .btns{display:flex;gap:8px;flex-wrap:wrap}
+/* Barra de baixo só com os totais: Nova proposta, Recarregar exemplo e Baixar PDF saíram da tela (1.12.17).
+   Os botões ficam no HTML, escondidos, porque o app ainda usa o Nova proposta por dentro (limpar a tela ao abrir). */
+.bar .btns{display:none!important}
 .bar button{background:transparent;color:var(--ink-fg);border-color:rgba(255,255,255,.22)}
 .bar button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 #msg{font-size:12.5px;min-height:1em;color:var(--ink-fg);opacity:.85;width:100%;margin:0}
