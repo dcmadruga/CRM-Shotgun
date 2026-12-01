@@ -78,7 +78,10 @@
 .ptanx .bt{align-self:flex-start;cursor:pointer;border:1px dashed var(--line);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--purple)}
 .ptanx .cst{font-size:12.5px;font-weight:500}.ptanx .cst.ok{color:#2f8f57}.ptanx .cst.bad{color:var(--danger)}.ptanx .cst:empty{display:none}.ptanx .ccnpj{display:block;margin-top:4px}.ptanx .ccnpj.alerta{background:#fde2e1;color:#9b1c1c;border-left:4px solid #d93025;border-radius:4px;padding:6px 10px;font-weight:600}.ptanx .cst.venc{display:block;background:#fff3c4;color:#6b4e00;border-left:4px solid #e0a800;border-radius:4px;padding:6px 10px;margin-top:4px}
 .ptbtns{display:flex;gap:8px;flex-wrap:wrap}
-.dgnav.pttrava{opacity:.55;cursor:not-allowed}.dgnav.pttrava .pttrv{margin-left:auto;flex:none;width:14px;height:14px;opacity:.8}.dgnav.pttrava .pttrv+.dgm{margin-left:6px}
+.dgnav.pttrava{opacity:.6}.dgnav.pttrava[aria-selected="true"]{opacity:1}.dgnav.pttrava .pttrv{margin-left:auto;flex:none;width:14px;height:14px;opacity:.8}.dgnav.pttrava .pttrv+.dgm{margin-left:6px}
+.pttrvbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid var(--accent,#FF6B00);border-radius:var(--raio,10px);background:var(--accent-soft,rgba(255,107,0,.1));font-size:13.5px;line-height:1.45}
+.pttrvbar svg{width:18px;height:18px;flex:none;color:var(--accent-text,#FF6B00)}.pttrvbar span{flex:1;min-width:200px}.pttrvbar button{flex:none}
+.ptlockcorpo{opacity:.5;filter:grayscale(.5);pointer-events:none;user-select:none}
 .ptpfoot{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}.ptpfoot .hint{font-size:12.5px}
 .pthist{font-size:12px;color:var(--muted);font-weight:400}
 .dgm.ok,.dgm.parcial,.dgm.vazio{flex:none}
@@ -919,7 +922,7 @@
     const body = document.getElementById('ptBody'), M = marcadores(), ps = secoesParam(C.cfg4);
     if (C.valOk == null) C.valOk = new Set(Array.isArray(C.e4.valOk) ? C.e4.valOk : []); // seções da Validação já salvas completas (ordem obrigatória do vendedor)
     const lib = liberadas();
-    const nav = (id, t, ic) => { const tr = lib && ORDEM_IDS.has(id) && !lib.has(id); return `<button type="button" class="dgnav${tr ? ' pttrava' : ''}" data-pt="${id}" aria-selected="false"${tr ? ' aria-disabled="true" title="Salve a seção anterior completa para liberar esta"' : ''}>${ICO(ic || t)}<span>${esc(t)}</span>${tr ? LOCK : ''}${M[id] || ''}</button>`; };
+    const nav = (id, t, ic) => { const tr = lib && ORDEM_IDS.has(id) && !lib.has(id); return `<button type="button" class="dgnav${tr ? ' pttrava' : ''}" data-pt="${id}" aria-selected="false"${tr ? ' title="Abre depois de salvar a seção anterior com os obrigatórios preenchidos"' : ''}>${ICO(ic || t)}<span>${esc(t)}</span>${tr ? LOCK : ''}${M[id] || ''}</button>`; };
     const g = t => `<span class="ptnote" style="padding:10px 14px 2px;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600">${t}</span>`;
     body.innerHTML = `<div class="dgwrap" id="ptWrap">
       <nav class="dgmenu" aria-label="Seções do Pré TASK">${g('Validação')}${nav('status', 'Status e datas', 'status')}${nav('base', 'Implantação', 'posto')}${secs2Comp().map((sc, i) => destinoComp(sc) !== 'proprio' ? '' : nav('e2c' + i, tituloComp(sc.titulo), 'contato')).join('')}${ps.map((s, i) => setorSec(ps, i) === 'proprio' && ehSecVal(s) ? nav('p' + i, s.titulo, s.titulo) : '').join('')}
@@ -930,7 +933,16 @@
       </div></div>`;
     const corpo = document.getElementById('ptCorpo');
     // Salvar parcial também no fim de cada tela de Validação
-    corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
+    // Seção fora da sequência: dá para ver, mas não editar nem salvar (sem Salvar parcial e com os campos bloqueados)
+    corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => {
+      const id = pn.dataset.ptp; if (!lib || !ORDEM_IDS.has(id) || lib.has(id)) return;
+      const ant = primeiraAberta() || 'status', h = pn.querySelector(':scope > h4'), w = document.createElement('div'); w.className = 'ptlockcorpo'; w.inert = true; w.setAttribute('aria-hidden', 'true');
+      [...pn.childNodes].filter(n => n !== h).forEach(n => w.appendChild(n)); pn.appendChild(w); pn.dataset.travada = '1';
+      w.querySelectorAll('input,select,textarea,button').forEach(el => { el.disabled = true; el.dataset.ptlock = '1'; });
+      (h || pn).insertAdjacentHTML(h ? 'afterend' : 'afterbegin', `<div class="pttrvbar" role="note">${LOCK.replace('class="pttrv"', '')}<span>Esta seção abre depois que <b>${esc(tituloNav(ant))}</b> for salva com os obrigatórios preenchidos (botão Salvar parcial no fim da tela).</span><button type="button" data-ptir="${ant}">Ir para ${esc(tituloNav(ant))}</button></div>`);
+    });
+    corpo.addEventListener('click', ev => { const b = ev.target.closest('[data-ptir]'); if (b) mostrar(b.dataset.ptir); });
+    corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (pn.dataset.travada) return; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
     ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo);
     corpo.addEventListener('pt-mudou', ev => { cabecalhoMudou(ev); conferirFinal(); });
@@ -941,9 +953,10 @@
     ligarBase();
     destacarFaltas();
   }
-  /* ---------- Ordem obrigatória da Validação (vendedor) ---------- */
-  // Quem preenche pela proposta (vendedor, sem perfil ADM) só abre a próxima seção da Validação depois de salvar a anterior
-  // com os obrigatórios preenchidos. Seção já salva continua aberta para editar. ADM, equipe do TASK e cadastro direto: livres.
+  /* ---------- Ordem obrigatória da Validação ---------- */
+  // Todos (vendedor, ADM, equipe do TASK, cadastro direto) só editam a próxima seção da Validação depois de salvar a anterior
+  // com os obrigatórios preenchidos. Seção fora da sequência abre só para ver: aviso no topo, campos bloqueados, sem Salvar parcial.
+  // Seção já salva continua aberta para editar. Depois do salvar final, tudo fica aberto.
   // As seções salvas ficam em etapa4/dados.valOk. "Dos passos anteriores" e os Parâmetros fora da Validação não entram na ordem.
   const LOCK = '<svg class="pttrv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   let ORDEM_IDS = new Set();
@@ -953,8 +966,7 @@
     ps.forEach((s, i) => { if (setorSec(ps, i) === 'proprio' && ehSecVal(s)) ids.push('p' + i); });
     ORDEM_IDS = new Set(ids); return ids;
   }
-  const ehAdm = pf => !!pf && (pf.papel === 'adm' || (Array.isArray(pf.papeis) && pf.papeis.includes('adm')));
-  const travaOrdem = () => !!C && C.origem === 'proposta' && !C.direto && !ehAdm(C.perfil) && !(C.e4 && C.e4.pre && !C.e4.parcial);
+  const travaOrdem = () => !!C && !(C.e4 && C.e4.pre && !C.e4.parcial); // vale para todos (vendedor, ADM, TASK); depois do salvar final, tudo aberto
   // null = sem trava; senão, as seções abertas: as já salvas + a primeira ainda não salva
   function liberadas() {
     const ids = ordemVal(); if (!travaOrdem()) return null;
@@ -980,8 +992,8 @@
     if (id === 'e2' && C.direto) id = 'status';
     // Vendedor: as seções da Validação abrem na ordem, cada uma depois de salva completa a anterior
     const lib = liberadas();
-    if (lib && ORDEM_IDS.has(id) && !lib.has(id)) { const alvo = primeiraAberta() || 'status'; msg(`Salve "${tituloNav(alvo)}" com os obrigatórios preenchidos para liberar "${tituloNav(id)}".`); id = alvo; emb = null; }
-    if (C.vistos) C.vistos.add(id); else C.vistos = new Set([id]);
+    const travada = lib && ORDEM_IDS.has(id) && !lib.has(id); // abre só para ver (aviso no topo, campos bloqueados)
+    if (travada) emb = null; else if (C.vistos) C.vistos.add(id); else C.vistos = new Set([id]);
     C.aba = id;
     if (emb) setTimeout(() => emb.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
     document.querySelectorAll('#ptWrap .dgnav').forEach(b => b.setAttribute('aria-selected', String(b.dataset.pt === id)));
