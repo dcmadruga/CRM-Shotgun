@@ -604,7 +604,18 @@
   const msg = t => { const m = document.getElementById('ptMsg'); if (m) m.textContent = t || ''; document.querySelectorAll('#ptCorpo .ptpfoot .hint').forEach(x => { x.textContent = t || ''; }); };
   const ICO = t => (window.TK_ICONE ? window.TK_ICONE(t) : '');
 
+  // Se algo der errado ao montar a tela, mostra o erro (em vez de ficar parado em "Carregando…") e deixa tentar de novo
   async function abrir(ctx) {
+    try { await montarPre(ctx); }
+    catch (e) {
+      console.error('Pré TASK:', e);
+      const d = document.getElementById('ptDlg'), b = d && d.querySelector('#ptBody'); if (!b) return;
+      const onde = String((e && e.stack) || '').split('\n').slice(1, 2).join('').trim().replace(/^at\s+/, '').replace(/https?:\/\/[^/]+\//, '');
+      b.innerHTML = `<div class="hint" style="color:var(--danger,#DC2626);line-height:1.5"><b>Não consegui abrir o Pré TASK.</b><br>Erro: ${esc((e && (e.code || e.message)) || String(e))}${onde ? '<br><small>' + esc(onde) + '</small>' : ''}<br>Mande um print desta mensagem para o suporte.</div><p><button type="button" id="ptDeNovo">Tentar de novo</button></p>`;
+      b.querySelector('#ptDeNovo').addEventListener('click', () => abrir(ctx));
+    }
+  }
+  async function montarPre(ctx) {
     const d = dlg(); C = { ...ctx, anx: {}, filAtiva: 0 };
     d.querySelector('#ptTit').textContent = 'Pré TASK';
     d.querySelector('#ptBody').innerHTML = '<p class="hint">Carregando…</p>'; msg('');
