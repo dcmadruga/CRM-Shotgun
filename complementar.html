@@ -169,7 +169,7 @@ const SECOES=[
     {k:'cobNome', label:'Nome do contato de cobrança', tipo:'texto', map:{sec:/financ|cobran/, lab:/nome/}},
     {k:'emailCobranca', label:'E-mail de cobrança', tipo:'email', ph:'para boletos e notas fiscais', map:{sec:/./, lab:/e-?mail.*(cobran|boleto|nota|financ)|(cobran|boleto|financ).*e-?mail/}},
     {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}},
-    {k:'regime', label:'Regime tributário do posto', tipo:'regime', full:true}
+    {k:'regime', label:'Regime Tributário do Estabelecimento', tipo:'regime', full:true}
   ]},
   {t:'Proprietário', ic:'user', sub:'Como está no contrato social.', campos:[
     {k:'propNome', label:'Nome do proprietário no contrato social', tipo:'texto', full:true},
@@ -194,7 +194,8 @@ const SECOES=[
     {k:'gerFone', label:'Contato do gerente', tipo:'telefone', ph:'telefone / WhatsApp', map:{sec:/banc|boleto/, lab:/(fone|telefone|whats|celular|contato).*gerente|gerente.*(fone|telefone|whats|celular|contato)/, nao:/e-?mail/}}
   ]}
 ];
-const REGIMES=['Simples Nacional','MEI','Lucro Presumido','Lucro Real'];
+// MEI saiu das opções (o MEI está dentro do Simples Nacional)
+const REGIMES=['Simples Nacional','Lucro Presumido','Lucro Real'];
 const ARQ=[
   {k:'cert', campo:'Certificado digital', label:'Certificado digital A1', ic:'chave', desc:'Arquivo .pfx ou .p12 e a senha dele.', accept:'.pfx,.p12,application/x-pkcs12'},
   {k:'logo', campo:'Logo', label:'Logo do estabelecimento ou da rede', ic:'img', desc:'Imagem (PNG ou JPG), de preferência com fundo branco ou transparente.', accept:'image/*'}
