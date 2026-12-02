@@ -717,6 +717,9 @@ async function iniciar() {
       // o link da proposta (o mesmo que vai na mensagem) já fica gerado aqui embaixo, como no Enviar Link da Proposta
       $('aprovLink').value = linkAprov(r.id); $('aprovLinkRow').hidden = false;
       aprovMsg(`Proposta nº ${r.meta.numero} salva e enviada pelo WhatsApp com o link. O link também está aqui embaixo, se quiser copiar. Acompanhe no CRM, no bloco Propostas.`);
+      // e já leva para o bloco Propostas do CRM, com essa proposta aberta no Passo 1 · Proposta
+      abrirJornada(r.id, 0);
+      pMsg(`Proposta nº ${r.meta.numero} salva e enviada pelo WhatsApp com o link.`);
     } catch (e) {
       if (janela) janela.close();
       aprovMsg('Não foi possível enviar: ' + (e.code || e.message) + '.');
