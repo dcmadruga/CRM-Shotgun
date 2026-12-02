@@ -997,6 +997,22 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .ufiltros select{width:100%;font-size:14px;font-weight:500;color:var(--fg)}
 .ufiltros select.ativo{border-color:var(--accent)}
 .ufiltros .lnk{margin-bottom:10px;font-size:13px}
+.uplan{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;background:var(--field)}
+.uplantx{display:flex;flex-direction:column;gap:2px;min-width:0}.uplantx b{font-weight:600;font-size:14px}.uplantx .hint{font-size:12.5px}
+.uplanbt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.uplanbt button:not(.lnk){display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.uplanbt svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.uimpdlg{width:min(720px,calc(100vw - 24px))}.uimpdlg .tkdlghead{border-left:4px solid var(--accent)}
+.uimpbody{padding:16px;display:flex;flex-direction:column;gap:12px}.uimpres{margin:0;font-size:14px;line-height:1.5}
+.uimpres .ucnt{display:inline-block;font-weight:700;font-variant-numeric:tabular-nums;margin-right:2px}
+.uimplista{max-height:min(52vh,440px);overflow:auto;border:1px solid var(--line);border-radius:8px}
+.uimpgr{margin:0;padding:8px 12px;font-size:12px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);background:var(--field);border-bottom:1px solid var(--line);position:sticky;top:0}
+.uimprow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13.5px}.uimprow:last-child{border-bottom:0}
+.uimprow .uln{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px}.uimprow .uid{overflow-wrap:anywhere}.uimprow .uid small{display:block;color:var(--muted);font-size:12px}
+.uimprow .uerr{display:block;color:var(--danger);font-size:12.5px}.uimprow .uok{display:block;color:var(--ok-text);font-size:12.5px}
+.uimptag{justify-self:end;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;background:var(--chip-bg);color:var(--chip-fg)}
+.uimptag.novo{background:var(--accent-soft);color:var(--accent-text)}.uimptag.alt{background:var(--warn-soft);color:var(--warn-text)}.uimptag.err{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}.uimptag.ok{background:var(--ok-soft);color:var(--ok-text)}
+.uimpbtns{justify-content:flex-end;margin:0}
+@media (max-width:560px){.uplanbt{width:100%}.uplanbt button:not(.lnk){flex:1 1 auto;justify-content:center}.uimprow{grid-template-columns:minmax(0,1fr) auto}.uimprow .uln{grid-column:1/-1}}
 .uvazio{color:var(--muted);font-size:14px;padding:14px 2px}
 @media (max-width:560px){.ufiltros label{max-width:none;flex-basis:100%}}
 /* Revendas (ADM) */
@@ -1773,6 +1789,15 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="tools"><button type="button" class="primary" id="btnAddUser">Cadastrar usuário</button><span id="uStatus" class="hint"></span></div>
   </div></section>
   <section class="sec"><h2>Usuários cadastrados <span id="uCount"></span></h2><div class="body">
+    <div class="uplan admin" role="group" aria-label="Planilha de usuários">
+      <div class="uplantx"><b>Planilha Excel</b><span class="hint">Exporte a lista (sem senhas) ou cadastre e altere vários usuários de uma vez.</span></div>
+      <div class="uplanbt">
+        <button type="button" id="uExportar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>Exportar usuários</button>
+        <button type="button" id="uImportar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>Importar usuários</button>
+        <button type="button" class="lnk" id="uModelo">Baixar modelo</button>
+        <input type="file" id="uArq" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      </div>
+    </div>
     <div class="ufiltros" role="search" aria-label="Filtrar usuários">
       <label>Revenda<select id="ufRev"><option value="">Todas</option></select></label>
       <label>Estado de atuação<select id="ufUf"><option value="">Todos</option></select></label>
@@ -1782,6 +1807,15 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="usersBody" class="ulista"></div>
     <p class="hint">Bloquear corta o acesso na hora, sem apagar o cadastro. Excluir corta o acesso na hora e apaga a conta do Firebase em até 1 hora. "Nova senha" manda um e-mail para a pessoa criar outra senha.</p>
   </div></section>
+  <dialog id="uImpDlg" class="tkdlg uimpdlg" aria-labelledby="uImpTit">
+    <div class="tkdlghead"><h3 id="uImpTit">Importar usuários</h3><button type="button" id="uImpFechar" aria-label="Fechar">✕</button></div>
+    <div class="uimpbody">
+      <p id="uImpResumo" class="uimpres"></p>
+      <div id="uImpLista" class="uimplista"></div>
+      <p id="uImpMsg" class="hint" role="status" aria-live="polite"></p>
+      <div class="tools uimpbtns"><button type="button" id="uImpCancelar">Cancelar</button><button type="button" class="primary" id="uImpOk">Importar</button></div>
+    </div>
+  </dialog>
 </main>
 <main id="viewRev" hidden>
   <section class="sec"><h2>Nova revenda <span>só o administrador vê esta tela</span></h2><div class="body">

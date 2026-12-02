@@ -2606,4 +2606,221 @@ async function iniciar() {
         /weak-password/.test(c) ? 'Senha fraca: use pelo menos 6 caracteres.' : 'Não foi possível cadastrar (' + c + ').');
     } finally { btn.disabled = false; }
   });
+  /* ---------- Usuários: exportar e importar planilha Excel (só ADM) ----------
+     Mesmo layout nos dois sentidos (e no modelo). A chave é o e-mail: e-mail que já está na lista altera o cadastro, e-mail novo
+     cria a conta no Firebase Auth (como o "Cadastrar usuário", com senha inicial e troca de senha no primeiro acesso).
+     Célula vazia mantém o valor atual. Senha nunca sai na exportação. "Gerente da revenda" e "Estados de atuação" só informam. */
+  const PL_COLS = [
+    { k: 'email', t: 'E-mail (login)', w: 32, d: 'Obrigatório. É o login e identifica a pessoa: e-mail que já está cadastrado altera o cadastro; e-mail novo cria o usuário.' },
+    { k: 'nome', t: 'Nome', w: 30, d: 'Obrigatório para usuário novo. Vazio mantém o nome atual.' },
+    { k: 'fone', t: 'Telefone / WhatsApp', w: 20, d: 'Opcional. Vazio mantém o atual.' },
+    { k: 'perfil', t: 'Perfil', w: 24, d: 'Vendedor, TASK ou Administrador. Mais de um separado por vírgula (ex.: Vendedor, TASK). Vazio: novo entra como Vendedor; existente mantém.' },
+    { k: 'setor', t: 'Setor no TASK', w: 30, d: 'Nomes dos setores do TASK separados por vírgula. "Todos" tira a restrição (a pessoa altera todos os módulos). Vazio mantém.' },
+    { k: 'revenda', t: 'Revenda', w: 24, d: 'Nome da revenda, igual ao cadastrado em Revendas. "Sem revenda" tira a pessoa da revenda. Vazio mantém.' },
+    { k: 'gerente', t: 'Gerente da revenda', w: 18, so: true, d: 'Só informa (Sim/Não). Para trocar o gerente, use a tela Revendas.' },
+    { k: 'estados', t: 'Estados de atuação', w: 24, so: true, d: 'Só informa: são os Estados da revenda da pessoa. Mude em Revendas.' },
+    { k: 'situacao', t: 'Situação', w: 20, d: 'Liberado ou Bloqueado. Vazio: novo entra Liberado; existente mantém.' },
+    { k: 'senha', t: 'Senha inicial', w: 18, d: 'Obrigatória para usuário novo (mínimo 6 caracteres); no primeiro acesso o app pede para criar outra. Para quem já tem conta é ignorada. A exportação nunca traz senhas.' }
+  ];
+  const PL_PAPEL = { vendedor: 'Vendedor', task: 'TASK', adm: 'Administrador' };
+  const normPl = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const listaPl = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  const modulosTop = () => ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai);
+  let planP = null;
+  const carregarPlanilha = () => window.Planilha ? Promise.resolve(window.Planilha) : (planP = planP || new Promise((ok, err) => { const sc = document.createElement('script'); sc.src = 'lib/planilha.js'; sc.onload = () => ok(window.Planilha); sc.onerror = () => { planP = null; err(new Error('planilha')); }; document.head.appendChild(sc); }));
+  const hojePl = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function baixarBlob(blob, nome) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
+  const situacaoTxt = u => u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado';
+  function linhaExport(u) {
+    const r = u.revenda && revendas.find(x => x.id === u.revenda), mods = modulosTop();
+    const v = {
+      email: u.email || '', nome: u.nome || '', fone: u.fone || '', perfil: papeisDe(u).map(p => PL_PAPEL[p] || p).join(', '),
+      setor: (Array.isArray(u.setores) ? u.setores : []).map(id => (mods.find(m => m.id === id) || {}).titulo || id).join(', '),
+      revenda: r ? r.nome : '', gerente: r && r.gerente === u.uid ? 'Sim' : 'Não', estados: estadosU(u).join(', '), situacao: situacaoTxt(u), senha: ''
+    };
+    return PL_COLS.map(c => v[c.k]);
+  }
+  function folhaInstrucoes() {
+    const mods = modulosTop();
+    return { nome: 'Instruções', congelar: true, colunas: [{ titulo: 'Coluna', largura: 24 }, { titulo: 'Como preencher', largura: 110 }], linhas: [
+      ...PL_COLS.map(c => [c.t, c.d]), [], ['Regras gerais', 'Uma pessoa por linha. Não mude os títulos da 1ª linha da aba Usuários. Antes de gravar, o app mostra o que vai ser criado ou alterado e as linhas com erro (que ficam de fora).'],
+      ['Revendas válidas', revendas.length ? revendas.map(r => r.nome).join(', ') : 'Nenhuma revenda cadastrada.'],
+      ['Setores válidos', mods.length ? mods.map(m => m.titulo).join(', ') : 'Nenhum setor configurado.'],
+      ['Exemplo', 'maria@empresa.com.br | Maria Souza | (65) 99999-0000 | Vendedor, TASK | ' + (mods[0] ? mods[0].titulo : '') + ' | ' + (revendas[0] ? revendas[0].nome : '') + ' | | | Liberado | senha123']
+    ] };
+  }
+  const soAdm = () => { if (fb.admin) return true; uStatus('Só o administrador pode exportar ou importar usuários.'); return false; };
+  $('uExportar').addEventListener('click', async () => {
+    if (!soAdm()) return;
+    const vis = lista.filter(u => passaFiltro(u, filtroU()));
+    if (!vis.length) { uStatus('Nenhum usuário para exportar com esses filtros.'); return; }
+    try {
+      const P = await carregarPlanilha();
+      baixarBlob(P.gerar([{ nome: 'Usuários', filtro: true, colunas: PL_COLS.map(c => ({ titulo: c.t, largura: c.w })), linhas: vis.map(linhaExport) }, folhaInstrucoes()]), `usuarios-shotgun-${hojePl()}.xlsx`);
+      uStatus(`${vis.length} ${vis.length === 1 ? 'usuário exportado' : 'usuários exportados'}${vis.length < lista.length ? ' (com os filtros da lista)' : ''}. A planilha não traz senhas.`);
+    } catch (err) { uStatus('Não foi possível gerar a planilha. Verifique a internet e tente de novo.'); }
+  });
+  $('uModelo').addEventListener('click', async () => {
+    if (!soAdm()) return;
+    try { const P = await carregarPlanilha(); baixarBlob(P.gerar([{ nome: 'Usuários', colunas: PL_COLS.map(c => ({ titulo: c.t, largura: c.w })), linhas: [] }, folhaInstrucoes()]), 'modelo-usuarios-shotgun.xlsx'); uStatus('Modelo baixado. Preencha uma pessoa por linha e use "Importar usuários". A aba Instruções explica cada coluna.'); }
+    catch (err) { uStatus('Não foi possível gerar o modelo. Verifique a internet e tente de novo.'); }
+  });
+  $('uImportar').addEventListener('click', () => { if (soAdm()) { $('uArq').value = ''; $('uArq').click(); } });
+
+  // Lê a planilha e monta o plano: uma entrada por linha com { linha, email, tipo: 'novo'|'alt'|'igual'|'err', erros, avisos, mudancas, dados }
+  function planejarImport(folhas) {
+    const titulos = {}; PL_COLS.forEach(c => { titulos[normPl(c.t)] = c.k; });
+    const apelido = h => titulos[h] || (/e-?mail/.test(h) ? 'email' : /^nome/.test(h) ? 'nome' : /telefone|whats|celular|^fone/.test(h) ? 'fone' : /^perfi/.test(h) ? 'perfil' : /^setor/.test(h) ? 'setor' : /gerente/.test(h) ? 'gerente' : /^revenda/.test(h) ? 'revenda' : /estado/.test(h) ? 'estados' : /situa|status/.test(h) ? 'situacao' : /senha/.test(h) ? 'senha' : '');
+    let folha = null, cab = -1, mapa = null;
+    for (const f of folhas) {
+      for (let r = 0; r < Math.min(6, f.linhas.length); r++) {
+        const m = {}; (f.linhas[r] || []).forEach((h, i) => { const k = apelido(normPl(h)); if (k && !(k in m)) m[k] = i; });
+        if ('email' in m) { folha = f; cab = r; mapa = m; break; }
+      }
+      if (folha) break;
+    }
+    if (!folha) throw new Error('cabecalho');
+    const mods = modulosTop(), porEmail = new Map(lista.map(u => [String(u.email || '').toLowerCase(), u])), vistos = new Map(), plano = [];
+    for (let r = cab + 1; r < folha.linhas.length; r++) {
+      const l = folha.linhas[r] || [], cel = k => k in mapa ? String(l[mapa[k]] ?? '').trim() : '';
+      if (!Object.keys(mapa).some(k => cel(k))) continue; // linha em branco
+      const it = { linha: r + 1, email: cel('email').toLowerCase(), erros: [], avisos: [], mudancas: [], dados: {} }; plano.push(it);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(it.email)) { it.erros.push(it.email ? 'E-mail inválido.' : 'Falta o e-mail.'); it.tipo = 'err'; continue; }
+      if (vistos.has(it.email)) { it.erros.push(`E-mail repetido na planilha (já está na linha ${vistos.get(it.email)}).`); it.tipo = 'err'; continue; }
+      vistos.set(it.email, it.linha);
+      const u = porEmail.get(it.email), eu = u && perfil && u.uid === perfil.uid; it.u = u;
+      const nome = cel('nome').replace(/\s+/g, ' '), fone = cel('fone');
+      // Perfil
+      let papeis = null; const tp = cel('perfil');
+      if (tp) { const ps = []; listaPl(tp).forEach(x => { const n = normPl(x), k = n === 'vendedor' || n === 'vendedora' ? 'vendedor' : n === 'task' ? 'task' : /^(adm|admin|administrador|administradora)$/.test(n) ? 'adm' : ''; if (!k) it.erros.push(`Perfil "${x}" não existe. Use Vendedor, TASK ou Administrador.`); else if (!ps.includes(k)) ps.push(k); }); if (ps.length) papeis = ps; }
+      // Setor no TASK
+      let setores = null; const ts = cel('setor');
+      if (ts) { if (/^(todos|nenhum|-)$/.test(normPl(ts))) setores = []; else { const ss = []; listaPl(ts).forEach(x => { const m = mods.find(mm => normPl(mm.titulo) === normPl(x) || mm.id === x); if (!m) it.erros.push(`Setor "${x}" não existe${mods.length ? ' (válidos: ' + mods.map(mm => mm.titulo).join(', ') + ')' : ''}.`); else if (!ss.includes(m.id)) ss.push(m.id); }); setores = ss; } }
+      // Revenda
+      let rev = null; const tr = cel('revenda');
+      if (tr) { if (/^(sem revenda|nenhuma|-)$/.test(normPl(tr))) rev = ''; else { const rr = revendas.find(x => normPl(x.nome) === normPl(tr)); if (!rr) it.erros.push(`Revenda "${tr}" não está cadastrada.`); else rev = rr.id; } }
+      // Situação
+      let ativo = null; const tsit = normPl(cel('situacao'));
+      if (tsit) { if (/^(liberad[oa]|ativ[oa]|sim)$/.test(tsit)) ativo = true; else if (/^(bloquead[oa]|inativ[oa]|nao)$/.test(tsit)) ativo = false; else if (/^aguardando/.test(tsit) && u && pend(u)) ativo = null; else it.erros.push(`Situação "${cel('situacao')}" não existe. Use Liberado ou Bloqueado.`); }
+      const senha = cel('senha');
+      if (!u) {
+        if (!nome) it.erros.push('Falta o nome (obrigatório para usuário novo).');
+        if (senha.length < 6) it.erros.push(senha ? 'A senha inicial precisa ter pelo menos 6 caracteres.' : 'Falta a senha inicial (obrigatória para usuário novo, mínimo 6 caracteres).');
+        if (it.erros.length) { it.tipo = 'err'; continue; }
+        const ps = papeis || ['vendedor'];
+        it.tipo = 'novo'; it.dados = { nome, email: it.email, fone, papeis: ps, papel: ps.includes('adm') ? 'adm' : ps.includes('vendedor') ? 'vendedor' : 'task', setores: setores || [], revenda: rev || '', ativo: ativo !== false, senha };
+        it.mudancas.push([ps.map(p => PL_PAPEL[p]).join(', '), rev ? (revendas.find(x => x.id === rev) || {}).nome : '', ativo === false ? 'Bloqueado' : 'Liberado'].filter(Boolean).join(' · '));
+        continue;
+      }
+      if (it.erros.length) { it.tipo = 'err'; continue; }
+      if (senha) it.avisos.push('Senha ignorada: a pessoa já tem conta (use "Nova senha" na lista, se precisar).');
+      const up = {}, mud = it.mudancas;
+      if (nome && nome !== (u.nome || '')) { up.nome = nome; mud.push(`Nome: ${u.nome || '(vazio)'} → ${nome}`); }
+      if (fone && fone !== (u.fone || '')) { up.fone = fone; mud.push(`Telefone: ${u.fone || '(vazio)'} → ${fone}`); }
+      if (papeis) {
+        const atual = papeisDe(u), igual = atual.length === papeis.length && atual.every(p => papeis.includes(p));
+        if (!igual && eu) it.avisos.push('Seu próprio perfil não muda pela planilha.');
+        else if (!igual) { up.papeis = papeis; up.papel = papeis.includes('adm') ? 'adm' : papeis.includes('vendedor') ? 'vendedor' : 'task'; mud.push(`Perfil: ${atual.map(p => PL_PAPEL[p] || p).join(', ')} → ${papeis.map(p => PL_PAPEL[p]).join(', ')}`); }
+      }
+      if (setores) {
+        const atual = Array.isArray(u.setores) ? u.setores : [], igual = atual.length === setores.length && atual.every(s => setores.includes(s)), nm = ids => ids.length ? ids.map(id => (mods.find(m => m.id === id) || {}).titulo || id).join(', ') : 'Todos';
+        if (!igual) { up.setores = setores; mud.push(`Setor no TASK: ${nm(atual)} → ${nm(setores)}`); }
+      }
+      if (ativo !== null && ativo !== (u.ativo === true)) {
+        if (eu) it.avisos.push('Você não pode bloquear a si mesmo.');
+        else { Object.assign(up, ativo ? { ativo: true, pendente: false, liberadoEm: F.serverTimestamp() } : { ativo: false }); mud.push(`Situação: ${situacaoTxt(u)} → ${ativo ? 'Liberado' : 'Bloqueado'}`); }
+      }
+      if (rev !== null && rev !== (u.revenda || '')) { it.revenda = rev; const nr = id => id ? (revendas.find(x => x.id === id) || {}).nome || 'revenda excluída' : 'Sem revenda'; mud.push(`Revenda: ${nr(u.revenda || '')} → ${nr(rev)}`); }
+      it.dados = up; it.tipo = mud.length ? 'alt' : 'igual';
+    }
+    return plano;
+  }
+
+  let impPlano = null, impRodando = false;
+  const impMsg = t => { $('uImpMsg').textContent = t || ''; };
+  function desenharImport(fim) {
+    const pl = impPlano, n = t => pl.filter(x => x.tipo === t).length, fazer = pl.filter(x => x.tipo === 'novo' || x.tipo === 'alt');
+    const tag = it => it.res ? (it.res.ok ? '<span class="uimptag ok">Feito</span>' : '<span class="uimptag err">Falhou</span>') : ({ novo: '<span class="uimptag novo">Novo</span>', alt: '<span class="uimptag alt">Alterar</span>', igual: '<span class="uimptag">Sem alteração</span>', err: '<span class="uimptag err">Erro</span>' })[it.tipo];
+    const row = it => `<div class="uimprow"><span class="uln">Linha ${it.linha}</span><span class="uid">${esc(it.u ? it.u.nome + ' · ' + it.email : it.dados.nome ? it.dados.nome + ' · ' + it.email : it.email || '(sem e-mail)')}${it.mudancas.map(m => `<small>${esc(m)}</small>`).join('')}${it.erros.map(m => `<span class="uerr">${esc(m)}</span>`).join('')}${it.avisos.map(m => `<small>${esc(m)}</small>`).join('')}${it.res ? `<span class="${it.res.ok ? 'uok' : 'uerr'}">${esc(it.res.msg)}</span>` : ''}</span>${tag(it)}</div>`;
+    const grupo = (tit, xs) => xs.length ? `<p class="uimpgr">${tit} (${xs.length})</p>${xs.map(row).join('')}` : '';
+    const iguais = pl.filter(x => x.tipo === 'igual');
+    if (fim) { const fz = pl.filter(x => x.res); $('uImpLista').innerHTML = grupo('Não gravados', fz.filter(x => !x.res.ok)) + grupo('Gravados', fz.filter(x => x.res.ok)) + grupo('Com erro: ficaram de fora', pl.filter(x => x.tipo === 'err')); }
+    else $('uImpLista').innerHTML = grupo('Com erro: ficam de fora', pl.filter(x => x.tipo === 'err')) + grupo('Usuários novos', pl.filter(x => x.tipo === 'novo')) + grupo('Cadastros que mudam', pl.filter(x => x.tipo === 'alt')) + grupo('Sem alteração', iguais.filter(x => x.avisos.length)) + (iguais.some(x => !x.avisos.length) ? `<p class="uimpgr">Sem alteração (${iguais.filter(x => !x.avisos.length).length})</p>` : '') || '<p class="uvazio" style="padding:12px">A planilha não tem nenhuma linha preenchida.</p>';
+    if (fim) {
+      const ok = fazer.filter(x => x.res && x.res.ok).length, falha = fazer.filter(x => x.res && !x.res.ok).length;
+      $('uImpResumo').innerHTML = `<span class="ucnt">${ok}</span> ${ok === 1 ? 'usuário gravado' : 'usuários gravados'}${falha ? ` · <span class="ucnt">${falha}</span> com falha (veja abaixo)` : ''}.`;
+      $('uImpOk').hidden = true; $('uImpCancelar').textContent = 'Fechar';
+      return;
+    }
+    $('uImpResumo').innerHTML = `<span class="ucnt">${n('novo')}</span> ${n('novo') === 1 ? 'novo' : 'novos'} · <span class="ucnt">${n('alt')}</span> para alterar · <span class="ucnt">${n('igual')}</span> sem alteração · <span class="ucnt">${n('err')}</span> com erro`;
+    if (impRodando) return;
+    $('uImpOk').hidden = false; $('uImpOk').disabled = !fazer.length; $('uImpCancelar').textContent = 'Cancelar';
+    $('uImpOk').textContent = fazer.length ? `Gravar ${fazer.length} ${fazer.length === 1 ? 'usuário' : 'usuários'}` : 'Nada para gravar';
+    impMsg(n('err') ? 'As linhas com erro ficam de fora. Corrija na planilha e importe de novo, se quiser: quem já foi gravado aparece como "Sem alteração".' : n('novo') ? 'Cada usuário novo recebe a senha inicial da planilha e troca no primeiro acesso.' : '');
+  }
+  $('uArq').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !soAdm()) return;
+    uStatus('Lendo a planilha…');
+    try {
+      const P = await carregarPlanilha();
+      impPlano = planejarImport(await P.ler(f)); uStatus('');
+      desenharImport(); $('uImpDlg').showModal();
+    } catch (err) {
+      const m = err && err.message;
+      uStatus(m === 'xls' ? 'Esse arquivo é do Excel antigo (.xls). Abra no Excel e salve como "Pasta de Trabalho do Excel (.xlsx)".' :
+        m === 'cabecalho' ? 'Não achei a coluna "E-mail (login)" na planilha. Use o modelo ("Baixar modelo") ou uma exportação desta tela.' :
+        m === 'compressao' ? 'Este navegador não consegue abrir a planilha. Atualize o navegador ou use o Chrome.' : 'Não foi possível ler o arquivo. Confira se é uma planilha .xlsx.');
+    }
+  });
+  const fecharImp = () => { if (impRodando) return; $('uImpDlg').close(); impPlano = null; };
+  $('uImpFechar').addEventListener('click', fecharImp); $('uImpCancelar').addEventListener('click', fecharImp);
+  $('uImpDlg').addEventListener('cancel', e => { if (impRodando) e.preventDefault(); else impPlano = null; });
+  // Cria a conta no Firebase Auth (instância separada para não deslogar o ADM) e o cadastro; e-mail de alguém excluído é reativado
+  async function criarUsuarioPl(d) {
+    const doc0 = { nome: d.nome, email: d.email, fone: d.fone, papel: d.papel, papeis: d.papeis, ativo: d.ativo, trocarSenha: true, criado: F.serverTimestamp() };
+    if (d.setores.length) doc0.setores = d.setores; if (d.revenda) doc0.revenda = d.revenda;
+    try {
+      app2 = app2 || initializeApp(C, 'cadastro');
+      const auth2 = A.getAuth(app2); auth2.languageCode = 'pt-BR';
+      const cred = await A.createUserWithEmailAndPassword(auth2, d.email, d.senha);
+      await F.setDoc(F.doc(db, 'usuarios', cred.user.uid), doc0);
+      await A.signOut(auth2);
+      return 'Conta criada. Passe para a pessoa o link do app, o e-mail e a senha inicial.';
+    } catch (err) {
+      if (!/email-already-in-use/.test(err.code || '')) throw err;
+      const qs = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('email', '==', d.email))), ant = qs.docs[0];
+      if (!ant || !ant.data().excluido) throw Object.assign(new Error('existe'), { code: 'ja-existe' });
+      const up = { nome: d.nome, fone: d.fone, papel: d.papel, papeis: d.papeis, ativo: d.ativo, excluido: false, trocarSenha: false, setores: d.setores, revenda: d.revenda || F.deleteField() };
+      await F.updateDoc(ant.ref, up);
+      await A.sendPasswordResetEmail(auth, d.email);
+      return `Já tinha sido cadastrado e foi reativado. A senha inicial não vale: chegou um e-mail em ${d.email} para criar uma nova.`;
+    }
+  }
+  $('uImpOk').addEventListener('click', async () => {
+    if (!impPlano || impRodando || !soAdm()) return;
+    const fazer = impPlano.filter(x => x.tipo === 'novo' || x.tipo === 'alt');
+    impRodando = true; $('uImpOk').disabled = true; $('uImpCancelar').disabled = true; $('uImpFechar').disabled = true;
+    let parou = false;
+    for (let i = 0; i < fazer.length; i++) {
+      const it = fazer[i];
+      impMsg(`Gravando ${i + 1} de ${fazer.length}…`);
+      if (parou) { it.res = { ok: false, msg: 'Não gravado: o Firebase limitou os cadastros seguidos. Espere alguns minutos e importe a mesma planilha de novo.' }; continue; }
+      try {
+        if (it.tipo === 'novo') it.res = { ok: true, msg: await criarUsuarioPl(it.dados) };
+        else {
+          if (Object.keys(it.dados).length) await F.updateDoc(F.doc(db, 'usuarios', it.u.uid), it.dados);
+          if ('revenda' in it) await vincularRevenda(it.u.uid, it.revenda);
+          it.res = { ok: true, msg: 'Alterado.' };
+        }
+      } catch (err) {
+        const c = err.code || '';
+        if (/too-many-requests|quota/.test(c)) parou = true;
+        it.res = { ok: false, msg: c === 'ja-existe' || /email-already-in-use/.test(c) ? 'Esse e-mail já tem conta no Firebase, mas não está na lista de usuários.' : parou ? 'Não gravado: o Firebase limitou os cadastros seguidos. Espere alguns minutos e importe a mesma planilha de novo.' : /permission/.test(c) ? 'Sem permissão para gravar (confira as regras do Firestore).' : 'Não foi possível gravar (' + (c || 'erro') + ').' };
+      }
+      desenharImport();
+    }
+    impRodando = false; $('uImpCancelar').disabled = false; $('uImpFechar').disabled = false;
+    desenharImport(true);
+    const ok = fazer.filter(x => x.res && x.res.ok).length; impMsg(''); uStatus(`Importação concluída: ${ok} de ${fazer.length} ${fazer.length === 1 ? 'usuário gravado' : 'usuários gravados'}.`);
+  });
 }
