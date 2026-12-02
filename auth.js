@@ -613,6 +613,16 @@ async function iniciar() {
   let refazer = null;
   function mostrarRefazer() { if (window.sgTravaValores) window.sgTravaValores(); const el = $('refazInfo'); if (!el) return; el.hidden = !refazer; if (refazer) el.innerHTML = refazer.pend ? `<b>Proposta nº ${esc(refazer.numero)}, pendente de envio.</b> Se mudar algo antes de enviar ou salvar, a nova versão entra no lugar dela. <button type="button" class="lnk" id="refazCancel">Salvar como proposta nova</button>` : `<b>Atualizando a proposta nº ${esc(refazer.numero)}.</b> Ao enviar, a nova versão entra no lugar dela e o link antigo leva o cliente para a nova. <button type="button" class="lnk" id="refazCancel">Cancelar</button>`; }
   function limparRefazer() { refazer = null; mostrarRefazer(); }
+  // Logo da revenda que vai junto da proposta: o do vendedor logado (CFG, já com o da revenda dele) ou, quando o ADM atualiza a
+  // proposta de outro vendedor, o da revenda do dono (ou o que já estava na versão anterior)
+  async function marcaRevPara(owner, rf) {
+    const ok = (l, w, h) => /^data:image\/(png|jpeg|webp);base64,/.test(String(l || '')) ? { logo: l, w: Number(w) || 0, h: Number(h) || 0 } : null;
+    if (!owner || owner === perfil.uid) return ok(CFG.logoRev, CFG.logoRevW, CFG.logoRevH);
+    if (rf && rf.id) { try { const s = await F.getDoc(F.doc(db, 'propostas', rf.id, 'arquivo', 'marca')); if (s.exists()) { const d = s.data(); const m = ok(d.logo, d.w, d.h); if (m) return m; } } catch (e) {} }
+    const u = await F.getDoc(F.doc(db, 'usuarios', owner)), rid = u.exists() ? u.data().revenda : ''; if (!rid) return null;
+    const r = await F.getDoc(F.doc(db, 'revendas', rid)), b = r.exists() ? (r.data().base || {}) : {};
+    return b.semLogo ? null : ok(b.logoRev, b.logoRevW, b.logoRevH);
+  }
   // 1.12.68: quem é só vendedor não mexe nos valores (quantidade, preço, desconto, isenção, itens) de um orçamento depois de criado
   // ou enviado (proposta salva aberta: refazer ou ultimo). Só o ADM e o gerente da revenda. A tela trava e o index.html confere de novo
   window.sgValTravado = () => !!(refazer || ultimo) && !!perfil && !fb.admin && !fb.gerente && !fb.temTask;
@@ -661,6 +671,8 @@ async function iniciar() {
     const lote = F.writeBatch(db);
     lote.set(ref, meta);
     lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
+    // 1.12.74: cópia do logo da revenda do dono da proposta, para as páginas do cliente (aprovar, contrato, complementar), que abrem sem login
+    try { const mr = await marcaRevPara(meta.owner, rf); if (mr) lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'marca'), mr); } catch (e) { console.warn('logo da revenda na proposta', e.code || e); }
     try { await lote.commit(); }
     catch (e) {
       if (e.code === 'permission-denied' && rf && rf.owner && rf.owner !== perfil.uid) throw new Error(`o Firestore não deixou gravar a nova versão no nome de ${rf.vendedor || 'outro vendedor'} (dono da proposta nº ${rf.numero}). Peça a ele, ou toque em Cancelar no aviso "Atualizando a proposta" para salvar como proposta sua`);

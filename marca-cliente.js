@@ -34,4 +34,21 @@
     } catch (_) { aplicar(cache); }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buscar); else buscar();
+
+  // 1.12.74: logo da revenda ao lado do logo principal, separado por um fio. Vem da própria proposta (propostas/{id}/arquivo/marca,
+  // gravado quando a proposta é salva). O id é o começo do endereço depois do # (aprovar, contrato, complementar)
+  const revenda = async () => {
+    const C = window.FIREBASE_CONFIG || {}, id = (decodeURIComponent(location.hash.slice(1)).split(/[\/?&]/)[0] || '').trim();
+    if (!C.apiKey || !C.projectId || !/^[A-Za-z0-9]{15,40}$/.test(id)) return;
+    try {
+      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/propostas/${id}/arquivo/marca?key=${C.apiKey}`);
+      if (!r.ok) return;
+      const f = (await r.json()).fields || {}, logo = f.logo && f.logo.stringValue || '';
+      if (!/^data:image\/(png|jpeg|webp);base64,/.test(logo)) return;
+      const w = Number(f.w && (f.w.integerValue || f.w.doubleValue)) || 0, h = Number(f.h && (f.h.integerValue || f.h.doubleValue)) || 0;
+      if (!document.getElementById('sgMarcaCss')) { const st = document.createElement('style'); st.id = 'sgMarcaCss'; st.textContent = '.sgmarcasep{width:1px;align-self:stretch;min-height:30px;margin:4px 0;background:currentColor;opacity:.35;flex:none}img.sgmarcarev{height:40px;width:auto;max-width:150px;object-fit:contain;flex:none;background:#fff;border-radius:6px;padding:2px 6px}@media(max-width:520px){img.sgmarcarev{height:32px;max-width:96px}}'; document.head.appendChild(st); }
+      imgs().forEach(img => { if (img.nextElementSibling && img.nextElementSibling.classList.contains('sgmarcasep')) return; const sep = document.createElement('span'); sep.className = 'sgmarcasep'; const ri = document.createElement('img'); ri.className = 'sgmarcarev'; ri.alt = 'Logo da revenda'; ri.src = logo; if (w && h && w <= h * 1.3) ri.style.width = '40px'; img.after(sep, ri); });
+    } catch (_) {}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', revenda); else revenda();
 })();
