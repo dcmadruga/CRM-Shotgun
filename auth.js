@@ -1550,7 +1550,7 @@ async function iniciar() {
       const q = qtyNum(r.qty), pr = num(r.price), temp = isentoTemp(r);
       let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(pr) : q + ' x ' + brl(pr) + ' = ' + brl(q * pr));
       const dsc = typeof descontoDe === 'function' ? descontoDe(r) : 0; // 1.12.67: desconto na licença
-      if (dsc > 0) v += ` (desconto de ${r.descTipo === 'val' ? brl(dsc) : String(num(r.descVal)).replace('.', ',') + '%'}: total ${brl(q * pr - dsc)})`;
+      if (dsc > 0) v += ` (desconto de ${brl(dsc)}: total ${brl(q * pr - dsc)})`;
       if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, valor integral)`;
       return '- ' + String(r.desc).trim() + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
     });
