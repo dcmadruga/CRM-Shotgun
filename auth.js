@@ -643,6 +643,9 @@ async function iniciar() {
       const ab = iguais.find(p => p.status === 'enviada');
       if (ab) { refazer = { id: ab.id, numero: ab.numero, owner: ab.owner, vendedor: ab.vendedor, vendedorFone: ab.vendedorFone, leadId: ab.leadId || '', versao: ab.versao || 1, pend: ehPend(ab) }; mostrarRefazer(); }
     }
+    // 1.12.73: refazer a proposta de outro vendedor grava a nova versão no nome dele, e o Firestore só deixa o dono (ou o ADM) gravar.
+    // Avisa antes, em vez de dar permission-denied
+    if (refazer && refazer.owner && refazer.owner !== perfil.uid && !fb.admin) throw new Error(`a proposta nº ${refazer.numero} é de ${refazer.vendedor || 'outro vendedor'}. Só ele ou um ADM atualiza. Para fazer uma proposta sua para este cliente, toque em Cancelar no aviso "Atualizando a proposta" e salve de novo`);
     const ref = F.doc(F.collection(db, 'propostas'));
     const rf = refazer, versao = rf ? rf.versao + 1 : 1;
     const numero = rf ? String(rf.numero || '').replace(/-R\d+$/, '') + '-R' + versao : hojeIso().replace(/-/g, '').slice(2) + '-' + ref.id.slice(0, 4).toUpperCase();
@@ -658,7 +661,11 @@ async function iniciar() {
     const lote = F.writeBatch(db);
     lote.set(ref, meta);
     lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
-    await lote.commit();
+    try { await lote.commit(); }
+    catch (e) {
+      if (e.code === 'permission-denied' && rf && rf.owner && rf.owner !== perfil.uid) throw new Error(`o Firestore não deixou gravar a nova versão no nome de ${rf.vendedor || 'outro vendedor'} (dono da proposta nº ${rf.numero}). Peça a ele, ou toque em Cancelar no aviso "Atualizando a proposta" para salvar como proposta sua`);
+      throw e;
+    }
     // UF do cliente num campo próprio (leitura por Estado de atuação na tela Hoje). Gravado à parte, como o pendenteEnvio:
     // se as regras ainda não aceitarem o campo, a proposta fica salva do mesmo jeito e o ADM completa depois.
     { const uf = window.sgUfDe ? window.sgUfDe({ cidade: S.cidade }) : ''; if (uf) F.updateDoc(ref, { uf }).catch(e => console.warn('uf da proposta', e.code || e)); }
@@ -1066,7 +1073,7 @@ async function iniciar() {
           <div class="acts">
             <button type="button" data-a="pdf">Ver PDF</button>
             ${pend ? `<button type="button" class="primary wa" data-a="reenviar">${ICO_WA}Enviar pelo WhatsApp</button>` : ''}
-            ${ok ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
+            ${ok || (p.owner && p.owner !== perfil.uid && !fb.admin) ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
             ${ok || pend ? '' : `<button type="button" class="wa" data-a="reenviar">${ICO_WA}Reenviar pelo WhatsApp</button>`}
             <button type="button" data-a="copiar">Enviar Link da Proposta</button>
             ${p.duvidaEm ? `<button type="button" data-a="duvidas"${duvNova(p) ? ' class="primary"' : ''}>Dúvidas do cliente${p.duvidaN ? ' (' + p.duvidaN + ')' : ''}${duvNova(p) ? ' · nova' : ''}</button>` : ''}
