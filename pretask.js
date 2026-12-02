@@ -23,6 +23,11 @@
 .pthead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
 .pthead .hint{max-width:420px}
 #ptSalvar.incompleto{opacity:.5;cursor:not-allowed;filter:grayscale(.4)}
+/* Somente leitura (vendedor, depois do Pré TASK lançado): some o que grava ou muda arquivo */
+.ptsoler #ptSalvar,.ptsoler #ptParcial,.ptsoler .ptpfoot,.ptsoler [data-anxrm],.ptsoler .ptanx label.bt,.ptsoler [data-ptladd],.ptsoler [data-ptlrm],.ptsoler [data-ptcopia]{display:none!important}
+.ptsoler #ptCorpo :is(input,select,textarea):disabled{opacity:1;color:var(--fg);-webkit-text-fill-color:var(--fg);cursor:default}
+.ptleitura{display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);font-size:13.5px}
+.ptleitura svg{width:16px;height:16px;flex:none}
 #ptBody{padding:16px}
 .ptgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:start}
 .ptgrid .full,.ptgrid>.ptfull{grid-column:1/-1}
@@ -783,7 +788,7 @@
     d.querySelector('#ptFechar').addEventListener('click', () => d.close());
     d.querySelector('#ptSalvar').addEventListener('click', () => salvar(false));
     d.querySelector('#ptParcial').addEventListener('click', () => salvar(true));
-    d.addEventListener('close', () => { C = null; });
+    d.addEventListener('close', () => { C = null; d.classList.remove('ptsoler'); if (obsLeitura) { obsLeitura.disconnect(); obsLeitura = null; } });
     return d;
   }
   const msg = t => { const m = document.getElementById('ptMsg'); if (m) m.textContent = t || ''; document.querySelectorAll('#ptCorpo .ptpfoot .hint').forEach(x => { x.textContent = t || ''; }); };
@@ -958,6 +963,7 @@
     mostrar(C.aba || primeiraAberta() || 'status');
     ligarBase();
     destacarFaltas();
+    aplicarLeitura();
   }
   /* ---------- Ordem obrigatória da Validação (vendedor) ---------- */
   // Quem preenche pela proposta (vendedor, sem perfil ADM) só abre a próxima seção da Validação depois de salvar a anterior
@@ -974,6 +980,30 @@
   const ehAdm = pf => !!pf && (pf.papel === 'adm' || (Array.isArray(pf.papeis) && pf.papeis.includes('adm')));
   const travaOrdem = () => !!C && C.origem === 'proposta' && !C.direto && !ehAdm(C.perfil) && !(C.e4 && C.e4.pre && !C.e4.parcial);
   // null = sem trava; senão, as seções abertas: as já salvas + a primeira ainda não salva
+  /* ---------- Somente leitura (vendedor) ---------- */
+  // Depois do salvar final (card lançado no TASK, botão DADOS no card), quem é só vendedor abre o Pré TASK para olhar, sem alterar.
+  // ADM e equipe do TASK continuam editando. Um salvar parcial de ADM/TASK volta o card para "Pré TASK" e libera o vendedor de novo.
+  const ehEquipe = pf => !!pf && ['adm', 'task'].some(x => pf.papel === x || (Array.isArray(pf.papeis) && pf.papeis.includes(x)));
+  const finalSalvo = () => {
+    if (C.task && typeof C.task.preOk === 'boolean') return C.task.preOk;
+    return !C.direto && !!C.e4 && !C.e4.parcial && !!(C.e4.pre || (C.p && C.p.e4Em));
+  };
+  const soLeitura = () => !!C && !!C.p && !C.novo && !ehEquipe(C.perfil) && finalSalvo();
+  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt]';
+  let obsLeitura = null;
+  function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
+  function aplicarLeitura() {
+    const d = dlg(), on = soLeitura(), body = document.getElementById('ptBody');
+    d.classList.toggle('ptsoler', on);
+    if (obsLeitura) { obsLeitura.disconnect(); obsLeitura = null; }
+    if (!on || !body) return;
+    const corpo = document.getElementById('ptCorpo');
+    if (corpo && !corpo.querySelector('.ptleitura')) corpo.insertAdjacentHTML('afterbegin', `<p class="ptleitura" role="note">${LOCK}<span>Somente leitura: o Pré TASK já foi lançado no TASK. Para alterar algum dado, fale com a equipe do TASK ou com um ADM.</span></p>`);
+    travarCampos(body);
+    // partes que se redesenham depois (filial, anexos, campos condicionais) também ficam travadas
+    obsLeitura = new MutationObserver(() => { if (soLeitura()) travarCampos(body); });
+    obsLeitura.observe(body, { childList: true, subtree: true });
+  }
   function liberadas() {
     const ids = ordemVal(); if (!travaOrdem()) return null;
     const ok = C.valOk || new Set(), lib = new Set(ids.filter(id => ok.has(id))), prox = ids.find(id => !ok.has(id));
@@ -1685,6 +1715,7 @@
   }
   async function salvar(parcial) {
     if (!C || !C.p) return;
+    if (soLeitura()) { msg('Somente leitura: o Pré TASK já foi lançado no TASK. Só a equipe do TASK ou um ADM altera os dados.'); return; }
     const bt = document.getElementById(parcial ? 'ptParcial' : 'ptSalvar');
     // Confere de novo todos os certificados antes de validar (a conferência da tela pode ainda estar em andamento)
     const comCert = Object.entries(C.anx || {}).filter(([, st]) => pfxDoCampo(st));
