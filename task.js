@@ -390,8 +390,13 @@ function fotoHtml(t, m, p, s, st, pode) {
   if (f) return `<div class="mdfotook"><button type="button" class="mdfoto" data-fotover="${esc(f.aid)}" data-fotoleg="${esc(p.t + ' · foto de ' + (f.por || '') + ' em ' + fmtQ(f.em))}" aria-label="Ver foto de ${esc(p.t)}"><img data-fotoaid="${esc(f.aid)}" alt=""></button><div><b>Foto anexada</b><small>${esc([f.por, fmtQ(f.em)].filter(Boolean).join(' · '))}</small>${pode ? ins('Trocar foto', false, false) : ''}</div></div>`;
   if (st === 'fi') return '';
   if (!pode) return '<div class="mdlkdica">Exige foto para finalizar.</div>';
-  return `<div class="mdfotopede${pede ? ' ativo' : ''}"><span>${pede ? (pedeFoto.alvo === 'fr' ? 'Anexe a foto. Depois escreva a ressalva.' : 'Anexe a foto para finalizar este processo.') : 'Exige foto para finalizar.'}</span>${ins(pede ? (pedeFoto.alvo === 'fr' ? 'Tirar foto e continuar' : 'Tirar foto e finalizar') : 'Tirar foto', true, pede)}${ins(pede ? (pedeFoto.alvo === 'fr' ? 'Enviar arquivo e continuar' : 'Enviar arquivo e finalizar') : 'Enviar arquivo', false, false)}${pede ? '<button type="button" data-fotocanc="1">Cancelar</button>' : ''}</div>`;
+  // 1.12.56: "Colar print" usa a imagem da área de transferência (print de tela, imagem copiada). Com o pedido de foto aberto, Ctrl+V também cola
+  const colar = `<button type="button" class="mdfotobt" data-fotocolar="${esc(p.id)}"${pede ? ' data-fotofim="' + (pedeFoto.alvo === 'fr' ? 'fr' : '1') + '"' : ''} title="Cola a imagem copiada (print de tela). Também dá para usar Ctrl+V">${ICO_COLAR}<span>${pede ? (pedeFoto.alvo === 'fr' ? 'Colar print e continuar' : 'Colar print e finalizar') : 'Colar print'}</span></button>`;
+  return `<div class="mdfotopede${pede ? ' ativo' : ''}"><span>${pede ? (pedeFoto.alvo === 'fr' ? 'Anexe a foto. Depois escreva a ressalva.' : 'Anexe a foto para finalizar este processo.') + ' <small class="mdcolardica">Ou cole um print com Ctrl+V.</small>' : 'Exige foto para finalizar.'}</span>${ins(pede ? (pedeFoto.alvo === 'fr' ? 'Tirar foto e continuar' : 'Tirar foto e finalizar') : 'Tirar foto', true, pede)}${ins(pede ? (pedeFoto.alvo === 'fr' ? 'Enviar arquivo e continuar' : 'Enviar arquivo e finalizar') : 'Enviar arquivo', false, false)}${colar}${pede ? '<button type="button" data-fotocanc="1">Cancelar</button>' : ''}</div>`;
 }
+const ICO_COLAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>';
+// Imagem da área de transferência vira arquivo com nome (o envio reduz e grava como JPG)
+const arqDoPrint = (blob, tipo) => new File([blob], 'print-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ((tipo || 'image/png').split('/')[1] || 'png'), { type: tipo || 'image/png' });
 const ICO_CAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
@@ -1011,6 +1016,23 @@ function ligar() {
     await salvarChecklists(id, cl => { const it = cl[ci].itens[+ii]; it.ok = ok; it.por = ok ? (perfil.nome || perfil.email) : ''; it.em = ok ? Date.now() : null; });
   });
   // Foto do processo: câmera (celular) ou arquivo
+  // Colar print: botão (lê a área de transferência) e Ctrl+V com o pedido de foto aberto
+  $('tkDlgBody').addEventListener('click', async e => {
+    const b = e.target.closest('[data-fotocolar]'); if (!b || !$('tkMods')) return;
+    const fim = b.dataset.fotofim === 'fr' ? 'fr' : !!b.dataset.fotofim;
+    if (!navigator.clipboard || !navigator.clipboard.read) { dmsg('Este navegador não deixa ler a área de transferência pelo botão. Use Ctrl+V com o pedido de foto aberto.'); return; }
+    try {
+      const itens = await navigator.clipboard.read();
+      for (const it of itens) { const tp = it.types.find(x => /^image\//.test(x)); if (tp) { const blob = await it.getType(tp); return enviarFotoProc($('tkMods').dataset.id, $('tkMods').dataset.mid, b.dataset.fotocolar, arqDoPrint(blob, tp), fim); } }
+      dmsg('Não há imagem copiada. Tire o print (ou copie a imagem) e toque em Colar print de novo.');
+    } catch (er) { dmsg('Não foi possível ler a área de transferência (' + (er.name === 'NotAllowedError' ? 'permissão negada' : er.message) + '). Use Ctrl+V com o pedido de foto aberto.'); }
+  });
+  document.addEventListener('paste', e => {
+    if (!pedeFoto || !$('tkDlg').open || !$('tkMods') || $('tkMods').dataset.id !== pedeFoto.id) return;
+    const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type)); if (!it) return; // texto colado segue normal
+    const f = it.getAsFile(); if (!f) return; e.preventDefault();
+    enviarFotoProc(pedeFoto.id, pedeFoto.mid, pedeFoto.pid, arqDoPrint(f, f.type), pedeFoto.alvo === 'fr' ? 'fr' : true);
+  });
   $('tkDlgBody').addEventListener('change', e => { const i = e.target.closest('[data-fotoin]'); if (!i || !$('tkMods')) return; const f = i.files && i.files[0]; i.value = ''; if (f) enviarFotoProc($('tkMods').dataset.id, $('tkMods').dataset.mid, i.dataset.fotoin, f, i.dataset.fotofim === 'fr' ? 'fr' : !!i.dataset.fotofim); });
   $('tkDlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-novo]')) { e.preventDefault(); e.target.closest('.tkck').querySelector('[data-ck=additem]').click(); } });
   $('tkDlgBody').addEventListener('click', async e => {
