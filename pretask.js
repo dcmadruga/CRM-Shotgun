@@ -1006,12 +1006,14 @@
   /* ---------- Somente leitura (vendedor) ---------- */
   // Depois do salvar final (card lançado no TASK, botão DADOS no card), quem é só vendedor abre o Pré TASK para olhar, sem alterar.
   // ADM e equipe do TASK continuam editando. Um salvar parcial de ADM/TASK volta o card para "Pré TASK" e libera o vendedor de novo.
-  const ehEquipe = pf => !!pf && ['adm', 'task'].some(x => pf.papel === x || (Array.isArray(pf.papeis) && pf.papeis.includes(x)));
   const finalSalvo = () => {
     if (C.task && typeof C.task.preOk === 'boolean') return C.task.preOk;
     return !C.direto && !!C.e4 && !C.e4.parcial && !!(C.e4.pre || (C.p && C.p.e4Em));
   };
-  const soLeitura = () => !!C && !!C.p && !C.novo && !ehEquipe(C.perfil) && finalSalvo();
+  // 1.12.53: depois de lançado no TASK, só o ADM e quem é só TASK alteram. Quem tem TASK e também Vendedor fica só lendo, como o vendedor
+  const temPapel = (pf, x) => !!pf && (pf.papel === x || (Array.isArray(pf.papeis) && pf.papeis.includes(x)));
+  const podeAlterarLancado = pf => temPapel(pf, 'adm') || (temPapel(pf, 'task') && !temPapel(pf, 'vendedor'));
+  const soLeitura = () => !!C && !!C.p && !C.novo && !podeAlterarLancado(C.perfil) && finalSalvo();
   const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt]';
   let obsLeitura = null;
   function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
