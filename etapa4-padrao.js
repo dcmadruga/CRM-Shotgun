@@ -32,8 +32,17 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     { k: 'pixIntegrado', label: 'Pix TEF Fixo (software Express)', tipo: 'simnao', req: true, show: true },
     { k: 'pixBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
     { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
-    { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true }
+    { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true },
+    ...PIX_GPOS()
   ] });
+  // 1.12.35: PIX Integrado GPOS (Sim / Não), logo depois do Pix TEF Fixo, no mesmo bloco PIX. Com Sim, pede os próprios
+  // Integrador Pix, Tipo de chave PIX e Chave PIX (independentes dos do TEF Fixo). "abre": é um grupo próprio, não fica dentro do anterior
+  const PIX_GPOS = (tipos, ks) => { ks = ks || {}; return [
+    { k: ks.sn || 'pixGpos', label: 'PIX Integrado GPOS', tipo: 'simnao', req: true, show: true, abre: true },
+    { k: ks.banco || 'pixGposBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
+    { k: ks.tipo || 'pixGposTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: tipos || 'CNPJ, E-mail, Telefone, Chave aleatória' },
+    { k: ks.chave || 'pixGposChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true }
+  ]; };
   // Contato do cliente para TEF / PIX: terceiro bloco do mesmo item (v274). Marca tefPixContato, uma vez só
   const CONTATO = () => ({ id: 'contatoTefPix', titulo: 'Contato Cliente: TEF / PIX', topo: true, campos: [
     { k: 'tefPixContatoNome', label: 'Nome do contato', tipo: 'texto', req: true, show: true },
@@ -286,11 +295,28 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     if (!cfg.pixTefV11234) {
       const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
       const cs = (sec && sec.campos) || [];
-      const sn = cs.find(c => c.tipo === 'simnao' && /pix\s+integrado/i.test(c.label || ''));
+      const sn = cs.find(c => c.tipo === 'simnao' && /pix\s+integrado/i.test(c.label || '') && !/gpos/i.test(c.label || ''));
       if (sn) { sn.label = 'Pix TEF Fixo (software Express)'; cfg.pixMudou = true; }
       const bc = cs.find(c => (c.tipo || 'texto') === 'texto' && /\bbanco\b|adquirente|integrador/i.test(c.label || '') && /pix/i.test(c.label || ''));
       if (bc) { bc.label = 'Integrador Pix'; bc.tipo = 'opcoes'; bc.opcoes = window.INTEGRADORES_PIX_PADRAO.join(', '); delete bc.outros; delete bc.ph; cfg.pixMudou = true; }
       cfg.pixTefV11234 = true;
+    }
+    // 1.12.35: PIX Integrado GPOS no bloco PIX, logo depois do grupo do Pix TEF Fixo (antes de qualquer outro Sim / Não ou campo solto
+    // que o ADM tenha posto). O Tipo de chave copia as opções do Tipo de chave que já existe. Uma vez só (marca pixGposV11235)
+    if (!cfg.pixGposV11235) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = sec && sec.campos;
+      if (cs && !cs.some(c => /gpos/i.test(c.label || ''))) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+        const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+        const i0 = cs.findIndex(c => c.tipo === 'simnao' && /pix/i.test(c.label || ''));
+        let fim = cs.length;
+        if (i0 >= 0) { for (let j = i0 + 1; j < cs.length; j++) if (cs[j].solto || cs[j].tipo === 'simnao') { fim = j; break; } }
+        const tc = cs.find(c => c.tipo === 'opcoes' && /tipo\s+de\s+chave/i.test(c.label || ''));
+        cs.splice(fim, 0, ...PIX_GPOS(tc && tc.opcoes, { sn: nova('pixGpos'), banco: nova('pixGposBanco'), tipo: nova('pixGposTipoChave'), chave: nova('pixGposChave') }));
+        cfg.pixGposMudou = true;
+      }
+      cfg.pixGposV11235 = true;
     }
     return cfg;
   };
@@ -337,6 +363,7 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.adqGposV11232 = true;
   window.ETAPA4_PADRAO.adqFrotaV11233 = true;
   window.ETAPA4_PADRAO.pixTefV11234 = true;
+  window.ETAPA4_PADRAO.pixGposV11235 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
