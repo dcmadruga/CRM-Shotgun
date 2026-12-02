@@ -51,7 +51,7 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 /* Descrições dos itens da proposta (Licenças e Mensalidades) vêm do catálogo e não se editam (1.12.23) */
 #lic .desc [readonly],#men .desc [readonly],#catLic .desc [readonly],#catMen .desc [readonly]{background:var(--surface);cursor:default}
 /* 1.12.68: valores travados (só vendedor, orçamento já criado ou enviado) */
-.valtrava #lic :is([data-f=qty],[data-f=price],[data-f=descVal],[data-f=descTipo],[data-f=isento],[data-f=isenDias]),.valtrava #men :is([data-f=qty],[data-f=price],[data-f=isenDias],[data-f=descVal]){pointer-events:none;background:var(--surface);opacity:.8}
+.valtrava #lic :is([data-f=qty],[data-f=price],[data-f=descVal],[data-f=novoPreco],[data-f=descTipo],[data-f=isento],[data-f=isenDias]),.valtrava #men :is([data-f=qty],[data-f=price],[data-f=isenDias],[data-f=descVal],[data-f=novoPreco]){pointer-events:none;background:var(--surface);opacity:.8}
 .valtrava #lic .del,.valtrava #men .del,.valtrava #pick-lic,.valtrava #pick-men{display:none!important}
 .tools select{width:auto;max-width:100%}
 button{font:inherit;font-size:13.5px;font-weight:600;border-radius:10px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
@@ -2075,7 +2075,12 @@ const integralDe = r => qtyNum(r.qty)===null ? 0 : qtyNum(r.qty)*num(r.price);
 // 1.12.69: desconto só em R$ e só na Licença Sistema Argo (descTipo 'pct' fica só para leitura de propostas antigas)
 // 1.12.70: nas mensalidades, só a do Sistema de Gestão Argo (ou "Mensalidade Sistema Argo") tem desconto, em R$ por mês; vale junto com a isenção por dias
 const temDesconto = r => /licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r && r.desc || ''));
-const descontoDe = r => { if((r.isento && !isentoTemp(r)) || r.oculto || !temDesconto(r)) return 0; const v=num(r.descVal), b=integralDe(r); if(!(v>0) || !(b>0)) return 0; return Math.min(b, r.descTipo==='pct' ? b*v/100 : v); };
+// 1.12.72: o vendedor digita o novo valor (por unidade, novoPreco) e o sistema calcula o desconto; descVal / descTipo ficam para propostas antigas
+const temNovoPreco = r => r && r.novoPreco!==undefined && r.novoPreco!==null && String(r.novoPreco).trim()!=='';
+const descontoDe = r => { if((r.isento && !isentoTemp(r)) || r.oculto || !temDesconto(r)) return 0; const b=integralDe(r); if(!(b>0)) return 0;
+  if(temNovoPreco(r)){ const q=qtyNum(r.qty)||0, d=(num(r.price)-num(r.novoPreco))*q; return d>0 ? Math.min(b,d) : 0 }
+  const v=num(r.descVal); if(!(v>0)) return 0; return Math.min(b, r.descTipo==='pct' ? b*v/100 : v); };
+const novoPrecoTela = r => { if(temNovoPreco(r)) return r.novoPreco; const d=descontoDe(r), q=qtyNum(r.qty); return d>0&&q>0 ? ((integralDe(r)-d)/q).toFixed(2) : ''; };
 const descPct = r => { const b=integralDe(r); return b>0 ? descontoDe(r)/b*100 : 0; };
 const prazosIsencao = () => { const l=String((typeof CFG!=='undefined'&&CFG.diasIsencao)||'30, 60, 90').split(/[^0-9]+/).map(Number).filter(n=>n>0); return [...new Set(l.length?l:[30,60,90])].sort((a,b)=>a-b); };
 const descMaxVend = () => { const v=parseFloat(String((typeof CFG!=='undefined'&&CFG.descMax)||'').replace(',','.')); return v>0 ? v : null; };
@@ -2113,7 +2118,7 @@ function subAltura(t){ if(!SUB_AUTO || !t.scrollHeight) return; t.style.height='
 // no catálogo dos Parâmetros Proposta só o ADM muda (1.12.24). O Gerente segue mudando preço, quantidade e opções.
 function descTrava(L){ return !L.cfg || !isAdmin() }
 // 1.12.68: valores travados para quem é só vendedor depois que o orçamento foi criado ou enviado (auth.js decide em sgValTravado)
-const VAL_F = ['qty','price','isento','isenDias','descVal','descTipo'];
+const VAL_F = ['qty','price','isento','isenDias','descVal','descTipo','novoPreco'];
 function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
 window.sgTravaValores = () => { const on=valTravado(), mudou=document.body.classList.contains('valtrava')!==on; document.body.classList.toggle('valtrava', on); if(mudou){ ['lic','men'].forEach(k=>{ try{ renderItems(k) }catch(e){} }); try{ totals() }catch(e){} } };
 function renderItems(key){
@@ -2127,8 +2132,8 @@ function renderItems(key){
       <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"${!L.cfg&&valTravado()?' readonly':''}></label>
       <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"${!L.cfg&&valTravado()?' readonly':''}></label>
       <div class="acts">
-        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Desconto R$ <input type="number" min="0" step="0.01" data-f="descVal" id="${key}-dv-${i}" value="${esc(r.descVal??'')}" placeholder="0,00" style="width:96px;text-align:right"></label>`:''}`
-          : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Desconto R$ <input type="number" min="0" step="0.01" data-f="descVal" id="${key}-dv-${i}" value="${esc(r.descTipo==='pct'&&num(r.descVal)>0?(integralDe(r)*num(r.descVal)/100).toFixed(2):(r.descVal??''))}" placeholder="0,00" style="width:96px;text-align:right"></label>`:''}`}
+        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
+          : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         <label class="chk" title="Não aparece no PDF e não entra no total"><input type="checkbox" data-f="oculto" id="${key}-o-${i}" ${r.oculto?'checked':''}>Ocultar</label>
         <label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
@@ -2151,12 +2156,16 @@ Object.keys(LISTS).forEach(key=>{
     if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } L.persist(); totals(); return }
     row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(f==='descVal') row.descTipo='val';
+    if(f==='novoPreco'){ delete row.descVal; delete row.descTipo }
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.descwrap'); if(w) w.hidden=e.target.checked }
-    if((f==='descVal'||f==='descTipo'||f==='qty'||f==='price') && (key==='lic'||key==='men') && !isAdmin()){ const mx=descMaxVend(); if(mx!==null && descPct(row)>mx+1e-9){ const b=integralDe(row); row.descTipo='val'; row.descVal = String(Math.floor(b*mx)/100); const inp=e.target.closest('.item').querySelector('[data-f="descVal"]'); if(inp) inp.value=row.descVal; msg(`O desconto máximo nas licenças é de ${dec(mx)}%. Para mais, fale com um ADM.`) } }
+    if((f==='descVal'||f==='descTipo'||f==='qty'||f==='price') && (key==='lic'||key==='men') && !isAdmin()){ const mx=descMaxVend(); if(mx!==null && descPct(row)>mx+1e-9){ delete row.descVal; delete row.descTipo; row.novoPreco = (Math.ceil(num(row.price)*(100-mx))/100).toFixed(2); const inp=e.target.closest('.item').querySelector('[data-f="novoPreco"]'); if(inp && inp!==e.target) inp.value=row.novoPreco; else if(inp) setTimeout(()=>{ inp.value=row.novoPreco },0); msg(`O desconto máximo é de ${dec(mx)}%: o menor valor permitido é R$ ${dec(row.novoPreco)}. Para mais, fale com um ADM.`) } }
     if(f==='sub') subAltura(e.target);
     L.persist(); totals();
   });
   box.addEventListener('focusin',e=>{ if(e.target.matches('textarea.sub')) subAltura(e.target) });
+  // Novo valor: o limite do vendedor é conferido quando termina de digitar (no meio da digitação o valor ainda está incompleto)
+  box.addEventListener('change',e=>{ if(e.target.dataset.f!=='novoPreco' || L.cfg || isAdmin()) return; const row=L.get()[+e.target.closest('.item').dataset.i], mx=descMaxVend(); if(!row || mx===null || !(descPct(row)>mx+1e-9)) return;
+    row.novoPreco=(Math.ceil(num(row.price)*(100-mx))/100).toFixed(2); e.target.value=row.novoPreco; L.persist(); totals(); msg(`O desconto máximo é de ${dec(mx)}%: o menor valor permitido é R$ ${dec(row.novoPreco)}. Para mais, fale com um ADM.`) });
   box.addEventListener('click',e=>{
     const d=e.target.dataset.del; if(d===undefined) return;
     if(!L.cfg && valTravado()){ msg('Itens de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
@@ -2224,7 +2233,7 @@ function totals(){
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
     el.closest('.item').classList.toggle('hid',!!r.oculto);
-    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} (desconto de ${brl(descontoDe(r))})` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
+    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
     el.closest('.item').classList.toggle('semct',!!r.semContrato);
   }));
   const tl=sumRows(S.lic), tm=sumRows(S.men), d=deslocamento();
