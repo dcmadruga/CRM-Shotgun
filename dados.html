@@ -1062,7 +1062,7 @@ function contatosD(fora){
 }
 function sugerirContatos(){
   document.querySelectorAll('#secoes .sec').forEach(sec=>{
-    const cs=campoSec(sec), alvo=cs.find(x=>nomePessoaD(x.t)&&!/contador/.test(x.t)); if(!alvo||!cs.some(x=>x!==alvo&&(foneD(x)||emailD(x)))) return;
+    const cs=campoSec(sec), alvo=cs.find(x=>nomePessoaD(x.t)&&!/contador/.test(x.t)&&!x.l.closest('[hidden]')); if(!alvo||!cs.some(x=>x!==alvo&&(foneD(x)||emailD(x)))){ sec.querySelector('.body>.ctt')?.remove(); return }
     // A lista fica numa linha inteira da grade, depois do último campo de contato (nome, telefone, e-mail) do bloco:
     // dentro do campo do nome ela esticava a linha e empurrava o telefone, deixando um buraco antes do endereço
     let box=sec.querySelector('.body>.ctt'); const ult=cs.filter(x=>x===alvo||((foneD(x)||emailD(x))&&!x.l.hidden)).map(x=>x.l.closest('.body>*')).filter(Boolean).pop()||alvo.l; const lista=contatosD(sec).filter(c=>c.k!==alvo.i.value.trim().toLowerCase());
