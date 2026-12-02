@@ -270,6 +270,13 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
       }
       cfg.appBarataoV11242 = true;
     }
+    // 1.12.43: Petronas igual à Charrua (aviso, "Petronas já enviou as credenciais?" e aviso com Não). Troca o grupo só se ele ainda
+    // tiver só a pergunta padrão; mesma chave. Uma vez só (marca perguntasPetronasV11243)
+    if (!cfg.perguntasPetronasV11243) {
+      const g = (cfg.perguntasBandeira || []).find(x => /petronas/i.test(x.bandeira || ''));
+      if (g && (g.campos || []).length && g.campos.every(c => c.k === 'pbPetronas')) { g.campos = PETRONAS(); cfg.bandPergMudou = true; }
+      cfg.perguntasPetronasV11243 = true;
+    }
     if (!cfg.perguntasCharruaV11240) {
       const g = (cfg.perguntasBandeira || []).find(x => /charrua/i.test(x.bandeira || ''));
       if (g && (g.campos || []).length && g.campos.every(c => c.k === 'pbCharrua')) { g.campos = CHARRUA(); cfg.bandPergMudou = true; }
@@ -524,9 +531,15 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     { k: 'pbCharruaCred', label: 'Charrua já enviou as credenciais?', tipo: 'simnao', req: true, seSim: 'pbCharrua' },
     { k: 'pbCharruaNotaPend', label: 'Aguardando a Charrua. Oriente o posto a pedir à Charrua que envie as credenciais para a Argo.', tipo: 'nota', seNao: 'pbCharruaCred' }
   ];
-  window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: PETROBRAS() }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: RODOIL() }, { bandeira: 'Charrua', campos: CHARRUA() }, { bandeira: 'Petronas', campos: [
-    { k: 'pbPetronas', label: 'Integra Petronas', tipo: 'simnao', req: true }
-  ] }];
+  // Petronas (1.12.43): mesma regra da Charrua, passada pelo Diego. Depende do parceiro, a própria Petronas envia as credenciais;
+  // no PDV fica em Voucher
+  const PETRONAS = () => [
+    { k: 'pbPetronasNota', label: 'A ativação depende do parceiro: a própria Petronas envia as credenciais para a Argo. No PDV, a integração fica disponível em Voucher.', tipo: 'nota' },
+    { k: 'pbPetronas', label: 'Integra Petronas', tipo: 'simnao', req: true },
+    { k: 'pbPetronasCred', label: 'Petronas já enviou as credenciais?', tipo: 'simnao', req: true, seSim: 'pbPetronas' },
+    { k: 'pbPetronasNotaPend', label: 'Aguardando a Petronas. Oriente o posto a pedir à Petronas que envie as credenciais para a Argo.', tipo: 'nota', seNao: 'pbPetronasCred' }
+  ];
+  window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: PETROBRAS() }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: RODOIL() }, { bandeira: 'Charrua', campos: CHARRUA() }, { bandeira: 'Petronas', campos: PETRONAS() }];
   window.ETAPA4_PADRAO.perguntasBandeira = window.PERGUNTAS_BANDEIRA_PADRAO();
   window.ETAPA4_PADRAO.perguntasBandeiraV292 = true;
   window.ETAPA4_PADRAO.perguntasShellV293 = true;
@@ -540,4 +553,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasIpirangaV11238 = true;
   window.ETAPA4_PADRAO.perguntasRodoilV11239 = true;
   window.ETAPA4_PADRAO.perguntasCharruaV11240 = true;
+  window.ETAPA4_PADRAO.perguntasPetronasV11243 = true;
 })();
