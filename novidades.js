@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.56', data: '2026-12-02', titulo: 'TASK: colar print nos processos que exigem foto', itens: ['Nos processos dos módulos que exigem foto, há o botão Colar print, que usa a imagem copiada (print de tela ou imagem copiada de outro lugar).', 'Quando o app pede a foto para finalizar, também dá para colar direto com Ctrl+V.'] },
   { v: '1.12.55', data: '2026-12-02', titulo: 'Setores do TASK no menu', itens: ['No rodapé do menu, abaixo do nome e do e-mail, aparecem os setores do TASK da pessoa (definidos em Usuários → Setor no TASK). O ADM não vê.'] },
   { v: '1.12.54', data: '2026-12-02', titulo: 'Olho para ver a senha no primeiro acesso', itens: ['Na tela Crie a sua senha (primeiro acesso), os campos Nova senha e Repita a nova senha têm o olho para mostrar ou esconder o que foi digitado.'] },
   { v: '1.12.53', data: '2026-12-02', titulo: 'Pré TASK lançado: TASK + Vendedor só visualiza', itens: ['Depois que o Pré TASK é enviado ao TASK, quem tem os perfis TASK e Vendedor ao mesmo tempo abre os dados (botão DADOS) só para visualizar, como o vendedor.', 'Continuam podendo alterar: o ADM e quem tem só o perfil TASK.'] },
