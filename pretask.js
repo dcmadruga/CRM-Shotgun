@@ -1013,12 +1013,22 @@
   // 1.12.53: depois de lançado no TASK, só o ADM e quem é só TASK alteram. Quem tem TASK e também Vendedor fica só lendo, como o vendedor
   const temPapel = (pf, x) => !!pf && (pf.papel === x || (Array.isArray(pf.papeis) && pf.papeis.includes(x)));
   const podeAlterarLancado = pf => temPapel(pf, 'adm') || (temPapel(pf, 'task') && !temPapel(pf, 'vendedor'));
-  const soLeitura = () => !!C && !!C.p && !C.novo && !podeAlterarLancado(C.perfil) && finalSalvo();
+  // 1.12.61: Pré TASK de proposta: o Firestore só deixa gravar o ADM e o vendedor da proposta (propostas/{id}/etapa4). Para os
+  // outros a tela já abre só para leitura (sem Salvar), em vez de deixar mexer e dar permission-denied. O vendedor só até o lançamento.
+  // Cadastro direto no TASK (grava no card): regra de antes (ADM, ou só TASK respeitando o setor)
+  const souDono = () => !!C && !!C.p && !!C.p.owner && C.p.owner === ((C.perfil && C.perfil.uid) || (perfil && perfil.uid));
+  const soLeitura = () => {
+    if (!C || !C.p || C.novo) return false;
+    if (C.direto) return !podeAlterarLancado(C.perfil) && finalSalvo();
+    return !(temPapel(C.perfil, 'adm') || (souDono() && !finalSalvo()));
+  };
+  const leituraTxt = () => finalSalvo() ? 'Somente leitura: o Pré TASK já foi lançado no TASK. Para alterar algum dado, fale com um ADM.'
+    : 'Somente leitura: o Pré TASK é preenchido pelo vendedor da proposta (ou por um ADM).';
   // 1.12.57: depois de lançado, quem é só TASK e tem setor (Usuários → Setor no TASK) altera só os blocos do seu setor. Sem setor, altera tudo.
   // Cada bloco do Pré TASK vai para o módulo do TASK de mesmo nome (TEF / PIX, Integração, Homologação de Boleto, Conciliação…);
   // Status, Implantação e os passos anteriores ficam com o módulo Implantação
   const setoresTrava = () => {
-    if (!C || !C.p || C.novo || !finalSalvo() || soLeitura()) return null;
+    if (!C || !C.p || !C.direto || C.novo || !finalSalvo() || soLeitura()) return null;
     const pf = C.perfil; if (temPapel(pf, 'adm')) return null;
     const st = pf && Array.isArray(pf.setores) ? pf.setores : []; return st.length ? st : null;
   };
@@ -1049,7 +1059,7 @@
     if (st) { travarPorSetor(body, st); obsLeitura = new MutationObserver(() => { const s2 = setoresTrava(); if (s2) travarPorSetor(body, s2); }); obsLeitura.observe(body, { childList: true, subtree: true }); return; }
     if (!on || !body) return;
     const corpo = document.getElementById('ptCorpo');
-    if (corpo && !corpo.querySelector('.ptleitura')) corpo.insertAdjacentHTML('afterbegin', `<p class="ptleitura" role="note">${LOCK}<span>Somente leitura: o Pré TASK já foi lançado no TASK. Para alterar algum dado, fale com a equipe do TASK ou com um ADM.</span></p>`);
+    if (corpo && !corpo.querySelector('.ptleitura')) corpo.insertAdjacentHTML('afterbegin', `<p class="ptleitura" role="note">${LOCK}<span>${esc(leituraTxt())}</span></p>`);
     travarCampos(body);
     // partes que se redesenham depois (filial, anexos, campos condicionais) também ficam travadas
     obsLeitura = new MutationObserver(() => { if (soLeitura()) travarCampos(body); });
@@ -1780,7 +1790,7 @@
   }
   async function salvar(parcial) {
     if (!C || !C.p) return;
-    if (soLeitura()) { msg('Somente leitura: o Pré TASK já foi lançado no TASK. Só a equipe do TASK ou um ADM altera os dados.'); return; }
+    if (soLeitura()) { msg(leituraTxt()); return; }
     const bt = document.getElementById(parcial ? 'ptParcial' : 'ptSalvar');
     // Confere de novo todos os certificados antes de validar (a conferência da tela pode ainda estar em andamento)
     const comCert = Object.entries(C.anx || {}).filter(([, st]) => pfxDoCampo(st));
