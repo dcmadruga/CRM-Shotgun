@@ -203,7 +203,10 @@ const contaProcs = (t, m, L) => { let f = 0, tot = 0, ne = 0; L.forEach(p => { t
 const topDe = m => (m && m.pai && (MODS.secoes || []).find(x => x.id === m.pai)) || m;
 const meusSetores = () => (perfil && Array.isArray(perfil.setores)) ? perfil.setores : [];
 // Quem não tem setor marcado (e o ADM) altera todos os módulos
-const podeMod = m => admin || !meusSetores().length || meusSetores().includes(topDe(m).id);
+// 1.12.58: Pré Start, Start e Pós Start também são do vendedor (perfil Vendedor), além do TASK
+const ehStartMod = m => !!m && /start/i.test(String(m.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+const souVendedor = () => !!perfil && (perfil.papel === 'vendedor' || (Array.isArray(perfil.papeis) && perfil.papeis.includes('vendedor')));
+const podeMod = m => admin || (ehStartMod(m) && souVendedor()) || !meusSetores().length || meusSetores().includes(topDe(m).id);
 /* ---------- Liberação, pendências e diário dos módulos ----------
    Cada módulo principal é a área de trabalho de uma equipe. Ele fica "Aguardando liberação" até a regra dele valer
    (TASK pronto, ou um processo de outro módulo finalizado: config "libera" em Parâmetros Módulos TASK).
@@ -213,8 +216,21 @@ const topos = () => (MODS.secoes || []).filter(m => !m.pai);
 const regraDe = m => { const top = topDe(m); return (top && top.libera) || { tipo: 'pronto' }; };
 // Já começou (algum processo com status): continua liberado, para não travar quem já estava trabalhando
 const jaComecou = (t, top) => filhosDe(top).some(m => (m.processos || []).some(p => { const s = procDe(t, m.id, p.id); return s && s.st && s.st !== 'ni'; }));
+// 1.12.58: Pré Start, Start e Pós Start só liberam depois que a Implantação finaliza "Liberar a base" (vale mais que a regra configurada).
+// Liberação manual pelo ADM continua valendo. Sem o processo "Liberar a base" na Implantação, fica a regra configurada
+function baseLiberada(t) {
+  const impl = (MODS.secoes || []).find(x => !x.pai && /implant/i.test(String(x.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+  const p = impl && (impl.processos || []).find(x => /liber/i.test(x.t || '') && /\bbase\b/i.test(x.t || '')); if (!p) return null;
+  const s = procDe(t, impl.id, p.id); return { ok: !!(s && s.st === 'fi'), impl, p, s };
+}
 function liberacao(t, m) {
   const top = topDe(m); if (!top) return { ok: true, txt: '' };
+  if (ehStartMod(m)) {
+    const b = baseLiberada(t), xm = ((t.mods || {})[m.id] || {}).lib;
+    if (xm && xm.manual) return { ok: true, manual: true, txt: 'Liberado manualmente por ' + (xm.por || ''), em: xm.em, dep: b && b.impl };
+    if (b && b.ok) return { ok: true, txt: `${b.impl.titulo} finalizou "${b.p.t}"${b.s.por ? ' (' + b.s.por + ')' : ''}`, em: b.s.em, dep: b.impl };
+    if (b) return { ok: false, txt: `Libera quando ${b.impl.titulo} finalizar "${b.p.t}"`, dep: b.impl };
+  }
   const x = ((t.mods || {})[top.id] || {}).lib, r = regraDe(top);
   const mm = r.tipo === 'proc' ? (MODS.secoes || []).find(y => y.id === r.mid) : null, pp = mm && (mm.processos || []).find(y => y.id === r.pid);
   const dep = mm ? topDe(mm) : null;
