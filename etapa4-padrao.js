@@ -227,6 +227,26 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // se ele ainda tiver só as duas perguntas padrão; mesmas chaves. Uma vez só (marca perguntasRodoilV11239)
     // 1.12.40: Charrua com o aviso (credenciais vêm da Charrua, Voucher no PDV) e "Charrua já enviou as credenciais?" (aviso com Não).
     // Troca o grupo só se ele ainda tiver só a pergunta padrão; mesma chave. Uma vez só (marca perguntasCharruaV11240)
+    // 1.12.41: APP de terceiros com o App 99 (99Abastece): quando a opção da 99 está escolhida na lista de apps, aparece o aviso
+    // (a 99 escolhe os postos e envia a solicitação) e "A 99 já solicitou a ativação para este posto?", com aviso se Não.
+    // A lista de apps vem dos Parâmetros publicados: a opção da 99 é achada pelo nome (tem "99"). Uma vez só (marca app99V11241)
+    if (!cfg.app99V11241) {
+      const ehApp = c => ['opcoes', 'multicond'].includes(c.tipo) && (/app/i.test(c.label || '') && /terceir/i.test(c.label || ''));
+      const s = cfg.secoes.find(x => x.id === 'appTerceiros' && (x.campos || []).some(ehApp)) || cfg.secoes.find(x => (x.campos || []).some(ehApp));
+      const cs = s && s.campos, c = cs && cs.find(ehApp);
+      const op = c && String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).find(x => /(^|\D)99(\D|$)/.test(x));
+      if (op && !cs.some(x => /\b99\b/.test(x.label || '') && x !== c)) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(y => y.k)));
+        const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+        const se = [c.k, op], kq = nova('app99Solicitou');
+        cs.splice(cs.indexOf(c) + 1, 0,
+          { k: nova('app99Nota'), label: '99Abastece: é a 99 que escolhe em quais postos a integração é disponibilizada, com base no estudo de mapas (onde há mais motoristas e postos próximos já integrados). A solicitação de ativação vem da própria 99. Mesmo com interesse do posto, quem decide é a 99.', tipo: 'nota', show: true, seOpcao: se },
+          { k: kq, label: 'A 99 já solicitou a ativação para este posto?', tipo: 'simnao', req: true, show: true, seOpcao: se },
+          { k: nova('app99NotaPend'), label: 'Não prometa a integração ao cliente: ela só é ativada se a 99 escolher o posto e enviar a solicitação.', tipo: 'nota', show: true, seOpcao: se, seNao: kq });
+        cfg.app99Mudou = true;
+      }
+      cfg.app99V11241 = true;
+    }
     if (!cfg.perguntasCharruaV11240) {
       const g = (cfg.perguntasBandeira || []).find(x => /charrua/i.test(x.bandeira || ''));
       if (g && (g.campos || []).length && g.campos.every(c => c.k === 'pbCharrua')) { g.campos = CHARRUA(); cfg.bandPergMudou = true; }
