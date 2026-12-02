@@ -1014,6 +1014,30 @@
   const temPapel = (pf, x) => !!pf && (pf.papel === x || (Array.isArray(pf.papeis) && pf.papeis.includes(x)));
   const podeAlterarLancado = pf => temPapel(pf, 'adm') || (temPapel(pf, 'task') && !temPapel(pf, 'vendedor'));
   const soLeitura = () => !!C && !!C.p && !C.novo && !podeAlterarLancado(C.perfil) && finalSalvo();
+  // 1.12.57: depois de lançado, quem é só TASK e tem setor (Usuários → Setor no TASK) altera só os blocos do seu setor. Sem setor, altera tudo.
+  // Cada bloco do Pré TASK vai para o módulo do TASK de mesmo nome (TEF / PIX, Integração, Homologação de Boleto, Conciliação…);
+  // Status, Implantação e os passos anteriores ficam com o módulo Implantação
+  const setoresTrava = () => {
+    if (!C || !C.p || C.novo || !finalSalvo() || soLeitura()) return null;
+    const pf = C.perfil; if (temPapel(pf, 'adm')) return null;
+    const st = pf && Array.isArray(pf.setores) ? pf.setores : []; return st.length ? st : null;
+  };
+  const raizT = s => normT(s).split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(w => w.replace(/(oe)?s$/, ''));
+  const modsTop = () => ((window.TK_MODS || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai);
+  function setorDoPainel(sec) {
+    const ms = modsTop(), impl = ms.find(m => /implant/.test(normT(m.titulo))), padrao = impl ? impl.id : 'impl';
+    if (/^(status|base|proposta|e2|contrato|anexos)$/.test(sec.dataset.ptp)) return padrao;
+    const h = sec.querySelector(':scope > h4'), t = raizT(h && h.firstChild ? h.firstChild.textContent : '');
+    const m = t.length && ms.find(x => raizT(x.titulo)[0] === t[0]); return m ? m.id : padrao;
+  }
+  function travarPorSetor(body, st) {
+    const nomes = st.map(id => (modsTop().find(m => m.id === id) || {}).titulo || id).join(', ');
+    body.querySelectorAll('#ptCorpo section.dgpainel[data-ptp]').forEach(sec => {
+      const sid = setorDoPainel(sec); if (st.includes(sid)) return;
+      if (!sec.querySelector(':scope > .ptleitura')) { const dono = (modsTop().find(m => m.id === sid) || {}).titulo || 'outro setor'; (sec.querySelector(':scope > h4') || sec).insertAdjacentHTML('afterend', `<p class="ptleitura" role="note">${LOCK}<span>Somente leitura: este bloco é do setor ${esc(dono)}. Você altera os blocos de ${esc(nomes)}.</span></p>`); }
+      travarCampos(sec);
+    });
+  }
   const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt]';
   let obsLeitura = null;
   function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
@@ -1021,6 +1045,8 @@
     const d = dlg(), on = soLeitura(), body = document.getElementById('ptBody');
     d.classList.toggle('ptsoler', on);
     if (obsLeitura) { obsLeitura.disconnect(); obsLeitura = null; }
+    const st = !on && body && setoresTrava();
+    if (st) { travarPorSetor(body, st); obsLeitura = new MutationObserver(() => { const s2 = setoresTrava(); if (s2) travarPorSetor(body, s2); }); obsLeitura.observe(body, { childList: true, subtree: true }); return; }
     if (!on || !body) return;
     const corpo = document.getElementById('ptCorpo');
     if (corpo && !corpo.querySelector('.ptleitura')) corpo.insertAdjacentHTML('afterbegin', `<p class="ptleitura" role="note">${LOCK}<span>Somente leitura: o Pré TASK já foi lançado no TASK. Para alterar algum dado, fale com a equipe do TASK ou com um ADM.</span></p>`);
