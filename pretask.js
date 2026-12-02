@@ -92,6 +92,10 @@
 .dgm.ok,.dgm.parcial,.dgm.vazio{flex:none}
 .dgm.falta{border:2px solid #d69e2e}
 .ptauto{font-size:11.5px;font-weight:500;color:var(--muted)}
+/* 1.12.51: confirmação do Regime Tributário pelo vendedor */
+.ptregok{align-self:flex-start;margin-top:6px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg);font:inherit;font-size:12.5px;font-weight:600;padding:5px 12px;cursor:pointer;min-height:0}
+.ptregok[aria-pressed=true]{background:color-mix(in srgb,#2f855a 14%,var(--field));border-color:#2f855a;color:#2f855a}
+.ptregok.erro{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger);color:var(--danger)}
 .ptauto.ok{color:var(--ok-text)}.ptauto.erro{color:var(--danger)}.ptcnpjmsg:empty,.ptiemsg:empty{display:none}
 .ptsefaz{margin-top:6px}.ptsefaz.sobre button[data-cartao]{outline:2px dashed var(--accent-text);outline-offset:2px}
 .ptsoc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:12px}.ptsoc small{color:var(--muted);font-weight:400}.ptsoc button{font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--chip-bg);color:var(--chip-fg);cursor:pointer}
@@ -935,7 +939,7 @@
     const nStatus = [P.status, P.modalidade, P.dataBase, P.start].filter(Boolean).length;
     const base = [P.tipoBase, P.inclusao, P.potencial, P.nome].filter(Boolean).length + (P.filiais.length && P.filiais.every(f => dig(f.cnpj).length === 14 && f.tipo) ? 1 : 0) + (P.tipoBase !== 'Central' || P.f100 ? 1 : 0);
     const rg = (C.e2 || C.direto) && campoRegime();
-    const m = { status: marca(nStatus, 4), base: rg ? marca(base + (C.v2[rg.k] ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
+    const m = { status: marca(nStatus, 4), base: rg ? marca(base + (C.v2[rg.k] && regConfOk() ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
     const conta2 = ss => { let ok = 0, tot = 0, al = 0; ss.forEach(s => { const r = contar(s.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; }); return marca(ok, tot, al); };
     // cadastro direto: sem a aba Pré-Contrato; os complementares (que ficam nas outras abas) continuam valendo
     m.e2 = C.e2 && !C.direto ? conta2(secs2Cli()) : marca(0, 1); secs2Comp().forEach((sc, i) => { m['e2c' + i] = C.e2 ? conta2([sc]) : marca(0, 1); });
@@ -1094,9 +1098,13 @@
   function regimeHtml() {
     const c = campoRegime(); if (!c) return '';
     if (!C.e2 && !C.direto) return `<div class="ptf"><span>Regime Tributário do Estabelecimento</span><div class="ptro"><small>Libera quando o cliente enviar o Pré-Contrato</small></div></div>`;
-    const de = C.v2[c.k] && C.v2[c.k + '__de'];
-    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido ' + (/^informa/i.test(de) ? 'pelas ' : /^(receita|sefaz|consulta)/i.test(de) ? 'pela ' : 'pelo ') + esc(de) + '. Confira.' : ''}</small></label>`);
+    const de = C.v2[c.k] && C.v2[c.k + '__de'], ok = !!C.v2[c.k] && C.pre.regimeConf === C.v2[c.k];
+    return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido ' + (/^informa/i.test(de) ? 'pelas ' : /^(receita|sefaz|consulta)/i.test(de) ? 'pela ' : 'pelo ') + esc(de) + '. Confira.' : ''}</small><button type="button" class="ptregok" data-regconf aria-pressed="${ok}">${ok ? '✓ Regime confirmado' : 'Confirmar regime'}</button></label>`);
   }
+  // 1.12.51: o vendedor confirma o regime aqui, mesmo quando veio de outra etapa (cartão, Receita, Pré-Contrato). Fica em
+  // pre.regimeConf com o regime confirmado: se o regime mudar depois, pede de novo. Escolher o regime à mão já é confirmar
+  const regAtual = () => { const c = campoRegime(), el = c && document.querySelector(`#ptCorpo [data-pk="${CSS.escape('e2:' + c.k)}"]`); return el ? el.value : (c ? C.v2[c.k] || '' : ''); };
+  const regConfOk = () => !!regAtual() && C.pre.regimeConf === regAtual();
   // Rótulo fixo "Regime Tributário do Estabelecimento" e sem a opção MEI (o MEI está dentro do Simples Nacional).
   // Registro antigo com MEI já escolhido continua mostrando MEI até o vendedor trocar.
   const ehMei = o => /\bmei\b|microempreendedor/i.test(o);
@@ -1109,8 +1117,10 @@
   }
   function ligarRegime(corpo) {
     const c = campoRegime(), el = c && corpo.querySelector(`[data-pk="${CSS.escape('e2:' + c.k)}"]`); if (!el) return;
-    const n = el.parentElement.querySelector('[data-regnota]');
-    el.addEventListener('change', () => { if (el._auto) { el._auto = false; return; } if (n) n.textContent = ''; });
+    const n = el.parentElement.querySelector('[data-regnota]'), b = el.parentElement.querySelector('[data-regconf]');
+    const pinta = () => { if (!b) return; const ok = regConfOk(); b.setAttribute('aria-pressed', String(ok)); b.textContent = ok ? '✓ Regime confirmado' : 'Confirmar regime'; if (ok) b.classList.remove('erro'); };
+    el.addEventListener('change', () => { if (el._auto) { el._auto = false; pinta(); return; } if (n) n.textContent = ''; C.pre.regimeConf = el.value; pinta(); conferirFinal(); });
+    if (b) b.addEventListener('click', () => { if (!el.value) { el.focus(); return; } C.pre.regimeConf = regConfOk() ? '' : el.value; pinta(); conferirFinal(); });
     if (!el.value) regimeDaReceita(el, n);
   }
   // Sem o regime (o cliente não anexou o cartão, ou contratos antigos): sugere pela Receita, pelo CNPJ da empresa
@@ -1672,6 +1682,7 @@
     if (!P.modalidade) { faltas.push(['status', 'Modalidade']); segErro('modalidade'); }
     ['tipoBase', 'inclusao', 'potencial'].forEach(k => { if (!P[k]) { faltas.push(['base', { tipoBase: 'Tipo de Base', inclusao: 'Inclusão', potencial: 'Cliente Potencial' }[k]]); segErro(k); } });
     if (P.inclusao === 'Filial Nova em Central' && !P.centralExistente) { faltas.push(['base', 'Central que recebe a filial']); segErro('centralExistente'); }
+    if ((C.e2 || C.direto) && campoRegime() && regAtual() && !regConfOk()) { faltas.push(['base', 'confirmar o Regime Tributário']); if (marcar) { const b = corpo.querySelector('[data-regconf]'); if (b) b.classList.add('erro'); } }
     if (P.tipoBase) {
       if (!P.nome) { faltas.push(['base', central ? 'Nome da Central' : 'Nome do Posto']); segErro('nome'); }
       corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (dig(f.cnpj).length !== 14) { if (marcar) tr.querySelector('[data-ff="cnpj"]').classList.add('erro'); faltas.push(['base', 'CNPJ da ' + f.cod]); } if (!f.tipo) { if (marcar) tr.querySelector('[data-ff="tipo"]').classList.add('erro'); faltas.push(['base', 'Tipo da ' + f.cod]); } });
@@ -1787,7 +1798,7 @@
       await subirAnexos(F, db, raizC(), fila, msg);
       Object.values(C.anx).forEach(st => { st.novos = []; });
       const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && f.cod === P.f100 }));
-      const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central ? P.f100 : '', filiais };
+      const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
       // Campos legíveis do cabeçalho (o TASK e a mensagem usam este texto)
       const cab = { 'Status': STATUS[pre.status], 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
       cab[central ? 'Nome da Central' : 'Nome do Posto'] = pre.nome; if (central) { cab['Quantidade de Filiais'] = String(filiais.length); cab['F100'] = pre.f100; }
