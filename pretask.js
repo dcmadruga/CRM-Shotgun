@@ -101,7 +101,7 @@
 .ptcfc{font-size:12px;font-weight:600;color:var(--accent-text);margin-top:4px;align-self:flex-start}
 /* Lista de itens de um Sim/Não (ex.: PDV Móvel: quantos + adquirente, várias linhas) */
 .ptlista{display:flex;flex-direction:column;gap:8px}
-.ptlrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--raio-sm,8px);background:var(--surface-2,var(--field))}
+.ptlrow{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--raio-sm,8px);background:var(--surface-2,var(--field))}
 .ptlrow>.ptf,.ptlrow>.ptdw>.ptf{flex:1 1 200px}
 .ptlrow>.ptf.ptlqtd{flex:0 1 120px}.ptlrow>.ptf.ptlqtd input{text-align:center}
 .ptlnum{flex:none;align-self:center;min-width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:color-mix(in srgb,#FF6A00 16%,transparent);color:var(--accent-text)}
@@ -150,9 +150,17 @@
   }
   const alertaMan = (t, btn) => { const l = btn && btn.closest('.ptf'); if (!l) return; let p = l.querySelector('.ptmanerro'); if (!p) { p = document.createElement('small'); p.className = 'ptmanerro hint'; l.appendChild(p); } p.textContent = t; setTimeout(() => p.remove(), 6000); };
   document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('button[data-manual]'); if (!b) return; const sel = b.parentElement.querySelector('select'); abrirManual(sel ? sel.value : '', b); });
+  // Adquirente (1.12.32): o que foi digitado quando o campo era texto livre aparece já na opção da lista (ex.: "cielo" → Cielo);
+  // sem opção que sirva, vai para Outros com o texto no "Qual?". Grava assim no próximo salvar.
+  const ehAdq = c => c.tipo === 'opcoes' && /adquirente/i.test(c.label || '') && !/\bbanco\b/i.test(c.label || '');
+  function valAdq(c, ops, val) {
+    const t = String(val ?? '').trim(); if (!t || !ehAdq(c) || ops.includes(t) || ehOutro(t.split(':')[0])) return val;
+    const m = window.casarAdquirente ? window.casarAdquirente(ops, t) : '', ou = ops.find(ehOutro);
+    return m || (ou ? ou + ': ' + t : val);
+  }
   // c: definição do campo; key: chave completa (com prefixo de filial); v: valores atuais; anx: estado dos anexos
   function campoHtml(c, key, v, anx) {
-    const star = c.req ? ' <b>*</b>' : '', lab = `<span>${esc(c.label)}${star}</span>`, val = v[key] == null ? '' : v[key];
+    const star = c.req ? ' <b>*</b>' : '', lab = `<span>${esc(c.label)}${star}</span>`, val = v[key] == null ? '' : v[key], val0 = val;
     const full = c.tipo === 'textolongo' || c.full ? ' full' : '';
     if (c.tipo === 'anexo' || c.tipo === 'arquivo') {
       const st = anx[key] = anx[key] || { salvos: Array.isArray(val) ? val.slice() : [], novos: [], senha: v[key + '__senha'] || '', label: c.label }; st.accept = c.accept || '';
@@ -163,6 +171,7 @@
     if (c.tipo === 'simnao') return `<div class="ptf${full}">${lab}<div class="ptseg" data-pk="${esc(key)}" data-seg="1">${['Sim', 'Não'].map(o => `<button type="button" data-v="${o}" aria-pressed="${val === o}">${o}</button>`).join('')}</div></div>`;
     if (c.tipo === 'opcoes' || c.tipo === 'multicond') {
       const ops = c.tipo === 'multicond' ? String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean) : opsDe(c);
+      const val = valAdq(c, ops, val0);
       const base = ops.find(o => o === val) || (ehOutro(String(val).split(':')[0]) ? ops.find(ehOutro) : '');
       const outro = base && ehOutro(base) ? String(val).replace(/^[^:]*:\s*/, '') : '';
       // valor salvo que saiu da lista dos Parâmetros (ex.: sistema legado antigo): continua aparecendo, selecionado
