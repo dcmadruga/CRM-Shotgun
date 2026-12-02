@@ -220,6 +220,17 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // 1.12.37: a Petrobras ganha as regras reais (avisos de BrMania, Premmia e Lubrax+, responsável, SAP da pista, confirmações).
     // Troca o grupo só se ele ainda for o padrão (só Integra BrMania, Premmia e Lubrax+); se o ADM criou perguntas próprias, fica.
     // Mesmas chaves das três perguntas, então as respostas continuam. Uma vez só (marca perguntasPetrobrasV11237)
+    // 1.12.38: Ipiranga com subtítulos, aviso de pré-requisito pendente (só com Não), responsável obrigatório e aviso do INDICAR.
+    // Troca o grupo só se ele ainda tiver só as perguntas padrão (as chaves da v295); se o ADM criou perguntas próprias, fica.
+    // A Shell passa a mostrar o aviso do CsOnline só quando a resposta é Não. Uma vez só (marca perguntasIpirangaV11238)
+    if (!cfg.perguntasIpirangaV11238) {
+      const V295 = ['pbIpNotaPre', 'pbIpCadastro', 'pbIpPpi', 'pbIpConecta', 'pbIpPista', 'pbIpAmpm', 'pbIpJetoil', 'pbIpRespNome', 'pbIpRespFone', 'pbIpProFrotas', 'pbIpKmv', 'pbIpIndicar', 'pbIpJetoilAtivo', 'pbIpIndicarAcesso', 'pbIpNotaFluxo'];
+      const g = (cfg.perguntasBandeira || []).find(x => /ipiranga/i.test(x.bandeira || ''));
+      if (g && (g.campos || []).length && g.campos.every(c => V295.includes(c.k))) { g.campos = IPIRANGA(); cfg.bandPergMudou = true; }
+      const sh = (cfg.perguntasBandeira || []).find(x => /shell|ra[ií]zen/i.test(x.bandeira || '')), n = sh && (sh.campos || []).find(c => c.k === 'pbShellNotaCs');
+      if (n && [].concat(n.seSim || []).join() === 'pbShellBox' && sh.campos.some(c => c.k === 'pbShellCsOnline')) { delete n.seSim; n.seNao = 'pbShellCsOnline'; n.label = SHELL().find(c => c.k === 'pbShellNotaCs').label; cfg.bandPergMudou = true; }
+      cfg.perguntasIpirangaV11238 = true;
+    }
     if (!cfg.perguntasPetrobrasV11237) {
       const g = (cfg.perguntasBandeira || []).find(x => /petrobras|\bbr\b|vibra/i.test(x.bandeira || ''));
       if (g && (g.campos || []).length && (g.campos || []).every(c => ['pbBrMania', 'pbBrPremmia', 'pbBrLubrax'].includes(c.k))) { g.campos = PETROBRAS(); cfg.bandPergMudou = true; }
@@ -294,7 +305,7 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
         cs.slice().forEach(c => {
           if (c.tipo !== 'simnao' || !ehFrota(c)) return;
           const i = cs.indexOf(c), deps = [];
-          for (let j = i + 1; j < cs.length; j++) { const d = cs[j]; if (d.solto || d.tipo === 'simnao' || d.tipo === 'anexo' || d.tipo === 'arquivo' || d.tipo === 'nota' || d.tipo === 'multicond' || d.seSim || d.seOpcao || d.naoBranca || d.bandTit) break; deps.push(d); }
+          for (let j = i + 1; j < cs.length; j++) { const d = cs[j]; if (d.solto || d.tipo === 'simnao' || d.tipo === 'anexo' || d.tipo === 'arquivo' || d.tipo === 'nota' || d.tipo === 'titulo' || d.tipo === 'multicond' || d.seSim || d.seNao || d.seOpcao || d.naoBranca || d.bandTit) break; deps.push(d); }
           const adqs = deps.filter(ehAdqF); if (!adqs.length) return;
           const alvo = adqs[0]; alvo.label = 'Adquirente Cartões Frota'; alvo.tipo = 'opcoes'; alvo.opcoes = nova; alvo.outros = true; delete alvo.ph;
           if (adqs.some(d => d.req)) alvo.req = true;
@@ -383,21 +394,28 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
+  // 1.12.38: subtítulos (Pré-requisitos, Integrações, Formas de pagamento), aviso de pré-requisito pendente (só com Não),
+  // responsável AMPM / JETOIL obrigatório e aviso do INDICAR (precisa do Jetoil ativo na Argo). Mesmas chaves de antes
   const IPIRANGA = () => [
+    { k: 'pbIpTitPre', label: 'Pré-requisitos', tipo: 'titulo' },
     { k: 'pbIpNotaPre', label: 'Para ativar as integrações, o CNPJ precisa ter cadastro na Ipiranga e os aceites PPI e Conecta. Os cadastros e aceites são feitos com a Ipiranga (portal ou Consultor Ipiranga, que ajuda o posto se precisar). O Suporte Argo não solicita, só consulta se existem.', tipo: 'nota' },
     { k: 'pbIpCadastro', label: 'CNPJ tem cadastro na Ipiranga', tipo: 'simnao', req: true },
     { k: 'pbIpPpi', label: 'Aceite PPI', tipo: 'simnao', req: true },
     { k: 'pbIpConecta', label: 'Aceite Conecta', tipo: 'simnao', req: true },
+    { k: 'pbIpNotaPend', label: 'Sem cadastro na Ipiranga, aceite PPI ou aceite Conecta, as integrações não são ativadas. Oriente o posto a resolver com a Ipiranga (portal ou Consultor Ipiranga).', tipo: 'nota', seNao: ['pbIpCadastro', 'pbIpPpi', 'pbIpConecta'] },
+    { k: 'pbIpTitInteg', label: 'Integrações', tipo: 'titulo' },
     { k: 'pbIpPista', label: 'Integra PISTA', tipo: 'simnao', req: true },
     { k: 'pbIpAmpm', label: 'Integra AMPM', tipo: 'simnao', req: true },
     { k: 'pbIpJetoil', label: 'Integra JETOIL', tipo: 'simnao', req: true },
-    { k: 'pbIpRespNome', label: 'Responsável no posto por promoções e vínculo de produtos (AMPM / JETOIL)', tipo: 'texto', req: false, ph: 'Nome, para agendarmos o treinamento', seSim: ['pbIpAmpm', 'pbIpJetoil'] },
-    { k: 'pbIpRespFone', label: 'Telefone / WhatsApp do responsável', tipo: 'telefone', req: false, seSim: ['pbIpAmpm', 'pbIpJetoil'] },
-    { k: 'pbIpProFrotas', label: 'Integra PRO FROTAS (forma de pagamento)', tipo: 'simnao', req: true },
-    { k: 'pbIpKmv', label: 'Integra KMV (forma de pagamento)', tipo: 'simnao', req: true },
+    { k: 'pbIpRespNome', label: 'Responsável no posto por promoções e vínculo de produtos (AMPM / JETOIL)', tipo: 'texto', req: true, ph: 'Nome, para agendarmos o treinamento', seSim: ['pbIpAmpm', 'pbIpJetoil'] },
+    { k: 'pbIpRespFone', label: 'Telefone / WhatsApp do responsável', tipo: 'telefone', req: true, seSim: ['pbIpAmpm', 'pbIpJetoil'] },
     { k: 'pbIpIndicar', label: 'Integra INDICAR', tipo: 'simnao', req: true },
     { k: 'pbIpJetoilAtivo', label: 'Tem Jetoil ativo na Argo (necessário para o INDICAR)', tipo: 'simnao', req: true, seSim: 'pbIpIndicar' },
     { k: 'pbIpIndicarAcesso', label: 'Acesso do Indicar (a Ipiranga disponibiliza)', tipo: 'texto', req: false, ph: 'Acesso enviado pela Ipiranga', seSim: 'pbIpIndicar' },
+    { k: 'pbIpNotaIndicar', label: 'O INDICAR só funciona com o Jetoil ativo na Argo. O acesso do Indicar é a Ipiranga que disponibiliza.', tipo: 'nota', seSim: 'pbIpIndicar' },
+    { k: 'pbIpTitPag', label: 'Formas de pagamento', tipo: 'titulo' },
+    { k: 'pbIpProFrotas', label: 'Integra PRO FROTAS', tipo: 'simnao', req: true },
+    { k: 'pbIpKmv', label: 'Integra KMV', tipo: 'simnao', req: true },
     { k: 'pbIpNotaFluxo', label: 'Depois: o Suporte consulta os aceites (Postman). Com tudo ok, baixamos a carga de produtos (cerca de 24h) e ativamos as integrações na unidade de negócio.', tipo: 'nota' }
   ];
   // Shell (1.12.36, regras passadas pelo Diego): ShellBox depende do aceite no portal CsOnline (só o posto acessa e solicita);
@@ -407,7 +425,7 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     { k: 'pbShellNotaBox', label: 'ShellBox: a ativação depende do aceite no portal CsOnline. Só o posto tem acesso ao portal e é ele quem solicita o aceite com o PDV Argo. O Suporte Argo não acessa esse portal.', tipo: 'nota' },
     { k: 'pbShellBox', label: 'Integra ShellBox', tipo: 'simnao', req: true },
     { k: 'pbShellCsOnline', label: 'Posto já solicitou o aceite do PDV Argo no CsOnline?', tipo: 'simnao', req: true, seSim: 'pbShellBox' },
-    { k: 'pbShellNotaCs', label: 'Sem o aceite no CsOnline a integração ShellBox não é ativada. Se o posto ainda não solicitou, oriente o posto a solicitar.', tipo: 'nota', seSim: 'pbShellBox' },
+    { k: 'pbShellNotaCs', label: 'Sem o aceite no CsOnline a integração ShellBox não é ativada. Oriente o posto a solicitar o aceite do PDV Argo no portal.', tipo: 'nota', seNao: 'pbShellCsOnline' },
     { k: 'pbShellNotaSelect', label: 'Shell Select / Café (conveniência): a ativação precisa do contato do responsável por promoções e vínculo de produtos e do IBM da loja. A Argo precisa de 3 dias para pedir a carga de produtos à Shell e baixar no cliente. Rede nova: a Shell precisa enviar a carga de produtos antes, e isso demora mais.', tipo: 'nota' },
     { k: 'pbShellSelect', label: 'Integra Shell Select/Café', tipo: 'simnao', req: true },
     { k: 'pbShellRespNome', label: 'Responsável por promoções e vínculo de produtos', tipo: 'texto', req: true, ph: 'Nome do responsável', seSim: 'pbShellSelect' },
@@ -451,4 +469,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasBandReqV11226 = true;
   window.ETAPA4_PADRAO.perguntasShellV11236 = true;
   window.ETAPA4_PADRAO.perguntasPetrobrasV11237 = true;
+  window.ETAPA4_PADRAO.perguntasIpirangaV11238 = true;
 })();
