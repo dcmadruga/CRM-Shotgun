@@ -50,6 +50,9 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 /* Descrições dos itens da proposta (Licenças e Mensalidades) vêm do catálogo e não se editam (1.12.23) */
 #lic .desc [readonly],#men .desc [readonly],#catLic .desc [readonly],#catMen .desc [readonly]{background:var(--surface);cursor:default}
+/* 1.12.68: valores travados (só vendedor, orçamento já criado ou enviado) */
+.valtrava #lic :is([data-f=qty],[data-f=price],[data-f=descVal],[data-f=descTipo],[data-f=isento],[data-f=isenDias]),.valtrava #men :is([data-f=qty],[data-f=price],[data-f=isenDias]){pointer-events:none;background:var(--surface);opacity:.8}
+.valtrava #lic .del,.valtrava #men .del,.valtrava #pick-lic,.valtrava #pick-men{display:none!important}
 .tools select{width:auto;max-width:100%}
 button{font:inherit;font-size:13.5px;font-weight:600;border-radius:10px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
 button:hover{border-color:var(--purple)}
@@ -2106,6 +2109,10 @@ function subAltura(t){ if(!SUB_AUTO || !t.scrollHeight) return; t.style.height='
 // Descrição e texto de detalhe dos itens: na proposta ficam travados para todos (1.12.23);
 // no catálogo dos Parâmetros Proposta só o ADM muda (1.12.24). O Gerente segue mudando preço, quantidade e opções.
 function descTrava(L){ return !L.cfg || !isAdmin() }
+// 1.12.68: valores travados para quem é só vendedor depois que o orçamento foi criado ou enviado (auth.js decide em sgValTravado)
+const VAL_F = ['qty','price','isento','isenDias','descVal','descTipo'];
+function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
+window.sgTravaValores = () => { const on=valTravado(), mudou=document.body.classList.contains('valtrava')!==on; document.body.classList.toggle('valtrava', on); if(mudou){ ['lic','men'].forEach(k=>{ try{ renderItems(k) }catch(e){} }); try{ totals() }catch(e){} } };
 function renderItems(key){
   const L=LISTS[key], rows=L.get();
   $(key).innerHTML = rows.length ? rows.map((r,i)=>`
@@ -2114,8 +2121,8 @@ function renderItems(key){
         <label>Descrição<input data-f="desc" id="${key}-d-${i}" value="${esc(r.desc)}"${descTrava(L)?' readonly':''}></label>
         <textarea class="sub" data-f="sub" id="${key}-s-${i}" rows="${Math.max(1,String(r.sub??'').split('\n').length)}" aria-label="Observação do item (Enter pula linha)" placeholder="Observação (itálico, Enter pula linha)"${descTrava(L)?' readonly':''}>${esc(r.sub)}</textarea>
       </div>
-      <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"></label>
-      <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"></label>
+      <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"${!L.cfg&&valTravado()?' readonly':''}></label>
+      <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"${!L.cfg&&valTravado()?' readonly':''}></label>
       <div class="acts">
         ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>`
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto nesta licença">Desconto <input type="number" min="0" step="0.01" data-f="descVal" id="${key}-dv-${i}" value="${esc(r.descVal??'')}" placeholder="0" style="width:72px;text-align:right"><select data-f="descTipo" id="${key}-dt-${i}" aria-label="Tipo de desconto"><option value="pct"${r.descTipo!=='val'?' selected':''}>%</option><option value="val"${r.descTipo==='val'?' selected':''}>R$</option></select></label>`:''}`}
@@ -2137,6 +2144,7 @@ Object.keys(LISTS).forEach(key=>{
     if((f==='desc'||f==='sub')&&descTrava(L)) return; // descrições: só o ADM muda, no catálogo dos Parâmetros
     const i=+e.target.closest('.item').dataset.i;
     const row=L.get()[i];
+    if(!L.cfg && VAL_F.includes(f) && valTravado()){ renderItems(key); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
     if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } L.persist(); totals(); return }
     row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.descwrap'); if(w) w.hidden=e.target.checked }
@@ -2147,6 +2155,7 @@ Object.keys(LISTS).forEach(key=>{
   box.addEventListener('focusin',e=>{ if(e.target.matches('textarea.sub')) subAltura(e.target) });
   box.addEventListener('click',e=>{
     const d=e.target.dataset.del; if(d===undefined) return;
+    if(!L.cfg && valTravado()){ msg('Itens de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
     L.get().splice(+d,1); L.persist(); renderItems(key);
     if(L.cfg){ renderPickers(); renderTplCfg() }
   });
