@@ -423,7 +423,8 @@ function fotoHtml(t, m, p, s, st, pode) {
   if (!exigeFoto(p) && !(s && s.foto && s.foto.aid)) return '';
   const f = s && s.foto && s.foto.aid ? s.foto : null, pede = pedeFoto && pedeFoto.id === t.id && pedeFoto.mid === m.id && pedeFoto.pid === p.id;
   const ins = (rot, cap, prim) => `<label class="mdfotobt${prim ? ' primary' : ''}">${ICO_CAM}<span>${rot}</span><input type="file" accept="image/*"${cap ? ' capture="environment"' : ''} data-fotoin="${esc(p.id)}"${pede ? ' data-fotofim="' + (pedeFoto.alvo === 'fr' ? 'fr' : '1') + '"' : ''} hidden></label>`;
-  if (f) return `<div class="mdfotook"><button type="button" class="mdfoto" data-fotover="${esc(f.aid)}" data-fotoleg="${esc(p.t + ' · foto de ' + (f.por || '') + ' em ' + fmtQ(f.em))}" aria-label="Ver foto de ${esc(p.t)}"><img data-fotoaid="${esc(f.aid)}" alt=""></button><div><b>Foto anexada</b><small>${esc([f.por, fmtQ(f.em)].filter(Boolean).join(' · '))}</small>${pode ? ins('Trocar foto', false, false) : ''}${pode ? (st === 'fi' && exigeFoto(p) ? '' : `<button type="button" class="mdfotobt mdfotodel" data-fotodel="${esc(p.id)}" title="Excluir esta foto">${ICO_LIXO}<span>Excluir foto</span></button>`) : ''}</div></div>`;
+  // 1.12.65: lixeira no canto da miniatura (dois toques). Processo finalizado que exige foto volta para Iniciado ao excluir
+  if (f) return `<div class="mdfotook"><span class="mdfotow"><button type="button" class="mdfoto" data-fotover="${esc(f.aid)}" data-fotoleg="${esc(p.t + ' · foto de ' + (f.por || '') + ' em ' + fmtQ(f.em))}" aria-label="Ver foto de ${esc(p.t)}"><img data-fotoaid="${esc(f.aid)}" alt=""></button>${pode ? `<button type="button" class="mdfotolixo" data-fotodel="${esc(p.id)}" title="Excluir foto" aria-label="Excluir a foto de ${esc(p.t)}">${ICO_LIXO}</button>` : ''}</span><div><b>Foto anexada</b><small>${esc([f.por, fmtQ(f.em)].filter(Boolean).join(' · '))}</small>${pode ? ins('Trocar foto', false, false) : ''}</div></div>`;
   if (st === 'fi') return '';
   if (!pode) return '<div class="mdlkdica">Exige foto para finalizar.</div>';
   // 1.12.56: "Colar print" usa a imagem da área de transferência (print de tela, imagem copiada). Com o pedido de foto aberto, Ctrl+V também cola
@@ -1061,9 +1062,10 @@ function ligar() {
     if (!t || !p) return;
     if (!podeEditar(t, m)) { dmsg('Só o setor responsável altera este módulo, depois de liberado.'); return; }
     const s0 = procDe(t, mid, pid), f = s0 && s0.foto; if (!f || !f.aid) return;
-    if (s0.st === 'fi' && exigeFoto(p)) { dmsg('Este processo exige foto e já foi finalizado: use Trocar foto.'); return; }
-    if (!confirmar(b.querySelector('span') || b, 'fotodel' + id + pid, 'Confirmar exclusão')) return;
-    const ok = await salvarMods(id, mods => { const x = ((mods[mid] || {}).proc || {})[pid]; if (x) delete x.foto; }, mid, `excluiu a foto de "${p.t}".`);
+    const volta = s0.st === 'fi' && exigeFoto(p); // finalizado sem a foto obrigatória não vale: volta para Iniciado
+    if (armado !== 'fotodel' + id + pid) { armado = 'fotodel' + id + pid; b.classList.add('armado'); dmsg(volta ? 'Toque de novo na lixeira para excluir. Como este processo exige foto, ele volta para Iniciado.' : 'Toque de novo na lixeira para excluir a foto.'); setTimeout(() => { if (armado === 'fotodel' + id + pid) { armado = null; b.classList.remove('armado'); } }, 5000); return; }
+    armado = null;
+    const ok = await salvarMods(id, mods => { const x = ((mods[mid] || {}).proc || {})[pid]; if (!x) return; delete x.foto; if (volta) { x.st = 'in'; x.desde = Date.now(); x.em = Date.now(); x.por = quemSou(); delete x.ress; } }, mid, `excluiu a foto de "${p.t}"${volta ? ' (o processo exige foto e voltou para Iniciado)' : ''}.`);
     if (!ok) return;
     dmsg('Foto excluída.'); delete fotoCache[f.aid];
     try { const ps = await F.getDocs(F.collection(db, 'tasks', id, 'anexos', f.aid, 'partes')); await Promise.all(ps.docs.map(d => F.deleteDoc(d.ref))); await F.deleteDoc(F.doc(db, 'tasks', id, 'anexos', f.aid)); } catch (er) {}
