@@ -24,10 +24,13 @@ window.ETAPA4_PADRAO = {
 // preenchido continua lá) e a seção "PIX" entra logo depois, com o Setor de Validação apontando para TEF / PIX (é o que
 // a coloca dentro do mesmo item). Também desfaz a v271, que tinha virado dois itens ("TEF" com "antes", e "PIX").
 // Uma vez só (marca tefPixJunto): se o ADM mudar ou apagar a seção PIX e publicar, fica como ele deixou.
+// 1.12.34: integradores Pix aceitos no Pix TEF Fixo (software Express), passados pelo Diego, em ordem alfabética.
+// Só os aceitos: a lista não tem Outros. GerenciaNet hoje se chama Efí Bank
+window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (Efí Bank)', 'Itaú', 'Mercado Pago', 'Santander', 'Senff', 'Sicoob', 'Sicredi', 'Verdecard'];
 (function () {
   const PIX = () => ({ id: 'pix', titulo: 'PIX', campos: [
-    { k: 'pixIntegrado', label: 'PIX integrado ao PDV', tipo: 'simnao', req: true, show: true },
-    { k: 'pixBanco', label: 'Banco ou adquirente do PIX', tipo: 'texto', req: true, show: true },
+    { k: 'pixIntegrado', label: 'Pix TEF Fixo (software Express)', tipo: 'simnao', req: true, show: true },
+    { k: 'pixBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
     { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
     { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true }
   ] });
@@ -59,7 +62,7 @@ window.ETAPA4_PADRAO = {
     const ex = L.find(o => sem(o) === v); if (ex) return ex;
     const base = o => sem(String(o).replace(/\([^)]*\)/g, '')), par = o => sem(((String(o).match(/\(([^)]*)\)/) || [])[1] || '').replace(/^\s*d[oa]s?\s+/i, ''));
     // outros nomes da mesma adquirente: banco ou marca antiga → o nome da lista
-    const ALIAS = { sicoob: 'sipag', banrisul: 'vero', pagseguro: 'pagbank', redecard: 'rede' };
+    const ALIAS = { sicoob: 'sipag', banrisul: 'vero', pagseguro: 'pagbank', redecard: 'rede', efi: 'gerencianet', bb: 'bancodobrasil' };
     const tk = nz(val).split(' '), t0 = tk.concat(tk.slice(1).map((t, i) => tk[i] + t)), toks = t0.concat(t0.map(t => ALIAS[t]).filter(Boolean)); // palavras e pares juntos ("get net")
     const tem = b => b.length >= 3 && toks.some(t => t === b || (b.length >= 4 && t.startsWith(b)));
     const uni = f => { const m = L.filter(f); return m.length === 1 ? m[0] : ''; };
@@ -276,6 +279,19 @@ window.ETAPA4_PADRAO = {
       });
       cfg.adqFrotaV11233 = true;
     }
+    // 1.12.34: no bloco PIX, "PIX integrado ao PDV" passa a se chamar "Pix TEF Fixo (software Express)" e o "Banco ou adquirente
+    // do PIX" (texto livre) vira "Integrador Pix", com a lista de integradores aceitos (INTEGRADORES_PIX_PADRAO, sem Outros).
+    // Os dois seguem a mesma regra de antes: só aparecem com Sim. Mesma chave, então o que já foi digitado aparece na opção certa
+    // (ex.: "Efí" → GerenciaNet (Efí Bank), "BB" → Banco do Brasil). Uma vez só (marca pixTefV11234): se o ADM mudar e publicar, fica
+    if (!cfg.pixTefV11234) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = (sec && sec.campos) || [];
+      const sn = cs.find(c => c.tipo === 'simnao' && /pix\s+integrado/i.test(c.label || ''));
+      if (sn) { sn.label = 'Pix TEF Fixo (software Express)'; cfg.pixMudou = true; }
+      const bc = cs.find(c => (c.tipo || 'texto') === 'texto' && /\bbanco\b|adquirente|integrador/i.test(c.label || '') && /pix/i.test(c.label || ''));
+      if (bc) { bc.label = 'Integrador Pix'; bc.tipo = 'opcoes'; bc.opcoes = window.INTEGRADORES_PIX_PADRAO.join(', '); delete bc.outros; delete bc.ph; cfg.pixMudou = true; }
+      cfg.pixTefV11234 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
@@ -320,6 +336,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.adquirentesV11232 = true;
   window.ETAPA4_PADRAO.adqGposV11232 = true;
   window.ETAPA4_PADRAO.adqFrotaV11233 = true;
+  window.ETAPA4_PADRAO.pixTefV11234 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia

@@ -1116,7 +1116,7 @@ async function iniciar() {
       if (c.tipo === 'opcoes') {
         const ops = String(c.opcoes || '').split(/[,;\n]/).map(o => o.trim()).filter(Boolean); if (c.outros && !ops.some(ehOutro4)) ops.push('Outros');
         // Adquirente digitada quando o campo era texto livre (1.12.32): já aparece na opção da lista, ou em Outros
-        if (val && /adquirente/i.test(c.label || '') && !ops.includes(val) && !ehOutro4(val.split(':')[0])) { const m = window.casarAdquirente ? window.casarAdquirente(ops, val) : '', ou = ops.find(ehOutro4); if (m || ou) val = m || ou + ': ' + val; }
+        if (val && /adquirente|integrador\s+pix/i.test(c.label || '') && !ops.includes(val) && !ehOutro4(val.split(':')[0])) { const m = window.casarAdquirente ? window.casarAdquirente(ops, val) : '', ou = ops.find(ehOutro4); if (m || ou) val = m || ou + ': ' + val; }
         const base = ops.find(o => o === val) || (ehOutro4(val.split(':')[0]) ? ops.find(ehOutro4) : '');
         const det = String(c.detalhe || '').trim() ? `<label class="full" data-det="${esc(c.k)}" hidden><span>${esc(c.detalhe)}</span><textarea data-detk="${esc(c.k)}" rows="4">${esc(v[c.k + '__det'] || '')}</textarea></label>` : '';
         const fil = String(c.filiaisOp || '').trim() ? filBloco(c.k, c.filiaisOp.trim(), 'Quantidade de filiais') : '';
@@ -1769,6 +1769,7 @@ async function iniciar() {
     if (E4 && E4.concCartoesMudou) { delete E4.concCartoesMudou; marcarE4(); e4Status('Pré TASK: o bloco Conciliação de Cartões agora começa com "Vai ter Conciliação de Cartões?" (Sim / Não). A Adquirente Principal só aparece, e é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.listaMudou) { delete E4.listaMudou; marcarE4(); e4Status('Pré TASK: PDV Móvel e Cartões Frota agora aceitam vários itens com Sim (ex.: várias adquirentes, cada uma com a sua quantidade). Cartões Frota ganhou Quantos e Administradora do cartão. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.adqMudou) { delete E4.adqMudou; marcarE4(); e4Status('Pré TASK: os campos Adquirente agora são uma lista (Cielo, Rede, Getnet, Stone, Safra, BIN (Caixa), BIN (Sicredi), Sipag (do Sicoob), Vero (Banrisul)), e no PDV Móvel o campo virou Adquirente GPOS, com a lista Cielo, Rede, Getnet, Stone, Caixa, PagBank, Sicredi, Sipag, Vero. Os Cartões Frota também ganharam a lista própria de adquirentes, num campo só por linha (Adquirente Cartões Frota). Todas têm Outros com "Qual?" e você edita as opções no campo de cada seção. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.pixMudou) { delete E4.pixMudou; marcarE4(); e4Status('Pré TASK: no bloco PIX, "PIX integrado ao PDV" agora é "Pix TEF Fixo (software Express)". Com Sim, o campo Integrador Pix tem a lista de integradores aceitos (Banco do Brasil, Bradesco, GerenciaNet (Efí Bank), Itaú, Mercado Pago, Santander, Senff, Sicoob, Sicredi, Verdecard). Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }
@@ -2135,7 +2136,7 @@ async function iniciar() {
     if (E4.secoes.flatMap(s => s.campos).some(c => !String(c.label || '').trim()) || E4.secoes.some(s => !String(s.titulo || '').trim())) { e4Status('Todo campo e toda seção precisam de um nome.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).length && !String(g.bandeira || '').trim())) { e4Status('Informe o nome da bandeira em Perguntas por bandeira.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).some(c => !String(c.label || '').trim()))) { e4Status('Toda pergunta da bandeira precisa de um texto.'); return; }
-    delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou; delete E4.legadoMudou;
+    delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou; delete E4.legadoMudou; delete E4.pixMudou;
     const btn = $('btnE4Salvar'); btn.disabled = true; e4Status('Publicando…');
     try {
       const em = new Date().toISOString();

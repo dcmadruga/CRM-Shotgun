@@ -152,7 +152,8 @@
   document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('button[data-manual]'); if (!b) return; const sel = b.parentElement.querySelector('select'); abrirManual(sel ? sel.value : '', b); });
   // Adquirente (1.12.32): o que foi digitado quando o campo era texto livre aparece já na opção da lista (ex.: "cielo" → Cielo);
   // sem opção que sirva, vai para Outros com o texto no "Qual?". Grava assim no próximo salvar.
-  const ehAdq = c => c.tipo === 'opcoes' && /adquirente/i.test(c.label || '') && !/\bbanco\b/i.test(c.label || '');
+  // Integrador Pix (1.12.34) também: o banco digitado antes aparece na opção da lista (sem Outros, fica como estava se não casar)
+  const ehAdq = c => c.tipo === 'opcoes' && ((/adquirente/i.test(c.label || '') && !/\bbanco\b/i.test(c.label || '')) || /integrador\s+pix/i.test(c.label || ''));
   function valAdq(c, ops, val) {
     const t = String(val ?? '').trim(); if (!t || !ehAdq(c) || ops.includes(t) || ehOutro(t.split(':')[0])) return val;
     const m = window.casarAdquirente ? window.casarAdquirente(ops, t) : '', ou = ops.find(ehOutro);
