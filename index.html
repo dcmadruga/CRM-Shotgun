@@ -1475,6 +1475,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="grid">
       <label>Deslocamento (R$ por km)<input id="c-vkm" type="number" step="0.01" min="0"></label>
       <label>Validade da condição (dias)<input id="c-validDias" type="number" step="1" min="0" placeholder="30"></label>
+      <label title="Prazos que o vendedor pode escolher na isenção das mensalidades, separados por vírgula">Prazos de isenção das mensalidades (dias)<input id="c-diasIsencao" placeholder="30, 60, 90"></label>
+      <label title="Maior desconto que o vendedor pode dar nas licenças. Vazio: sem limite. O ADM não tem limite">Desconto máximo nas licenças (%)<input id="c-descMax" type="number" step="0.5" min="0" max="100" placeholder="sem limite"></label>
       <label>Porte Pequeno: tancagem até (m³)<input id="c-portePeq" type="number" step="1" min="1" placeholder="60"></label>
       <label>Porte Médio: tancagem até (m³)<input id="c-porteMed" type="number" step="1" min="1" placeholder="120"></label>
     </div>
@@ -2065,7 +2067,13 @@ const dec = n => (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,
 const num = v => { const n = parseFloat(String(v??'').replace(',','.')); return isNaN(n)?0:n };
 const qtyNum = q => { const s=String(q??'').trim(); return s===''||s==='?' ? null : num(s) };
 const isentoTemp = r => r.isento && num(r.diasIsento)>0;
-const rowTotal = r => (r.oculto || (r.isento && !isentoTemp(r))) ? 0 : (qtyNum(r.qty)===null ? 0 : qtyNum(r.qty)*num(r.price));
+// 1.12.67: desconto nas licenças (descTipo 'pct' | 'val', descVal) e isenção das mensalidades só por prazos fixos (Parâmetros)
+const integralDe = r => qtyNum(r.qty)===null ? 0 : qtyNum(r.qty)*num(r.price);
+const descontoDe = r => { if(r.isento || r.oculto) return 0; const v=num(r.descVal), b=integralDe(r); if(!(v>0) || !(b>0)) return 0; return Math.min(b, r.descTipo==='val' ? v : b*v/100); };
+const descPct = r => { const b=integralDe(r); return b>0 ? descontoDe(r)/b*100 : 0; };
+const prazosIsencao = () => { const l=String((typeof CFG!=='undefined'&&CFG.diasIsencao)||'30, 60, 90').split(/[^0-9]+/).map(Number).filter(n=>n>0); return [...new Set(l.length?l:[30,60,90])].sort((a,b)=>a-b); };
+const descMaxVend = () => { const v=parseFloat(String((typeof CFG!=='undefined'&&CFG.descMax)||'').replace(',','.')); return v>0 ? v : null; };
+const rowTotal = r => (r.oculto || (r.isento && !isentoTemp(r))) ? 0 : Math.max(0, integralDe(r) - descontoDe(r));
 const sumRows = rows => rows.reduce((a,r)=>a+rowTotal(r),0);
 const impRemota = () => S.implantacao==='Remota';
 const impComb = () => S.implantacao==='Combustível'; // só combustível: informa os km, sem calcular valor
@@ -2109,10 +2117,10 @@ function renderItems(key){
       <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"></label>
       <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"></label>
       <div class="acts">
-        <label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>
+        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>`
+          : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto nesta licença">Desconto <input type="number" min="0" step="0.01" data-f="descVal" id="${key}-dv-${i}" value="${esc(r.descVal??'')}" placeholder="0" style="width:72px;text-align:right"><select data-f="descTipo" id="${key}-dt-${i}" aria-label="Tipo de desconto"><option value="pct"${r.descTipo!=='val'?' selected':''}>%</option><option value="val"${r.descTipo==='val'?' selected':''}>R$</option></select></label>`:''}`}
         <label class="chk" title="Não aparece no PDF e não entra no total"><input type="checkbox" data-f="oculto" id="${key}-o-${i}" ${r.oculto?'checked':''}>Ocultar</label>
         <label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>
-        ${(key==='men'||key==='catMen')?`<label class="chk diaswrap" ${r.isento?'':'hidden'} title="Dias de isenção a contar da emissão do primeiro cupom ou nota pelo sistema"><input type="number" min="0" step="1" data-f="diasIsento" id="${key}-di-${i}" value="${esc(r.diasIsento??'')}" placeholder="0" style="width:64px;text-align:right">dias</label>`:''}
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
         <button type="button" class="del" data-del="${i}" aria-label="Remover item">×</button>
       </div>
@@ -2128,8 +2136,11 @@ Object.keys(LISTS).forEach(key=>{
     const f=e.target.dataset.f; if(!f) return;
     if((f==='desc'||f==='sub')&&descTrava(L)) return; // descrições: só o ADM muda, no catálogo dos Parâmetros
     const i=+e.target.closest('.item').dataset.i;
-    L.get()[i][f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
-    if(f==='isento'){ const w=e.target.closest('.item').querySelector('.diaswrap'); if(w){ w.hidden=!e.target.checked; if(e.target.checked) w.querySelector('input').focus() } }
+    const row=L.get()[i];
+    if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } L.persist(); totals(); return }
+    row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
+    if(f==='isento'){ const w=e.target.closest('.item').querySelector('.descwrap'); if(w) w.hidden=e.target.checked }
+    if((f==='descVal'||f==='descTipo'||f==='qty'||f==='price') && key==='lic' && !isAdmin()){ const mx=descMaxVend(); if(mx!==null && descPct(row)>mx+1e-9){ const b=integralDe(row); row.descVal = row.descTipo==='val' ? String(Math.floor(b*mx)/100) : String(mx); const inp=e.target.closest('.item').querySelector('[data-f="descVal"]'); if(inp) inp.value=row.descVal; msg(`O desconto máximo nas licenças é de ${dec(mx)}%. Para mais, fale com um ADM.`) } }
     if(f==='sub') subAltura(e.target);
     L.persist(); totals();
   });
@@ -2187,7 +2198,7 @@ function calcValidade(dataIso){
   return `${r.getFullYear()}-${String(r.getMonth()+1).padStart(2,'0')}-${String(r.getDate()).padStart(2,'0')}`;
 }
 function aplicarValidade(){ S.validade=calcValidade(S.data); $('validade').value=S.validade; save() }
-const CFGF=['vNome','vFone','vEmail','vkm','validDias','portePeq','porteMed','bases','detImp','eqMin','eqIdeal','bullets','obsTermos'];
+const CFGF=['vNome','vFone','vEmail','vkm','validDias','diasIsencao','descMax','portePeq','porteMed','bases','detImp','eqMin','eqIdeal','bullets','obsTermos'];
 CFGF.forEach(id=>$('c-'+id).addEventListener('input',e=>{ CFG[id]=e.target.value; if(VEND.includes(id)){ const v=vendData(); v[id]=e.target.value; lsSet(VEND_KEY,v); lsSet(CFG_KEY,CFG); return } markCfg(); if(id==='bases') renderBases(); if(id==='validDias') aplicarValidade(); totals() }));
 
 function renderBases(){
@@ -2200,7 +2211,7 @@ function totals(){
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
     el.closest('.item').classList.toggle('hid',!!r.oculto);
-    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
+    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} (desconto de ${r.descTipo==='val'?brl(descontoDe(r)):dec(num(r.descVal))+'%'})` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
     el.closest('.item').classList.toggle('semct',!!r.semContrato);
   }));
   const tl=sumRows(S.lic), tm=sumRows(S.men), d=deslocamento();
@@ -3014,7 +3025,8 @@ function buildPdf(){
     font('normal',8.5); const dl = doc.splitTextToSize(pdfSafe(r.desc), QX-M-22);
     const dias = mensal && r.isento ? Math.round(num(r.diasIsento)) : 0;
     const valIntegral = qtyNum(r.qty)===null ? num(r.price) : qtyNum(r.qty)*num(r.price);
-    const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado o valor integral da mensalidade: ${brl(valIntegral)}.` : '';
+    const dsc = descontoDe(r);
+    const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado o valor integral da mensalidade: ${brl(valIntegral)}.` : dsc>0 ? `Desconto de ${r.descTipo==='val'?brl(dsc):dec(num(r.descVal))+'%'}: de ${brl(valIntegral)} por ${brl(valIntegral-dsc)}.` : '';
     font('italic',7.8); const notaL = notaIs ? doc.splitTextToSize(notaIs, QX-M-22) : [];
     font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
     font('normal',8.5);
@@ -3033,6 +3045,12 @@ function buildPdf(){
       const w=doc.getTextWidth(p); color(C.text,'setDrawColor'); doc.setLineWidth(0.25);
       doc.line(R-w-0.3,y+3.8,R+0.3,y+3.8);
       font('bold',8.5); doc.text(dias>0?`Isento ${dias} dias`:'Isento',R,y+8.8,{align:'right'});
+    } else if(dsc>0){
+      const p = brl(num(r.price));
+      doc.text(p,R,y+5,{align:'right'});
+      const w=doc.getTextWidth(p); color(C.text,'setDrawColor'); doc.setLineWidth(0.25);
+      doc.line(R-w-0.3,y+3.8,R+0.3,y+3.8);
+      const q1 = qtyNum(r.qty); font('bold',8.5); doc.text(brl(q1>0 ? (valIntegral-dsc)/q1 : num(r.price)-dsc),R,y+8.8,{align:'right'});
     } else doc.text(brl(r.price),R,y+5,{align:'right'});
     y += h;
     if(idx<rows.length-1) sep();
