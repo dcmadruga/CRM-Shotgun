@@ -1,0 +1,15 @@
+// Regras da senha temporária (Usuários → Definir senha temporária).
+// Cole este bloco DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
+// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem.
+// Só um ADM ativo grava, lê ou apaga o pedido. O robô (GitHub Actions, scripts/contas/senhas-temporarias.mjs) usa a
+// chave de serviço, aplica a senha no Firebase Authentication e apaga o pedido.
+
+    function stAdm() {
+      let eu = get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+      return request.auth != null && eu.get('ativo', false) == true && (eu.get('papel', '') == 'adm' || 'adm' in eu.get('papeis', []));
+    }
+    match /senhasTemp/{uid} {
+      allow read, delete: if stAdm();
+      allow create, update: if stAdm() && request.resource.data.senha is string && request.resource.data.senha.size() >= 6
+        && request.resource.data.porUid == request.auth.uid;
+    }

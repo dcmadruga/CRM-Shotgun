@@ -74,6 +74,10 @@ export function firestore() {
       const j = await req('POST', `${base}:runQuery`, { structuredQuery: { from: [{ collectionId: colecao }], where: { fieldFilter: { field: { fieldPath: campo }, op: 'EQUAL', value: enc(valor) } } } });
       return (j || []).filter(r => r.document).map(r => ({ id: r.document.name.split('/').pop(), ...decFields(r.document.fields || {}) }));
     },
+    // apaga documentos (caminhos relativos, ex.: senhasTemp/uid)
+    async apagar(caminhos) {
+      for (let i = 0; i < caminhos.length; i += 400) await req('POST', `${base}:commit`, { writes: caminhos.slice(i, i + 400).map(c => ({ delete: nome(c) })) });
+    },
     // grava em lotes de até 400: cada item {caminho, dados, mesclar} (mesclar = só os campos enviados)
     async gravar(itens) {
       for (let i = 0; i < itens.length; i += 400) {
