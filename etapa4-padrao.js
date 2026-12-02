@@ -214,6 +214,14 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // 1.12.26: perguntas Sim / Não das bandeiras passam a ser obrigatórias (pedido do Diego: o Salvar parcial deixava a seção como
     // completa com "Integra PISTA", "AMPM"… sem resposta). Só as que aparecem contam (as de "Só com Sim em…" só quando abertas).
     // Uma vez só (marca perguntasBandReqV11226): se o ADM desmarcar Obrigatório e publicar, fica como ele deixou
+    // 1.12.36: a Shell ganha as regras reais (avisos do CsOnline e do Shell Select / Café, responsável, IBM da loja, rede nova).
+    // Troca o grupo só se ele ainda for o da v293 (só Integra ShellBox e Integra Shell Select/Café); se o ADM criou perguntas
+    // próprias, fica. Mesmas chaves das duas perguntas, então as respostas continuam. Uma vez só (marca perguntasShellV11236)
+    if (!cfg.perguntasShellV11236) {
+      const g = (cfg.perguntasBandeira || []).find(x => /shell|ra[ií]zen/i.test(x.bandeira || ''));
+      if (g && (g.campos || []).length && (g.campos || []).every(c => ['pbShellBox', 'pbShellSelect'].includes(c.k))) { g.campos = SHELL(); cfg.bandPergMudou = true; }
+      cfg.perguntasShellV11236 = true;
+    }
     if (!cfg.perguntasBandReqV11226) {
       (cfg.perguntasBandeira || []).forEach(g => (g.campos || []).forEach(c => { if ((c.tipo || 'simnao') === 'simnao') c.req = true; }));
       cfg.perguntasBandReqV11226 = true;
@@ -384,14 +392,27 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     { k: 'pbIpIndicarAcesso', label: 'Acesso do Indicar (a Ipiranga disponibiliza)', tipo: 'texto', req: false, ph: 'Acesso enviado pela Ipiranga', seSim: 'pbIpIndicar' },
     { k: 'pbIpNotaFluxo', label: 'Depois: o Suporte consulta os aceites (Postman). Com tudo ok, baixamos a carga de produtos (cerca de 24h) e ativamos as integrações na unidade de negócio.', tipo: 'nota' }
   ];
+  // Shell (1.12.36, regras passadas pelo Diego): ShellBox depende do aceite no portal CsOnline (só o posto acessa e solicita);
+  // Shell Select / Café pede o responsável por promoções e vínculo de produtos e o IBM da loja; prazo de 3 dias para a carga de
+  // produtos, maior quando é rede nova na Shell
+  const SHELL = () => [
+    { k: 'pbShellNotaBox', label: 'ShellBox: a ativação depende do aceite no portal CsOnline. Só o posto tem acesso ao portal e é ele quem solicita o aceite com o PDV Argo. O Suporte Argo não acessa esse portal.', tipo: 'nota' },
+    { k: 'pbShellBox', label: 'Integra ShellBox', tipo: 'simnao', req: true },
+    { k: 'pbShellCsOnline', label: 'Posto já solicitou o aceite do PDV Argo no CsOnline?', tipo: 'simnao', req: true, seSim: 'pbShellBox' },
+    { k: 'pbShellNotaCs', label: 'Sem o aceite no CsOnline a integração ShellBox não é ativada. Se o posto ainda não solicitou, oriente o posto a solicitar.', tipo: 'nota', seSim: 'pbShellBox' },
+    { k: 'pbShellNotaSelect', label: 'Shell Select / Café (conveniência): a ativação precisa do contato do responsável por promoções e vínculo de produtos e do IBM da loja. A Argo precisa de 3 dias para pedir a carga de produtos à Shell e baixar no cliente. Rede nova: a Shell precisa enviar a carga de produtos antes, e isso demora mais.', tipo: 'nota' },
+    { k: 'pbShellSelect', label: 'Integra Shell Select/Café', tipo: 'simnao', req: true },
+    { k: 'pbShellRespNome', label: 'Responsável por promoções e vínculo de produtos', tipo: 'texto', req: true, ph: 'Nome do responsável', seSim: 'pbShellSelect' },
+    { k: 'pbShellRespFone', label: 'Telefone / WhatsApp do responsável', tipo: 'telefone', req: true, seSim: 'pbShellSelect' },
+    { k: 'pbShellIbm', label: 'IBM da loja', tipo: 'texto', req: true, ph: 'Código IBM da loja', seSim: 'pbShellSelect' },
+    { k: 'pbShellRedeNova', label: 'É rede nova na Shell?', tipo: 'simnao', req: true, seSim: 'pbShellSelect' },
+    { k: 'pbShellNotaRede', label: 'Rede nova: a Shell precisa enviar a carga de produtos antes. Combine com o cliente um prazo maior que os 3 dias de costume.', tipo: 'nota', seSim: 'pbShellRedeNova' }
+  ];
   window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: [
     { k: 'pbBrMania', label: 'Integra BrMania', tipo: 'simnao', req: true },
     { k: 'pbBrPremmia', label: 'Integra Premmia', tipo: 'simnao', req: true },
     { k: 'pbBrLubrax', label: 'Integra Lubrax+', tipo: 'simnao', req: true }
-  ] }, { bandeira: 'Shell', campos: [
-    { k: 'pbShellBox', label: 'Integra ShellBox', tipo: 'simnao', req: true },
-    { k: 'pbShellSelect', label: 'Integra Shell Select/Café', tipo: 'simnao', req: true }
-  ] }, { bandeira: 'Rodoil', campos: [
+  ] }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: [
     { k: 'pbRodoilTriShop', label: 'Integra TriShop', tipo: 'simnao', req: true },
     { k: 'pbRodoilPro', label: 'Integra RodoilPró', tipo: 'simnao', req: true }
   ] }, { bandeira: 'Charrua', campos: [
@@ -407,4 +428,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasCharruaV296 = true;
   window.ETAPA4_PADRAO.perguntasPetronasV296 = true;
   window.ETAPA4_PADRAO.perguntasBandReqV11226 = true;
+  window.ETAPA4_PADRAO.perguntasShellV11236 = true;
 })();
