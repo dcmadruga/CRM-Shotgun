@@ -247,6 +247,29 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
       }
       cfg.app99V11241 = true;
     }
+    // 1.12.42: APP de terceiros com o Baratão: quando a opção do Baratão está escolhida, aparecem o aviso, o responsável no posto
+    // (custos de ativação) com telefone e o Acesso à base do cliente (informado pelo vendedor, para vincular a pista e ativar as
+    // formas de pagamento), todos obrigatórios. Opção achada pelo nome (Baratão). Uma vez só (marca appBarataoV11242)
+    if (!cfg.appBarataoV11242) {
+      const ehApp = c => ['opcoes', 'multicond'].includes(c.tipo) && (/app/i.test(c.label || '') && /terceir/i.test(c.label || ''));
+      const s = cfg.secoes.find(x => x.id === 'appTerceiros' && (x.campos || []).some(ehApp)) || cfg.secoes.find(x => (x.campos || []).some(ehApp));
+      const cs = s && s.campos, c = cs && cs.find(ehApp);
+      const op = c && String(c.opcoes || '').split(/[,;\n]/).map(x => x.trim()).find(x => /barat[aã]o/i.test(x));
+      if (op && !cs.some(x => /barat[aã]o/i.test(x.label || '') && x !== c)) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(y => y.k)));
+        const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+        const se = [c.k, op];
+        // depois dos campos do App 99 (se houver), para cada app ficar com os seus juntos
+        let i = cs.indexOf(c) + 1; while (i < cs.length && cs[i].seOpcao && cs[i].seOpcao[0] === c.k) i++;
+        cs.splice(i, 0,
+          { k: nova('appBarataoNota'), label: 'Baratão: a ativação precisa do contato do responsável no posto, para informar os custos de ativação, e do acesso à base do cliente, para vincular a pista e ativar as formas de pagamento.', tipo: 'nota', show: true, seOpcao: se },
+          { k: nova('appBarataoRespNome'), label: 'Responsável no posto (custos de ativação do Baratão)', tipo: 'texto', req: true, show: true, ph: 'Nome do responsável', seOpcao: se },
+          { k: nova('appBarataoRespFone'), label: 'Telefone / WhatsApp do responsável', tipo: 'telefone', req: true, show: true, seOpcao: se },
+          { k: nova('appBarataoAcesso'), label: 'Acesso à base do cliente', tipo: 'texto', req: true, show: true, ph: 'Dados de acesso para vincular a pista e ativar as formas de pagamento', seOpcao: se });
+        cfg.app99Mudou = true;
+      }
+      cfg.appBarataoV11242 = true;
+    }
     if (!cfg.perguntasCharruaV11240) {
       const g = (cfg.perguntasBandeira || []).find(x => /charrua/i.test(x.bandeira || ''));
       if (g && (g.campos || []).length && g.campos.every(c => c.k === 'pbCharrua')) { g.campos = CHARRUA(); cfg.bandPergMudou = true; }
