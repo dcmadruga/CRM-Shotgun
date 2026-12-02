@@ -403,15 +403,32 @@
   const ehPfx = n => /\.(pfx|p12)$/i.test(n || '');
   // CNPJ do certificado x CNPJ da filial: igual = ok; mesma empresa (raiz de 8 dígitos) = aviso; outra empresa = erro (bloqueia o salvar final)
   function cnpjCert(k, r, st, ccn) {
-    st.cnpjRes = null; if (!ccn) return; ccn.textContent = ''; ccn.className = 'cst ccnpj';
+    st.cnpjRes = null; const ui = (cls, txt) => { if (ccn) { ccn.className = 'cst ccnpj' + (cls ? ' ' + cls : ''); ccn.textContent = txt; } }; ui('', '');
     if (!r || !r.ok || !C || !C.pre) return;
     const cc = (String(r.cn || '').match(/(\d{14})/) || [])[1]; if (!cc) return;
     const m = String(k).match(/^f(\d+)__/), fil = m ? C.pre.filiais[+m[1]] : C.pre.filiais[0], cf = dig((fil && fil.cnpj) || C.p.cnpj || ''), cod = (fil && fil.cod) || 'cliente';
-    if (cf.length !== 14) { ccn.className = 'cst ccnpj venc'; ccn.textContent = '⚠ Informe o CNPJ da ' + cod + ' para conferir com o certificado (' + fmtCnpj(cc) + ').'; return; }
-    if (cc === cf) { st.cnpjRes = 'ok'; ccn.className = 'cst ccnpj ok'; ccn.textContent = '✓ CNPJ do certificado confere com a ' + cod + ' (' + fmtCnpj(cc) + ')'; return; }
-    if (cc.slice(0, 8) === cf.slice(0, 8)) { st.cnpjRes = 'base'; ccn.className = 'cst ccnpj alerta'; ccn.textContent = '✗ O CNPJ do certificado (' + fmtCnpj(cc) + ') não é o da ' + cod + ' (' + fmtCnpj(cf) + '). É de outra unidade da mesma empresa.'; return; }
-    st.cnpjRes = 'dif'; ccn.className = 'cst ccnpj alerta'; ccn.textContent = '✗ O CNPJ do certificado (' + fmtCnpj(cc) + ') não corresponde ao CNPJ da ' + cod + ' (' + fmtCnpj(cf) + ').';
+    if (cf.length !== 14) { ui('venc', '⚠ Informe o CNPJ da ' + cod + ' para conferir com o certificado (' + fmtCnpj(cc) + ').'); return; }
+    if (cc === cf) { st.cnpjRes = 'ok'; ui('ok', '✓ CNPJ do certificado confere com a ' + cod + ' (' + fmtCnpj(cc) + ')'); return; }
+    if (cc.slice(0, 8) === cf.slice(0, 8)) { st.cnpjRes = 'base'; ui('alerta', '✗ O CNPJ do certificado (' + fmtCnpj(cc) + ') não é o da ' + cod + ' (' + fmtCnpj(cf) + '). É de outra unidade da mesma empresa.'); return; }
+    st.cnpjRes = 'dif'; st.cnpjTxt = 'O CNPJ do certificado (' + fmtCnpj(cc) + ') não é o da ' + cod + ' (' + fmtCnpj(cf) + ').'; ui('alerta', '✗ O CNPJ do certificado (' + fmtCnpj(cc) + ') não corresponde ao CNPJ da ' + cod + ' (' + fmtCnpj(cf) + ').');
   }
+  // Certificado do campo: o novo escolhido agora ou, sem ele, o que já está salvo (inclusive o que veio do Pré-Contrato)
+  const pfxDoCampo = st => (st && (st.novos.find(f => ehPfx(f.name)) || st.salvos.find(a => ehPfx(a.nome)))) || null;
+  // Confere o certificado do campo com a senha digitada: { ok: true/false/null, cn, ate, venc }
+  // ok null = sem certificado ou senha, ou não deu para conferir agora (sem rede). Guarda o resultado por arquivo + senha.
+  function checarCert(st) {
+    const arq = pfxDoCampo(st), senha = String((st && st.senha) || '');
+    if (!arq || !senha) return Promise.resolve({ ok: null });
+    const id = arq.id || arq;
+    if (st._ck && st._ck.id === id && st._ck.senha === senha) return st._ck.prom;
+    const prom = (async () => { try {
+      const f = arq instanceof Blob ? arq : (arq.id ? ((await miniSalva(arq.id, arq.orig || arq.nome)) || {}).blob : null); if (!f) return { ok: null };
+      const r = await conferirPfx(f, senha); return { ...r, venc: !!(r.ok && r.ate && r.ate < new Date()) };
+    } catch (e) { return { ok: null }; } })();
+    st._ck = { id, senha, prom }; prom.then(r => { if (r.ok === null && st._ck && st._ck.prom === prom) st._ck = null; }); // falha não fica guardada
+    return prom;
+  }
+  function aplicarCert(k, st, r, ccn) { st.pfxOk = r.ok; st.pfxVenc = !!r.venc; st.pfxAte = r.ate || null; cnpjCert(k, r, st, ccn); }
   // Tipo de imagem pelo tipo gravado ou, se ele vier vazio/genérico, pela extensão do nome (como o logo do card)
   const tipoImg = (tipo, nome) => { if (/^image\//.test(tipo || '') || /pdf/i.test(tipo || '')) return tipo; const ext = ((String(nome || '').match(/\.(\w+)$/) || [])[1] || '').toLowerCase(); return ext === 'pdf' ? 'application/pdf' : /^jpe?g|jfif$/.test(ext) ? 'image/jpeg' : ext === 'svg' ? 'image/svg+xml' : ext ? 'image/' + ext : 'image/png'; };
   // Miniatura recortada: tira as bordas brancas ou transparentes (como o logo do card), para o desenho ocupar o quadro
@@ -465,8 +482,9 @@
     box.querySelectorAll('img[data-mininovo]').forEach(im => { const f = st.novos[+im.dataset.mininovo]; if (!f) return; const b = /^image\//.test(f.type) ? f : new Blob([f], { type: tipoImg(f.type, f.name) }), u = URL.createObjectURL(b); im.onclick = () => window.open(u, '_blank'); if (!im.dataset.pdf) { recortarMini(u).then(m => { im.src = m; }); return; } miniPdf(f, f).then(m => { if (m) im.src = m; else icone(im); }); });
     box.querySelectorAll('img[data-miniid]').forEach(im => { const id = im.dataset.miniid; if (!id) { icone(im); return; } const a = st.salvos.find(x => x.id === id) || {}; miniSalva(id, a.orig || a.nome).then(async r => { if (!r) { icone(im); return; } im.onclick = () => window.open(r.abrir, '_blank'); if (!im.dataset.pdf) { im.src = await recortarMini(r.img); return; } const m = await miniPdf(id, r.blob); if (m) im.src = m; else icone(im); }); });
     const temPfx = st.salvos.some(a => ehPfx(a.nome)) || st.novos.some(f => ehPfx(f.name)), l = box.querySelector('.ptpfx'); l.hidden = !temPfx;
-    const novoPfx = st.novos.find(f => ehPfx(f.name)), inp = l.querySelector('input'), cst = l.querySelector('.cst:not(.ccnpj)'), ccn = l.querySelector('.ccnpj');
-    const conf = async () => { if (!novoPfx || !inp.value) { cst.textContent = novoPfx && !inp.value ? 'Informe a senha deste certificado.' : ''; cst.className = 'cst'; st.pfxOk = null; st.cnpjRes = null; if (ccn) { ccn.textContent = ''; ccn.className = 'cst ccnpj'; } return; } cst.textContent = 'Conferindo…'; cst.className = 'cst'; const v = inp.value; let r; try { r = await conferirPfx(novoPfx, v); } catch (e) { r = { ok: null }; } if (inp.value !== v) return; st.pfxOk = r.ok; cnpjCert(k, r, st, ccn); const venc = r.ok && r.ate && r.ate < new Date(); cst.className = 'cst' + (venc ? ' venc' : r.ok ? ' ok' : r.ok === false ? ' bad' : ''); cst.textContent = r.ok ? (venc ? '⚠ Senha confere, mas o certificado está VENCIDO desde ' + r.ate.toLocaleDateString('pt-BR') + (r.cn ? ' · ' + r.cn : '') : '✓ Senha confere' + (r.cn ? ' · ' + r.cn : '') + (r.ate ? ' · válido até ' + r.ate.toLocaleDateString('pt-BR') : '')) : r.ok === false ? '✗ A senha não confere com este certificado.' : 'Não foi possível conferir agora.'; };
+    // Confere o certificado novo e também o já salvo (antes só o novo era conferido, e um salvo inválido passava)
+    const arqPfx = pfxDoCampo(st), inp = l.querySelector('input'), cst = l.querySelector('.cst:not(.ccnpj)'), ccn = l.querySelector('.ccnpj');
+    const conf = async () => { if (!arqPfx || !inp.value) { cst.textContent = arqPfx && !inp.value ? 'Informe a senha deste certificado.' : ''; cst.className = 'cst'; aplicarCert(k, st, { ok: null }, ccn); return; } cst.textContent = 'Conferindo…'; cst.className = 'cst'; const v = inp.value; const r = await checarCert(st); if (inp.value !== v) return; aplicarCert(k, st, r, ccn); const venc = r.venc; cst.className = 'cst' + (venc ? ' venc' : r.ok ? ' ok' : r.ok === false ? ' bad' : ''); cst.textContent = r.ok ? (venc ? '⚠ Senha confere, mas o certificado está VENCIDO desde ' + r.ate.toLocaleDateString('pt-BR') + (r.cn ? ' · ' + r.cn : '') : '✓ Senha confere' + (r.cn ? ' · ' + r.cn : '') + (r.ate ? ' · válido até ' + r.ate.toLocaleDateString('pt-BR') : '')) : r.ok === false ? '✗ A senha não confere com este certificado.' : 'Não foi possível conferir agora.'; };
     inp.oninput = () => { st.senha = inp.value; clearTimeout(inp._t); inp._t = setTimeout(conf, 350); };
     conf();
   }
@@ -1656,7 +1674,9 @@
         Object.assign(valores, r.valores); Object.assign(campos, r.legiveis);
         if (j != null) Object.entries(r.legiveis).forEach(([k, x]) => { dadosFil[j][k.replace(cod + ' - ', '')] = x; });
         // anexos novos com o nome padrão
-        s.campos.forEach(c => { if (c.tipo !== 'anexo') return; const key = pref + c.k, st = C.anx[key]; if (!st) return; const senha = String(st.senha || '').trim(); st.salvos = st.salvos.map(a => ({ ...a, orig: a.orig || a.nome, nome: nomePadrao(a.orig || a.nome, senha, filCtx(j)) })); valores[key] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: (cod ? cod + ' - ' : '') + c.label, nome: nomePadrao(f.name, senha, filCtx(j)) })); if (st.novos.some(f => ehPfx(f.name)) && st.pfxOk === false) faltas.push(['p' + i, 'senha do certificado não confere']); if (st.novos.some(f => ehPfx(f.name)) && st.cnpjRes === 'dif') faltas.push(['p' + i, 'CNPJ do certificado diferente da ' + (cod || 'filial')]); });
+        s.campos.forEach(c => { if (c.tipo !== 'anexo') return; const key = pref + c.k, st = C.anx[key]; if (!st) return; const senha = String(st.senha || '').trim(); st.salvos = st.salvos.map(a => ({ ...a, orig: a.orig || a.nome, nome: nomePadrao(a.orig || a.nome, senha, filCtx(j)) })); valores[key] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: (cod ? cod + ' - ' : '') + c.label, nome: nomePadrao(f.name, senha, filCtx(j)) })); const de = cod ? ' (' + cod + ')' : '';
+          // Certificado (novo ou já salvo) inválido: bloqueia o salvar final e o parcial, e a seção não conta como salva
+          if (pfxDoCampo(st)) { if (!String(st.senha || '').trim()) faltas.push(['p' + i, 'senha do certificado', 'Informe a senha do certificado digital' + de + '.', j]); else if (st.pfxOk === false) faltas.push(['p' + i, 'senha do certificado não confere', 'A senha não confere com o certificado digital' + de + '.', j]); else if (st.pfxVenc) faltas.push(['p' + i, 'certificado vencido', 'O certificado digital' + de + ' está vencido' + (st.pfxAte ? ' desde ' + st.pfxAte.toLocaleDateString('pt-BR') : '') + '. Envie um certificado válido.', j]); if (st.pfxOk && st.cnpjRes === 'dif') faltas.push(['p' + i, 'CNPJ do certificado diferente da ' + (cod || 'filial'), (st.cnpjTxt || 'O CNPJ do certificado não é o do cliente.') + ' Envie o certificado do cliente.', j]); } });
       });
     });
     if (faltaP) faltas.push([abaP.aba, 'campos obrigatórios em ' + ps[+abaP.aba.slice(1)].titulo]);
@@ -1697,13 +1717,22 @@
     if (!C || !C.p) return;
     if (soLeitura()) { msg('Somente leitura: o Pré TASK já foi lançado no TASK. Só a equipe do TASK ou um ADM altera os dados.'); return; }
     const bt = document.getElementById(parcial ? 'ptParcial' : 'ptSalvar');
+    // Confere de novo todos os certificados antes de validar (a conferência da tela pode ainda estar em andamento)
+    const comCert = Object.entries(C.anx || {}).filter(([, st]) => pfxDoCampo(st));
+    if (comCert.length) { msg('Conferindo o certificado digital…'); await Promise.all(comCert.map(async ([k, st]) => aplicarCert(k, st, await checarCert(st), null))); msg(''); }
     const vres = validar(!parcial), { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP } = vres;
+    // Certificado inválido (senha errada, vencido ou de outro CNPJ) não salva, nem parcial
+    const certErr = faltas.filter(x => x[2]);
+    if (certErr.length) {
+      const [aba] = certErr[0]; mostrar(aba);
+      if (certErr[0][3] != null) document.querySelector(`#ptCorpo [data-ptp="${aba}"] [data-ptfi="${certErr[0][3]}"]`)?.click();
+      msg('Não foi salvo: ' + [...new Set(certErr.map(x => x[2]))].join(' ') + ' Corrija ou remova o certificado para salvar.'); return;
+    }
     if (!parcial && faltas.length) {
       const [aba] = faltas[0]; mostrar(aba); validar(true); // marca de novo (abrir o Pré-Contrato pode redesenhar a tela)
       if (abaP && aba === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${aba}"] [data-ptfi="${abaP.fi}"]`)?.click();
       msg(faltaTxt(faltas) + ' Para guardar assim mesmo, use "Salvar parcial".'); irParaFalta(faltas[0][1]); return;
     }
-    if (parcial && faltas.some(x => /senha do certificado/.test(x[1]))) { msg('A senha do certificado não confere. Corrija ou remova o certificado para salvar.'); return; }
     // Cadastro direto: o salvar parcial já cria o card no TASK, então exige o mínimo para identificar o cliente:
     // Tipo de Base e, conforme o tipo, Nome do Posto + CNPJ da unidade (Simples) ou Nome da Central + CNPJ de cada filial (Central)
     if (parcial && C.direto) {
