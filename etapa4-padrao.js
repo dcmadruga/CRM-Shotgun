@@ -272,6 +272,18 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     }
     // 1.12.43: Petronas igual à Charrua (aviso, "Petronas já enviou as credenciais?" e aviso com Não). Troca o grupo só se ele ainda
     // tiver só a pergunta padrão; mesma chave. Uma vez só (marca perguntasPetronasV11243)
+    // 1.12.44: TriShop com as credenciais passando pelo posto: textos novos e o campo Credenciais da TriShop. Só no grupo que ainda
+    // tem as perguntas da 1.12.39 (pbRodoilTriCred); mesmas chaves. Uma vez só (marca perguntasTriShopV11244)
+    if (!cfg.perguntasTriShopV11244) {
+      const g = (cfg.perguntasBandeira || []).find(x => /rodoil/i.test(x.bandeira || '')), cs = g && g.campos;
+      if (cs && cs.some(c => c.k === 'pbRodoilTriCred') && !cs.some(c => c.k === 'pbRodoilTriCredenciais')) {
+        const P = RODOIL(), de = k => P.find(c => c.k === k);
+        ['pbRodoilNotaTri', 'pbRodoilTriCred', 'pbRodoilNotaTriPend'].forEach(k => { const c = cs.find(x => x.k === k); if (c) c.label = de(k).label; });
+        cs.splice(cs.findIndex(c => c.k === 'pbRodoilTriCred') + 1, 0, { ...de('pbRodoilTriCredenciais') });
+        cfg.bandPergMudou = true;
+      }
+      cfg.perguntasTriShopV11244 = true;
+    }
     if (!cfg.perguntasPetronasV11243) {
       const g = (cfg.perguntasBandeira || []).find(x => /petronas/i.test(x.bandeira || ''));
       if (g && (g.campos || []).length && g.campos.every(c => c.k === 'pbPetronas')) { g.campos = PETRONAS(); cfg.bandPergMudou = true; }
@@ -517,11 +529,13 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   ];
   // Rodoil (1.12.39, regra passada pelo Diego): a própria TriShop encaminha a solicitação e as credenciais para a ativação.
   // RodoilPró ainda sem regra (só a pergunta)
+  // 1.12.44: as credenciais passam pelo posto (a TriShop envia ao posto, que repassa à Argo); campo para colar as credenciais
   const RODOIL = () => [
-    { k: 'pbRodoilNotaTri', label: 'TriShop: a solicitação e as credenciais para a ativação vêm da própria equipe TriShop. A Argo ativa quando recebe.', tipo: 'nota' },
+    { k: 'pbRodoilNotaTri', label: 'TriShop: a própria TriShop envia a solicitação e as credenciais para a ativação ao posto, e o posto repassa à Argo.', tipo: 'nota' },
     { k: 'pbRodoilTriShop', label: 'Integra TriShop', tipo: 'simnao', req: true },
-    { k: 'pbRodoilTriCred', label: 'TriShop já enviou a solicitação e as credenciais?', tipo: 'simnao', req: true, seSim: 'pbRodoilTriShop' },
-    { k: 'pbRodoilNotaTriPend', label: 'Aguardando a TriShop. Oriente o posto a pedir à TriShop que envie a solicitação e as credenciais para a Argo.', tipo: 'nota', seNao: 'pbRodoilTriCred' },
+    { k: 'pbRodoilTriCred', label: 'Posto já recebeu a solicitação e as credenciais da TriShop?', tipo: 'simnao', req: true, seSim: 'pbRodoilTriShop' },
+    { k: 'pbRodoilTriCredenciais', label: 'Credenciais da TriShop', tipo: 'textolongo', req: false, ph: 'Cole aqui as credenciais que a TriShop enviou ao posto', seSim: 'pbRodoilTriShop' },
+    { k: 'pbRodoilNotaTriPend', label: 'Aguardando a TriShop. Oriente o posto a pedir à TriShop a solicitação e as credenciais e a repassá-las à Argo.', tipo: 'nota', seNao: 'pbRodoilTriCred' },
     { k: 'pbRodoilPro', label: 'Integra RodoilPró', tipo: 'simnao', req: true }
   ];
   // Charrua (1.12.40, regra passada pelo Diego): depende do parceiro, a própria Charrua envia as credenciais; no PDV fica em Voucher
@@ -554,4 +568,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasRodoilV11239 = true;
   window.ETAPA4_PADRAO.perguntasCharruaV11240 = true;
   window.ETAPA4_PADRAO.perguntasPetronasV11243 = true;
+  window.ETAPA4_PADRAO.perguntasTriShopV11244 = true;
 })();
