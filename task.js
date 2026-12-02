@@ -423,13 +423,15 @@ function fotoHtml(t, m, p, s, st, pode) {
   if (!exigeFoto(p) && !(s && s.foto && s.foto.aid)) return '';
   const f = s && s.foto && s.foto.aid ? s.foto : null, pede = pedeFoto && pedeFoto.id === t.id && pedeFoto.mid === m.id && pedeFoto.pid === p.id;
   const ins = (rot, cap, prim) => `<label class="mdfotobt${prim ? ' primary' : ''}">${ICO_CAM}<span>${rot}</span><input type="file" accept="image/*"${cap ? ' capture="environment"' : ''} data-fotoin="${esc(p.id)}"${pede ? ' data-fotofim="' + (pedeFoto.alvo === 'fr' ? 'fr' : '1') + '"' : ''} hidden></label>`;
-  if (f) return `<div class="mdfotook"><button type="button" class="mdfoto" data-fotover="${esc(f.aid)}" data-fotoleg="${esc(p.t + ' · foto de ' + (f.por || '') + ' em ' + fmtQ(f.em))}" aria-label="Ver foto de ${esc(p.t)}"><img data-fotoaid="${esc(f.aid)}" alt=""></button><div><b>Foto anexada</b><small>${esc([f.por, fmtQ(f.em)].filter(Boolean).join(' · '))}</small>${pode ? ins('Trocar foto', false, false) : ''}</div></div>`;
+  if (f) return `<div class="mdfotook"><button type="button" class="mdfoto" data-fotover="${esc(f.aid)}" data-fotoleg="${esc(p.t + ' · foto de ' + (f.por || '') + ' em ' + fmtQ(f.em))}" aria-label="Ver foto de ${esc(p.t)}"><img data-fotoaid="${esc(f.aid)}" alt=""></button><div><b>Foto anexada</b><small>${esc([f.por, fmtQ(f.em)].filter(Boolean).join(' · '))}</small>${pode ? ins('Trocar foto', false, false) : ''}${pode ? (st === 'fi' && exigeFoto(p) ? '' : `<button type="button" class="mdfotobt mdfotodel" data-fotodel="${esc(p.id)}" title="Excluir esta foto">${ICO_LIXO}<span>Excluir foto</span></button>`) : ''}</div></div>`;
   if (st === 'fi') return '';
   if (!pode) return '<div class="mdlkdica">Exige foto para finalizar.</div>';
   // 1.12.56: "Colar print" usa a imagem da área de transferência (print de tela, imagem copiada). Com o pedido de foto aberto, Ctrl+V também cola
   const colar = `<button type="button" class="mdfotobt" data-fotocolar="${esc(p.id)}"${pede ? ' data-fotofim="' + (pedeFoto.alvo === 'fr' ? 'fr' : '1') + '"' : ''} title="Cola a imagem copiada (print de tela). Também dá para usar Ctrl+V">${ICO_COLAR}<span>${pede ? (pedeFoto.alvo === 'fr' ? 'Colar print e continuar' : 'Colar print e finalizar') : 'Colar print'}</span></button>`;
   return `<div class="mdfotopede${pede ? ' ativo' : ''}"><span>${pede ? (pedeFoto.alvo === 'fr' ? 'Anexe a foto. Depois escreva a ressalva.' : 'Anexe a foto para finalizar este processo.') + ' <small class="mdcolardica">Ou cole um print com Ctrl+V.</small>' : 'Exige foto para finalizar.'}</span>${ins(pede ? (pedeFoto.alvo === 'fr' ? 'Tirar foto e continuar' : 'Tirar foto e finalizar') : 'Tirar foto', true, pede)}${ins(pede ? (pedeFoto.alvo === 'fr' ? 'Enviar arquivo e continuar' : 'Enviar arquivo e finalizar') : 'Enviar arquivo', false, false)}${colar}${pede ? '<button type="button" data-fotocanc="1">Cancelar</button>' : ''}</div>`;
 }
+// 1.12.64: excluir a foto do processo. Processo finalizado que exige foto não deixa excluir (só trocar)
+const ICO_LIXO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
 const ICO_COLAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>';
 // Imagem da área de transferência vira arquivo com nome (o envio reduz e grava como JPG)
 const arqDoPrint = (blob, tipo) => new File([blob], 'print-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ((tipo || 'image/png').split('/')[1] || 'png'), { type: tipo || 'image/png' });
@@ -1052,6 +1054,20 @@ function ligar() {
     await salvarChecklists(id, cl => { const it = cl[ci].itens[+ii]; it.ok = ok; it.por = ok ? (perfil.nome || perfil.email) : ''; it.em = ok ? Date.now() : null; });
   });
   // Foto do processo: câmera (celular) ou arquivo
+  // Excluir foto do processo (dois toques): tira do processo, anota no diário e apaga o arquivo
+  $('tkDlgBody').addEventListener('click', async e => {
+    const b = e.target.closest('[data-fotodel]'); if (!b || !$('tkMods')) return;
+    const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = b.dataset.fotodel, t = tasks.find(x => x.id === id), m = (MODS.secoes || []).find(x => x.id === mid), p = m && (m.processos || []).find(x => x.id === pid);
+    if (!t || !p) return;
+    if (!podeEditar(t, m)) { dmsg('Só o setor responsável altera este módulo, depois de liberado.'); return; }
+    const s0 = procDe(t, mid, pid), f = s0 && s0.foto; if (!f || !f.aid) return;
+    if (s0.st === 'fi' && exigeFoto(p)) { dmsg('Este processo exige foto e já foi finalizado: use Trocar foto.'); return; }
+    if (!confirmar(b.querySelector('span') || b, 'fotodel' + id + pid, 'Confirmar exclusão')) return;
+    const ok = await salvarMods(id, mods => { const x = ((mods[mid] || {}).proc || {})[pid]; if (x) delete x.foto; }, mid, `excluiu a foto de "${p.t}".`);
+    if (!ok) return;
+    dmsg('Foto excluída.'); delete fotoCache[f.aid];
+    try { const ps = await F.getDocs(F.collection(db, 'tasks', id, 'anexos', f.aid, 'partes')); await Promise.all(ps.docs.map(d => F.deleteDoc(d.ref))); await F.deleteDoc(F.doc(db, 'tasks', id, 'anexos', f.aid)); } catch (er) {}
+  });
   // Colar print: botão (lê a área de transferência) e Ctrl+V com o pedido de foto aberto
   $('tkDlgBody').addEventListener('click', async e => {
     const b = e.target.closest('[data-fotocolar]'); if (!b || !$('tkMods')) return;
