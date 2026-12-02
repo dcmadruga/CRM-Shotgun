@@ -478,9 +478,12 @@ function gerarProposta(l) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// 1.12.48: abre direto a proposta no quadro de Propostas, já no passo em aberto (o mesmo caminho do sino de notificações).
+// Sem o quadro novo (index.html antigo), cai na busca pelo número como antes
 function verProposta(p) {
   if (dlg().open) dlg().close();
-  if (window.shotgunAbrirPropostas) window.shotgunAbrirPropostas(); else $('tabList').click();
+  if (window.shotgunAbrirPropostas) { window.dispatchEvent(new CustomEvent('shotgun-abrir-proposta', { detail: { id: p.id } })); return; }
+  $('tabList').click();
   const b = $('pBusca'); if (b) { b.value = p.numero || p.cliente || ''; b.dispatchEvent(new Event('input', { bubbles: true })); }
 }
 
