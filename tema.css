@@ -268,6 +268,8 @@ header.top .versao { align-self: center; }
   .tabs .tabuser .tabufs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
   .tabs .tabuser .tabuf { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 3px; border: 1px solid var(--ink-line); border-radius: 999px; font-size: 11px; font-weight: 600; }
   .tabs .tabuser .tabuf img { height: 12px; width: auto; max-width: 20px; border-radius: 2px; }
+  .tabs .tabuser .tabuf.tabset { padding: 2px 8px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs .tabuser .tabsets { margin-top: 6px; }
   /* Recolhido: só os ícones */
   body.sb-mini .tabs .lbl, body.sb-mini .tabs .chev, body.sb-mini .tabs .tabuser, body.sb-mini .sbtopo .sbfull { display: none; }
   body.sb-mini .sbtopo { flex-direction: column; padding: 14px 8px; gap: 10px; }
@@ -291,6 +293,7 @@ header.top .versao { align-self: center; }
   .tabs .tabuser:has(.tabufs) { display: inline-flex; align-items: center; gap: 6px; }
   .tabs .tabuser .tabnome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tabs .tabuser .tabufs { order: -1; display: inline-flex; flex: none; gap: 3px; }
+  .tabs .tabuser .tabsets { display: none; } /* celular: os setores do TASK só no menu lateral do computador */
   .tabs .tabuser .tabuf { font-size: 0; display: inline-flex; }
   .tabs .tabuser .tabuf img { height: 12px; width: auto; max-width: 18px; border-radius: 2px; }
   .tabs .wrap { gap: 2px; }

@@ -310,7 +310,16 @@ async function iniciar() {
       d.innerHTML = es.map(uf => `<span class="tabuf"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('');
       tu.append(d);
     }
+    // 1.12.55: setores do TASK da pessoa (Usuários → Setor no TASK), com o nome do módulo publicado. ADM não vê
+    const st = !fb.admin && Array.isArray(perfil.setores) ? perfil.setores : [];
+    if (st.length) {
+      const secs = ((window.TK_MODS || window.MODULOS_PADRAO || {}).secoes || []), nomes = st.map(id => (secs.find(m => m.id === id) || {}).titulo || id);
+      const d = document.createElement('span'); d.className = 'tabufs tabsets'; d.title = 'Setores no TASK: ' + nomes.join(', ');
+      d.innerHTML = nomes.map(n => `<span class="tabuf tabset">${esc(n)}</span>`).join('');
+      tu.append(d);
+    }
   }
+  window.addEventListener('tk-modulos', () => { if (perfil && !fb.admin && Array.isArray(perfil.setores) && perfil.setores.length) mostrarUsuario(); });
   A.onAuthStateChanged(auth, async user => {
     perfil = null; fb.admin = false; fb.task = false; fb.temTask = false; fb.gerente = false; fb.revenda = null; body.classList.remove('is-admin', 'is-task', 'tem-task', 'is-gerente'); window.dispatchEvent(new Event('argo-sair'));
     if (!user) { sbox.hidden = true; trocaOk = null; fbox.hidden = true; fotoOk = null; cadCtx = null; pararCam(); }
