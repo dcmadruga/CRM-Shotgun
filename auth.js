@@ -936,6 +936,9 @@ async function iniciar() {
   const feitosDe = p => [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, !!p.e4Em];
   const passoAtual = p => { const i = feitosDe(p).indexOf(false); return i < 0 ? 4 : i; };
   const passoSel = {};
+  // 1.12.50: passo em aberto da última vez que o card foi desenhado. Se a proposta avança (ex.: dados do Pré-Contrato chegam depois de
+  // Preencher pelo vendedor) e a tela estava no passo que acabou de ser concluído, passa sozinha para o próximo (ex.: Contrato)
+  const atualVisto = {};
   function passosHtml(p, sel) {
     const f = feitosDe(p), cur = passoAtual(p);
     return `<div class="jsteps" role="group" aria-label="Passos da proposta">${PASSOS.map((t, i) => `<button type="button" class="jst ${f[i] ? 'done' : i === cur ? 'cur' : 'lock'}" data-a="passo" data-i="${i}" aria-current="${i === sel ? 'step' : 'false'}" title="${t}${f[i] ? ': concluído' : i === cur ? ': próximo passo' : ': ainda bloqueado'}"><span class="bar"></span><span class="lbl"><span class="dot">${f[i] ? '✓' : i + 1}</span><em>${t}</em></span></button>`).join('')}</div>`;
@@ -1032,7 +1035,13 @@ async function iniciar() {
       // contrato a gerar: já busca o endereço da sede pelo CNPJ, para o botão Gerar responder na hora
       if (p.e2Em && !p.ctAceitoEm && dig(p.cnpj).length === 14) setTimeout(() => { try { sedeCnpj(dig(p.cnpj)); } catch (_) {} }, 0);
       const st = statusDe(p), ok = p.status === 'aprovada', pend = ehPend(p);
-      const sel = passoSel[p.id] != null ? passoSel[p.id] : passoAtual(p), oc = i => i === sel ? '' : ' hidden';
+      const at = passoAtual(p);
+      if (atualVisto[p.id] != null && at > atualVisto[p.id] && passoSel[p.id] === atualVisto[p.id]) {
+        passoSel[p.id] = null;
+        if (p.id === foco) setTimeout(() => pMsg(`${PASSOS[at - 1]} concluído. Próximo passo: ${PASSOS[at]}.`), 0);
+      }
+      atualVisto[p.id] = at;
+      const sel = passoSel[p.id] != null ? passoSel[p.id] : at, oc = i => i === sel ? '' : ' hidden';
       return `<div class="pcard" data-id="${esc(p.id)}">
         <div class="top"><div><b>${esc(p.cliente)}</b><div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
