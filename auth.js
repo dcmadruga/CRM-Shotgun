@@ -1108,12 +1108,15 @@ async function iniciar() {
         return `<label>${lab}<select data-k="${esc(c.k)}"${c.req ? ' required' : ''}><option value="">Escolha</option>${ops.map(o => `<option${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>${blocos}`;
       }
       if (c.tipo === 'anexo') return `<div class="full e4anexo" data-anx="${esc(c.k)}"><span class="e4anxlab">${esc(c.label)}${c.req ? ' <b style="color:var(--danger)">*</b>' : ''}</span><label class="e4anxbt">📎 Escolher arquivos<input type="file" multiple data-anxin="${esc(c.k)}" hidden></label><div class="e4anxlista"></div><label class="e4pfx" hidden><span>Senha do certificado (.pfx)</span>${(window.olhoSenha || (h => h))(`<input type="password" data-pfx="${esc(c.k)}" value="${esc(v[c.k + '__senha'] || '')}" autocomplete="off">`)}</label></div>`;
-      const req = c.req ? ' required' : '', lab = `<span>${esc(c.label)}${c.req ? ' <b style="color:var(--danger)">*</b>' : ''}</span>`, val = v[c.k] || '', ph = c.ph ? ` placeholder="${esc(c.ph)}"` : '';
+      const req = c.req ? ' required' : '', lab = `<span>${esc(c.label)}${c.req ? ' <b style="color:var(--danger)">*</b>' : ''}</span>`, ph = c.ph ? ` placeholder="${esc(c.ph)}"` : '';
+      let val = v[c.k] || '';
       const full = c.tipo === 'textolongo' || c.full ? ' class="full"' : '';
       if (c.tipo === 'textolongo') return `<label class="full">${lab}<textarea data-k="${esc(c.k)}" rows="3"${req}${ph}>${esc(val)}</textarea></label>`;
       if (c.tipo === 'simnao') return `<label${full}>${lab}<span class="tools">${['Sim', 'Não'].map(o => `<label class="chk"><input type="radio" name="e4_${esc(c.k)}" data-k="${esc(c.k)}" value="${o}"${val === o ? ' checked' : ''}${req}> ${o}</label>`).join('')}</span></label>`;
       if (c.tipo === 'opcoes') {
         const ops = String(c.opcoes || '').split(/[,;\n]/).map(o => o.trim()).filter(Boolean); if (c.outros && !ops.some(ehOutro4)) ops.push('Outros');
+        // Adquirente digitada quando o campo era texto livre (1.12.32): já aparece na opção da lista, ou em Outros
+        if (val && /adquirente/i.test(c.label || '') && !ops.includes(val) && !ehOutro4(val.split(':')[0])) { const m = window.casarAdquirente ? window.casarAdquirente(ops, val) : '', ou = ops.find(ehOutro4); if (m || ou) val = m || ou + ': ' + val; }
         const base = ops.find(o => o === val) || (ehOutro4(val.split(':')[0]) ? ops.find(ehOutro4) : '');
         const det = String(c.detalhe || '').trim() ? `<label class="full" data-det="${esc(c.k)}" hidden><span>${esc(c.detalhe)}</span><textarea data-detk="${esc(c.k)}" rows="4">${esc(v[c.k + '__det'] || '')}</textarea></label>` : '';
         const fil = String(c.filiaisOp || '').trim() ? filBloco(c.k, c.filiaisOp.trim(), 'Quantidade de filiais') : '';
@@ -1765,6 +1768,7 @@ async function iniciar() {
     if (E4) delete E4.bandPergMudou;
     if (E4 && E4.concCartoesMudou) { delete E4.concCartoesMudou; marcarE4(); e4Status('Pré TASK: o bloco Conciliação de Cartões agora começa com "Vai ter Conciliação de Cartões?" (Sim / Não). A Adquirente Principal só aparece, e é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.listaMudou) { delete E4.listaMudou; marcarE4(); e4Status('Pré TASK: PDV Móvel e Cartões Frota agora aceitam vários itens com Sim (ex.: várias adquirentes, cada uma com a sua quantidade). Cartões Frota ganhou Quantos e Administradora do cartão. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.adqMudou) { delete E4.adqMudou; marcarE4(); e4Status('Pré TASK: os campos Adquirente (PDV Móvel, TEF, Conciliação de Cartões…) agora são uma lista: Cielo, Rede, Getnet, Stone, Safra, BIN (Caixa), BIN (Sicredi), Sipag (do Sicoob) e Vero (Banrisul), mais Outros com "Qual?". Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }

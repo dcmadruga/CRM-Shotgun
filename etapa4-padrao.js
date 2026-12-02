@@ -40,6 +40,25 @@ window.ETAPA4_PADRAO = {
   // Sistemas legados (campo Sistema Legado da Conversão de Dados), em ordem alfabética. Outros entra no fim, à parte
   window.SISTEMAS_LEGADO_PADRAO = ['AutoSystem (Linx)', 'Databoff', 'EMSys (Linx)', 'Mérito', 'Meta Posto', 'Posto Gestor', 'Quality (Web Posto)', 'Rezende', 'Seller', 'SGA Petro', 'Sigilo', 'SSG', 'Suporte', 'Xpert'];
   const tefPix = x => /\btef\b/i.test(x || '') && /\bpix\b/i.test(x || '');
+  // 1.12.32: adquirentes principais (cartão de crédito e débito), passadas pelo Diego, com os nomes exatamente assim.
+  // Viram a lista dos campos Adquirente (PDV Móvel, TEF, Conciliação de Cartões…); "Outros" com "Qual?" vem no fim, à parte
+  window.ADQUIRENTES_PADRAO = ['Cielo', 'Rede', 'Getnet', 'Stone', 'Safra', 'BIN (Caixa)', 'BIN (Sicredi)', 'Sipag (do Sicoob)', 'Vero (Banrisul)'];
+  // Campo de texto que pede a adquirente (não o "Banco ou adquirente do PIX", nem "Outros adquirentes", código, contato…)
+  window.campoAdquirente = c => !!c && (c.tipo || 'texto') === 'texto' && /adquirente/i.test(c.label || '')
+    && !/\bbanco\b|outr[oa]s|n[uú]mero|l[oó]gico|c[oó]digo|contato|telefone|e-?mail|\bec\b|estabelecimento/i.test(c.label || '');
+  // Valor digitado antes da lista (texto livre) → a opção da lista que ele quer dizer, ou '' se não der para saber.
+  // Ex.: "cielo" → Cielo, "Get Net" → Getnet, "Sicoob" ou "Sipag" → Sipag (do Sicoob), "Banrisul" → Vero (Banrisul),
+  // "Itaú Rede" ou "Redecard" → Rede. "BIN" sozinho (Caixa ou Sicredi?) ou duas adquirentes no mesmo texto ficam sem opção.
+  window.casarAdquirente = (ops, val) => {
+    const nz = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), sem = t => nz(t).replace(/ /g, '');
+    const v = sem(val), L = (ops || []).filter(o => !/^outr[oa]s?(\b|$)/i.test(String(o).trim())); if (!v) return '';
+    const ex = L.find(o => sem(o) === v); if (ex) return ex;
+    const base = o => sem(String(o).replace(/\([^)]*\)/g, '')), par = o => sem(((String(o).match(/\(([^)]*)\)/) || [])[1] || '').replace(/^\s*d[oa]s?\s+/i, ''));
+    const tk = nz(val).split(' '), toks = tk.concat(tk.slice(1).map((t, i) => tk[i] + t)); // palavras e pares juntos ("get net")
+    const tem = b => b.length >= 3 && toks.some(t => t === b || (b.length >= 4 && t.startsWith(b)));
+    const uni = f => { const m = L.filter(f); return m.length === 1 ? m[0] : ''; };
+    return uni(o => base(o) === v) || uni(o => par(o) === v) || uni(o => tem(base(o)) || tem(par(o)));
+  };
   window.pretaskCompletar = cfg => {
     if (!cfg || !Array.isArray(cfg.secoes)) return cfg;
     juntar(cfg);
@@ -190,6 +209,17 @@ window.ETAPA4_PADRAO = {
       }
       cfg.sistemasLegadoV1124 = true;
     }
+    // 1.12.32: os campos Adquirente (PDV Móvel, TEF, Conciliação de Cartões…) deixam de ser texto livre e viram a lista de
+    // adquirentes principais, com "Outros" + "Qual?". Mesma chave, então o que já foi digitado continua: na tela ele já aparece
+    // na opção da lista (ex.: "cielo" → Cielo) ou em Outros, e é gravado assim no próximo salvar.
+    // Uma vez só (marca adquirentesV11232): se o ADM mudar a lista nos Parâmetros e publicar, fica como ele deixou
+    if (!cfg.adquirentesV11232) {
+      const nova = window.ADQUIRENTES_PADRAO.join(', ');
+      const vira = c => { if (!window.campoAdquirente(c)) return; c.tipo = 'opcoes'; c.opcoes = nova; c.outros = true; delete c.ph; cfg.adqMudou = true; };
+      const todos = cs => (cs || []).forEach(c => { vira(c); Object.values(c.cond || {}).forEach(todos); });
+      cfg.secoes.forEach(x => todos(x.campos)); (cfg.perguntasBandeira || []).forEach(g => todos(g.campos));
+      cfg.adquirentesV11232 = true;
+    }
     return cfg;
   };
   function juntar(cfg) {
@@ -214,6 +244,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.concCartoesSimNao = true;
   window.ETAPA4_PADRAO.sistemasLegadoV1124 = true;
   window.ETAPA4_PADRAO.listaPdvFrota = true;
+  window.ETAPA4_PADRAO.adquirentesV11232 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia

@@ -7,6 +7,8 @@
 // As etapas (módulos com "pai") seguem a liberação do módulo principal.
 (function () {
   const p = (id, t, resp, prazo) => ({ id, t, resp: resp || '', prazo: prazo == null ? '' : String(prazo) });
+  // Adquirentes principais (etapa4-padrao.js, carregado antes); a cópia aqui é só para quando ele não estiver na página
+  const ADQ = window.ADQUIRENTES_PADRAO || ['Cielo', 'Rede', 'Getnet', 'Stone', 'Safra', 'BIN (Caixa)', 'BIN (Sicredi)', 'Sipag (do Sicoob)', 'Vero (Banrisul)'];
   const c = (k, label, tipo, extra) => ({ k, label, tipo: tipo || 'texto', req: false, show: true, custom: true, ...(extra || {}) });
   const POSVENDA = { id: 'posvenda', titulo: 'Pós-vendas', pai: '', libera: { tipo: 'proc', mid: 'posstart', pid: 'p3' }, desc: 'Cuida do cliente depois que a implantação termina. Faz o contato de boas-vindas, acompanha os primeiros 30 dias, aplica a pesquisa de satisfação e passa o cliente para o suporte com tudo registrado.', campos: [c('respPos', 'Responsável no pós-vendas'), c('notaSat', 'Nota de satisfação (0 a 10)', 'numero'), c('obsPosv', 'Observações', 'textolongo')],
     processos: [p('p1', 'Contato de boas-vindas'), p('p2', 'Acompanhamento de 30 dias'), p('p3', 'Pesquisa de satisfação'), p('p4', 'Passagem para o suporte')] };
@@ -25,7 +27,7 @@
         processos: [p('p1', 'Instalação dos PDVs'), p('p2', 'Treinamento dos frentistas'), p('p3', 'Treinamento do escritório'), p('p4', 'Primeiro fechamento de caixa'), p('p5', 'Aceite do cliente')] },
       { id: 'posstart', titulo: 'Pós Start', pai: '', libera: { tipo: 'proc', mid: 'start', pid: 'p5' }, desc: 'Acompanha o cliente nos primeiros dias de uso, tira dúvidas, faz os retreinamentos necessários e encerra formalmente a implantação.', campos: [c('obsPos', 'Observações e retreinamentos', 'textolongo')],
         processos: [p('p1', 'Acompanhamento da primeira semana'), p('p2', 'Retreinamento'), p('p3', 'Encerramento da implantação')] },
-      { id: 'tef', titulo: 'TEF / PIX', pai: '', libera: { tipo: 'proc', mid: 'impl', pid: 'p2' }, desc: TEF_DESC_ANTIGA, campos: [c('adqPrincipal', 'Adquirente principal'), c('logicos', 'Números lógicos', 'textolongo'), c('outrosAdq', 'Outros adquirentes'), c('tefFixo', 'TEF Fixo', 'simnao', { abre: false }), c('tefMovel', 'TEF Móvel', 'simnao', { abre: false })],
+      { id: 'tef', titulo: 'TEF / PIX', pai: '', libera: { tipo: 'proc', mid: 'impl', pid: 'p2' }, desc: TEF_DESC_ANTIGA, campos: [c('adqPrincipal', 'Adquirente principal', 'opcoes', { opcoes: ADQ.join(', '), outros: true }), c('logicos', 'Números lógicos', 'textolongo'), c('outrosAdq', 'Outros adquirentes'), c('tefFixo', 'TEF Fixo', 'simnao', { abre: false }), c('tefMovel', 'TEF Móvel', 'simnao', { abre: false })],
         processos: [p('p1', 'Solicitar números lógicos'), p('p2', 'Instalar TEF fixo'), p('p3', 'Instalar TEF móvel'), p('p4', 'Configurar PIX'), p('p5', 'Homologar transações')] },
       { id: 'integ', titulo: 'Integração', pai: '', libera: { tipo: 'proc', mid: 'impl', pid: 'p2' }, desc: 'Conecta o sistema às plataformas externas que o posto usa, como os aplicativos e programas de fidelidade da bandeira e a loja franqueada. Levanta as integrações necessárias, solicita as credenciais e confirma que tudo está funcionando.', campos: [c('bandeirado', 'Posto bandeirado', 'simnao', { abre: false }), c('bandeira', 'Bandeira'), c('franquia', 'Tem loja franqueada', 'simnao', { abre: false }), c('apps', 'Integração com aplicativos da companhia', 'textolongo')],
         processos: [p('p1', 'Levantar as integrações necessárias'), p('p2', 'Solicitar credenciais'), p('p3', 'Integração concluída')] },
@@ -59,11 +61,19 @@
       mods.secoes.splice(ix, 1);
     }
     delete mods.tefPixSeparado;
+    // 1.12.32: campos Adquirente dos módulos (ex.: Adquirente principal do TEF / PIX) viram a lista de adquirentes, com Outros.
+    // Uma vez só (marca adquirentesV11232): se o ADM mudar e publicar, fica como ele deixou
+    if (!mods.adquirentesV11232) {
+      const ok = window.campoAdquirente || (x => (x.tipo || 'texto') === 'texto' && /^\s*adquirente( principal)?\s*$/i.test(x.label || ''));
+      mods.secoes.forEach(m => (m.campos || []).forEach(x => { if (ok(x)) { x.tipo = 'opcoes'; x.opcoes = ADQ.join(', '); x.outros = true; delete x.ph; } }));
+      mods.adquirentesV11232 = true;
+    }
     if (!mods.temPosvenda) { if (!mods.secoes.some(m => m.id === 'posvenda')) mods.secoes.push(JSON.parse(JSON.stringify(POSVENDA))); mods.temPosvenda = true; }
     return mods;
   };
   window.MODULOS_PADRAO.temPosvenda = true;
   window.MODULOS_PADRAO.etapasSoltas = true;
+  window.MODULOS_PADRAO.adquirentesV11232 = true;
   // Cards que receberam andamento no módulo PIX da v271 (tasks/{id}.mods.pix): volta para o TEF / PIX, em memória,
   // e é gravado na próxima alteração do card. Só quando não existe mais módulo pix (o ADM pode criar um de propósito)
   window.modulosHerdar = (t, mods) => {
