@@ -611,8 +611,12 @@ async function iniciar() {
   let ultimo = null;
   // Atualizar / Refazer: a nova versão substitui a proposta anterior (que fica guardada como "substituida")
   let refazer = null;
-  function mostrarRefazer() { const el = $('refazInfo'); if (!el) return; el.hidden = !refazer; if (refazer) el.innerHTML = refazer.pend ? `<b>Proposta nº ${esc(refazer.numero)}, pendente de envio.</b> Se mudar algo antes de enviar ou salvar, a nova versão entra no lugar dela. <button type="button" class="lnk" id="refazCancel">Salvar como proposta nova</button>` : `<b>Atualizando a proposta nº ${esc(refazer.numero)}.</b> Ao enviar, a nova versão entra no lugar dela e o link antigo leva o cliente para a nova. <button type="button" class="lnk" id="refazCancel">Cancelar</button>`; }
+  function mostrarRefazer() { if (window.sgTravaValores) window.sgTravaValores(); const el = $('refazInfo'); if (!el) return; el.hidden = !refazer; if (refazer) el.innerHTML = refazer.pend ? `<b>Proposta nº ${esc(refazer.numero)}, pendente de envio.</b> Se mudar algo antes de enviar ou salvar, a nova versão entra no lugar dela. <button type="button" class="lnk" id="refazCancel">Salvar como proposta nova</button>` : `<b>Atualizando a proposta nº ${esc(refazer.numero)}.</b> Ao enviar, a nova versão entra no lugar dela e o link antigo leva o cliente para a nova. <button type="button" class="lnk" id="refazCancel">Cancelar</button>`; }
   function limparRefazer() { refazer = null; mostrarRefazer(); }
+  // 1.12.68: quem é só vendedor não mexe nos valores (quantidade, preço, desconto, isenção, itens) de um orçamento depois de criado
+  // ou enviado (proposta salva aberta: refazer ou ultimo). Só o ADM e o gerente da revenda. A tela trava e o index.html confere de novo
+  window.sgValTravado = () => !!(refazer || ultimo) && !!perfil && !fb.admin && !fb.gerente && !fb.temTask;
+  const travaSync = () => { if (window.sgTravaValores) window.sgTravaValores(); };
   $('btnNova').addEventListener('click', limparRefazer);
   document.addEventListener('click', e => { if (e.target.id === 'refazCancel') { limparRefazer(); msg('Atualização cancelada. Se enviar agora, sai como uma proposta nova.'); } });
   // Pendente de envio: a proposta nasce como as outras (status 'enviada', que as regras do Firestore aceitam)
@@ -667,7 +671,7 @@ async function iniciar() {
       catch (e) { pMsg('A nova versão foi salva, mas não consegui marcar a nº ' + rf.numero + ' como substituída (' + (e.code || 'erro') + ').'); }
       limparRefazer();
     }
-    ultimo = { id: ref.id, meta, assin };
+    ultimo = { id: ref.id, meta, assin }; travaSync();
     return ultimo;
   }
   // Proposta salva como pendente: ao sair pelo WhatsApp ou pelo link, passa a "enviada" (aguardando aprovação)
@@ -769,7 +773,7 @@ async function iniciar() {
     abrirJornada(ultimo.id, 0);
     pMsg(`Proposta nº ${ultimo.meta.numero} salva. Link copiado: cole no WhatsApp, e-mail ou onde preferir.`);
   });
-  $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; });
+  $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; travaSync(); });
 
   // Abrir / Atualizar-Refazer uma proposta salva (cards do quadro e aviso de CNPJ já com proposta na Nova proposta)
   // a === 'base': usa os itens da proposta como ponto de partida de uma proposta nova (não substitui a anterior)
@@ -788,6 +792,7 @@ async function iniciar() {
     if (a === 'refazer' || ehPend(p)) { refazer = { id: p.id, numero: p.numero, owner: p.owner, vendedor: p.vendedor, vendedorFone: p.vendedorFone, leadId: p.leadId || '', versao: p.versao || 1, pend: a !== 'refazer' }; mostrarRefazer(); }
     else limparRefazer();
     if (ehPend(p)) ultimo = { id: p.id, meta: { ...p }, assin: JSON.stringify(S) };
+    travaSync();
     showTab(false); abrirAba('tabProp');
     if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp ou copie o link no fim da página.`); return; }
     msg(a === 'refazer' ? `Proposta nº ${p.numero} aberta para atualizar. Ajuste o que precisar e envie: a nova versão substitui esta.` : `Proposta nº ${p.numero} carregada. Se mudar algo, envie de novo para aprovação.`);
