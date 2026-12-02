@@ -1,19 +1,11 @@
-// ADM atualiza (Atualizar / Refazer) a proposta de outro vendedor (1.12.73+).
-// A nova versão é gravada como uma proposta nova com owner = dono da proposta original (o vendedor continua sendo o dono).
-// As regras atuais só deixam criar proposta com owner == quem está logado, então o ADM recebe "permission-denied".
-// Cole este bloco DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
-// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem:
-// este bloco só ACRESCENTA permissões (no Firestore, basta uma regra permitir).
+// ADM atualiza (Atualizar / Refazer) a proposta de outro vendedor (1.12.73+). PUBLICADA em 02/12/2026.
+// A nova versão é criada como proposta nova com owner = dono da proposta original (o vendedor continua sendo o dono).
+// A regra de create de /propostas só aceitava owner == quem está logado, então o ADM recebia "permission-denied".
+// O PDF (propostas/{id}/arquivo) e marcar a anterior como substituída (update) já eram liberados ao ADM.
+// Bloco acrescentado no fim de "match /databases/{database}/documents { ... }" (usa a função adm() das regras atuais):
 
-    function apAdm() {
-      let eu = get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
-      return request.auth != null && eu.get('ativo', false) == true && (eu.get('papel', '') == 'adm' || 'adm' in eu.get('papeis', []));
-    }
+    // ===== Shotgun: ADM atualiza (Atualizar / Refazer) a proposta de outro vendedor (docs/adm-propostas-firestore.rules) =====
+    // A nova versão é criada no nome do vendedor dono da proposta original
     match /propostas/{id} {
-      // ADM cria a nova versão no nome do vendedor e marca a anterior como substituída
-      allow create, update: if apAdm();
-      // PDF da nova versão (propostas/{id}/arquivo/pdf)
-      match /arquivo/{doc} {
-        allow read, create, update: if apAdm();
-      }
+      allow create: if adm() && request.resource.data.status == 'enviada';
     }
