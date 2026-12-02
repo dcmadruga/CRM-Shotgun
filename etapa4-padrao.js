@@ -45,6 +45,8 @@ window.ETAPA4_PADRAO = {
   window.ADQUIRENTES_PADRAO = ['Cielo', 'Rede', 'Getnet', 'Stone', 'Safra', 'BIN (Caixa)', 'BIN (Sicredi)', 'Sipag (do Sicoob)', 'Vero (Banrisul)'];
   // Adquirentes GPOS (linhas do PDV Móvel, campo Adquirente GPOS), também passadas pelo Diego, com os nomes exatamente assim
   window.ADQUIRENTES_GPOS_PADRAO = ['Cielo', 'Rede', 'Getnet', 'Stone', 'Caixa', 'PagBank', 'Sicredi', 'Sipag', 'Vero'];
+  // 1.12.33: adquirentes dos Cartões Frota, com o código entre parênteses, passadas pelo Diego exatamente assim (ordem dele)
+  window.ADQUIRENTES_FROTA_PADRAO = ['TicketLog Combustível (10125)', 'Ticket Combustível (10054)', 'Valecard Combustível (10283)', 'Goodcard Combustível (10135)', 'Veloe Combustível (10136)', 'Wizeo Combustível (10139)', 'Sodexo Combustível (10033)', 'Fleetcor Combustível (10304)', 'Policard Combustível (10179)', 'Policard Combustível Frota (10163)', 'Alelo Combustível (10381)', 'Alelo Combustível Frota (10082)', 'VR Combustível (10049)', 'TruckPag Combustível (10187)', 'FlexFrota Combustível (10117)', 'Valefrota Combustível (10284)', 'Fleetcard Combustível (10113)', 'Elo Combustível', 'Cabal Combustível (10358)', 'Sorocred Combustível (10370)', 'Siapnet Combustível (10235)', 'Siapnet Combustível Frota (10236)', 'Telenet Combustível (10123)', 'Rotacard Combustível (10161)', 'Goldicard Combustível (10112)', 'Planvale Combustível (10074)', 'Refeisul Combustível (10088)', 'Vegascard Combustível Frota (10253)', 'Card Ideal Combustível Frota (10255)', 'ECXCard Combustível Frota (10186)', 'Uauh Combustível Frota (10258)', 'OneCard Combustível Frota (10375)', 'Bamex Combustível Frota (10330)', 'Valeshop Combustível (10180)', 'Sollus Combustível (10299)', 'Volus Combustível (10263)', 'Caash Combustível (10387)', 'Bigcard Combustível (10301)', 'Nutricash Combustível (10278)', 'Maxxcard Combustível (10364)', 'Maxxicard Combustível (20075)', 'Greencard Combustível (10279)', 'Senff Combustível (10303)', 'Tipcard Combustível (10275)', 'Smartn Combustível (10298)', 'Fancard Combustível (10306)', 'GCard Combustível (10294)', 'Topcard Combustível (10295)', 'Gax Combustível (10296)', 'Bonus CBA Combustível (10273)', 'Abrapetite Combustível (10382)', 'PersonalCard Combustível (10369)', 'Verocheque Combustível (10265)', 'Neo', 'Trivale', 'Prime', 'CTF', 'Repom', 'Embratec'];
   // Campo de texto que pede a adquirente (não o "Banco ou adquirente do PIX", nem "Outros adquirentes", código, contato…)
   window.campoAdquirente = c => !!c && (c.tipo || 'texto') === 'texto' && /adquirente/i.test(c.label || '')
     && !/\bbanco\b|outr[oa]s|n[uú]mero|l[oó]gico|c[oó]digo|contato|telefone|e-?mail|\bec\b|estabelecimento/i.test(c.label || '');
@@ -61,7 +63,17 @@ window.ETAPA4_PADRAO = {
     const tk = nz(val).split(' '), t0 = tk.concat(tk.slice(1).map((t, i) => tk[i] + t)), toks = t0.concat(t0.map(t => ALIAS[t]).filter(Boolean)); // palavras e pares juntos ("get net")
     const tem = b => b.length >= 3 && toks.some(t => t === b || (b.length >= 4 && t.startsWith(b)));
     const uni = f => { const m = L.filter(f); return m.length === 1 ? m[0] : ''; };
-    return uni(o => base(o) === v) || uni(o => par(o) === v) || uni(o => tem(base(o)) || tem(par(o)));
+    const r = uni(o => base(o) === v) || uni(o => par(o) === v) || uni(o => tem(base(o)) || tem(par(o))); if (r) return r;
+    // Cartões Frota (1.12.33): a marca é o nome sem "Combustível" / "Frota" (ex.: "Ticket Log" → TicketLog Combustível).
+    // Duas marcas em que uma contém a outra (Ticket x TicketLog): vale a mais longa. Marca com as duas versões (Policard
+    // Combustível e Policard Combustível Frota): "frota" no texto escolhe a Frota, senão a outra
+    const marca = o => sem(nz(String(o).replace(/\([^)]*\)/g, '')).replace(/\b(combustivel|frota)\b/g, ''));
+    let ms = L.filter(o => { const m = marca(o); return m && m !== base(o) && (m === v || tem(m)); }); if (!ms.length) return '';
+    const marcas = [...new Set(ms.map(marca))], maior = marcas.filter(m => !marcas.some(n => n !== m && n.includes(m)));
+    if (maior.length !== 1) return '';
+    ms = ms.filter(o => marca(o) === maior[0]); if (ms.length === 1) return ms[0];
+    const fr = /frota/.test(nz(val).replace(/\bflex ?frota|valefrota\b/g, ''));
+    ms = ms.filter(o => /\bfrota\b/i.test(String(o).replace(/\([^)]*\)/g, '')) === fr); return ms.length === 1 ? ms[0] : '';
   };
   window.pretaskCompletar = cfg => {
     if (!cfg || !Array.isArray(cfg.secoes)) return cfg;
@@ -241,7 +253,47 @@ window.ETAPA4_PADRAO = {
       });
       cfg.adqGposV11232 = true;
     }
+    // 1.12.33: Cartões Frota com a lista própria (ADQUIRENTES_FROTA_PADRAO). Nas linhas do Cartões Frota, os campos de adquirente
+    // ou administradora (ex.: Adquirente 1, 2 e 3, ou Administradora do cartão) viram um campo só, "Adquirente Cartões Frota",
+    // com a lista e Outros + "Qual?": cada adquirente é uma linha, com "+ Adicionar". Os outros campos da linha (ex.: Quantos)
+    // continuam. O que já foi escolhido nos campos que saíram vira linhas do campo que ficou (frotaJuntou + pretaskJuntarValores).
+    // Uma vez só (marca adqFrotaV11233): se o ADM mudar e publicar, fica como ele deixou
+    if (!cfg.adqFrotaV11233) {
+      const nova = window.ADQUIRENTES_FROTA_PADRAO.join(', ');
+      const ehFrota = c => /cart[oõ]es?\s*(de\s*)?frota/i.test(c.label || ''), ehAdqF = c => ['texto', 'opcoes'].includes(c.tipo || 'texto') && /adquirente|administradora|bandeira|cart[aã]o/i.test(c.label || '') && !/quant|qtd|n[uú]mero|c[oó]digo|contato|telefone|e-?mail/i.test(c.label || '');
+      cfg.secoes.forEach(x => {
+        const cs = x.campos || [];
+        cs.slice().forEach(c => {
+          if (c.tipo !== 'simnao' || !ehFrota(c)) return;
+          const i = cs.indexOf(c), deps = [];
+          for (let j = i + 1; j < cs.length; j++) { const d = cs[j]; if (d.solto || d.tipo === 'simnao' || d.tipo === 'anexo' || d.tipo === 'arquivo' || d.tipo === 'nota' || d.tipo === 'multicond' || d.seSim || d.seOpcao || d.naoBranca || d.bandTit) break; deps.push(d); }
+          const adqs = deps.filter(ehAdqF); if (!adqs.length) return;
+          const alvo = adqs[0]; alvo.label = 'Adquirente Cartões Frota'; alvo.tipo = 'opcoes'; alvo.opcoes = nova; alvo.outros = true; delete alvo.ph;
+          if (adqs.some(d => d.req)) alvo.req = true;
+          const sai = adqs.slice(1); if (sai.length) { const fica = cs.filter(d => !sai.includes(d)); cs.length = 0; cs.push(...fica); (cfg.frotaJuntou = cfg.frotaJuntou || []).push({ alvo: alvo.k, de: sai.map(d => d.k) }); }
+          c.lista = true; c.abre = true; cfg.adqMudou = true;
+        });
+      });
+      cfg.adqFrotaV11233 = true;
+    }
     return cfg;
+  };
+  // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
+  // ser linhas seguidas do campo que ficou, na mesma ordem (por filial também). Só mexe quando há valor nos campos que saíram
+  window.pretaskJuntarValores = (cfg, v) => {
+    if (!cfg || !v || !Array.isArray(cfg.frotaJuntou)) return v;
+    const kL = (k, r) => r ? k + '__' + (r + 1) : k;
+    cfg.frotaJuntou.forEach(j => {
+      const ks = [j.alvo].concat(j.de || []), pres = new Set();
+      Object.keys(v).forEach(key => ks.forEach(k => { const m = key.match(new RegExp('^(f\\d+__)?' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(__\\d+)?$')); if (m) pres.add(m[1] || ''); }));
+      pres.forEach(pf => {
+        if (!(j.de || []).some(k => Object.keys(v).some(key => key === pf + k || key.startsWith(pf + k + '__')) )) return;
+        const vals = [];
+        for (let r = 0; r < 200; r++) { let algum = false; ks.forEach(k => { const x = v[pf + kL(k, r)]; if (x != null) algum = true; if (String(x ?? '').trim()) vals.push(x); delete v[pf + kL(k, r)]; }); if (!algum && r > 0) break; }
+        vals.forEach((x, r) => { v[pf + kL(j.alvo, r)] = x; });
+      });
+    });
+    return v;
   };
   function juntar(cfg) {
     if (cfg.tefPixJunto) return;
@@ -267,6 +319,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.listaPdvFrota = true;
   window.ETAPA4_PADRAO.adquirentesV11232 = true;
   window.ETAPA4_PADRAO.adqGposV11232 = true;
+  window.ETAPA4_PADRAO.adqFrotaV11233 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
