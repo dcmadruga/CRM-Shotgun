@@ -217,6 +217,14 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // 1.12.36: a Shell ganha as regras reais (avisos do CsOnline e do Shell Select / Café, responsável, IBM da loja, rede nova).
     // Troca o grupo só se ele ainda for o da v293 (só Integra ShellBox e Integra Shell Select/Café); se o ADM criou perguntas
     // próprias, fica. Mesmas chaves das duas perguntas, então as respostas continuam. Uma vez só (marca perguntasShellV11236)
+    // 1.12.37: a Petrobras ganha as regras reais (avisos de BrMania, Premmia e Lubrax+, responsável, SAP da pista, confirmações).
+    // Troca o grupo só se ele ainda for o padrão (só Integra BrMania, Premmia e Lubrax+); se o ADM criou perguntas próprias, fica.
+    // Mesmas chaves das três perguntas, então as respostas continuam. Uma vez só (marca perguntasPetrobrasV11237)
+    if (!cfg.perguntasPetrobrasV11237) {
+      const g = (cfg.perguntasBandeira || []).find(x => /petrobras|\bbr\b|vibra/i.test(x.bandeira || ''));
+      if (g && (g.campos || []).length && (g.campos || []).every(c => ['pbBrMania', 'pbBrPremmia', 'pbBrLubrax'].includes(c.k))) { g.campos = PETROBRAS(); cfg.bandPergMudou = true; }
+      cfg.perguntasPetrobrasV11237 = true;
+    }
     if (!cfg.perguntasShellV11236) {
       const g = (cfg.perguntasBandeira || []).find(x => /shell|ra[ií]zen/i.test(x.bandeira || ''));
       if (g && (g.campos || []).length && (g.campos || []).every(c => ['pbShellBox', 'pbShellSelect'].includes(c.k))) { g.campos = SHELL(); cfg.bandPergMudou = true; }
@@ -408,11 +416,24 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     { k: 'pbShellRedeNova', label: 'É rede nova na Shell?', tipo: 'simnao', req: true, seSim: 'pbShellSelect' },
     { k: 'pbShellNotaRede', label: 'Rede nova: a Shell precisa enviar a carga de produtos antes. Combine com o cliente um prazo maior que os 3 dias de costume.', tipo: 'nota', seSim: 'pbShellRedeNova' }
   ];
-  window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: [
+  // Petrobras (1.12.37, regras passadas pelo Diego): BrMania pede o responsável por promoções e vínculo (produto sem vínculo trava
+  // no PDV quando as transmissões começam); Premmia pede o SAP da pista e a virada depende do posto estar abastecendo;
+  // Lubrax+ não tem API: arquivo .txt de Relatórios > Mercadorias a terceiros, importado no portal Lubrax
+  const PETROBRAS = () => [
+    { k: 'pbBrNotaMania', label: 'BrMania: a ativação precisa do contato do responsável pelas promoções e pelo vínculo de produtos. Quando as transmissões começam, produto sem vínculo trava no PDV, então alguém no posto precisa estar ciente disso desde o início da integração.', tipo: 'nota' },
     { k: 'pbBrMania', label: 'Integra BrMania', tipo: 'simnao', req: true },
+    { k: 'pbBrRespNome', label: 'Responsável por promoções e vínculo de produtos', tipo: 'texto', req: true, ph: 'Nome do responsável', seSim: 'pbBrMania' },
+    { k: 'pbBrRespFone', label: 'Telefone / WhatsApp do responsável', tipo: 'telefone', req: true, seSim: 'pbBrMania' },
+    { k: 'pbBrVinculoCiente', label: 'Responsável ciente de que produto sem vínculo trava no PDV?', tipo: 'simnao', req: true, seSim: 'pbBrMania' },
+    { k: 'pbBrNotaPremmia', label: 'Premmia: a ativação precisa do SAP da pista (código de contrato com a Petrobras). Depois de ativada, a virada depende do Premmia: o posto precisa estar abastecendo para que eles recebam as informações.', tipo: 'nota' },
     { k: 'pbBrPremmia', label: 'Integra Premmia', tipo: 'simnao', req: true },
-    { k: 'pbBrLubrax', label: 'Integra Lubrax+', tipo: 'simnao', req: true }
-  ] }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: [
+    { k: 'pbBrSap', label: 'SAP da pista (código de contrato Petrobras)', tipo: 'texto', req: true, ph: 'Código SAP', seSim: 'pbBrPremmia' },
+    { k: 'pbBrNotaVirada', label: 'Avise o cliente: a virada para o Premmia só acontece depois que o posto já está abastecendo com a integração ativa.', tipo: 'nota', seSim: 'pbBrPremmia' },
+    { k: 'pbBrNotaLubrax', label: 'Lubrax+: não há integração por API. O posto extrai um arquivo .txt no PDV Argo (Relatórios > Mercadorias a terceiros) e importa no portal Lubrax.', tipo: 'nota' },
+    { k: 'pbBrLubrax', label: 'Integra Lubrax+', tipo: 'simnao', req: true },
+    { k: 'pbBrLubraxCiente', label: 'Cliente ciente de que a importação no portal Lubrax é manual (arquivo .txt)?', tipo: 'simnao', req: true, seSim: 'pbBrLubrax' }
+  ];
+  window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: PETROBRAS() }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: [
     { k: 'pbRodoilTriShop', label: 'Integra TriShop', tipo: 'simnao', req: true },
     { k: 'pbRodoilPro', label: 'Integra RodoilPró', tipo: 'simnao', req: true }
   ] }, { bandeira: 'Charrua', campos: [
@@ -429,4 +450,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasPetronasV296 = true;
   window.ETAPA4_PADRAO.perguntasBandReqV11226 = true;
   window.ETAPA4_PADRAO.perguntasShellV11236 = true;
+  window.ETAPA4_PADRAO.perguntasPetrobrasV11237 = true;
 })();
