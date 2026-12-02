@@ -1238,7 +1238,9 @@
   /* ---------- Contatos já informados: sugestão embaixo do nome do contato (Financeiro, Contato técnico etc.) ---------- */
   // Fontes: os outros blocos do Pré TASK/Pré-Contrato (responsável legal, contador, contato técnico...), o contato da proposta
   // e os contatos do lead/ficha do cliente no CRM. Tocar num contato preenche o nome, o telefone e os e-mails do bloco.
-  const nomePessoa = t => /\bnome\b/.test(t) && !/empresa|fantasia|raz[aã]o|posto|filial|central|bandeira|banco|fantasia|social|m[aã]e|pai\b/.test(t);
+  // 1.12.52: também "Responsável …" sem a palavra nome (ex.: Responsável no posto (custos de ativação do Baratão), Responsável por promoções…)
+  const nomePessoa = t => (/\bnome\b/.test(t) && !/empresa|fantasia|raz[aã]o|posto|filial|central|bandeira|banco|fantasia|social|m[aã]e|pai\b/.test(t))
+    || (/^respons[aá]vel\b/.test(t) && !/telefone|whats|celular|\bfone\b|e-?mail|cpf|cargo|legal\b/.test(t));
   const ehFone = i => i.dataset.tipo === 'telefone' || /telefone|whats|celular|\bfone\b/.test(rotuloDe(i));
   const ehEmail = i => i.type === 'email' || i.dataset.tipo === 'email' || /e-?mail/.test(rotuloDe(i));
   const tituloGrid = g => { const h = g.closest('.ptsec')?.querySelector('h5'); return h ? String(h.childNodes[0]?.textContent || h.textContent).trim() : ''; };
@@ -1266,7 +1268,8 @@
   function desenharContatos(corpo) {
     // Blocos do Pré-Contrato e dos Parâmetros Pré TASK (ex.: Contato Cliente: TEF / PIX) que têm nome + telefone ou e-mail
     corpo.querySelectorAll('.ptgrid').forEach(g => {
-      const ins = [...g.querySelectorAll('input[data-pk]')], nome = ins.find(i => nomePessoa(rotuloDe(i)) && !/contador/.test(rotuloDe(i)));
+      // o primeiro nome de contato que está à mostra (no bloco de bandeira ou de APP de terceiros há vários, um por opção)
+      const ins = [...g.querySelectorAll('input[data-pk]')], cand = ins.filter(i => nomePessoa(rotuloDe(i)) && !/contador/.test(rotuloDe(i))), nome = cand.find(i => !oculto(i, corpo)) || cand[0];
       const irmaos = [...corpo.querySelectorAll('.ptgrid')].filter(x => x === g || tituloGrid(x) === tituloGrid(g)).flatMap(x => [...x.querySelectorAll('input[data-pk]')]);
       if (!nome || !irmaos.some(i => i !== nome && (ehFone(i) || ehEmail(i)))) return;
       // Contato que depende de um Sim/Não (ex.: "Vai gerar boletos pelo Argo?"): a sugestão só aparece depois do Sim, junto com os campos
@@ -1286,7 +1289,7 @@
           const t = tituloGrid(g), todos = [...corpo.querySelectorAll('.ptgrid')].filter(x => x === g || tituloGrid(x) === t).flatMap(x => [...x.querySelectorAll('input[data-pk]')]);
           // Telefone e e-mails passam a ser os desta pessoa: o que ela não tem fica em branco (não sobra o dado do contato anterior)
           const troca = (i, v) => { if (i.readOnly) return; if (v) { poe(i, v, true); return; } if (!i.value) return; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); };
-          todos.forEach(i => { if (i === nome) return; if (ehFone(i)) troca(i, c.fone && foneFmt(c.fone)); else if (ehEmail(i)) troca(i, c.email); });
+          todos.forEach(i => { if (i === nome || oculto(i, corpo)) return; if (ehFone(i)) troca(i, c.fone && foneFmt(c.fone)); else if (ehEmail(i)) troca(i, c.email); });
           desenharContatos(corpo);
         });
       }
