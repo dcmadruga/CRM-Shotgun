@@ -223,6 +223,20 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // 1.12.38: Ipiranga com subtítulos, aviso de pré-requisito pendente (só com Não), responsável obrigatório e aviso do INDICAR.
     // Troca o grupo só se ele ainda tiver só as perguntas padrão (as chaves da v295); se o ADM criou perguntas próprias, fica.
     // A Shell passa a mostrar o aviso do CsOnline só quando a resposta é Não. Uma vez só (marca perguntasIpirangaV11238)
+    // 1.12.39: Rodoil com o aviso do TriShop e "TriShop já enviou a solicitação e as credenciais?" (aviso com Não). Troca o grupo só
+    // se ele ainda tiver só as duas perguntas padrão; mesmas chaves. Uma vez só (marca perguntasRodoilV11239)
+    // 1.12.40: Charrua com o aviso (credenciais vêm da Charrua, Voucher no PDV) e "Charrua já enviou as credenciais?" (aviso com Não).
+    // Troca o grupo só se ele ainda tiver só a pergunta padrão; mesma chave. Uma vez só (marca perguntasCharruaV11240)
+    if (!cfg.perguntasCharruaV11240) {
+      const g = (cfg.perguntasBandeira || []).find(x => /charrua/i.test(x.bandeira || ''));
+      if (g && (g.campos || []).length && g.campos.every(c => c.k === 'pbCharrua')) { g.campos = CHARRUA(); cfg.bandPergMudou = true; }
+      cfg.perguntasCharruaV11240 = true;
+    }
+    if (!cfg.perguntasRodoilV11239) {
+      const g = (cfg.perguntasBandeira || []).find(x => /rodoil/i.test(x.bandeira || ''));
+      if (g && (g.campos || []).length && g.campos.every(c => ['pbRodoilTriShop', 'pbRodoilPro'].includes(c.k))) { g.campos = RODOIL(); cfg.bandPergMudou = true; }
+      cfg.perguntasRodoilV11239 = true;
+    }
     if (!cfg.perguntasIpirangaV11238) {
       const V295 = ['pbIpNotaPre', 'pbIpCadastro', 'pbIpPpi', 'pbIpConecta', 'pbIpPista', 'pbIpAmpm', 'pbIpJetoil', 'pbIpRespNome', 'pbIpRespFone', 'pbIpProFrotas', 'pbIpKmv', 'pbIpIndicar', 'pbIpJetoilAtivo', 'pbIpIndicarAcesso', 'pbIpNotaFluxo'];
       const g = (cfg.perguntasBandeira || []).find(x => /ipiranga/i.test(x.bandeira || ''));
@@ -451,12 +465,23 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     { k: 'pbBrLubrax', label: 'Integra Lubrax+', tipo: 'simnao', req: true },
     { k: 'pbBrLubraxCiente', label: 'Cliente ciente de que a importação no portal Lubrax é manual (arquivo .txt)?', tipo: 'simnao', req: true, seSim: 'pbBrLubrax' }
   ];
-  window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: PETROBRAS() }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: [
+  // Rodoil (1.12.39, regra passada pelo Diego): a própria TriShop encaminha a solicitação e as credenciais para a ativação.
+  // RodoilPró ainda sem regra (só a pergunta)
+  const RODOIL = () => [
+    { k: 'pbRodoilNotaTri', label: 'TriShop: a solicitação e as credenciais para a ativação vêm da própria equipe TriShop. A Argo ativa quando recebe.', tipo: 'nota' },
     { k: 'pbRodoilTriShop', label: 'Integra TriShop', tipo: 'simnao', req: true },
+    { k: 'pbRodoilTriCred', label: 'TriShop já enviou a solicitação e as credenciais?', tipo: 'simnao', req: true, seSim: 'pbRodoilTriShop' },
+    { k: 'pbRodoilNotaTriPend', label: 'Aguardando a TriShop. Oriente o posto a pedir à TriShop que envie a solicitação e as credenciais para a Argo.', tipo: 'nota', seNao: 'pbRodoilTriCred' },
     { k: 'pbRodoilPro', label: 'Integra RodoilPró', tipo: 'simnao', req: true }
-  ] }, { bandeira: 'Charrua', campos: [
-    { k: 'pbCharrua', label: 'Integra Charrua', tipo: 'simnao', req: true }
-  ] }, { bandeira: 'Petronas', campos: [
+  ];
+  // Charrua (1.12.40, regra passada pelo Diego): depende do parceiro, a própria Charrua envia as credenciais; no PDV fica em Voucher
+  const CHARRUA = () => [
+    { k: 'pbCharruaNota', label: 'A ativação depende do parceiro: a própria Charrua envia as credenciais para a Argo. No PDV, a integração fica disponível em Voucher.', tipo: 'nota' },
+    { k: 'pbCharrua', label: 'Integra Charrua', tipo: 'simnao', req: true },
+    { k: 'pbCharruaCred', label: 'Charrua já enviou as credenciais?', tipo: 'simnao', req: true, seSim: 'pbCharrua' },
+    { k: 'pbCharruaNotaPend', label: 'Aguardando a Charrua. Oriente o posto a pedir à Charrua que envie as credenciais para a Argo.', tipo: 'nota', seNao: 'pbCharruaCred' }
+  ];
+  window.PERGUNTAS_BANDEIRA_PADRAO = () => [{ bandeira: 'Ipiranga', campos: IPIRANGA() }, { bandeira: 'Petrobras', campos: PETROBRAS() }, { bandeira: 'Shell', campos: SHELL() }, { bandeira: 'Rodoil', campos: RODOIL() }, { bandeira: 'Charrua', campos: CHARRUA() }, { bandeira: 'Petronas', campos: [
     { k: 'pbPetronas', label: 'Integra Petronas', tipo: 'simnao', req: true }
   ] }];
   window.ETAPA4_PADRAO.perguntasBandeira = window.PERGUNTAS_BANDEIRA_PADRAO();
@@ -470,4 +495,6 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasShellV11236 = true;
   window.ETAPA4_PADRAO.perguntasPetrobrasV11237 = true;
   window.ETAPA4_PADRAO.perguntasIpirangaV11238 = true;
+  window.ETAPA4_PADRAO.perguntasRodoilV11239 = true;
+  window.ETAPA4_PADRAO.perguntasCharruaV11240 = true;
 })();
