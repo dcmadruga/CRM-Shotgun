@@ -220,6 +220,19 @@ window.ETAPA4_PADRAO = {
       cfg.secoes.forEach(x => todos(x.campos)); (cfg.perguntasBandeira || []).forEach(g => todos(g.campos));
       cfg.adquirentesV11232 = true;
     }
+    // 1.12.32: nas linhas do PDV Móvel o campo Adquirente passa a se chamar "Adquirente GPOS" (pedido do Diego). Mesma chave.
+    // Uma vez só (marca adqGposV11232): se o ADM mudar o nome e publicar, fica como ele deixou
+    if (!cfg.adqGposV11232) {
+      cfg.secoes.forEach(x => {
+        const cs = x.campos || [];
+        cs.forEach((c, i) => {
+          if (c.tipo !== 'simnao' || !/pdv\s*m[oó]vel|tef\s*m[oó]vel/i.test(c.label || '')) return;
+          for (let j = i + 1; j < cs.length && cs[j].tipo !== 'simnao' && !cs[j].solto; j++)
+            if (/^\s*adquirente\s*$/i.test(cs[j].label || '')) { cs[j].label = 'Adquirente GPOS'; cfg.adqMudou = true; }
+        });
+      });
+      cfg.adqGposV11232 = true;
+    }
     return cfg;
   };
   function juntar(cfg) {
@@ -245,6 +258,7 @@ window.ETAPA4_PADRAO = {
   window.ETAPA4_PADRAO.sistemasLegadoV1124 = true;
   window.ETAPA4_PADRAO.listaPdvFrota = true;
   window.ETAPA4_PADRAO.adquirentesV11232 = true;
+  window.ETAPA4_PADRAO.adqGposV11232 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
