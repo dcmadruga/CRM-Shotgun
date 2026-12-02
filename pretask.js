@@ -43,6 +43,9 @@
 .ptalvo{animation:ptalvo 1.2s ease-out 2}@keyframes ptalvo{from{box-shadow:0 0 0 5px color-mix(in srgb,var(--danger) 45%,transparent)}to{box-shadow:0 0 0 1px var(--danger)}}
 @media (prefers-reduced-motion:reduce){.ptalvo{animation:none}}
 .ptdw{display:contents}
+/* 1.12.45: Sim/Não que abre um grupo começa sempre numa linha nova; seção com colunas: 4 (ex.: PIX) mostra cada grupo numa linha */
+.ptgrid .ptnova{grid-column-start:1}
+@media (min-width:900px){.ptgrid[data-cols="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ptseg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--field);align-self:flex-start}
 .ptseg button{border:0;border-radius:0;background:none;font:inherit;font-size:13px;font-weight:500;padding:7px 14px;color:var(--fg);cursor:pointer;min-height:0}
 .ptseg button+button{border-left:1px solid var(--line)}
@@ -313,6 +316,7 @@
       const gl = G.dep.get(c.k);
       if (gl) { if (gl.deps[0] !== c) return ''; let h = listaHtml(gl, pref, v, anx); if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`; return h; }
       let h = campoHtml(c, pref + c.k, v, anx);
+      if (c.tipo === 'simnao' && c.abre && i > 0) h = h.replace('class="ptf', 'class="ptf ptnova');
       if (c.naoBranca) h = `<div class="ptdw" data-naobranca="${esc(pref + c.naoBranca)}">${h}</div>`;
       if (c.seSim && c.seSim.length) h = `<div class="ptdw" data-depou="${esc([].concat(c.seSim).map(k => pref + k).join('|'))}">${h}</div>`;
       if (c.seNao && c.seNao.length) h = `<div class="ptdw" data-depnao="${esc([].concat(c.seNao).map(k => pref + k).join('|'))}">${h}</div>`; // 1.12.38: só com Não em uma delas
@@ -1456,10 +1460,11 @@
     const psX = secoesParam(C.cfg4), dentro = topo => emb ? '' : psX.map((x, k) => k !== i && !!x.topo === topo && setorSec(psX, k) === i ? painelParam(x, k, true) : '').join('');
     const antes = dentro(true), extra = dentro(false) + compDentro(i).map(blocoComp).join('');
     const pn = emb ? (id, t, sub, html) => `<div class="ptemb" data-ptp="${id}">${html}${extra}</div>` : (id, t, sub, html) => painel(id, t, sub, antes + html + extra);
-    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid">${camposHtml(s.campos, '', C.v, C.anx)}</div></div>`);
+    const cols = s.colunas ? ` data-cols="${esc(s.colunas)}"` : '';
+    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx)}</div></div>`);
     const at = Math.min(C.filAtiva, fils.length - 1);
     return pn('p' + i, s.titulo, 'preenchido filial por filial', `<div class="pttabs" role="tablist">${fils.map((f, j) => `<button type="button" role="tab" data-ptfi="${j}" aria-selected="${j === at}">${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}</button>`).join('')}</div>` +
-      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid">${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}</div></div>`).join(''));
+      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}</div></div>`).join(''));
   }
   function painelAnexos() {
     const an = C.an, pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [];

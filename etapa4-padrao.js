@@ -28,7 +28,7 @@ window.ETAPA4_PADRAO = {
 // Só os aceitos: a lista não tem Outros. GerenciaNet hoje se chama Efí Bank
 window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (Efí Bank)', 'Itaú', 'Mercado Pago', 'Santander', 'Senff', 'Sicoob', 'Sicredi', 'Verdecard'];
 (function () {
-  const PIX = () => ({ id: 'pix', titulo: 'PIX', campos: [
+  const PIX = () => ({ id: 'pix', titulo: 'PIX', colunas: 4, campos: [
     { k: 'pixIntegrado', label: 'Pix TEF Fixo (software Express)', tipo: 'simnao', req: true, show: true },
     { k: 'pixBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
     { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
@@ -274,6 +274,13 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // tiver só a pergunta padrão; mesma chave. Uma vez só (marca perguntasPetronasV11243)
     // 1.12.44: TriShop com as credenciais passando pelo posto: textos novos e o campo Credenciais da TriShop. Só no grupo que ainda
     // tem as perguntas da 1.12.39 (pbRodoilTriCred); mesmas chaves. Uma vez só (marca perguntasTriShopV11244)
+    // 1.12.45: bloco PIX em 4 colunas, para o Pix TEF Fixo e o PIX Integrado GPOS ficarem cada um numa linha com os seus campos
+    // (Integrador, Tipo de chave e Chave). Uma vez só (marca pixColunasV11245)
+    if (!cfg.pixColunasV11245) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      if (sec && !sec.colunas) { sec.colunas = 4; cfg.pixColMudou = true; }
+      cfg.pixColunasV11245 = true;
+    }
     if (!cfg.perguntasTriShopV11244) {
       const g = (cfg.perguntasBandeira || []).find(x => /rodoil/i.test(x.bandeira || '')), cs = g && g.campos;
       if (cs && cs.some(c => c.k === 'pbRodoilTriCred') && !cs.some(c => c.k === 'pbRodoilTriCredenciais')) {
@@ -569,4 +576,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasCharruaV11240 = true;
   window.ETAPA4_PADRAO.perguntasPetronasV11243 = true;
   window.ETAPA4_PADRAO.perguntasTriShopV11244 = true;
+  window.ETAPA4_PADRAO.pixColunasV11245 = true;
 })();
