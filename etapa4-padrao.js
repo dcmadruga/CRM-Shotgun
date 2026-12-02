@@ -43,6 +43,8 @@ window.ETAPA4_PADRAO = {
   // 1.12.32: adquirentes principais (cartão de crédito e débito), passadas pelo Diego, com os nomes exatamente assim.
   // Viram a lista dos campos Adquirente (PDV Móvel, TEF, Conciliação de Cartões…); "Outros" com "Qual?" vem no fim, à parte
   window.ADQUIRENTES_PADRAO = ['Cielo', 'Rede', 'Getnet', 'Stone', 'Safra', 'BIN (Caixa)', 'BIN (Sicredi)', 'Sipag (do Sicoob)', 'Vero (Banrisul)'];
+  // Adquirentes GPOS (linhas do PDV Móvel, campo Adquirente GPOS), também passadas pelo Diego, com os nomes exatamente assim
+  window.ADQUIRENTES_GPOS_PADRAO = ['Cielo', 'Rede', 'Getnet', 'Stone', 'Caixa', 'PagBank', 'Sicredi', 'Sipag', 'Vero'];
   // Campo de texto que pede a adquirente (não o "Banco ou adquirente do PIX", nem "Outros adquirentes", código, contato…)
   window.campoAdquirente = c => !!c && (c.tipo || 'texto') === 'texto' && /adquirente/i.test(c.label || '')
     && !/\bbanco\b|outr[oa]s|n[uú]mero|l[oó]gico|c[oó]digo|contato|telefone|e-?mail|\bec\b|estabelecimento/i.test(c.label || '');
@@ -54,7 +56,9 @@ window.ETAPA4_PADRAO = {
     const v = sem(val), L = (ops || []).filter(o => !/^outr[oa]s?(\b|$)/i.test(String(o).trim())); if (!v) return '';
     const ex = L.find(o => sem(o) === v); if (ex) return ex;
     const base = o => sem(String(o).replace(/\([^)]*\)/g, '')), par = o => sem(((String(o).match(/\(([^)]*)\)/) || [])[1] || '').replace(/^\s*d[oa]s?\s+/i, ''));
-    const tk = nz(val).split(' '), toks = tk.concat(tk.slice(1).map((t, i) => tk[i] + t)); // palavras e pares juntos ("get net")
+    // outros nomes da mesma adquirente: banco ou marca antiga → o nome da lista
+    const ALIAS = { sicoob: 'sipag', banrisul: 'vero', pagseguro: 'pagbank', redecard: 'rede' };
+    const tk = nz(val).split(' '), t0 = tk.concat(tk.slice(1).map((t, i) => tk[i] + t)), toks = t0.concat(t0.map(t => ALIAS[t]).filter(Boolean)); // palavras e pares juntos ("get net")
     const tem = b => b.length >= 3 && toks.some(t => t === b || (b.length >= 4 && t.startsWith(b)));
     const uni = f => { const m = L.filter(f); return m.length === 1 ? m[0] : ''; };
     return uni(o => base(o) === v) || uni(o => par(o) === v) || uni(o => tem(base(o)) || tem(par(o)));
@@ -220,7 +224,8 @@ window.ETAPA4_PADRAO = {
       cfg.secoes.forEach(x => todos(x.campos)); (cfg.perguntasBandeira || []).forEach(g => todos(g.campos));
       cfg.adquirentesV11232 = true;
     }
-    // 1.12.32: nas linhas do PDV Móvel o campo Adquirente passa a se chamar "Adquirente GPOS" (pedido do Diego). Mesma chave.
+    // 1.12.32: nas linhas do PDV Móvel o campo Adquirente passa a se chamar "Adquirente GPOS" e usa a lista própria
+    // (ADQUIRENTES_GPOS_PADRAO), pedidos do Diego. Mesma chave.
     // Uma vez só (marca adqGposV11232): se o ADM mudar o nome e publicar, fica como ele deixou
     if (!cfg.adqGposV11232) {
       cfg.secoes.forEach(x => {
@@ -228,7 +233,10 @@ window.ETAPA4_PADRAO = {
         cs.forEach((c, i) => {
           if (c.tipo !== 'simnao' || !/pdv\s*m[oó]vel|tef\s*m[oó]vel/i.test(c.label || '')) return;
           for (let j = i + 1; j < cs.length && cs[j].tipo !== 'simnao' && !cs[j].solto; j++)
-            if (/^\s*adquirente\s*$/i.test(cs[j].label || '')) { cs[j].label = 'Adquirente GPOS'; cfg.adqMudou = true; }
+            if (/^\s*adquirente\s*$/i.test(cs[j].label || '')) {
+              const c = cs[j]; c.label = 'Adquirente GPOS'; cfg.adqMudou = true;
+              if (c.tipo === 'opcoes' && c.opcoes === window.ADQUIRENTES_PADRAO.join(', ')) c.opcoes = window.ADQUIRENTES_GPOS_PADRAO.join(', ');
+            }
         });
       });
       cfg.adqGposV11232 = true;
