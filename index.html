@@ -1692,8 +1692,26 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   </div>
   <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Não executado (com motivo obrigatório; depois não pode ser finalizado), Parado, Finalizado ou Finalizado com ressalvas (com a ressalva obrigatória). Marque "Foto ao finalizar" para o processo só ser finalizado com uma foto anexada. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
   <div class="modfil"><label for="modFiltro">Filtrar por módulo</label><select id="modFiltro"><option value="">Todos os módulos</option></select><span id="modFiltroInfo" class="hint"></span></div>
+  <div class="uplan admin" role="group" aria-label="Planilha de processos">
+    <div class="uplantx"><b>Planilha Excel de processos</b><span class="hint">Exporte os processos ou crie e altere vários de uma vez. A importação entra só nesta tela: nada vai para a equipe antes de publicar.</span><span id="mpStatus" class="hint" role="status" aria-live="polite"></span></div>
+    <div class="uplanbt">
+      <button type="button" id="mpExportar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>Exportar processos</button>
+      <button type="button" id="mpImportar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>Importar processos</button>
+      <button type="button" class="lnk" id="mpModelo">Baixar modelo</button>
+      <input type="file" id="mpArq" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    </div>
+  </div>
   <div id="modSecoes" style="display:flex;flex-direction:column;gap:18px"></div>
   <div class="tools"><button type="button" id="btnModNovo">+ Novo módulo</button></div>
+  <dialog id="mpImpDlg" class="tkdlg uimpdlg" aria-labelledby="mpImpTit">
+    <div class="tkdlghead"><h3 id="mpImpTit">Importar processos</h3><button type="button" id="mpImpFechar" aria-label="Fechar">✕</button></div>
+    <div class="uimpbody">
+      <p id="mpImpResumo" class="uimpres"></p>
+      <div id="mpImpLista" class="uimplista"></div>
+      <p id="mpImpMsg" class="hint" role="status" aria-live="polite"></p>
+      <div class="tools uimpbtns"><button type="button" id="mpImpCancelar">Cancelar</button><button type="button" class="primary" id="mpImpOk">Aplicar no rascunho</button></div>
+    </div>
+  </dialog>
 </main>
 
 <main id="viewE3" hidden>
