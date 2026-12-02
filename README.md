@@ -36,6 +36,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Colunas: E-mail (login), Nome, Telefone / WhatsApp, Perfil, Setor no TASK, Revenda, Gerente da revenda, Estados de atuação, Situação e Senha inicial. A exportação nunca traz senha; Gerente e Estados só informam (mudam em Revendas).
 - Importar: o e-mail é a chave. E-mail já cadastrado altera o cadastro (célula vazia mantém o valor); e-mail novo cria a conta no Firebase Auth com a senha inicial (mín. 6, `trocarSenha: true`), como o Cadastrar usuário. E-mail de alguém excluído é reativado e recebe e-mail de nova senha. Antes de gravar aparece a prévia (novos, alterações, sem alteração e erros por linha); linhas com erro ficam de fora.
 
+## Planilha de processos (Módulos TASK)
+
+- Parâmetros Módulos TASK (só ADM): Exportar processos, Importar processos e Baixar modelo, em Excel (.xlsx), com o mesmo `lib/planilha.js` da planilha de usuários.
+- Colunas: Módulo, Tópico, Processo, Responsável padrão, Prazo (dias após a Data da Base), Foto ao finalizar, Ordem e Código (id do processo, vem na exportação). A exportação traz o que está na tela (com o filtro de módulo, se houver).
+- Importar: a chave é o Código; sem ele, o nome do processo dentro do módulo. A linha descreve o processo inteiro (Responsável, Prazo ou Tópico vazios ficam vazios). Tópico novo é criado; módulo que não existe é erro (a planilha não cria módulos). A importação não exclui processos. Prévia com novos, alterações e erros por linha antes de aplicar.
+- A importação só altera `MOD` na tela: depois vale o fluxo normal de Salvar parcial / Salvar e publicar, com a leitura do servidor e o aviso de publicação de outra tela (1.12.14/1.12.15).
+
 ## Revendas
 
 - Administração > Revendas (só ADM): `revendas/{id}` guarda `nome`, `estados` (UFs de atuação) e `gerente` (uid). O vínculo de cada pessoa fica no cadastro dela (`usuarios/{uid}.revenda`), então cada usuário pertence a uma revenda só. Os Estados de atuação de cada usuário são os da revenda dele (sem revenda, nenhum; o ADM vê todos). O antigo `usuarios/{uid}.estados` continua no Firestore, mas não é mais lido nem mostrado. A tela Usuários também troca a revenda.
