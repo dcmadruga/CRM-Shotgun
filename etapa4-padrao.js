@@ -45,7 +45,8 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   // Integrador Pix, Tipo de chave PIX e Chave PIX (independentes dos do TEF Fixo). "abre": é um grupo próprio, não fica dentro do anterior
   const PIX_GPOS = (tipos, ks) => { ks = ks || {}; return [
     { k: ks.sn || 'pixGpos', label: 'PIX Integrado GPOS', tipo: 'simnao', req: true, show: true, abre: true },
-    { k: ks.banco || 'pixGposBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
+    // 1.12.47: no GPOS o integrador vem da lista de adquirentes GPOS (a mesma das linhas do PDV Móvel), com Outros
+    { k: ks.banco || 'pixGposBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.ADQUIRENTES_GPOS_PADRAO.join(', '), outros: true },
     { k: ks.tipo || 'pixGposTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: tipos || 'CNPJ, E-mail, Telefone, Chave aleatória' },
     { k: ks.chave || 'pixGposChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true }
   ]; };
@@ -284,6 +285,19 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
     // (Integrador, Tipo de chave e Chave). Uma vez só (marca pixColunasV11245)
     // 1.12.46: Client ID e Client Secret no grupo do Pix TEF Fixo (antes do PIX Integrado GPOS ou de outro Sim / Não ou campo solto).
     // Uma vez só (marca pixClientV11246)
+    // 1.12.47: Integrador Pix do PIX Integrado GPOS passa a usar a lista de adquirentes GPOS (com Outros) em vez da lista do
+    // Pix TEF Fixo. Só troca se ainda estiver com a lista do TEF Fixo. Uma vez só (marca pixGposListaV11247)
+    if (!cfg.pixGposListaV11247) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = (sec && sec.campos) || [], i0 = cs.findIndex(c => c.tipo === 'simnao' && /gpos/i.test(c.label || ''));
+      for (let j = i0 + 1; i0 >= 0 && j < cs.length && cs[j].tipo !== 'simnao' && !cs[j].solto; j++) {
+        const c = cs[j];
+        if (c.tipo === 'opcoes' && /integrador/i.test(c.label || '') && String(c.opcoes || '') === window.INTEGRADORES_PIX_PADRAO.join(', ')) {
+          c.opcoes = window.ADQUIRENTES_GPOS_PADRAO.join(', '); c.outros = true; cfg.pixColMudou = true; break;
+        }
+      }
+      cfg.pixGposListaV11247 = true;
+    }
     if (!cfg.pixClientV11246) {
       const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
       const cs = sec && sec.campos;
@@ -601,4 +615,5 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
   window.ETAPA4_PADRAO.perguntasTriShopV11244 = true;
   window.ETAPA4_PADRAO.pixColunasV11245 = true;
   window.ETAPA4_PADRAO.pixClientV11246 = true;
+  window.ETAPA4_PADRAO.pixGposListaV11247 = true;
 })();
