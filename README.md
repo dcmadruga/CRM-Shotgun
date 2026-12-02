@@ -30,6 +30,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Na tela de login, "Me cadastrar" cria a conta (e-mail e senha) e leva para o cadastro. Quem entra com uma conta que ainda não está cadastrada em Usuários preenche os mesmos dados e fica "Aguardando liberação": o cadastro aparece no topo da tela Usuários, com a foto, e o administrador clica em Liberar.
 - Precisa das regras de `docs/cadastro-firestore.rules` publicadas no Firestore.
 
+## Planilha de usuários
+
+- Usuários (só ADM): Exportar usuários, Importar usuários e Baixar modelo, em Excel (.xlsx). `lib/planilha.js` gera e lê o .xlsx no próprio navegador, sem biblioteca externa (carregado só quando usado).
+- Colunas: E-mail (login), Nome, Telefone / WhatsApp, Perfil, Setor no TASK, Revenda, Gerente da revenda, Estados de atuação, Situação e Senha inicial. A exportação nunca traz senha; Gerente e Estados só informam (mudam em Revendas).
+- Importar: o e-mail é a chave. E-mail já cadastrado altera o cadastro (célula vazia mantém o valor); e-mail novo cria a conta no Firebase Auth com a senha inicial (mín. 6, `trocarSenha: true`), como o Cadastrar usuário. E-mail de alguém excluído é reativado e recebe e-mail de nova senha. Antes de gravar aparece a prévia (novos, alterações, sem alteração e erros por linha); linhas com erro ficam de fora.
+
 ## Revendas
 
 - Administração > Revendas (só ADM): `revendas/{id}` guarda `nome`, `estados` (UFs de atuação) e `gerente` (uid). O vínculo de cada pessoa fica no cadastro dela (`usuarios/{uid}.revenda`), então cada usuário pertence a uma revenda só. Os Estados de atuação de cada usuário são os da revenda dele (sem revenda, nenhum; o ADM vê todos). O antigo `usuarios/{uid}.estados` continua no Firestore, mas não é mais lido nem mostrado. A tela Usuários também troca a revenda.
