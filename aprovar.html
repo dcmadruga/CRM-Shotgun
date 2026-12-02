@@ -178,9 +178,9 @@ function montarItens(D){
       const q=qtyNum(r.qty), integral=(q===null?1:q)*num(r.price);
       const dias=mensal&&r.isento?Math.round(num(r.diasIsento)):0;
       const qtd=q===null?'Quantidade a definir':(q!==1?String(r.qty).trim()+' × '+brl(r.price):'');
-      const b0=q===null?0:q*num(r.price), dv=num(r.descVal), dsc=(!r.isento&&dv>0&&b0>0)?Math.min(b0,r.descTipo==='val'?dv:b0*dv/100):0;
+      const b0=q===null?0:q*num(r.price), dv=num(r.descVal), dsc=(!r.isento&&dv>0&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||'')))?Math.min(b0,r.descTipo==='pct'?b0*dv/100:dv):0;
       const val=dsc>0?`<s>${brl(integral)}</s> <strong>${brl(integral-dsc)}</strong>`:r.isento?`<s>${brl(integral)}</s> <strong>${dias>0?'Isento '+dias+' dias':'Isento'}</strong>`:q===null?`<strong>${brl(r.price)} cada</strong>`:`<strong>${brl(integral)}${mensal?'/mês':''}</strong>`;
-      const ni=dias>0?`<em>Após ${dias} dia${dias>1?'s':''}: ${brl(integral)}/mês</em>`:dsc>0?`<em>Desconto de ${r.descTipo==='val'?brl(dsc):String(dv).replace('.',',')+'%'}</em>`:'';
+      const ni=dias>0?`<em>Após ${dias} dia${dias>1?'s':''}: ${brl(integral)}/mês</em>`:dsc>0?`<em>Desconto de ${brl(dsc)}</em>`:'';
       return `<li><div class="d">${esc(r.desc)}${r.sub?`<small>${esc(r.sub)}</small>`:''}${ni}</div><div class="v">${qtd?`<small>${esc(qtd)}</small>`:''}${val}</div></li>`;
     }).join('');
     return bloco(titulo, nota, li, 'Total '+titulo.toLowerCase(), brl(total)+(mensal?'/mês':''));
