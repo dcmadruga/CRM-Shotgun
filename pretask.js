@@ -1240,6 +1240,8 @@
       const ins = [...g.querySelectorAll('input[data-pk]')], nome = ins.find(i => nomePessoa(rotuloDe(i)) && !/contador/.test(rotuloDe(i)));
       const irmaos = [...corpo.querySelectorAll('.ptgrid')].filter(x => x === g || tituloGrid(x) === tituloGrid(g)).flatMap(x => [...x.querySelectorAll('input[data-pk]')]);
       if (!nome || !irmaos.some(i => i !== nome && (ehFone(i) || ehEmail(i)))) return;
+      // Contato que depende de um Sim/Não (ex.: "Vai gerar boletos pelo Argo?"): a sugestão só aparece depois do Sim, junto com os campos
+      if (oculto(nome, corpo)) { const b = g.querySelector(':scope > .ptctt'); if (b) b.remove(); return; }
       // A lista fica numa linha inteira da grade, logo depois do último campo de contato (nome, telefone, e-mail) do bloco:
       // dentro do campo do nome ela esticava a linha e empurrava os outros campos, deixando buracos
       const lab = nome.closest('.ptf'); let box = g.querySelector(':scope > .ptctt');
@@ -1266,7 +1268,8 @@
   }
   function ligarContatos(corpo) {
     desenharContatos(corpo);
-    let t = 0; corpo.addEventListener('change', ev => { if (ev.target.closest && ev.target.closest('.ptctt')) return; clearTimeout(t); t = setTimeout(() => desenharContatos(corpo), 50); });
+    let t = 0; const redesenha = ev => { if (ev.target.closest && ev.target.closest('.ptctt')) return; clearTimeout(t); t = setTimeout(() => desenharContatos(corpo), 50); };
+    corpo.addEventListener('change', redesenha); corpo.addEventListener('pt-mudou', redesenha); // pt-mudou: toque no Sim/Não
   }
   // Bloco com mais de um e-mail (ex.: boleto e nota fiscal): "Usar o mesmo e-mail para nota fiscal" copia o primeiro e acompanha as mudanças
   function ligarMesmoEmail(corpo) {
