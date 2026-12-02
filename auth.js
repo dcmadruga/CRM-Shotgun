@@ -752,7 +752,13 @@ async function iniciar() {
   $('btnAprovLinkCopy').addEventListener('click', async () => {
     if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Enviar Link da Proposta" para salvar e gerar o link de novo.'); return; }
     const i = $('aprovLink'); i.select();
-    try { await navigator.clipboard.writeText(i.value); aprovMsg('Link copiado.'); } catch (_) { try { document.execCommand('copy'); aprovMsg('Link copiado.'); } catch (__) { aprovMsg('Selecione o link e copie.'); } }
+    let ok = false;
+    try { await navigator.clipboard.writeText(i.value); ok = true; } catch (_) { try { ok = document.execCommand('copy'); } catch (__) {} }
+    if (!ok) { aprovMsg('Selecione o link e copie.'); return; }
+    aprovMsg('Link copiado.');
+    // 1.12.49: copiado o link, leva para o bloco Propostas do CRM com essa proposta aberta no Passo 1 · Proposta (como no Enviar pelo WhatsApp)
+    abrirJornada(ultimo.id, 0);
+    pMsg(`Proposta nº ${ultimo.meta.numero} salva. Link copiado: cole no WhatsApp, e-mail ou onde preferir.`);
   });
   $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; });
 
