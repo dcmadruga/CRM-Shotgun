@@ -1548,10 +1548,10 @@ async function iniciar() {
   function itensTexto(rows) {
     const ls = (rows || []).filter(r => !r.oculto && !r.semContrato && String(r.desc || '').trim()).map(r => {
       const q = qtyNum(r.qty), pr = num(r.price), temp = isentoTemp(r);
-      let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(pr) : q + ' x ' + brl(pr) + ' = ' + brl(q * pr));
-      const dsc = typeof descontoDe === 'function' ? descontoDe(r) : 0; // 1.12.67: desconto na licença
-      if (dsc > 0) v += ` (desconto de ${brl(dsc)}: total ${brl(q * pr - dsc)})`;
-      if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, valor integral)`;
+      // 1.12.71: no contrato vai só o valor final (com o desconto já aplicado); o desconto concedido aparece só na proposta
+      const dsc = typeof descontoDe === 'function' ? descontoDe(r) : 0, tot = q === null ? 0 : q * pr - dsc, un = dsc > 0 && q > 0 ? tot / q : pr;
+      let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(un) : q + ' x ' + brl(un) + ' = ' + brl(tot));
+      if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, ${dsc > 0 ? 'o valor acima' : 'valor integral'})`;
       return '- ' + String(r.desc).trim() + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
