@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.72', data: '2026-12-02', titulo: 'Desconto: digite o novo valor', itens: ['Na Licença Sistema Argo e na mensalidade do Sistema de Gestão Argo, o campo agora é Novo valor (R$): digite o preço que vai cobrar e o sistema calcula o desconto (em reais e em %) no subtotal.', 'O novo valor é por unidade: se mudar a quantidade, o desconto acompanha.'] },
   { v: '1.12.71', data: '2026-12-02', titulo: 'Contrato com o valor final, sem mostrar o desconto', itens: ['O desconto concedido aparece na proposta (PDF e página de aprovação). No contrato, o item vai só com o valor final, já com o desconto aplicado.'] },
   { v: '1.12.70', data: '2026-12-02', titulo: 'Desconto na mensalidade do Sistema de Gestão Argo', itens: ['Nas mensalidades, só a do Sistema de Gestão Argo tem o campo Desconto R$ (desconto por mês). As outras mensalidades continuam sem desconto.', 'Dá para usar junto com a isenção por dias: depois do período isento, cobra o valor com desconto.'] },
   { v: '1.12.69', data: '2026-12-02', titulo: 'Desconto só em R$ e só na Licença Sistema Argo', itens: ['O desconto nas licenças agora é só em reais (saiu a opção em %).', 'Só a Licença Sistema Argo (Posto, Loja…) tem o campo de desconto. As outras licenças não têm.'] },
