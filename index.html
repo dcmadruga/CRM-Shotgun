@@ -44,6 +44,7 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .item .desc{display:flex;flex-direction:column;gap:6px;min-width:0}
 .item .desc textarea.sub{font-style:italic;font-size:13px;min-height:0;resize:none;overflow:hidden;line-height:1.4;field-sizing:content}
 .item .acts{display:flex;gap:6px;align-items:center;padding-bottom:4px}
+.item .iord{display:inline-flex;flex-direction:column;gap:2px}.item .iord button{width:26px;height:20px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--muted);cursor:pointer}.item .iord button:hover:not(:disabled){color:var(--accent-text);border-color:var(--accent)}.item .iord button:disabled{opacity:.35;cursor:default}
 .chk{flex-direction:row;align-items:center;gap:5px;font-weight:500;font-size:12.5px;color:var(--fg);white-space:nowrap}
 .chk input{width:auto}
 .rowtot{grid-column:1/-1;font-size:12px;color:var(--muted);text-align:right;margin-top:-4px;font-variant-numeric:tabular-nums}
@@ -2120,6 +2121,8 @@ function descTrava(L){ return !L.cfg || !isAdmin() }
 // 1.12.68: valores travados para quem é só vendedor depois que o orçamento foi criado ou enviado (auth.js decide em sgValTravado)
 const VAL_F = ['qty','price','isento','isenDias','descVal','descTipo','novoPreco'];
 function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
+// 1.12.75: setas para mudar a ordem dos itens (licenças, mensalidades e catálogos). A ordem é a do PDF, da aprovação e do contrato
+const ITEM_SETA = d => `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="${d<0?'M2 8l4-4 4 4':'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 window.sgTravaValores = () => { const on=valTravado(), mudou=document.body.classList.contains('valtrava')!==on; document.body.classList.toggle('valtrava', on); if(mudou){ ['lic','men'].forEach(k=>{ try{ renderItems(k) }catch(e){} }); try{ totals() }catch(e){} } };
 function renderItems(key){
   const L=LISTS[key], rows=L.get();
@@ -2137,6 +2140,7 @@ function renderItems(key){
         <label class="chk" title="Não aparece no PDF e não entra no total"><input type="checkbox" data-f="oculto" id="${key}-o-${i}" ${r.oculto?'checked':''}>Ocultar</label>
         <label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
+        <span class="iord" role="group" aria-label="Ordem"><button type="button" data-mv="-1" aria-label="Subir item"${i===0?' disabled':''}>${ITEM_SETA(-1)}</button><button type="button" data-mv="1" aria-label="Descer item"${i===L.get().length-1?' disabled':''}>${ITEM_SETA(1)}</button></span>
         <button type="button" class="del" data-del="${i}" aria-label="Remover item">×</button>
       </div>
       ${L.cfg?'':`<div class="rowtot" id="${key}-t-${i}"></div>`}
@@ -2167,6 +2171,8 @@ Object.keys(LISTS).forEach(key=>{
   box.addEventListener('change',e=>{ if(e.target.dataset.f!=='novoPreco' || L.cfg || isAdmin()) return; const row=L.get()[+e.target.closest('.item').dataset.i], mx=descMaxVend(); if(!row || mx===null || !(descPct(row)>mx+1e-9)) return;
     row.novoPreco=(Math.ceil(num(row.price)*(100-mx))/100).toFixed(2); e.target.value=row.novoPreco; L.persist(); totals(); msg(`O desconto máximo é de ${dec(mx)}%: o menor valor permitido é R$ ${dec(row.novoPreco)}. Para mais, fale com um ADM.`) });
   box.addEventListener('click',e=>{
+    const mv=e.target.closest('[data-mv]');
+    if(mv){ const arr=L.get(), i=+mv.closest('.item').dataset.i, j=i+(+mv.dataset.mv); if(j<0||j>=arr.length) return; [arr[i],arr[j]]=[arr[j],arr[i]]; L.persist(); renderItems(key); totals(); if(L.cfg){ renderPickers(); renderTplCfg() } const b=box.querySelector(`.item[data-i="${j}"] [data-mv="${mv.dataset.mv}"]`)||box.querySelector(`.item[data-i="${j}"] [data-mv]`); if(b && !b.disabled) b.focus(); return }
     const d=e.target.dataset.del; if(d===undefined) return;
     if(!L.cfg && valTravado()){ msg('Itens de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
     L.get().splice(+d,1); L.persist(); renderItems(key);
