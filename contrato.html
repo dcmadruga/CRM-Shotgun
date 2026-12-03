@@ -183,6 +183,14 @@ button.lnk:hover{text-decoration:underline}
 .simples b{color:var(--warn-text);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em}
 .simples .b{min-height:36px;padding:6px 12px;font-size:13px}
 @media (max-width:640px){ .simples{margin:12px 16px 0} .simples .b{width:100%;justify-content:center} } /* fim PROVISÓRIO aceite simples */
+/* 1.12.81: o cliente escolhe a forma de aceite (completo ou simples) */
+.opcoes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border:1px solid var(--line);border-radius:var(--raio-sm);background:var(--surface-2);color:inherit;font:inherit;cursor:pointer}
+.opc:hover,.opc:focus-visible{border-color:var(--accent-text)}
+.opc .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}.opc .t .ic{color:var(--accent-text);width:18px;height:18px}
+.opc small{color:var(--muted);font-size:13px;line-height:1.45}.opc .tag{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent-text)}
+.opc .ir{margin-top:auto;padding-top:6px;display:flex;align-items:center;gap:4px;font-weight:600;font-size:13px;color:var(--accent-text)}
+@media (max-width:640px){ .opcoes{grid-template-columns:1fr} }
 .bloco{border:1px solid var(--line);border-radius:var(--raio);padding:16px;margin-top:16px}
 .bloco h3{margin:0 0 4px}
 .bloco .sub{margin:0 0 10px;font-size:12.5px}
@@ -283,12 +291,22 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
   <div class="card" id="assistente" hidden>
     <nav class="passos" id="passos" aria-label="Etapas do aceite"></nav>
     <!-- PROVISÓRIO aceite simples: faixa e painel abaixo. Para tirar, apague tudo o que estiver marcado com "PROVISÓRIO aceite simples" (HTML, CSS e script) -->
-    <div class="simples" id="simplesFaixa"><span data-i="alerta"></span><div><b>Provisório</b><br>Aceitar o contrato direto, sem enviar documentos nem selfie.</div><button type="button" class="b" id="btnSimples">Aceite simples<span data-i="dir"></span></button></div>
+    <div class="simples" id="simplesFaixa" hidden><span data-i="filecheck"></span><div>Você escolheu o <b style="text-transform:none;font-size:inherit;letter-spacing:0">aceite completo</b>.</div><button type="button" class="b" id="btnTrocaForma"><span data-i="esq"></span>Trocar forma de aceite</button></div>
+
+    <!-- 1.12.81: escolha da forma de aceite -->
+    <section class="painel" data-p="e" aria-labelledby="tE" hidden>
+      <h2 id="tE"><span data-i="filecheck"></span>Como você quer aceitar o contrato?</h2>
+      <p class="sub">Escolha uma das formas abaixo. As duas registram o aceite com data, hora e IP.</p>
+      <div class="opcoes">
+        <button type="button" class="opc" id="btnCompleto"><span class="tag">Mais seguro</span><span class="t"><span data-i="shield"></span>Aceite completo</span><small>Seus dados, foto do documento, selfie e assinatura. Gera o certificado de aceite eletrônico com a conferência da sua identidade.</small><span class="ir">Escolher<span data-i="dir"></span></span></button>
+        <button type="button" class="opc" id="btnSimples"><span class="tag">Mais rápido</span><span class="t"><span data-i="check"></span>Aceite simples</span><small>Só o seu nome e a confirmação de que leu e concorda com o contrato, sem documento nem selfie.</small><span class="ir">Escolher<span data-i="dir"></span></span></button>
+      </div>
+    </section>
 
     <!-- PROVISÓRIO aceite simples -->
     <section class="painel" data-p="s" aria-labelledby="tS" hidden>
       <h2 id="tS"><span data-i="filecheck"></span>Aceite simples</h2>
-      <p class="sub">Caminho provisório: o contrato é aceito sem a conferência dos dados, do documento e da selfie. O registro do aceite fica marcado como aceite simples.</p>
+      <p class="sub">O contrato é aceito só com o seu nome e a confirmação, sem documento nem selfie. O registro do aceite fica marcado como aceite simples.</p>
       <div class="grid">
         <label class="f"><span>Empresa contratante</span><input id="sEmpresa" readonly></label>
         <label class="f"><span>Nome de quem aceita</span><input id="sNome" autocomplete="name" maxlength="120"></label>
@@ -296,7 +314,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
       <div class="info"><span data-i="filetxt"></span><div>Antes de aceitar, se quiser, <button type="button" class="lnk" data-pdf>abra o contrato em PDF</button>.</div></div>
       <div class="bloco"><label class="chk"><input type="checkbox" id="sCiente"><span id="sTxt">Li o contrato e concordo com todas as cláusulas, em nome da empresa contratante.</span></label></div>
       <p class="msg" id="mS" role="status"></p>
-      <div class="acoes"><button type="button" class="b" id="sVoltar"><span data-i="esq"></span>Voltar ao aceite completo</button><div class="dir"><button type="button" class="b pri" id="btnAceitarS" disabled><span data-i="ok"></span>Confirmar aceite simples</button></div></div>
+      <div class="acoes"><button type="button" class="b" id="sVoltar"><span data-i="esq"></span>Trocar forma de aceite</button><div class="dir"><button type="button" class="b pri" id="btnAceitarS" disabled><span data-i="ok"></span>Confirmar aceite simples</button></div></div>
     </section>
     <!-- fim PROVISÓRIO aceite simples -->
 
@@ -653,7 +671,7 @@ function desenharPassos(){
 }
 function irPara(n){
   if(n>A.max) return; A.passo=n;
-  $('simplesFaixa').hidden=false; // PROVISÓRIO aceite simples
+  $('simplesFaixa').hidden=n!==1; $('passos').hidden=false; // 1.12.81: atalho para trocar a forma de aceite no 1º passo
   document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=+s.dataset.p!==n);
   desenharPassos();
   if(n===4) entrarSelfie(); else pararSelfieLocal();
@@ -1081,15 +1099,23 @@ $('btnAceitar').addEventListener('click',async()=>{
    e um ctAceite com simples:true e caminho 'aceite-simples', sem arquivos. Para tirar, apague este bloco e os demais
    trechos marcados com "PROVISÓRIO aceite simples" (aqui, em auth.js e em contrato-pdf.js). */
 function checarSimples(){ $('btnAceitarS').disabled=!$('sCiente').checked; $('mS').textContent='' }
+/* 1.12.81: tela de escolha (completo ou simples) antes do assistente */
+function mostrarEscolha(){
+  pararSelfieLocal(); $('passos').hidden=true; $('simplesFaixa').hidden=true;
+  document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=s.dataset.p!=='e');
+  const c=$('assistente'); if(c.getBoundingClientRect().top<0) c.scrollIntoView({block:'start'});
+}
+$('btnCompleto').addEventListener('click',()=>irPara(A.passo));
+$('btnTrocaForma').addEventListener('click',mostrarEscolha);
 $('btnSimples').addEventListener('click',()=>{
-  pararSelfieLocal();
+  pararSelfieLocal(); $('passos').hidden=true;
   document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=s.dataset.p!=='s');
   $('simplesFaixa').hidden=true; $('sEmpresa').value=P.cliente||'';
   if(!$('sNome').value) $('sNome').value=$('iNome').value.replace(/\s+/g,' ').trim();
   checarSimples();
   const c=$('assistente'); if(c.getBoundingClientRect().top<0) c.scrollIntoView({block:'start'});
 });
-$('sVoltar').addEventListener('click',()=>irPara(A.passo));
+$('sVoltar').addEventListener('click',mostrarEscolha);
 $('sCiente').addEventListener('change',checarSimples);
 $('btnAceitarS').addEventListener('click',async()=>{
   const janela=window.open('','_blank');
@@ -1245,7 +1271,7 @@ $('dForm').addEventListener('submit',async e=>{
     pre('iNome',sg.nome); pre('iCpf',sg.cpf&&cpfOk(sg.cpf)?fmtCpf(sg.cpf):''); pre('iCargo',sg.cargo); pre('iEmail',sg.email); pre('iFone',foneFmt(sg.fone||P.waCli||''));
     if(sg.nome||sg.cpf||sg.cargo) $('iSug').hidden=false;
 
-    $('assistente').hidden=false; desenharLados(); irPara(1);
+    $('assistente').hidden=false; desenharLados(); A.passo=1; mostrarEscolha();
     buscarIp(); prepararContratoSocial().catch(()=>{});
   }catch(e){ console.error(e); erro('Não foi possível carregar o contrato. Verifique a internet e tente de novo.') }
 })();
