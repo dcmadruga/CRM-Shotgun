@@ -1193,7 +1193,7 @@ function certificado(r, selfie, assin){
   const W=210, M=18, LW=W-2*M, safe=s=>String(s??'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
   const font=(st='normal',sz=10)=>{ doc.setFont('helvetica',st); doc.setFontSize(sz) };
   doc.setFillColor(22,22,22); doc.rect(0,0,W,24,'F'); doc.setFillColor(255,106,0); doc.rect(0,24,W,1.2,'F');
-  doc.setTextColor(245,245,245); font('bold',14); doc.text('Certificado de aceite eletrônico',M,12); font('normal',9); doc.text('Proposta nº '+safe(r.numero)+' · Argo',M,18);
+  doc.setTextColor(245,245,245); font('bold',14); doc.text('Certificado de aceite eletrônico',M,12); font('normal',9); doc.text('Nº AC-'+String(r.hash||'').slice(0,12).toUpperCase()+' · Proposta nº '+safe(r.numero)+' · Argo Sistemas',M,18);
   let y=36; doc.setTextColor(30,30,30);
   const sec=t=>{ y+=3; font('bold',10.5); doc.setTextColor(184,74,0); doc.text(t.toUpperCase(),M,y); y+=2; doc.setDrawColor(226,226,226); doc.line(M,y,W-M,y); y+=5; doc.setTextColor(30,30,30) };
   const lin=(k,v,larg)=>{ font('bold',9); doc.text(k,M,y); font('normal',9); const l=doc.splitTextToSize(safe(v||'-'),(larg||LW)-42); doc.text(l,M+42,y); y+=l.length*4.4+1.2 };
@@ -1217,7 +1217,13 @@ function certificado(r, selfie, assin){
   sec('Assinatura digital'); try{ doc.addImage(assin,'PNG',M+LW/2-50,y,100,15) }catch(e){} y+=17; doc.setDrawColor(160,160,160); doc.line(M+30,y,W-M-30,y); y+=4.5; font('normal',8.5); doc.text(safe(r.representante.nome)+' · CPF '+safe(r.representante.cpf),W/2,y,{align:'center'}); y+=10;
   } // PROVISÓRIO aceite simples
   doc.setFillColor(245,245,245); doc.roundedRect(M,y,LW,18,2,2,'F'); font('bold',9); doc.text('Hash de integridade (SHA-256)',M+4,y+6); doc.setFont('courier','normal'); doc.setFontSize(8.6); doc.text(r.hash,M+4,y+12.5);
-  font('normal',7.5); doc.setTextColor(120,120,120); doc.text('Aceite eletrônico registrado pelo link enviado pela Argo. O hash é calculado sobre todos os dados do registro e muda se qualquer dado for alterado.',W/2,287,{align:'center',maxWidth:LW});
+  y+=22; // 1.12.82: QR Code de verificação on-line (verificar.html, publicado pelo robô em verificacoes/{código})
+  try{ if(r.hash&&window.qrcode){ const url=new URL('verificar.html',location.href).href.split('#')[0]+'#'+r.hash.slice(0,32), q=qrcode(0,'M'); q.addData(url); q.make();
+    if(y+34>280){ doc.addPage(); y=20 }
+    const n=q.getModuleCount(), L=28, c=L/n; doc.setFillColor(20,20,20); for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(q.isDark(i,j)) doc.rect(M+j*c,y+i*c,c+0.02,c+0.02,'F');
+    font('bold',10); doc.setTextColor(30,30,30); doc.text('Verifique este aceite on-line',M+L+6,y+8); font('normal',8.4); doc.setTextColor(94,94,94); doc.text('Aponte a câmera do celular para o QR Code ou acesse:',M+L+6,y+13.5);
+    doc.setTextColor(24,95,165); const ul=doc.splitTextToSize(url,LW-L-8); doc.text(ul,M+L+6,y+19); doc.link(M+L+6,y+16,LW-L-8,ul.length*4,{url}); doc.setTextColor(30,30,30) } }catch(e){}
+  font('normal',7.5); doc.setTextColor(120,120,120); doc.text('Aceite eletrônico registrado pelo link enviado pela Argo Sistemas. O hash é calculado sobre todos os dados do registro e muda se qualquer dado for alterado.',W/2,287,{align:'center',maxWidth:LW});
   return doc;
 }
 

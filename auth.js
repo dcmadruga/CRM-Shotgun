@@ -1395,6 +1395,31 @@ async function iniciar() {
     } catch (err) { box.querySelector('.e4msg').textContent = 'Não foi possível salvar (' + (err.code || err.message) + ').'; }
     finally { bt.disabled = false; }
   }
+  /* 1.12.82: dados do aceite para as páginas finais do contrato aceito (assinaturas, certificado e QR de verificação).
+     A selfie vem dos anexos da proposta (partes em base64); o QR aponta para verificar.html#<32 primeiros do hash>,
+     publicada pelo robô (GitHub Actions) em verificacoes/{código}. */
+  async function anexoDataUrl(pid, aid) {
+    const meta = (await F.getDoc(F.doc(db, 'propostas', pid, 'anexos', aid))).data(); if (!meta) return '';
+    const n = Math.max(1, Number(meta.partes) || 1);
+    const ps = await Promise.all([...Array(n)].map((_, i) => F.getDoc(F.doc(db, 'propostas', pid, 'anexos', aid, 'partes', String(i).padStart(3, '0')))));
+    const b64 = ps.map(x => x.exists() ? x.data().d : '').join('').replace(/\s/g, '');
+    return b64 ? 'data:' + (meta.tipo || 'image/jpeg') + ';base64,' + b64 : '';
+  }
+  async function aceitePdf(p, d) {
+    if (!p.ctAceitoEm) return null;
+    const r = p.ctAceite || null, ar = (cfgE3() || {}).argo || {};
+    const a = { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, cnpj: p.cnpj, reg: r,
+      ctEm: p.ctEm && p.ctEm.toDate ? p.ctEm.toDate() : null, argo: ar, cidadeForo: String(ar.foro || '').split('/')[0].trim() || '' };
+    const t = String(d && d.texto || ''), lic = t.match(/Total:\s*R\$\s*([\d.]+,\d{2})/i), men = t.match(/Total mensal:\s*R\$\s*([\d.]+,\d{2})/i);
+    a.valores = { lic: lic ? lic[1] : '', men: men ? men[1] : '' };
+    if (r && r.hash) {
+      a.verifUrl = new URL('verificar.html', location.href).href.split('#')[0] + '#' + r.hash.slice(0, 32);
+      if (!window.qrcode) await new Promise(ok => { const s = document.createElement('script'); s.src = 'lib/qrcode.js'; s.onload = s.onerror = ok; document.head.appendChild(s); });
+      if (!r.simples && r.selfie && r.selfie.aid) try { a.selfie = await anexoDataUrl(p.id, r.selfie.aid); } catch (e) {}
+    }
+    return a;
+  }
+  window.sgAceitePdf = aceitePdf; // usado também pelo TASK (task.js)
   let E2PUB = null; // formulário publicado (para a mensagem de envio)
   // Pré TASK: a mesma tela de validação final usada no card do TASK
   function abrirPreTask(p) {
@@ -1405,7 +1430,7 @@ async function iniciar() {
         try {
           const d = (await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'))).data();
           const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
-            aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
+            aceite: await aceitePdf(p, d) });
           const url = URL.createObjectURL(doc.output('blob')); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000);
         } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
         finally { bt.disabled = false; }
@@ -1586,7 +1611,7 @@ async function iniciar() {
       try {
         const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
         const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
-          aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
+          aceite: await aceitePdf(p, d) });
         const url = URL.createObjectURL(doc.output('blob'));
         const l = document.createElement('a'); l.href = url; l.download = 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf'; l.target = '_blank'; l.click();
         setTimeout(() => URL.revokeObjectURL(url), 60000); pMsg('');

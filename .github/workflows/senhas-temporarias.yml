@@ -3,6 +3,7 @@ name: Aplicar senhas temporárias
 # Quando um administrador define uma senha temporária na tela de Usuários, o app grava o pedido em senhasTemp/{uid}.
 # Este robô confere a cada 5 minutos, aplica a senha no Firebase Authentication com o segredo FIREBASE_SERVICE_ACCOUNT
 # (o mesmo do Radar e do Apagar contas) e apaga o pedido. Num push de código roda em modo de teste: só lista.
+# Na mesma rodada publica a verificação pública dos contratos aceitos (verificacoes/{código}, QR Code do contrato).
 on:
   schedule:
     - cron: '*/5 * * * *'
@@ -15,6 +16,7 @@ on:
   push:
     paths:
       - 'scripts/contas/senhas-temporarias.mjs'
+      - 'scripts/contas/verificacoes.mjs'
       - '.github/workflows/senhas-temporarias.yml'
 
 permissions:
@@ -41,3 +43,9 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           CONTAS_TESTE: ${{ github.event_name == 'push' || inputs.teste == true }}
         run: node scripts/contas/senhas-temporarias.mjs
+      - name: Publicar verificações de contratos aceitos
+        if: always()
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          CONTAS_TESTE: ${{ github.event_name == 'push' || inputs.teste == true }}
+        run: node scripts/contas/verificacoes.mjs

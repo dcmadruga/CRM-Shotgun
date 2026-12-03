@@ -1004,7 +1004,7 @@ async function verContrato(pid, bt) {
     if (!snap.exists()) throw new Error('contrato não encontrado');
     const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
     const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: typeof logoAtual === 'function' ? logoAtual() : undefined, logoW: C.logoW, logoH: C.logoH, marca: window.marcaContrato ? window.marcaContrato() : null,
-      aceite: p.ctAceitoEm ? { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, reg: p.ctAceite || null } : null });
+      aceite: window.sgAceitePdf ? await window.sgAceitePdf({ id: pid, ...p }, d) : null });
     const url = URL.createObjectURL(doc.output('blob'));
     if (janela && !janela.closed) janela.location.href = url; else window.open(url, '_blank');
     setTimeout(() => URL.revokeObjectURL(url), 120000);

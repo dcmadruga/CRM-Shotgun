@@ -74,6 +74,11 @@ export function firestore() {
       const j = await req('POST', `${base}:runQuery`, { structuredQuery: { from: [{ collectionId: colecao }], where: { fieldFilter: { field: { fieldPath: campo }, op: 'EQUAL', value: enc(valor) } } } });
       return (j || []).filter(r => r.document).map(r => ({ id: r.document.name.split('/').pop(), ...decFields(r.document.fields || {}) }));
     },
+    // documentos com campo (data) depois de uma data, em ordem (paga só pelos encontrados, no mínimo 1 leitura)
+    async consultaDepois(colecao, campo, data, limite = 300) {
+      const j = await req('POST', `${base}:runQuery`, { structuredQuery: { from: [{ collectionId: colecao }], where: { fieldFilter: { field: { fieldPath: campo }, op: 'GREATER_THAN', value: enc(data) } }, orderBy: [{ field: { fieldPath: campo }, direction: 'ASCENDING' }], limit: limite } });
+      return (j || []).filter(r => r.document).map(r => ({ id: r.document.name.split('/').pop(), ...decFields(r.document.fields || {}) }));
+    },
     // apaga documentos (caminhos relativos, ex.: senhasTemp/uid)
     async apagar(caminhos) {
       for (let i = 0; i < caminhos.length; i += 400) await req('POST', `${base}:commit`, { writes: caminhos.slice(i, i + 400).map(c => ({ delete: nome(c) })) });
