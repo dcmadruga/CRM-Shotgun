@@ -816,6 +816,51 @@ async function iniciar() {
     if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp ou copie o link no fim da página.`); return; }
     msg(a === 'refazer' ? `Proposta nº ${p.numero} aberta para atualizar. Ajuste o que precisar e envie: a nova versão substitui esta.` : `Proposta nº ${p.numero} carregada. Se mudar algo, envie de novo para aprovação.`);
   }
+  /* 1.12.78: ADM muda o vendedor da proposta com o botão direito no card (quadro ou detalhe). Troca o dono (owner, vendedor,
+     vendedorFone) da proposta e do lead do CRM vinculado (leadId), e anota no lead. Só vendedores ativos */
+  let vendCache = null;
+  async function vendedoresAtivos() {
+    if (vendCache) return vendCache;
+    const qs = await F.getDocs(F.collection(db, 'usuarios'));
+    vendCache = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo && !u.excluido && (u.papel === 'vendedor' || u.papel === 'adm' || (Array.isArray(u.papeis) && u.papeis.some(x => x === 'vendedor' || x === 'adm'))))
+      .sort((a, b) => String(a.nome || a.email).localeCompare(String(b.nome || b.email), 'pt-BR'));
+    setTimeout(() => { vendCache = null; }, 120000); return vendCache;
+  }
+  const fecharMenuVend = () => { const m = $('pVendMenu'); if (m) m.remove(); };
+  async function menuVendedor(p, x, y) {
+    fecharMenuVend();
+    const m = document.createElement('div'); m.id = 'pVendMenu'; m.className = 'pvendmenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Mudar vendedor');
+    m.innerHTML = `<b>Mudar vendedor</b><small>Proposta nº ${esc(p.numero || '')} · ${esc(p.cliente || '')}</small><small>Hoje: ${esc(p.vendedor || '—')}</small><select aria-label="Novo vendedor"><option value="">Carregando…</option></select><div class="pvbt"><button type="button" class="primary" data-pv="ok">Mudar</button><button type="button" data-pv="canc">Cancelar</button></div><small class="pvmsg" role="status"></small>`;
+    document.body.appendChild(m);
+    const w = 300; m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, window.innerHeight - 220)) + 'px';
+    const sel = m.querySelector('select'), msgV = t => { m.querySelector('.pvmsg').textContent = t; };
+    try { const vs = await vendedoresAtivos(); sel.innerHTML = '<option value="">Escolha o vendedor</option>' + vs.filter(u => u.uid !== p.owner).map(u => `<option value="${esc(u.uid)}">${esc(u.nome || u.email)}</option>`).join(''); sel.focus(); }
+    catch (e) { msgV('Não foi possível carregar os vendedores (' + (e.code || e.message) + ').'); }
+    m.addEventListener('click', async e => {
+      const a = e.target.dataset.pv; if (!a) return;
+      if (a === 'canc') return fecharMenuVend();
+      const u = (vendCache || []).find(x => x.uid === sel.value); if (!u) { msgV('Escolha o vendedor.'); sel.focus(); return; }
+      e.target.disabled = true; msgV('Mudando…');
+      const novo = { owner: u.uid, vendedor: u.nome || u.email || '', vendedorFone: dig(u.fone) };
+      try {
+        await F.updateDoc(F.doc(db, 'propostas', p.id), { ...novo, vendedorAntes: p.vendedor || '', vendedorMudadoEm: F.serverTimestamp(), vendedorMudadoPor: perfil.nome || perfil.email || '' });
+        let lead = '';
+        if (p.leadId) {
+          try { await F.updateDoc(F.doc(db, 'crm', p.leadId), { owner: u.uid, vendedor: novo.vendedor, notas: F.arrayUnion({ tipo: 'Anotação', texto: `Vendedor alterado de ${p.vendedor || '—'} para ${novo.vendedor} (proposta nº ${p.numero || ''}).`, em: new Date().toISOString(), por: perfil.nome || perfil.email || '' }), alterado: F.serverTimestamp() }); lead = ' O lead do CRM também passou para ele.'; }
+          catch (er) { lead = ' O lead do CRM não foi alterado (' + (er.code || 'erro') + ').'; }
+        }
+        Object.assign(p, novo); fecharMenuVend();
+        pMsg(`Proposta nº ${p.numero} agora é de ${novo.vendedor}.${lead}`);
+      } catch (er) { e.target.disabled = false; msgV('Não foi possível mudar (' + (er.code || er.message) + ').'); }
+    });
+  }
+  document.addEventListener('contextmenu', e => {
+    if (!fb.admin) return; const c = e.target.closest('#pBoard .pmini[data-foco], #pList .pcard[data-id], #pList .pmini[data-foco]'); if (!c) return;
+    const p = propsTodas.find(x => x.id === (c.dataset.foco || c.dataset.id)); if (!p) return;
+    e.preventDefault(); menuVendedor(p, e.clientX, e.clientY);
+  });
+  document.addEventListener('mousedown', e => { if ($('pVendMenu') && !e.target.closest('#pVendMenu')) fecharMenuVend(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenuVend(); });
   window.sgAbrirProposta = (id, a) => { const p = propsTodas.find(x => x.id === id); if (p) abrirProposta(p, a); };
   // Propostas já salvas com este CNPJ (para o aviso na Nova proposta). A proposta aberta agora não entra.
   let propAberta = '';
