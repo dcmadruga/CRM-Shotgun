@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.76', data: '2026-12-03', titulo: 'Item isento já aparece riscado', itens: ['Ao marcar Isento numa licença, o preço fica riscado na hora, e o subtotal mostra o valor riscado com "Isento (não soma)".'] },
   { v: '1.12.75', data: '2026-12-03', titulo: 'Ordenar os itens da proposta', itens: ['Cada licença e cada mensalidade da proposta tem setas para subir e descer. A ordem da tela é a mesma do PDF, da página de aprovação e do contrato.', 'Os catálogos dos Parâmetros também têm as setas.'] },
   { v: '1.12.74', data: '2026-12-02', titulo: 'Logo da revenda nas páginas do cliente', itens: ['A página de aprovação da proposta, a do contrato e a das informações complementares mostram o logo da revenda ao lado do logo da Argo, como no PDF.', 'Vale para as propostas salvas a partir de agora. Uma proposta já salva passa a mostrar o logo quando for atualizada.'] },
   { v: '1.12.73', data: '2026-12-02', titulo: 'Atualizar proposta de outro vendedor: aviso claro', itens: ['Ao atualizar (refazer) uma proposta de outro vendedor, a nova versão ficaria no nome dele, e só ele ou um ADM pode gravar. Agora o app avisa isso em vez de mostrar "permission-denied", e o botão Atualizar / Refazer só aparece para o dono da proposta e o ADM.'] },
