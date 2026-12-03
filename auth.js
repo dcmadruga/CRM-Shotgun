@@ -1413,6 +1413,7 @@ async function iniciar() {
     im.onerror = () => ok(src); im.src = src;
   });
   async function aceitePdf(p, d) {
+    if (window.contratoPdfPreparar) await window.contratoPdfPreparar(marcaContrato());
     if (!p.ctAceitoEm) return null;
     const r = p.ctAceite || null, ar = (cfgE3() || {}).argo || {};
     const a = { nome: p.ctAceitoNome, cpf: p.ctAceitoCpf, cargo: p.ctAceitoCargo, em: fmtTs(p.ctAceitoEm), cliente: p.cliente, cnpj: p.cnpj, reg: r,
@@ -1631,7 +1632,7 @@ async function iniciar() {
   /* ---------- Etapa 3: contrato ---------- */
   let E3PUB = null;
   const cfgE3 = () => E3 || E3PUB || window.ETAPA3_PADRAO;
-  const marcaContrato = () => cfgE3().marca || null; // marca d'água publicada em Parâmetros Contrato
+  const marcaContrato = () => { const m = cfgE3().marca || null; if (m && window.contratoPdfPreparar) window.contratoPdfPreparar(m); return m; }; // marca d'água publicada em Parâmetros Contrato (1.12.84: já deixa a versão reduzida pronta)
   window.marcaContrato = marcaContrato; // usado também pelo TASK (task.js)
   const linkContrato = id => baseUrl('contrato.html') + '#' + id;
   function msgEtapa3(p, link) {

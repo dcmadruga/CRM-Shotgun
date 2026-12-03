@@ -1,6 +1,18 @@
 // Gera o PDF do contrato (Etapa 3) a partir do texto já preenchido.
 // Linha começando com "# " vira título; linha em branco separa parágrafos.
 // marca: marca d'água publicada em Parâmetros Contrato ({ img, w, h, opac, tam }), clarinha no centro de cada página.
+// Reduz a marca d'água uma vez (assíncrono, guarda em window.__marcaMenor) para o PDF ficar leve
+window.contratoPdfPreparar = function (marca) {
+  const img = marca && marca.img; if (!img || !/^data:image\//i.test(img)) return Promise.resolve();
+  if (window.__marcaMenor && window.__marcaMenor.de === img) return Promise.resolve();
+  return new Promise(ok => {
+    const im = new Image();
+    im.onload = () => { try { const L = 700; let out = img;
+      if (im.naturalWidth > L) { const c = document.createElement('canvas'); c.width = L; c.height = Math.max(1, Math.round(im.naturalHeight * L / im.naturalWidth)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/png'); }
+      window.__marcaMenor = { de: img, img: out }; } catch (e) {} ok(); };
+    im.onerror = () => ok(); im.src = img;
+  });
+};
 window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, aceite, marca }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -11,7 +23,10 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   let y = 0;
 
   // Marca d'água: desenhada no começo de cada página, antes do texto, para ficar por baixo dele
-  const md = marca && marca.img && /^data:image\/(png|jpe?g)/i.test(marca.img) ? marca : null;
+  let md = marca && marca.img && /^data:image\/(png|jpe?g)/i.test(marca.img) ? marca : null;
+  // 1.12.84: a marca d'água entra reduzida (no máx. 700 px), preparada antes por contratoPdfPreparar: o PNG grande deixava o PDF com mais de 2 MB
+  if (md && window.__marcaMenor && window.__marcaMenor.de === md.img) md = { ...md, img: window.__marcaMenor.img };
+  else if (md) window.contratoPdfPreparar(md);
   const marcaDagua = () => {
     if (!md) return;
     try {
