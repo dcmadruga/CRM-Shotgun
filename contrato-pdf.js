@@ -45,7 +45,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   if (logo) {
     try {
       const lw = Number(logoW) || 1, lh = Number(logoH) || 1, k = Math.min(14 / lw, 14 / lh), w = logoW ? lw * k : 14, h = logoH ? lh * k : 14;
-      doc.addImage(logo, 'PNG', M - 2 + (14 - w) / 2, 4 + (14 - h) / 2, w, h);
+      doc.addImage(logo, 'PNG', M - 2 + (14 - w) / 2, 4 + (14 - h) / 2, w, h, 'logoTopo', 'FAST');
     } catch (e) {}
   }
   doc.setTextColor(255, 255, 255); font('bold', 13); doc.text('Contrato', M + 16, 11);
@@ -120,10 +120,10 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     const orange = [255, 106, 0], sub = [184, 74, 0], cinza = [110, 110, 110], verde = [31, 122, 70];
     const cursiva = (nome, w, h) => { // assinatura escrita (mesma letra cursiva do aceite)
       try {
-        const c = document.createElement('canvas'); c.width = 1200; c.height = 180; const g = c.getContext('2d');
+        const c = document.createElement('canvas'); c.width = 900; c.height = 135; const g = c.getContext('2d'); g.scale(0.75, 0.75); // 1.12.85: JPEG menor (o PNG ia sem compressão e pesava ~0,9 MB cada)
         g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1b2b4a'; g.textAlign = 'center'; g.textBaseline = 'middle';
         let t = 72; do { g.font = `600 ${t}px "Dancing Script", "Segoe Script", "Brush Script MT", cursive`; t -= 4; } while (g.measureText(nome).width > 1120 && t > 28);
-        g.fillText(nome, 600, 90); return c.toDataURL('image/png');
+        g.fillText(nome, 600, 90); return c.toDataURL('image/jpeg', 0.85);
       } catch (e) { return ''; }
     };
     const nova = () => { doc.addPage(); marcaDagua(); y = 20; };
@@ -151,7 +151,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     y += 14; const colW = (LW - 14) / 2, xs = [M, M + colW + 14], y0 = y;
     const lado = (x, img, nomeAss, linhas, seloTxt) => {
       let yy = y0;
-      if (img) { try { doc.addImage(img, 'PNG', x + colW / 2 - 38, yy, 76, 11.4); } catch (e) {} }
+      if (img) { try { doc.addImage(img, 'JPEG', x + colW / 2 - 38, yy, 76, 11.4); } catch (e) {} }
       else { font('italic', 9); doc.setTextColor(...cinza); doc.text(safe(nomeAss), x + colW / 2, yy + 8, { align: 'center' }); }
       yy += 13; doc.setDrawColor(27, 43, 74); doc.setLineWidth(0.4); doc.line(x + 4, yy, x + colW - 4, yy); yy += 5;
       linhas.forEach(([t, b]) => { font(b ? 'bold' : 'normal', b ? 9.4 : 8.2); doc.setTextColor(...(b ? txt : cinza)); const l = doc.splitTextToSize(safe(t), colW - 4); doc.text(l, x + colW / 2, yy, { align: 'center' }); yy += l.length * 4.2; });
