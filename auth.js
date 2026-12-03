@@ -611,8 +611,22 @@ async function iniciar() {
   let ultimo = null;
   // Atualizar / Refazer: a nova versão substitui a proposta anterior (que fica guardada como "substituida")
   let refazer = null;
-  function mostrarRefazer() { const el = $('refazInfo'); if (!el) return; el.hidden = !refazer; if (refazer) el.innerHTML = refazer.pend ? `<b>Proposta nº ${esc(refazer.numero)}, pendente de envio.</b> Se mudar algo antes de enviar ou salvar, a nova versão entra no lugar dela. <button type="button" class="lnk" id="refazCancel">Salvar como proposta nova</button>` : `<b>Atualizando a proposta nº ${esc(refazer.numero)}.</b> Ao enviar, a nova versão entra no lugar dela e o link antigo leva o cliente para a nova. <button type="button" class="lnk" id="refazCancel">Cancelar</button>`; }
+  function mostrarRefazer() { if (window.sgTravaValores) window.sgTravaValores(); const el = $('refazInfo'); if (!el) return; el.hidden = !refazer; if (refazer) el.innerHTML = refazer.pend ? `<b>Proposta nº ${esc(refazer.numero)}, pendente de envio.</b> Se mudar algo antes de enviar ou salvar, a nova versão entra no lugar dela. <button type="button" class="lnk" id="refazCancel">Salvar como proposta nova</button>` : `<b>Atualizando a proposta nº ${esc(refazer.numero)}.</b> Ao enviar, a nova versão entra no lugar dela e o link antigo leva o cliente para a nova. <button type="button" class="lnk" id="refazCancel">Cancelar</button>`; }
   function limparRefazer() { refazer = null; mostrarRefazer(); }
+  // Logo da revenda que vai junto da proposta: o do vendedor logado (CFG, já com o da revenda dele) ou, quando o ADM atualiza a
+  // proposta de outro vendedor, o da revenda do dono (ou o que já estava na versão anterior)
+  async function marcaRevPara(owner, rf) {
+    const ok = (l, w, h) => /^data:image\/(png|jpeg|webp);base64,/.test(String(l || '')) ? { logo: l, w: Number(w) || 0, h: Number(h) || 0 } : null;
+    if (!owner || owner === perfil.uid) return ok(CFG.logoRev, CFG.logoRevW, CFG.logoRevH);
+    if (rf && rf.id) { try { const s = await F.getDoc(F.doc(db, 'propostas', rf.id, 'arquivo', 'marca')); if (s.exists()) { const d = s.data(); const m = ok(d.logo, d.w, d.h); if (m) return m; } } catch (e) {} }
+    const u = await F.getDoc(F.doc(db, 'usuarios', owner)), rid = u.exists() ? u.data().revenda : ''; if (!rid) return null;
+    const r = await F.getDoc(F.doc(db, 'revendas', rid)), b = r.exists() ? (r.data().base || {}) : {};
+    return b.semLogo ? null : ok(b.logoRev, b.logoRevW, b.logoRevH);
+  }
+  // 1.12.68: quem é só vendedor não mexe nos valores (quantidade, preço, desconto, isenção, itens) de um orçamento depois de criado
+  // ou enviado (proposta salva aberta: refazer ou ultimo). Só o ADM e o gerente da revenda. A tela trava e o index.html confere de novo
+  window.sgValTravado = () => !!(refazer || ultimo) && !!perfil && !fb.admin && !fb.gerente && !fb.temTask;
+  const travaSync = () => { if (window.sgTravaValores) window.sgTravaValores(); };
   $('btnNova').addEventListener('click', limparRefazer);
   document.addEventListener('click', e => { if (e.target.id === 'refazCancel') { limparRefazer(); msg('Atualização cancelada. Se enviar agora, sai como uma proposta nova.'); } });
   // Pendente de envio: a proposta nasce como as outras (status 'enviada', que as regras do Firestore aceitam)
@@ -639,6 +653,9 @@ async function iniciar() {
       const ab = iguais.find(p => p.status === 'enviada');
       if (ab) { refazer = { id: ab.id, numero: ab.numero, owner: ab.owner, vendedor: ab.vendedor, vendedorFone: ab.vendedorFone, leadId: ab.leadId || '', versao: ab.versao || 1, pend: ehPend(ab) }; mostrarRefazer(); }
     }
+    // 1.12.73: refazer a proposta de outro vendedor grava a nova versão no nome dele, e o Firestore só deixa o dono (ou o ADM) gravar.
+    // Avisa antes, em vez de dar permission-denied
+    if (refazer && refazer.owner && refazer.owner !== perfil.uid && !fb.admin) throw new Error(`a proposta nº ${refazer.numero} é de ${refazer.vendedor || 'outro vendedor'}. Só ele ou um ADM atualiza. Para fazer uma proposta sua para este cliente, toque em Cancelar no aviso "Atualizando a proposta" e salve de novo`);
     const ref = F.doc(F.collection(db, 'propostas'));
     const rf = refazer, versao = rf ? rf.versao + 1 : 1;
     const numero = rf ? String(rf.numero || '').replace(/-R\d+$/, '') + '-R' + versao : hojeIso().replace(/-/g, '').slice(2) + '-' + ref.id.slice(0, 4).toUpperCase();
@@ -654,7 +671,13 @@ async function iniciar() {
     const lote = F.writeBatch(db);
     lote.set(ref, meta);
     lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
-    await lote.commit();
+    // 1.12.74: cópia do logo da revenda do dono da proposta, para as páginas do cliente (aprovar, contrato, complementar), que abrem sem login
+    try { const mr = await marcaRevPara(meta.owner, rf); if (mr) lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'marca'), mr); } catch (e) { console.warn('logo da revenda na proposta', e.code || e); }
+    try { await lote.commit(); }
+    catch (e) {
+      if (e.code === 'permission-denied' && rf && rf.owner && rf.owner !== perfil.uid) throw new Error(`o Firestore não deixou gravar a nova versão no nome de ${rf.vendedor || 'outro vendedor'} (dono da proposta nº ${rf.numero}). Peça a ele, ou toque em Cancelar no aviso "Atualizando a proposta" para salvar como proposta sua`);
+      throw e;
+    }
     // UF do cliente num campo próprio (leitura por Estado de atuação na tela Hoje). Gravado à parte, como o pendenteEnvio:
     // se as regras ainda não aceitarem o campo, a proposta fica salva do mesmo jeito e o ADM completa depois.
     { const uf = window.sgUfDe ? window.sgUfDe({ cidade: S.cidade }) : ''; if (uf) F.updateDoc(ref, { uf }).catch(e => console.warn('uf da proposta', e.code || e)); }
@@ -667,7 +690,7 @@ async function iniciar() {
       catch (e) { pMsg('A nova versão foi salva, mas não consegui marcar a nº ' + rf.numero + ' como substituída (' + (e.code || 'erro') + ').'); }
       limparRefazer();
     }
-    ultimo = { id: ref.id, meta, assin };
+    ultimo = { id: ref.id, meta, assin }; travaSync();
     return ultimo;
   }
   // Proposta salva como pendente: ao sair pelo WhatsApp ou pelo link, passa a "enviada" (aguardando aprovação)
@@ -769,7 +792,7 @@ async function iniciar() {
     abrirJornada(ultimo.id, 0);
     pMsg(`Proposta nº ${ultimo.meta.numero} salva. Link copiado: cole no WhatsApp, e-mail ou onde preferir.`);
   });
-  $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; });
+  $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; travaSync(); });
 
   // Abrir / Atualizar-Refazer uma proposta salva (cards do quadro e aviso de CNPJ já com proposta na Nova proposta)
   // a === 'base': usa os itens da proposta como ponto de partida de uma proposta nova (não substitui a anterior)
@@ -788,10 +811,56 @@ async function iniciar() {
     if (a === 'refazer' || ehPend(p)) { refazer = { id: p.id, numero: p.numero, owner: p.owner, vendedor: p.vendedor, vendedorFone: p.vendedorFone, leadId: p.leadId || '', versao: p.versao || 1, pend: a !== 'refazer' }; mostrarRefazer(); }
     else limparRefazer();
     if (ehPend(p)) ultimo = { id: p.id, meta: { ...p }, assin: JSON.stringify(S) };
+    travaSync();
     showTab(false); abrirAba('tabProp');
     if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp ou copie o link no fim da página.`); return; }
     msg(a === 'refazer' ? `Proposta nº ${p.numero} aberta para atualizar. Ajuste o que precisar e envie: a nova versão substitui esta.` : `Proposta nº ${p.numero} carregada. Se mudar algo, envie de novo para aprovação.`);
   }
+  /* 1.12.78: ADM muda o vendedor da proposta com o botão direito no card (quadro ou detalhe). Troca o dono (owner, vendedor,
+     vendedorFone) da proposta e do lead do CRM vinculado (leadId), e anota no lead. Só vendedores ativos */
+  let vendCache = null;
+  async function vendedoresAtivos() {
+    if (vendCache) return vendCache;
+    const qs = await F.getDocs(F.collection(db, 'usuarios'));
+    vendCache = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo && !u.excluido && (u.papel === 'vendedor' || u.papel === 'adm' || (Array.isArray(u.papeis) && u.papeis.some(x => x === 'vendedor' || x === 'adm'))))
+      .sort((a, b) => String(a.nome || a.email).localeCompare(String(b.nome || b.email), 'pt-BR'));
+    setTimeout(() => { vendCache = null; }, 120000); return vendCache;
+  }
+  const fecharMenuVend = () => { const m = $('pVendMenu'); if (m) m.remove(); };
+  async function menuVendedor(p, x, y) {
+    fecharMenuVend();
+    const m = document.createElement('div'); m.id = 'pVendMenu'; m.className = 'pvendmenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Mudar vendedor');
+    m.innerHTML = `<b>Mudar vendedor</b><small>Proposta nº ${esc(p.numero || '')} · ${esc(p.cliente || '')}</small><small>Hoje: ${esc(p.vendedor || '—')}</small><select aria-label="Novo vendedor"><option value="">Carregando…</option></select><div class="pvbt"><button type="button" class="primary" data-pv="ok">Mudar</button><button type="button" data-pv="canc">Cancelar</button></div><small class="pvmsg" role="status"></small>`;
+    document.body.appendChild(m);
+    const w = 300; m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, window.innerHeight - 220)) + 'px';
+    const sel = m.querySelector('select'), msgV = t => { m.querySelector('.pvmsg').textContent = t; };
+    try { const vs = await vendedoresAtivos(); sel.innerHTML = '<option value="">Escolha o vendedor</option>' + vs.filter(u => u.uid !== p.owner).map(u => `<option value="${esc(u.uid)}">${esc(u.nome || u.email)}</option>`).join(''); sel.focus(); }
+    catch (e) { msgV('Não foi possível carregar os vendedores (' + (e.code || e.message) + ').'); }
+    m.addEventListener('click', async e => {
+      const a = e.target.dataset.pv; if (!a) return;
+      if (a === 'canc') return fecharMenuVend();
+      const u = (vendCache || []).find(x => x.uid === sel.value); if (!u) { msgV('Escolha o vendedor.'); sel.focus(); return; }
+      e.target.disabled = true; msgV('Mudando…');
+      const novo = { owner: u.uid, vendedor: u.nome || u.email || '', vendedorFone: dig(u.fone) };
+      try {
+        await F.updateDoc(F.doc(db, 'propostas', p.id), { ...novo, vendedorAntes: p.vendedor || '', vendedorMudadoEm: F.serverTimestamp(), vendedorMudadoPor: perfil.nome || perfil.email || '' });
+        let lead = '';
+        if (p.leadId) {
+          try { await F.updateDoc(F.doc(db, 'crm', p.leadId), { owner: u.uid, vendedor: novo.vendedor, notas: F.arrayUnion({ tipo: 'Anotação', texto: `Vendedor alterado de ${p.vendedor || '—'} para ${novo.vendedor} (proposta nº ${p.numero || ''}).`, em: new Date().toISOString(), por: perfil.nome || perfil.email || '' }), alterado: F.serverTimestamp() }); lead = ' O lead do CRM também passou para ele.'; }
+          catch (er) { lead = ' O lead do CRM não foi alterado (' + (er.code || 'erro') + ').'; }
+        }
+        Object.assign(p, novo); fecharMenuVend();
+        pMsg(`Proposta nº ${p.numero} agora é de ${novo.vendedor}.${lead}`);
+      } catch (er) { e.target.disabled = false; msgV('Não foi possível mudar (' + (er.code || er.message) + ').'); }
+    });
+  }
+  document.addEventListener('contextmenu', e => {
+    if (!fb.admin) return; const c = e.target.closest('#pBoard .pmini[data-foco], #pList .pcard[data-id], #pList .pmini[data-foco]'); if (!c) return;
+    const p = propsTodas.find(x => x.id === (c.dataset.foco || c.dataset.id)); if (!p) return;
+    e.preventDefault(); menuVendedor(p, e.clientX, e.clientY);
+  });
+  document.addEventListener('mousedown', e => { if ($('pVendMenu') && !e.target.closest('#pVendMenu')) fecharMenuVend(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenuVend(); });
   window.sgAbrirProposta = (id, a) => { const p = propsTodas.find(x => x.id === id); if (p) abrirProposta(p, a); };
   // Propostas já salvas com este CNPJ (para o aviso na Nova proposta). A proposta aberta agora não entra.
   let propAberta = '';
@@ -1061,7 +1130,7 @@ async function iniciar() {
           <div class="acts">
             <button type="button" data-a="pdf">Ver PDF</button>
             ${pend ? `<button type="button" class="primary wa" data-a="reenviar">${ICO_WA}Enviar pelo WhatsApp</button>` : ''}
-            ${ok ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
+            ${ok || (p.owner && p.owner !== perfil.uid && !fb.admin) ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
             ${ok || pend ? '' : `<button type="button" class="wa" data-a="reenviar">${ICO_WA}Reenviar pelo WhatsApp</button>`}
             <button type="button" data-a="copiar">Enviar Link da Proposta</button>
             ${p.duvidaEm ? `<button type="button" data-a="duvidas"${duvNova(p) ? ' class="primary"' : ''}>Dúvidas do cliente${p.duvidaN ? ' (' + p.duvidaN + ')' : ''}${duvNova(p) ? ' · nova' : ''}</button>` : ''}
@@ -1543,8 +1612,10 @@ async function iniciar() {
   function itensTexto(rows) {
     const ls = (rows || []).filter(r => !r.oculto && !r.semContrato && String(r.desc || '').trim()).map(r => {
       const q = qtyNum(r.qty), pr = num(r.price), temp = isentoTemp(r);
-      let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(pr) : q + ' x ' + brl(pr) + ' = ' + brl(q * pr));
-      if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, valor integral)`;
+      // 1.12.71: no contrato vai só o valor final (com o desconto já aplicado); o desconto concedido aparece só na proposta
+      const dsc = typeof descontoDe === 'function' ? descontoDe(r) : 0, tot = q === null ? 0 : q * pr - dsc, un = dsc > 0 && q > 0 ? tot / q : pr;
+      let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(un) : q + ' x ' + brl(un) + ' = ' + brl(tot));
+      if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, ${dsc > 0 ? 'o valor acima' : 'valor integral'})`;
       return '- ' + String(r.desc).trim() + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
