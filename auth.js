@@ -1405,6 +1405,13 @@ async function iniciar() {
     const b64 = ps.map(x => x.exists() ? x.data().d : '').join('').replace(/\s/g, '');
     return b64 ? 'data:' + (meta.tipo || 'image/jpeg') + ';base64,' + b64 : '';
   }
+  // selfie menor no PDF (quadrada, 480 px, JPEG): o arquivo fica leve e a foto não deforma
+  const reduzirFoto = src => new Promise(ok => {
+    if (!src) return ok(''); const im = new Image();
+    im.onload = () => { try { const L = 480, s = Math.min(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas'); c.width = c.height = L;
+      c.getContext('2d').drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, L, L); ok(c.toDataURL('image/jpeg', 0.82)); } catch (e) { ok(src); } };
+    im.onerror = () => ok(src); im.src = src;
+  });
   async function aceitePdf(p, d) {
     if (!p.ctAceitoEm) return null;
     const r = p.ctAceite || null, ar = (cfgE3() || {}).argo || {};
@@ -1415,7 +1422,7 @@ async function iniciar() {
     if (r && r.hash) {
       a.verifUrl = new URL('verificar.html', location.href).href.split('#')[0] + '#' + r.hash.slice(0, 32);
       if (!window.qrcode) await new Promise(ok => { const s = document.createElement('script'); s.src = 'lib/qrcode.js'; s.onload = s.onerror = ok; document.head.appendChild(s); });
-      if (!r.simples && r.selfie && r.selfie.aid) try { a.selfie = await anexoDataUrl(p.id, r.selfie.aid); } catch (e) {}
+      if (!r.simples && r.selfie && r.selfie.aid) try { a.selfie = await reduzirFoto(await anexoDataUrl(p.id, r.selfie.aid)); } catch (e) {}
     }
     return a;
   }
