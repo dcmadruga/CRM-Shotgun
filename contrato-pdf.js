@@ -61,7 +61,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     const al = [
       `Contrato aceito por ${safe(aceite.nome)}${aceite.cargo ? ' (' + safe(aceite.cargo) + ')' : ''}, CPF ${safe(aceite.cpf || '')},`,
       `em nome de ${safe(aceite.cliente || 'CONTRATANTE')}, em ${safe(aceite.em)},`,
-      'pelo link enviado pela Argo, marcando a confirmação de leitura e concordância com todas as cláusulas.'
+      'pelo link enviado pela Argo Sistemas, marcando a confirmação de leitura e concordância com todas as cláusulas.'
     ];
     if (r && r.simples) { // PROVISÓRIO aceite simples
       al.push('Aceite simples (provisório): sem conferência de documento, selfie e assinatura digital.');
@@ -84,7 +84,136 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   } else {
     ensure(20); y += 6;
     font('italic', 8.8); doc.setTextColor(90, 90, 90);
-    doc.text(doc.splitTextToSize('Este contrato é aceito eletronicamente pelo representante da CONTRATANTE no link enviado pela Argo. O registro do aceite (nome, CPF, data e hora) fica guardado no sistema.', LW), M, y);
+    doc.text(doc.splitTextToSize('Este contrato é aceito eletronicamente pelo representante da CONTRATANTE no link enviado pela Argo Sistemas. O registro do aceite (nome, CPF, data e hora) fica guardado no sistema.', LW), M, y);
+    doc.setTextColor(...txt);
+  }
+
+  if (aceite && aceite.reg && aceite.reg.hash) try { paginasAceite(); } catch (e) { console.error(e); }
+
+  /* 1.12.82: páginas no fim do contrato aceito: assinaturas das duas partes, certificado de aceite eletrônico
+     (representante, selfie, comprovações, dados técnicos) e declaração com o QR Code de verificação on-line.
+     aceite: { nome, cpf, cargo, em, cliente, cnpj, reg, ctEm (Date), selfie (dataURL), argo {razao, cnpj, representante},
+     valores {lic, men}, verifUrl } */
+  function paginasAceite() {
+    const r = aceite.reg, simples = !!r.simples, ar = aceite.argo || {};
+    const fuso = r.fuso || undefined;
+    const dh = d => { try { return d.toLocaleString('pt-BR', { timeZone: fuso, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(',', ' às'); } catch (e) { return d.toLocaleString('pt-BR').replace(',', ' às'); } };
+    const emAceite = r.emCliente ? new Date(r.emCliente) : null;
+    const codigo = 'AC-' + r.hash.slice(0, 12).toUpperCase();
+    const rep = r.representante || {};
+    const orange = [255, 106, 0], sub = [184, 74, 0], cinza = [110, 110, 110], verde = [31, 122, 70];
+    const cursiva = (nome, w, h) => { // assinatura escrita (mesma letra cursiva do aceite)
+      try {
+        const c = document.createElement('canvas'); c.width = 1200; c.height = 180; const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1b2b4a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        let t = 72; do { g.font = `600 ${t}px "Dancing Script", "Segoe Script", "Brush Script MT", cursive`; t -= 4; } while (g.measureText(nome).width > 1120 && t > 28);
+        g.fillText(nome, 600, 90); return c.toDataURL('image/png');
+      } catch (e) { return ''; }
+    };
+    const nova = () => { doc.addPage(); marcaDagua(); y = 20; };
+    const sec = t => { if (y > H - 40) nova(); y += 4; font('bold', 10); doc.setTextColor(...sub); doc.text(t.toUpperCase(), M, y); y += 2; doc.setDrawColor(226, 226, 226); doc.setLineWidth(0.3); doc.line(M, y, R, y); y += 5.5; doc.setTextColor(...txt); };
+    // pares rótulo/valor em 2 colunas
+    const campos = (lista, larg = LW) => {
+      const cw = (larg - 8) / 2;
+      for (let i = 0; i < lista.length; i += 2) {
+        let hMax = 0;
+        [lista[i], lista[i + 1]].forEach((it, k) => {
+          if (!it) return; const x = M + k * (cw + 8);
+          font('normal', 7.6); doc.setTextColor(...cinza); doc.text(safe(it[0]).toUpperCase(), x, y);
+          font('bold', 9); doc.setTextColor(...txt); const l = doc.splitTextToSize(safe(it[1] || '-'), cw); doc.text(l, x, y + 4.3);
+          hMax = Math.max(hMax, 4.3 + l.length * 4.2);
+        });
+        y += hMax + 3;
+      }
+    };
+    const selo = (t, x, yy) => { font('bold', 7.8); const w = doc.getTextWidth(t) + 6; doc.setFillColor(231, 244, 236); doc.roundedRect(x, yy - 3.4, w, 5, 2.4, 2.4, 'F'); doc.setTextColor(...verde); doc.text(t, x + 3, yy + 0.2); doc.setTextColor(...txt); return w; };
+
+    // ---------- 1) assinaturas ----------
+    nova(); y = 28;
+    font('normal', 9.5); doc.setTextColor(...cinza);
+    doc.text(safe(`${aceite.cidadeForo || 'Caxias do Sul'}, ${emAceite ? emAceite.toLocaleDateString('pt-BR', { timeZone: fuso }) : safe(aceite.em)} · Proposta nº ${numero || ''}`), W / 2, y, { align: 'center' });
+    y += 14; const colW = (LW - 14) / 2, xs = [M, M + colW + 14], y0 = y;
+    const lado = (x, img, nomeAss, linhas, seloTxt) => {
+      let yy = y0;
+      if (img) { try { doc.addImage(img, 'PNG', x + colW / 2 - 38, yy, 76, 11.4); } catch (e) {} }
+      else { font('italic', 9); doc.setTextColor(...cinza); doc.text(safe(nomeAss), x + colW / 2, yy + 8, { align: 'center' }); }
+      yy += 13; doc.setDrawColor(27, 43, 74); doc.setLineWidth(0.4); doc.line(x + 4, yy, x + colW - 4, yy); yy += 5;
+      linhas.forEach(([t, b]) => { font(b ? 'bold' : 'normal', b ? 9.4 : 8.2); doc.setTextColor(...(b ? txt : cinza)); const l = doc.splitTextToSize(safe(t), colW - 4); doc.text(l, x + colW / 2, yy, { align: 'center' }); yy += l.length * 4.2; });
+      yy += 2.5; font('bold', 7.8); const w = doc.getTextWidth(seloTxt) + 6; selo(seloTxt, x + colW / 2 - w / 2, yy);
+      return yy + 6;
+    };
+    const ctEm = aceite.ctEm instanceof Date ? aceite.ctEm : null;
+    const y1 = lado(xs[0], cursiva('Argo Sistemas'), 'Argo Sistemas',
+      [[ar.razao || 'ARGO SISTEMAS LTDA.', true], ['CNPJ ' + (ar.cnpj || '24.961.335/0001-34') + ' · CONTRATADA'], [ar.representante || '']].filter(l => l[0]),
+      ctEm ? 'Contrato emitido em ' + dh(ctEm) : 'Contrato emitido pela contratada');
+    const y2 = lado(xs[1], simples ? '' : cursiva(r.assinatura || rep.nome || aceite.nome), simples ? 'Aceite simples' : (r.assinatura || aceite.nome),
+      [[aceite.cliente || r.contratante?.nome || 'CONTRATANTE', true], ['CNPJ ' + (r.contratante?.doc || aceite.cnpj || '') + ' · CONTRATANTE'], [(rep.nome || aceite.nome || '') + (rep.cpf || aceite.cpf ? ' · CPF ' + (rep.cpf || aceite.cpf) : '')]],
+      emAceite ? 'Aceito em ' + dh(emAceite) : 'Aceito em ' + safe(aceite.em));
+    y = Math.max(y1, y2) + 8; font('normal', 7.8); doc.setTextColor(...cinza);
+    doc.text(doc.splitTextToSize(simples ? 'Aceite simples: a contratante confirmou a leitura e a concordância no link do contrato, sem documento, selfie e assinatura escrita.' : 'A assinatura da contratante é a que o representante escreveu no aceite eletrônico. Os detalhes estão no certificado a seguir.', LW), W / 2, y, { align: 'center' });
+
+    // ---------- 2) certificado ----------
+    nova(); y = 0;
+    doc.setFillColor(22, 22, 22); doc.rect(0, 0, W, 24, 'F'); doc.setFillColor(...orange); doc.rect(0, 24, W, 1.2, 'F');
+    doc.setTextColor(245, 245, 245); font('bold', 14); doc.text('Certificado de aceite eletrônico', M, 12);
+    font('normal', 8.6); doc.text(safe(`Nº ${codigo} · Proposta nº ${numero || ''} · Argo Sistemas`), M, 18.5);
+    y = 33; doc.setFillColor(231, 244, 236); doc.setDrawColor(191, 227, 205); doc.roundedRect(M, y, LW, 11, 2, 2, 'FD');
+    font('bold', 10); doc.setTextColor(...verde);
+    doc.text(safe(`Contrato aceito eletronicamente${emAceite ? ' em ' + dh(emAceite) : ''} (${simples ? 'aceite simples' : 'aceite completo'})`), M + 5, y + 7);
+    y += 15; doc.setTextColor(...txt);
+    sec('Representante (signatário)');
+    const comFoto = !simples && aceite.selfie, yFoto = y;
+    campos([['Nome', rep.nome || aceite.nome], ['CPF', rep.cpf || aceite.cpf], ['Cargo', rep.cargo || aceite.cargo], ['Empresa', aceite.cliente || r.contratante?.nome],
+      ['E-mail', rep.email], ['Telefone', rep.fone]].filter(x => x[1]), comFoto ? LW - 46 : LW);
+    if (comFoto) {
+      try { doc.addImage(aceite.selfie, /^data:image\/png/i.test(aceite.selfie) ? 'PNG' : 'JPEG', R - 38, yFoto - 2, 38, 38); } catch (e) {}
+      font('normal', 7.4); doc.setTextColor(...cinza); doc.text(r.selfie && r.selfie.provaDeVida ? 'Selfie com prova de vida' : 'Selfie', R - 19, yFoto + 40, { align: 'center' }); doc.setTextColor(...txt);
+      y = Math.max(y, yFoto + 44);
+    }
+    sec('Comprovações');
+    if (simples) campos([['Forma de aceite', 'Aceite simples: nome e confirmação de leitura e concordância'], ['Documento, selfie e assinatura', 'não exigidos nesta forma de aceite']]);
+    else {
+      const cs = r.contratoSocial || {}, csT = { 'pre-contrato': 'recebido no Pré-Contrato', aceite: 'enviado no aceite', pendente: 'pendente', 'nao-enviado': 'não enviado' }[cs.origem] || '-';
+      campos([['Documento', (r.documento?.tipo || 'documento') + (r.documento?.digital ? ' (arquivo digital)' : ' (foto frente e verso)') + ' · conferido'], ['Contrato social', csT],
+        ['Selfie', (r.selfie?.provaDeVida ? 'com prova de vida (piscar)' : 'foto') + ' · conferida no aparelho'], ['Assinatura escrita', r.assinatura || '-']]);
+    }
+    sec('Dados técnicos');
+    const ua = String(r.navegador || ''), apar = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+    const nav = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+    campos([['IP', r.ip || 'não identificado'], ['Localização', (r.local || 'não identificada') + (r.geo ? ' · GPS ' + r.geo.lat + ', ' + r.geo.lng : '')],
+      ['Data e hora', emAceite ? dh(emAceite) + (fuso ? ' (' + fuso + ')' : '') : safe(aceite.em)], ['Aparelho', [apar, nav].filter(Boolean).join(' · ') || '-']]);
+    if (ua) { font('normal', 7); doc.setTextColor(...cinza); const l = doc.splitTextToSize('Navegador: ' + safe(ua), LW); doc.text(l, M, y); y += l.length * 3.2 + 2; doc.setTextColor(...txt); }
+
+    // ---------- 3) declaração e verificação ----------
+    if (y > H - 120) nova();
+    sec('Declaração');
+    const vals = aceite.valores || {}, valTxt = [vals.lic ? 'R$ ' + vals.lic + ' em licenças' : '', vals.men ? 'R$ ' + vals.men + ' mensais' : ''].filter(Boolean).join(' e ');
+    const decl = [
+      `Eu, ${rep.nome || aceite.nome}${rep.cpf || aceite.cpf ? ', CPF ' + (rep.cpf || aceite.cpf) : ''}, em nome de ${aceite.cliente || r.contratante?.nome || 'CONTRATANTE'}${r.contratante?.doc ? ' (CNPJ ' + r.contratante.doc + ')' : ''}, declaro que li e aceitei integralmente o contrato da proposta nº ${numero || ''} com a ${ar.razao || 'ARGO SISTEMAS LTDA.'}${valTxt ? ', no valor de ' + valTxt : ''}.`,
+      'Aceite eletrônico válido nos termos do art. 10, §2º, da Medida Provisória nº 2.200-2/2001. Os dados pessoais coletados neste aceite (' + (simples ? 'nome, IP e aparelho' : 'documento, selfie, localização e aparelho') + ') são usados só para comprovar o aceite, conforme a Lei nº 13.709/2018 (LGPD).'
+    ];
+    decl.forEach((t, i) => { font('normal', 9.2); doc.setTextColor(...(i ? [80, 80, 80] : txt)); const l = doc.splitTextToSize(safe(t), LW); if (y + l.length * 4.4 > H - 16) nova(); doc.text(l, M, y); y += l.length * 4.4 + 2.5; });
+    doc.setTextColor(...txt);
+    // QR Code de verificação
+    let qr = null; try { if (aceite.verifUrl && window.qrcode) { qr = window.qrcode(0, 'M'); qr.addData(aceite.verifUrl); qr.make(); } } catch (e) { qr = null; }
+    const boxH = qr ? 40 : 0;
+    if (qr) {
+      if (y + boxH + 30 > H - 16) nova();
+      y += 3; doc.setFillColor(245, 245, 245); doc.roundedRect(M, y, LW, boxH, 2, 2, 'F');
+      const n = qr.getModuleCount(), lado = 32, cel = lado / n, qx = M + 4, qy = y + 4;
+      doc.setFillColor(255, 255, 255); doc.rect(qx - 1, qy - 1, lado + 2, lado + 2, 'F'); doc.setFillColor(20, 20, 20);
+      for (let rr = 0; rr < n; rr++) for (let cc = 0; cc < n; cc++) if (qr.isDark(rr, cc)) doc.rect(qx + cc * cel, qy + rr * cel, cel + 0.02, cel + 0.02, 'F');
+      const tx = qx + lado + 8; font('bold', 10.5); doc.setTextColor(...txt); doc.text('Verifique este contrato on-line', tx, y + 10);
+      font('normal', 8.4); doc.setTextColor(...cinza); doc.text('Aponte a câmera do celular para o QR Code ou acesse:', tx, y + 15.5);
+      font('normal', 8); doc.setTextColor(24, 95, 165); const ul = doc.splitTextToSize(aceite.verifUrl, R - tx - 4); doc.text(ul, tx, y + 21); doc.link(tx, y + 18, R - tx - 4, ul.length * 4, { url: aceite.verifUrl });
+      font('normal', 7.8); doc.setTextColor(...cinza); doc.text(doc.splitTextToSize('A página mostra se o aceite existe, quem aceitou, quando e o hash de integridade.', R - tx - 4), tx, y + 23 + ul.length * 3.6);
+      y += boxH + 6;
+    }
+    if (y + 22 > H - 16) nova();
+    doc.setFillColor(245, 245, 245); doc.roundedRect(M, y, LW, 18, 2, 2, 'F'); font('bold', 9); doc.setTextColor(...txt); doc.text('Hash de integridade (SHA-256)', M + 4, y + 6);
+    doc.setFont('courier', 'normal'); doc.setFontSize(8.4); doc.text(r.hash, M + 4, y + 12.5);
+    y += 22; font('normal', 7.6); doc.setTextColor(...cinza);
+    doc.text(doc.splitTextToSize('Aceite eletrônico registrado pelo link enviado pela Argo Sistemas. O hash é calculado sobre todos os dados do registro do aceite e muda se qualquer dado for alterado.', LW), M, y);
     doc.setTextColor(...txt);
   }
 

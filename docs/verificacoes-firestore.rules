@@ -1,0 +1,6 @@
+// Verificação pública dos contratos aceitos (verificar.html, QR Code no fim do contrato aceito e no certificado).
+// O robô (GitHub Actions, scripts/contas/verificacoes.mjs) grava com a chave de serviço; qualquer pessoa lê UM documento
+// pelo código (32 primeiros caracteres do hash do aceite). Não dá para listar nem gravar.
+    match /verificacoes/{c} {
+      allow get: if true;
+    }

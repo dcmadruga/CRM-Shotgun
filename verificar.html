@@ -1,0 +1,73 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Verificação de contrato · Argo Sistemas</title>
+<meta name="theme-color" content="#17180f">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/argo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#f4f2f6;--surface:#fff;--fg:#1d1a22;--muted:#6b6475;--line:#e3dfe8;--ink:#17180f;--ink-fg:#f6f4f8;--ok:#1f7a46;--ok-soft:#e7f4ec;--bad:#b42335;--bad-soft:#fbe9eb;--display:"Poppins",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme: dark){:root{--bg:#141218;--surface:#1d1a23;--fg:#ece8f1;--muted:#a39bb0;--line:#322d3a;--ink:#0b0b08;--ok:#5fd08f;--ok-soft:#173326;--bad:#f0697a;--bad-soft:#3a1a20;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5}
+[hidden]{display:none!important}
+.wrap{max-width:680px;margin:0 auto;padding:0 16px}
+header{background:var(--ink);color:var(--ink-fg)}
+header .wrap{display:flex;align-items:center;gap:14px;padding-block:16px}
+header img{width:44px;height:44px;object-fit:contain}header img.marca-larga{width:auto;max-width:150px}
+header h1{font-family:var(--display);font-weight:600;font-size:19px;margin:0}
+header p{margin:0;font-size:13px;opacity:.75}
+main{padding-block:20px 40px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.status{display:flex;gap:12px;align-items:flex-start;border-radius:10px;padding:14px 16px;font-weight:600}
+.status.ok{background:var(--ok-soft);color:var(--ok)}.status.bad{background:var(--bad-soft);color:var(--bad)}
+.status small{display:block;font-weight:400;color:var(--fg);opacity:.85;margin-top:2px}
+.status svg{width:22px;height:22px;flex:none;margin-top:1px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:0}
+dt{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.full{grid-column:1/-1}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;font-weight:500}
+.nota{color:var(--muted);font-size:13px;margin:0}
+@media (max-width:520px){dl{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="wrap">
+  <img src="icons/argo-192.png" alt="Argo Sistemas" data-marca style="visibility:hidden"><script src="firebase-config.js"></script><script src="marca-cliente.js"></script>
+  <div><h1>Verificação de contrato</h1><p>Aceite eletrônico · Argo Sistemas</p></div>
+</div></header>
+<div class="wrap"><main>
+  <p id="carregando">Conferindo o registro do aceite…</p>
+  <div id="res" hidden></div>
+  <div class="card" id="dados" hidden><dl id="dl"></dl></div>
+  <p class="nota" id="rodape" hidden>Compare o hash acima com o do PDF do contrato: se forem iguais, o registro do aceite é o mesmo e não foi alterado. Esta página mostra só os dados necessários para a verificação.</p>
+</main></div>
+<script>
+const OK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>';
+const X='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+function status(ok,t,sub){ $('res').hidden=false; $('res').className='status '+(ok?'ok':'bad'); $('res').innerHTML=(ok?OK:X)+'<div>'+esc(t)+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'; $('carregando').hidden=true }
+function val(f){ if(!f) return ''; if('stringValue' in f) return f.stringValue; if('integerValue' in f) return f.integerValue; if('booleanValue' in f) return f.booleanValue; if('timestampValue' in f) return f.timestampValue; return '' }
+(async()=>{
+  const cod=decodeURIComponent(location.hash.slice(1)).trim().toLowerCase();
+  if(!/^[0-9a-f]{32}$/.test(cod)) return status(false,'Código de verificação inválido.','Abra esta página pelo QR Code do contrato ou confira o endereço.');
+  const C=window.FIREBASE_CONFIG||{};
+  try{
+    const r=await fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/verificacoes/${cod}?key=${C.apiKey}`);
+    if(r.status===404) return status(false,'Aceite não encontrado.','Se o contrato foi aceito há poucos minutos, o registro pode ainda estar sendo publicado. Tente de novo mais tarde.');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const f=(await r.json()).fields||{}, v=k=>val(f[k]);
+    const em=v('em')?new Date(v('em')):null, fuso=v('fuso')||undefined;
+    let quando=''; try{ quando=em?em.toLocaleString('pt-BR',{timeZone:fuso,dateStyle:'short',timeStyle:'medium'})+(fuso?' ('+fuso+')':''):'' }catch(e){ quando=em?em.toLocaleString('pt-BR'):'' }
+    status(true,'Contrato aceito eletronicamente','Registro encontrado nos sistemas da Argo Sistemas.');
+    const linhas=[['Proposta','nº '+v('numero')],['Forma de aceite',v('forma')==='simples'?'Aceite simples':'Aceite completo (documento, selfie e assinatura)'],
+      ['Contratante',v('cliente')],['CNPJ',v('cnpj')],['Aceito por',v('representante')+(v('cargo')?' ('+v('cargo')+')':'')],['CPF',v('cpf')],
+      ['Data e hora',quando],['Local',v('local')],['Certificado','AC-'+cod.slice(0,12).toUpperCase()],['Contratada','ARGO SISTEMAS LTDA.']];
+    $('dl').innerHTML=linhas.filter(l=>l[1]).map(([k,x])=>`<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')+
+      `<div class="full"><dt>Hash de integridade (SHA-256)</dt><dd class="mono">${esc(v('hash'))}</dd></div>`;
+    $('dados').hidden=false; $('rodape').hidden=false;
+  }catch(e){ console.error(e); status(false,'Não foi possível conferir agora.','Verifique a internet e tente de novo.') }
+})();
+</script>
+</body></html>
