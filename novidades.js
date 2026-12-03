@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.78', data: '2026-12-03', titulo: 'ADM: mudar o vendedor da proposta', itens: ['No quadro de Propostas, o ADM clica com o botão direito numa proposta e escolhe Mudar vendedor. A proposta passa para o novo vendedor, e o lead do CRM vinculado a ela também (com uma anotação no lead).'] },
   { v: '1.12.77', data: '2026-12-03', titulo: 'Riscado do isento só nas licenças', itens: ['O preço riscado ao marcar Isento vale só para as licenças.'] },
   { v: '1.12.76', data: '2026-12-03', titulo: 'Item isento já aparece riscado', itens: ['Ao marcar Isento numa licença, o preço fica riscado na hora, e o subtotal mostra o valor riscado com "Isento (não soma)".'] },
   { v: '1.12.75', data: '2026-12-03', titulo: 'Ordenar os itens da proposta', itens: ['Cada licença e cada mensalidade da proposta tem setas para subir e descer. A ordem da tela é a mesma do PDF, da página de aprovação e do contrato.', 'Os catálogos dos Parâmetros também têm as setas.'] },
