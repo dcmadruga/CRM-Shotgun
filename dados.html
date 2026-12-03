@@ -1084,7 +1084,7 @@ let cttT=0; f.addEventListener('change',e=>{ if(e.target.closest&&e.target.close
 /* Mensagem */
 const fmtData=iso=>{ if(!iso) return ''; const [y,m,d]=iso.split('-'); return d+'/'+m+'/'+y };
 function montarTexto(o){
-  const linhas=['*'+(PEND?'Documentos que ficaram para depois':(CFG.titulo||'Dados complementares obrigatórios'))+' - Argo*'];
+  const linhas=['*'+(PEND?'Documentos que ficaram para depois':(CFG.titulo||'Dados complementares obrigatórios'))+' - Argo Sistemas*'];
   if(L.n) linhas.push('Proposta nº '+L.n);
   let sec=null;
   CAMPOS.forEach(c=>{

@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.79', data: '2026-12-03', titulo: 'WhatsApp: assinatura Argo Sistemas', itens: ['As mensagens de WhatsApp (envio da proposta, dados para o contrato, contrato, pendências, agradecimento, demonstração na Agenda, aprovação e aceite do cliente) passam a dizer Argo Sistemas em vez de Argo.'] },
   { v: '1.12.78', data: '2026-12-03', titulo: 'ADM: mudar o vendedor da proposta', itens: ['No quadro de Propostas, o ADM clica com o botão direito numa proposta e escolhe Mudar vendedor. A proposta passa para o novo vendedor, e o lead do CRM vinculado a ela também (com uma anotação no lead).'] },
   { v: '1.12.77', data: '2026-12-03', titulo: 'Riscado do isento só nas licenças', itens: ['O preço riscado ao marcar Isento vale só para as licenças.'] },
   { v: '1.12.76', data: '2026-12-03', titulo: 'Item isento já aparece riscado', itens: ['Ao marcar Isento numa licença, o preço fica riscado na hora, e o subtotal mostra o valor riscado com "Isento (não soma)".'] },
