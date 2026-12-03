@@ -3367,7 +3367,7 @@ function linkFormulario(){
 }
 function textoConvite(){
   const nome=String(S.contato||'').trim();
-  return `Olá${nome?' '+nome:''}! Obrigado por aprovar a proposta da Argo. Para iniciarmos a implantação, preencha os dados complementares obrigatórios neste link:\n${linkFormulario()}\n\n${window.sgVendAssin?window.sgVendAssin(CFG.vNome,S):String(CFG.vNome||'').trim()} - Argo`;
+  return `Olá${nome?' '+nome:''}! Obrigado por aprovar a proposta da Argo Sistemas. Para iniciarmos a implantação, preencha os dados complementares obrigatórios neste link:\n${linkFormulario()}\n\n${window.sgVendAssin?window.sgVendAssin(CFG.vNome,S):String(CFG.vNome||'').trim()} - Argo Sistemas`;
 }
 function prontoParaForm(){
   if(digitos(CFG.vFone).length<10){ if(FB_ON && !isAdmin()){ msg('Seu telefone não está no cadastro. Peça ao administrador para preencher em Usuários: é para ele que as respostas do cliente voltam.'); return false } showTab(true); setTimeout(()=>sgFalta('c-vFone'),30); msg('Preencha seu telefone em Parâmetros: é para ele que os dados do cliente voltam.'); return false }

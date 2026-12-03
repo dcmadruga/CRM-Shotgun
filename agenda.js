@@ -654,7 +654,7 @@
   }
 
   /* ---------- WhatsApp e Google Agenda (fase 4) ---------- */
-  // As mensagens para o cliente seguem a marca das outras mensagens do app ao cliente (assinatura "- Argo").
+  // As mensagens para o cliente seguem a marca das outras mensagens do app ao cliente (assinatura "- Argo Sistemas").
   const waNum = v => { const d = dig(v); return d.length >= 10 && d.length <= 11 ? '55' + d : d; };
   const primeiro = n => String(n || '').trim().split(/\s+/)[0] || '';
   // Contato para o WhatsApp: o primeiro participante com telefone; se não houver, o primeiro contato do lead com telefone
@@ -665,7 +665,7 @@
   const diaSemana = s => SEM[dt(s).getDay()];
   function textoWa(l, d, c) {
     const onde = d.formato === 'presencial' ? `presencial${d.local ? ', em ' + d.local : ''}` : `online${d.link ? '.\n\nLink da reunião: ' + d.link : ', pelo link que envio antes do horário'}`;
-    return `Olá${c && c.nome ? ' ' + primeiro(c.nome) : ''}! Confirmando a demonstração do sistema para ${l.empresa || 'o posto'}: ${diaSemana(d.data)}, ${fmtDC(d.data)}, às ${d.hora} (duração de ${durTxt(Number(d.dur) || 60)}), ${onde}${d.formato === 'presencial' || !d.link ? '.' : ''}\n\nPode confirmar se o horário continua bom?\n\n${window.sgVendAssin ? window.sgVendAssin(l.vendedor || quem(), l) : (l.vendedor || quem())} - Argo`;
+    return `Olá${c && c.nome ? ' ' + primeiro(c.nome) : ''}! Confirmando a demonstração do sistema para ${l.empresa || 'o posto'}: ${diaSemana(d.data)}, ${fmtDC(d.data)}, às ${d.hora} (duração de ${durTxt(Number(d.dur) || 60)}), ${onde}${d.formato === 'presencial' || !d.link ? '.' : ''}\n\nPode confirmar se o horário continua bom?\n\n${window.sgVendAssin ? window.sgVendAssin(l.vendedor || quem(), l) : (l.vendedor || quem())} - Argo Sistemas`;
   }
   function linkGoogle(l, d) {
     const ini = d.data.replace(/-/g, '') + 'T' + d.hora.replace(':', '') + '00';

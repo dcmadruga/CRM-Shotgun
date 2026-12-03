@@ -5,7 +5,7 @@
 window.ETAPA2_PADRAO = {
   titulo: 'Dados para o contrato',
   intro: 'Obrigado por aprovar a proposta! Preencha os dados abaixo para elaborarmos o seu contrato. Ao terminar, toque em Enviar pelo WhatsApp.',
-  msgEnvio: 'Olá {contato}! Obrigado por aprovar a proposta nº {numero}. Para elaborarmos o seu contrato, preencha os dados neste link:\n{link}\n\n{vendedor} - Argo',
+  msgEnvio: 'Olá {contato}! Obrigado por aprovar a proposta nº {numero}. Para elaborarmos o seu contrato, preencha os dados neste link:\n{link}\n\n{vendedor} - Argo Sistemas',
   contratoSocial: true,
   divisaoPretask: 1,
   final: 'Pronto! O WhatsApp abriu com os seus dados. Confira e toque em enviar.',

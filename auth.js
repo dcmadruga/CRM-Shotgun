@@ -605,7 +605,7 @@ async function iniciar() {
     if (janela && !janela.closed) { janela.location.href = url; return; }
     window.open(url, '_blank') || (location.href = url);
   }
-  const textoAprov = p => `Olá${p.contato ? ' ' + p.contato : ''}! Segue a proposta comercial da Argo nº ${p.numero} para ${p.cliente}.\n\nPara ver o PDF e aprovar, acesse:\n${linkAprov(p.id)}\n\n${vendAssin(p.vendedor, p)} - Argo`;
+  const textoAprov = p => `Olá${p.contato ? ' ' + p.contato : ''}! Segue a proposta comercial da Argo Sistemas nº ${p.numero} para ${p.cliente}.\n\nPara ver o PDF e aprovar, acesse:\n${linkAprov(p.id)}\n\n${vendAssin(p.vendedor, p)} - Argo Sistemas`;
 
   // Salva a proposta uma vez; se nada mudou desde o último envio, reaproveita o mesmo link.
   let ultimo = null;
@@ -708,7 +708,7 @@ async function iniciar() {
   const msgSimplificada = p => {
     const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = vendAssin(perfil.nome || p.vendedor || '', p);
     return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
-      `Aqui é ${vend || 'a equipe'}, da Argo. Muito obrigado pela confiança em aprovar a proposta nº ${p.numero}${p.cliente ? ' para ' + p.cliente : ''}!\n\n` +
+      `Aqui é ${vend || 'a equipe'}, da Argo Sistemas. Muito obrigado pela confiança em aprovar a proposta nº ${p.numero}${p.cliente ? ' para ' + p.cliente : ''}!\n\n` +
       `Para seguirmos com o contrato, poderia, por gentileza, nos encaminhar por aqui mesmo:\n` +
       `1. Uma cópia do Contrato Social da empresa;\n` +
       `2. O número de telefone/WhatsApp do estabelecimento.\n\n` +
@@ -721,7 +721,7 @@ async function iniciar() {
   const msgComplementar = p => {
     const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = vendAssin(perfil.nome || p.vendedor || '', p);
     return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
-      `Aqui é ${vend || 'a equipe'}, da Argo. Já estamos preparando a implantação do sistema${p.cliente ? ' para ' + p.cliente : ''} (proposta nº ${p.numero}).\n\n` +
+      `Aqui é ${vend || 'a equipe'}, da Argo Sistemas. Já estamos preparando a implantação do sistema${p.cliente ? ' para ' + p.cliente : ''} (proposta nº ${p.numero}).\n\n` +
       `Para deixarmos tudo pronto, poderia, por gentileza, preencher as informações complementares neste link? Leva poucos minutos:\n${linkComplementar(p.id)}\n\n` +
       `Lá pedimos o certificado digital (com a senha), o logo, os dados de cobrança, o regime tributário, os dados da contabilidade e a conta para a homologação dos boletos.\n\n` +
       `Qualquer dúvida, fico à disposição.\n\nUm abraço,\n${vend ? vend + ' - ' : ''}Argo`;
@@ -1417,7 +1417,7 @@ async function iniciar() {
     let t = String(cfg.msgEnvio || window.ETAPA2_PADRAO.msgEnvio);
     if (!t.includes('{link}')) t += '\n{link}';
     const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: vendAssin(perfil.nome || p.vendedor || '', p) };
-    return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n');
+    return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n').replace(/ - Argo(?! Sistemas)\s*$/, ' - Argo Sistemas'); // 1.12.79: assinatura Argo Sistemas (vale também para o texto já salvo nos parâmetros)
   }
   // Exclusão pelo ADM, em qualquer etapa: apaga a proposta, os dados das etapas, anexos, arquivos e o card do TASK
   let excluirPArm = null;
@@ -1549,7 +1549,7 @@ async function iniciar() {
     }
     if (a === 'e2cobrar') {
       const pend = p.e2Pendentes || []; if (!pend.length) return;
-      abrirWa(p.waCli, `Olá${p.contato ? ' ' + p.contato : ''}! Recebemos os dados da proposta nº ${p.numero}. Ficou faltando enviar: ${pend.join(', ')}.\n\nQuando tiver em mãos, é só abrir o mesmo link e anexar:\n${linkEtapa2(p)}\n\n${vendAssin(perfil.nome || p.vendedor || '', p)} - Argo`);
+      abrirWa(p.waCli, `Olá${p.contato ? ' ' + p.contato : ''}! Recebemos os dados da proposta nº ${p.numero}. Ficou faltando enviar: ${pend.join(', ')}.\n\nQuando tiver em mãos, é só abrir o mesmo link e anexar:\n${linkEtapa2(p)}\n\n${vendAssin(perfil.nome || p.vendedor || '', p)} - Argo Sistemas`);
       pMsg('WhatsApp aberto com a cobrança do documento pendente.'); return;
     }
     if (a === 'etapa2vend') { window.open(linkEtapa2(p) + '&vend=1', '_blank'); pMsg('Formulário do Pré-Contrato aberto em outra aba para você preencher.'); return; }
@@ -1606,7 +1606,7 @@ async function iniciar() {
     let t = String(cfgE3().msgEnvio || window.ETAPA3_PADRAO.msgEnvio);
     if (!t.includes('{link}')) t += '\n{link}';
     const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: vendAssin(perfil.nome || p.vendedor || '', p) };
-    return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n');
+    return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n').replace(/ - Argo(?! Sistemas)\s*$/, ' - Argo Sistemas'); // 1.12.79: assinatura Argo Sistemas (vale também para o texto já salvo nos parâmetros)
   }
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   function itensTexto(rows) {
