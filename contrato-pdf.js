@@ -55,7 +55,8 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     pl.forEach(l => { ensure(4.6); doc.text(l, M, y); y += 4.4; });
   });
 
-  if (aceite) {
+  const novas = !!(aceite && aceite.reg && aceite.reg.hash); // 1.12.83: com as páginas finais, o quadro curto não se repete
+  if (aceite && !novas) {
     // Aceite em etapas (ctAceite): acrescenta documento, selfie, IP, local e o hash de integridade
     const r = aceite.reg;
     const al = [
@@ -81,14 +82,14 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     doc.setTextColor(...txt); font('normal', 9.4);
     let yy = y + 14; ls.forEach(l => { doc.text(l, M + 5, yy); yy += l.length * 4.6 + 0.8; });
     y += alt + 4;
-  } else {
+  } else if (!aceite) {
     ensure(20); y += 6;
     font('italic', 8.8); doc.setTextColor(90, 90, 90);
     doc.text(doc.splitTextToSize('Este contrato é aceito eletronicamente pelo representante da CONTRATANTE no link enviado pela Argo Sistemas. O registro do aceite (nome, CPF, data e hora) fica guardado no sistema.', LW), M, y);
     doc.setTextColor(...txt);
   }
 
-  if (aceite && aceite.reg && aceite.reg.hash) try { paginasAceite(); } catch (e) { console.error(e); }
+  if (novas) try { paginasAceite(); } catch (e) { console.error(e); }
 
   /* 1.12.82: páginas no fim do contrato aceito: assinaturas das duas partes, certificado de aceite eletrônico
      (representante, selfie, comprovações, dados técnicos) e declaração com o QR Code de verificação on-line.
