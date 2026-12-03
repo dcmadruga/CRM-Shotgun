@@ -2439,6 +2439,14 @@ async function iniciar() {
   }
   ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
   $('ufLimpar').addEventListener('click', () => { ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
+  /* 1.12.60: senha temporária definida pelo ADM. O app grava o pedido em senhasTemp/{uid} (só ADM lê e grava) e marca trocarSenha;
+     o robô do GitHub Actions (scripts/contas/senhas-temporarias.mjs, a cada 5 minutos) aplica a senha no Firebase Authentication
+     e apaga o pedido. No próximo acesso, com a senha temporária, a pessoa cria a própria senha (tela Crie a sua senha). */
+  let stAberta = null;
+  const gerarSenha = () => { const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', a = new Uint32Array(10); crypto.getRandomValues(a); return [...a].map(n => L[n % L.length]).join(''); };
+  const senhaTempHtml = u => `<div class="usenhatemp"><b>Senha temporária para ${esc(u.nome || u.email || '')}</b>
+    <div class="usenhalin">${window.olhoSenha ? window.olhoSenha(`<input type="password" data-stsenha value="${esc(gerarSenha())}" minlength="6" autocomplete="new-password" aria-label="Senha temporária">`) : `<input type="text" data-stsenha value="${esc(gerarSenha())}" minlength="6" aria-label="Senha temporária">`}<button type="button" data-a="stgerar">Gerar outra</button><button type="button" class="primary" data-a="stsalvar">Salvar senha temporária</button><button type="button" data-a="stcanc">Cancelar</button></div>
+    <small class="hint">Passe esta senha para a pessoa. Ela passa a valer em até uns 10 minutos (o robô aplica a cada 5). No próximo acesso, com essa senha, a pessoa cria a própria senha.</small></div>`;
   function desenharUsuarios() {
     opcoesFiltro();
     const f = filtroU(), ativo = !!(f.rev || f.uf || f.perfil);
@@ -2456,7 +2464,7 @@ async function iniciar() {
         <label class="ulab ucol2">Telefone<input data-f="fone" value="${esc(u.fone)}" aria-label="Telefone" inputmode="tel"></label>
         <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${r.gerente === u.uid ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
         <div class="ucol4"><span class="pill ${u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
-        <div class="uacts">${eu ? '' : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button><button type="button" data-a="excluir" class="danger">Excluir</button>`}<button type="button" data-a="reset">Nova senha</button>${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}</div></div>`;
+        <div class="uacts">${eu ? '' : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button><button type="button" data-a="excluir" class="danger">Excluir</button>`}<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}</div>${stAberta === u.uid && !eu ? senhaTempHtml(u) : ''}</div>`;
     }).join('');
     lista.filter(u => !(u.uid in fotosU)).forEach(u => { fotosU[u.uid] = ''; F.getDoc(F.doc(db, 'fotos', u.uid)).then(sn => { if (sn.exists()) { fotosU[u.uid] = sn.data().b64 || ''; desenharUsuarios(); } }).catch(() => {}); });
   }
@@ -2499,6 +2507,24 @@ async function iniciar() {
       }
       if (a === 'novafoto') { await F.deleteDoc(F.doc(db, 'fotos', u.uid)); delete fotosU[u.uid]; fotosU[u.uid] = ''; desenharUsuarios(); uStatus(`${u.nome} vai tirar uma foto nova no próximo acesso.`); }
       if (a === 'reset') { await A.sendPasswordResetEmail(auth, u.email); uStatus(`E-mail para criar nova senha enviado para ${u.email}.`); }
+      if (a === 'senhatemp') { stAberta = stAberta === u.uid ? null : u.uid; desenharUsuarios(); const i = $('usersBody').querySelector(`[data-uid="${CSS.escape(u.uid)}"] [data-stsenha]`); if (i) i.focus(); return; }
+      if (a === 'stcanc') { stAberta = null; desenharUsuarios(); return; }
+      if (a === 'stgerar') { const i = tr.querySelector('[data-stsenha]'); if (i) { i.value = gerarSenha(); i.type = 'text'; } return; }
+      if (a === 'stsalvar') {
+        const i = tr.querySelector('[data-stsenha]'), senha = (i && i.value || '').trim();
+        if (senha.length < 6) { uStatus('A senha temporária precisa ter pelo menos 6 caracteres.'); if (i) i.focus(); return; }
+        e.target.disabled = true;
+        try {
+          await F.setDoc(F.doc(db, 'senhasTemp', u.uid), { senha, email: u.email || '', por: perfil.nome || perfil.email || '', porUid: perfil.uid || auth.currentUser.uid, em: F.serverTimestamp() });
+          await F.updateDoc(F.doc(db, 'usuarios', u.uid), { trocarSenha: true, senhaTempEm: F.serverTimestamp() });
+          stAberta = null; desenharUsuarios();
+          uStatus(`Senha temporária de ${u.nome || u.email} salva: ${senha} . Passe para a pessoa. Ela vale em até uns 10 minutos; no próximo acesso ela cria a própria senha.`);
+        } catch (err) {
+          e.target.disabled = false;
+          uStatus(err.code === 'permission-denied' ? 'O Firestore recusou: falta publicar a regra de docs/senhas-temporarias-firestore.rules no console do Firebase (Firestore > Regras).' : 'Não foi possível salvar a senha temporária (' + (err.code || err.message) + ').');
+        }
+        return;
+      }
     } catch (err) { uStatus('Não foi possível concluir (' + (err.code || 'erro') + ').'); }
   });
 
