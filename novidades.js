@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.86', data: '2026-12-03', titulo: 'Correção na página de assinaturas', itens: ['A assinatura escrita aparecia com uma faixa preta ao lado na página de assinaturas do contrato aceito. Corrigido.'] },
   { v: '1.12.85', data: '2026-12-03', titulo: 'PDF do contrato aceito leve de verdade', itens: ['O peso vinha das imagens das assinaturas (sem compressão). Agora entram em JPEG, e o logo do topo comprimido.'] },
   { v: '1.12.84', data: '2026-12-03', titulo: 'PDF do contrato mais leve', itens: ['O PDF do contrato aceito, que passava de 2 MB, fica bem menor: as assinaturas e o logo entram comprimidos.'] },
   { v: '1.12.83', data: '2026-12-03', titulo: 'Contrato aceito mais enxuto e leve', itens: ['O quadro curto "Aceite eletrônico" saiu do fim do contrato quando ele já traz o certificado completo (era repetido e ocupava uma página sozinho).', 'A selfie entra menor e quadrada no PDF.'] },

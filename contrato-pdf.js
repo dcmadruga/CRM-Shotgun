@@ -120,8 +120,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     const orange = [255, 106, 0], sub = [184, 74, 0], cinza = [110, 110, 110], verde = [31, 122, 70];
     const cursiva = (nome, w, h) => { // assinatura escrita (mesma letra cursiva do aceite)
       try {
-        const c = document.createElement('canvas'); c.width = 900; c.height = 135; const g = c.getContext('2d'); g.scale(0.75, 0.75); // 1.12.85: JPEG menor (o PNG ia sem compressão e pesava ~0,9 MB cada)
-        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1b2b4a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const c = document.createElement('canvas'); c.width = 900; c.height = 135; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.scale(0.75, 0.75); // 1.12.85: JPEG menor (o PNG ia sem compressão e pesava ~0,9 MB cada) g.fillStyle = '#1b2b4a'; g.textAlign = 'center'; g.textBaseline = 'middle';
         let t = 72; do { g.font = `600 ${t}px "Dancing Script", "Segoe Script", "Brush Script MT", cursive`; t -= 4; } while (g.measureText(nome).width > 1120 && t > 28);
         g.fillText(nome, 600, 90); return c.toDataURL('image/jpeg', 0.85);
       } catch (e) { return ''; }
