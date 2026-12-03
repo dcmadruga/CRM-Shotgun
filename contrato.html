@@ -1024,7 +1024,7 @@ $('aAssin').addEventListener('input',checarAceite); $('aCiente').addEventListene
 
 const vendNum=()=>{ const d=dig(P.vendedorFone); return d.length>=10&&d.length<=11?'55'+d:d };
 function abrirWa(num, texto){ const url='https://wa.me/'+(num||'')+'?text='+encodeURIComponent(texto); window.open(url,'_blank') || (location.href=url) }
-const textoWa=i=>`Olá ${P.vendedor}! Li e aceito o contrato da Argo referente à proposta nº ${P.numero}, em nome de ${P.cliente}.\n\n${i.nome} - ${i.cargo}\nCPF ${i.cpf}`+(A.reg&&A.reg.hash?`\nCódigo do aceite: ${A.reg.hash.slice(0,16)}`:'')+(A.reg&&A.reg.simples?'\n(aceite simples, sem documentos e selfie)':''); // PROVISÓRIO aceite simples: a última parte
+const textoWa=i=>`Olá ${P.vendedor}! Li e aceito o contrato da Argo Sistemas referente à proposta nº ${P.numero}, em nome de ${P.cliente}.\n\n${i.nome} - ${i.cargo}\nCPF ${i.cpf}`+(A.reg&&A.reg.hash?`\nCódigo do aceite: ${A.reg.hash.slice(0,16)}`:'')+(A.reg&&A.reg.simples?'\n(aceite simples, sem documentos e selfie)':''); // PROVISÓRIO aceite simples: a última parte
 
 $('btnAceitar').addEventListener('click',async()=>{
   for(const n of [1,2,4]) if(!validar(n,true)){ irPara(n); validar(n); return }

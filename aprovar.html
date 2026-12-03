@@ -282,7 +282,7 @@ const vendNum=()=>{ const d=String(P.vendedorFone||'').replace(/\D/g,''); return
       try{
         await F.updateDoc(ref,{status:'aprovada', aprovadoNome:nome, aprovadoCargo:cargo, aprovadoEm:F.serverTimestamp()});
         P.aprovadoNome=nome; aprovada();
-        const texto=`Olá ${P.vendedor}! Aprovo a proposta comercial Argo nº ${P.numero} para ${P.cliente}.\n\n${nome} - ${cargo}`;
+        const texto=`Olá ${P.vendedor}! Aprovo a proposta comercial Argo Sistemas nº ${P.numero} para ${P.cliente}.\n\n${nome} - ${cargo}`;
         const url='https://wa.me/'+vendNum()+'?text='+encodeURIComponent(texto);
         if(janela && !janela.closed) janela.location.href=url; else abrirWa(vendNum(), texto);
       }catch(e){
