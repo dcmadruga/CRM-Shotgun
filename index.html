@@ -2243,7 +2243,7 @@ function totals(){
     el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
     el.closest('.item').classList.toggle('semct',!!r.semContrato);
     // 1.12.76: isento (total) risca o preço na hora e mostra o valor riscado no subtotal
-    const isenTot = !!r.isento && !isentoTemp(r) && !r.oculto; el.closest('.item').classList.toggle('isen', isenTot);
+    const isenTot = key==='lic' && !!r.isento && !isentoTemp(r) && !r.oculto; // só nas licenças el.closest('.item').classList.toggle('isen', isenTot);
     if(isenTot) el.innerHTML = `<s>${brl(qtyNum(r.qty)===null ? num(r.price) : integralDe(r))}</s> Isento (não soma)` + (r.semContrato ? ' · Não consta no contrato' : '');
   }));
   const tl=sumRows(S.lic), tm=sumRows(S.men), d=deslocamento();
