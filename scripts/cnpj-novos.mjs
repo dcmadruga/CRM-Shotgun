@@ -9,25 +9,33 @@ import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-const BASES = ['https://arquivos.receitafederal.gov.br/dados/cnpj/dados_abertos_cnpj/', 'https://dadosabertos.rfb.gov.br/CNPJ/dados_abertos_cnpj/'];
+// A Receita passou a publicar num compartilhamento público do Nextcloud (o endereço antigo /dados/cnpj/ responde 404).
+// WebDAV público: usuário = token do compartilhamento, senha vazia. Uma pasta por mês (AAAA-MM).
+const DAV = 'https://arquivos.receitafederal.gov.br/public.php/webdav/', TOKEN = 'YggdBLfdninEJX9';
+const AUTH = 'Basic ' + Buffer.from(TOKEN + ':').toString('base64');
 const SAIDA = new URL('../anp/cnpj-novos.json', import.meta.url);
 const TMP = '/tmp/cnpj-rf/';
 const JANELA = 365, CNAE = '4731800';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const forcar = process.argv.includes('--forcar');
 
-async function texto(u) { const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (Shotgun Radar)' } }); if (!r.ok) throw new Error(`HTTP ${r.status} em ${u}`); return r.text(); }
 async function ultimoMes() {
-  if (process.env.CNPJ_MES) return { base: BASES[0], mes: process.env.CNPJ_MES };
-  let erro = null;
-  for (const base of BASES) {
-    try { const h = await texto(base); const ms = [...h.matchAll(/href="(\d{4}-\d{2})\/?"/g)].map(m => m[1]).sort(); if (ms.length) return { base, mes: ms.at(-1) }; erro = new Error('lista de meses vazia em ' + base); }
-    catch (e) { erro = e; log('Endereço indisponível:', base, e.message); }
+  if (process.env.CNPJ_MES) return { base: DAV, mes: process.env.CNPJ_MES };
+  const r = await fetch(DAV, { method: 'PROPFIND', headers: { Authorization: AUTH, Depth: '1', 'user-agent': 'Mozilla/5.0 (Shotgun Radar)' } });
+  if (!r.ok && r.status !== 207) throw new Error(`HTTP ${r.status} ao listar ${DAV}`);
+  const ms = [...(await r.text()).matchAll(/webdav\/(\d{4}-\d{2})\/?</g)].map(m => m[1]).sort();
+  if (!ms.length) throw new Error('lista de meses vazia em ' + DAV);
+  // o mês mais recente só conta quando já tem os arquivos (a Receita cria a pasta antes de terminar de subir)
+  for (const mes of ms.reverse()) {
+    const q = await fetch(DAV + mes + '/', { method: 'PROPFIND', headers: { Authorization: AUTH, Depth: '1' } });
+    const t = await q.text(), n = (t.match(/Estabelecimentos\d\.zip/g) || []).length, e = (t.match(/Empresas\d\.zip/g) || []).length;
+    if (n >= 10 && e >= 10 && /Municipios\.zip/.test(t)) return { base: DAV, mes };
+    log(`Mês ${mes} ainda incompleto (${n} Estabelecimentos, ${e} Empresas): usando o anterior.`);
   }
-  throw erro;
+  throw new Error('nenhum mês completo em ' + DAV);
 }
 const sh = (cmd, args) => new Promise((ok, no) => { const p = spawn(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'] }); p.on('close', c => c === 0 ? ok() : no(new Error(`${cmd} saiu com ${c}`))); });
-const baixar = async (url, arq) => { for (let i = 1; i <= 3; i++) { try { await sh('curl', ['-fsSL', '--retry', '3', '--connect-timeout', '30', '-o', arq, url]); return; } catch (e) { log(`Falha ao baixar ${url} (tentativa ${i}): ${e.message}`); if (i === 3) throw e; } } };
+const baixar = async (url, arq) => { for (let i = 1; i <= 3; i++) { try { await sh('curl', ['-fsSL', '--retry', '3', '--connect-timeout', '30', '-u', TOKEN + ':', '-o', arq, url]); return; } catch (e) { log(`Falha ao baixar ${url} (tentativa ${i}): ${e.message}`); if (i === 3) throw e; } } };
 // Linhas do zip (latin1) que passam pelo filtro do grep; cada linha vira um array de campos
 async function linhas(arq, grepArgs, cada) {
   const sub = spawn('bash', ['-c', `unzip -p "$1" | iconv -f latin1 -t utf-8 | grep ${grepArgs} || true`, '_', arq], { stdio: ['ignore', 'pipe', 'inherit'] });
