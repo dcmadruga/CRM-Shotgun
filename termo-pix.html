@@ -1,0 +1,131 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Termo de adesão PIX TEF · Argo Sistemas</title>
+<meta name="theme-color" content="#17180f">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/argo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#f4f2f6;--surface:#fff;--fg:#1d1a22;--muted:#6b6475;--line:#e3dfe8;--ink:#17180f;--ink-fg:#f6f4f8;--accent:#ff6a00;--accent-text:#c2410c;--ok:#1f7a46;--ok-soft:#e7f4ec;--bad:#b42335;--bad-soft:#fbe9eb;--field:#fff;--display:"Poppins",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme: dark){:root{--bg:#141218;--surface:#1d1a23;--fg:#ece8f1;--muted:#a39bb0;--line:#322d3a;--ink:#0b0b08;--accent-text:#ff9a52;--ok:#5fd08f;--ok-soft:#173326;--bad:#f0697a;--bad-soft:#3a1a20;--field:#25212c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.55}
+[hidden]{display:none!important}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header{background:var(--ink);color:var(--ink-fg)}
+header .wrap{display:flex;align-items:center;gap:14px;padding-block:16px}
+header img{width:44px;height:44px;object-fit:contain}header img.marca-larga{width:auto;max-width:150px}
+header h1{font-family:var(--display);font-weight:600;font-size:19px;margin:0}
+header p{margin:0;font-size:13px;opacity:.75}
+main{padding-block:20px 48px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.termo{max-height:55vh;overflow:auto;font-size:14px}
+.termo h2{font-family:var(--display);font-size:16px;font-weight:600;margin:0 0 12px;line-height:1.35}
+.termo h3{font-size:14px;font-weight:600;margin:16px 0 6px}
+.termo p{margin:0 0 8px}.termo ul{margin:0 0 8px;padding-left:20px}.termo li{margin:2px 0}
+.dica{color:var(--muted);font-size:13px;margin:6px 0 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500}
+label.f b{color:var(--bad)}
+input[type=text]{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--fg)}
+input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px}
+.chk input{width:18px;height:18px;margin-top:2px;accent-color:var(--accent)}
+.bt{font:inherit;font-weight:600;border:0;border-radius:8px;padding:12px 18px;background:var(--accent);color:#fff;cursor:pointer;margin-top:16px}
+.bt.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.bt:disabled{opacity:.6;cursor:default}
+.msg{font-size:13px;margin-top:10px;color:var(--bad)}
+.status{display:flex;gap:12px;align-items:flex-start;border-radius:10px;padding:14px 16px;font-weight:600}
+.status.ok{background:var(--ok-soft);color:var(--ok)}.status.bad{background:var(--bad-soft);color:var(--bad)}
+.status small{display:block;font-weight:400;color:var(--fg);opacity:.85;margin-top:2px}
+@media (max-width:560px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="wrap">
+  <img src="icons/argo-192.png" alt="Argo Sistemas" data-marca style="visibility:hidden"><script src="firebase-config.js"></script><script src="marca-cliente.js"></script>
+  <div><h1>Termo de adesão PIX TEF</h1><p id="sub">Argo Sistemas · SiTef – Software Express</p></div>
+</div></header>
+<div class="wrap"><main>
+  <p id="carregando">Carregando o termo…</p>
+  <div id="res" hidden></div>
+  <div class="card termo" id="texto" hidden></div>
+  <form class="card" id="form" hidden novalidate>
+    <div class="grid">
+      <label class="f">Nome do responsável <b>*</b><input type="text" id="nome" autocomplete="name" required></label>
+      <label class="f">CPF <b>*</b><input type="text" id="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" required></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="li"> <span>Li e aceito integralmente o Termo de Responsabilidade e Adesão acima, em nome da empresa.</span></label>
+    <button class="bt" type="submit" id="assinar">Assinar termo</button>
+    <p class="msg" id="erro" role="alert" hidden></p>
+    <p class="dica">A assinatura eletrônica registra o seu nome, CPF, data e hora, IP e aparelho (MP 2.200-2/2001).</p>
+  </form>
+  <button class="bt sec" type="button" id="baixar" hidden>Baixar termo assinado (PDF)</button>
+</main></div>
+<script src="jspdf.umd.min.js"></script>
+<script src="termo-pix.js"></script>
+<script type="module">
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dig=v=>String(v||'').replace(/\D/g,'');
+const cpfFmt=v=>{ const d=dig(v).slice(0,11); return d.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1-$2') };
+const cpfOk=v=>{ const d=dig(v); if(d.length!==11||/^(\d)\1+$/.test(d)) return false; const dv=n=>{ let s=0; for(let i=0;i<n;i++) s+=+d[i]*(n+1-i); const r=(s*10)%11; return r===10?0:r }; return dv(9)===+d[9]&&dv(10)===+d[10] };
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha256=async x=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x)));
+const OK='✓', X='✕';
+function status(ok,t,sub){ $('res').hidden=false; $('res').className='status '+(ok?'ok':'bad'); $('res').innerHTML='<span>'+(ok?OK:X)+'</span><div>'+esc(t)+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'; $('carregando').hidden=true }
+let D=null, F=null, ref=null;
+function desenharTexto(){
+  let h='', lista=false;
+  TermoPix.blocos(D).forEach(b=>{
+    if(b.t!=='li'&&lista){ h+='</ul>'; lista=false }
+    if(b.t==='tit') h+='<h2>'+esc(b.x)+'</h2>'; else if(b.t==='cl') h+='<h3>'+esc(b.x)+'</h3>';
+    else if(b.t==='li'){ if(!lista){ h+='<ul>'; lista=true } h+='<li>'+esc(b.x)+'</li>' } else h+='<p>'+esc(b.x)+'</p>';
+  });
+  if(lista) h+='</ul>';
+  $('texto').innerHTML=h; $('texto').hidden=false;
+}
+function assinado(){
+  const a=D.aceite||{};
+  status(true,'Termo assinado',`Por ${a.nome}${a.cpf?' (CPF '+a.cpf+')':''} em ${TermoPix.dataHora(a)}. Guarde o PDF para os seus registros.`);
+  $('form').hidden=true; $('baixar').hidden=false;
+}
+$('baixar').addEventListener('click',()=>{ try{ TermoPix.pdf(D).save('Termo de adesao PIX TEF - '+String((D.cliente||{}).razao||'cliente').replace(/[\\/:*?"<>|]/g,'')+'.pdf') }catch(e){ console.error(e); alert('Não foi possível gerar o PDF agora.') } });
+$('cpf').addEventListener('input',e=>{ e.target.value=cpfFmt(e.target.value) });
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault(); const er=$('erro'); er.hidden=true;
+  const nome=$('nome').value.trim().replace(/\s+/g,' '), cpf=cpfFmt($('cpf').value);
+  const falha=(t,el)=>{ er.textContent=t; er.hidden=false; if(el) el.focus() };
+  if(nome.split(' ').length<2) return falha('Informe o nome completo do responsável.',$('nome'));
+  if(!cpfOk(cpf)) return falha('Confira o CPF: ele não é válido.',$('cpf'));
+  if(!$('li').checked) return falha('Marque que leu e aceita o termo.',$('li'));
+  const bt=$('assinar'); bt.disabled=true; bt.textContent='Assinando…';
+  const tempo=(u,ms=6000)=>{ const c=new AbortController(); setTimeout(()=>c.abort(),ms); return fetch(u,{signal:c.signal,cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)) };
+  let ip='', local='';
+  try{ const j=await tempo('https://ipapi.co/json/'); ip=j.ip||''; local=[j.city,j.region_code||j.region,j.country_name].filter(Boolean).join(', ') }catch(x){}
+  if(!ip) try{ ip=(await tempo('https://api.ipify.org?format=json')).ip||'' }catch(x){}
+  const a={ nome, cpf, emCliente:new Date().toISOString(), fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'', ip, local, navegador:navigator.userAgent, termo:'pix-tef-v1' };
+  a.hash=await sha256(JSON.stringify({ id:D.id, cliente:D.cliente, aceite:a }));
+  try{
+    await F.updateDoc(ref,{ aceite:a, aceitoEm:F.serverTimestamp() });
+    D.aceite=a; assinado();
+  }catch(x){ console.error(x); bt.disabled=false; bt.textContent='Assinar termo'; falha('Não foi possível registrar a assinatura ('+(x.code||x.message)+'). Verifique a internet e tente de novo.') }
+});
+(async()=>{
+  const id=decodeURIComponent(location.hash.slice(1)).trim();
+  if(!/^[A-Za-z0-9]{12,40}$/.test(id)) return status(false,'Link inválido.','Peça um novo link ao seu consultor Argo Sistemas.');
+  try{
+    const bs='https://www.gstatic.com/firebasejs/10.12.2/';
+    const [{initializeApp},Fs]=await Promise.all([import(bs+'firebase-app.js'),import(bs+'firebase-firestore.js')]);
+    F=Fs; const db=F.getFirestore(initializeApp(window.FIREBASE_CONFIG||{})); ref=F.doc(db,'termosPix',id);
+    const snap=await F.getDoc(ref);
+    if(!snap.exists()) return status(false,'Termo não encontrado.','Peça um novo link ao seu consultor Argo Sistemas.');
+    D={ id, ...snap.data() };
+    $('sub').textContent='Argo Sistemas · '+((D.cliente||{}).razao||'');
+    $('carregando').hidden=true; desenharTexto();
+    if(D.aceitoEm&&D.aceite) return assinado();
+    const sg=D.sugestao||{}; if(sg.nome) $('nome').value=sg.nome; if(sg.cpf) $('cpf').value=cpfFmt(sg.cpf);
+    $('form').hidden=false;
+  }catch(x){ console.error(x); status(false,'Não foi possível abrir o termo agora.','Verifique a internet e tente de novo.') }
+})();
+</script>
+</body></html>
