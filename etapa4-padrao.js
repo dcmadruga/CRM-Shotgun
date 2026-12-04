@@ -53,8 +53,7 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
     { k: ks.sn || 'pixGpos', label: 'PIX Integrado GPOS', tipo: 'simnao', req: true, show: true, abre: true },
     // 1.12.47: no GPOS o integrador vem da lista de adquirentes GPOS (a mesma das linhas do PDV Móvel), com Outros
     { k: ks.banco || 'pixGposBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.ADQUIRENTES_GPOS_PADRAO.join(', '), outros: true },
-    { k: ks.tipo || 'pixGposTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: tipos || 'CNPJ, E-mail, Telefone, Chave aleatória' },
-    { k: ks.chave || 'pixGposChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true }
+    // 1.12.97: o GPOS não pede Tipo de chave nem Chave PIX (só o integrador e o termo de adesão)
   ]; };
   // Contato do cliente para TEF / PIX: terceiro bloco do mesmo item (v274). Marca tefPixContato, uma vez só
   const CONTATO = () => ({ id: 'contatoTefPix', titulo: 'Contato Cliente: TEF / PIX', topo: true, campos: [
@@ -492,6 +491,17 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
         if (/^\s*client\s*(id|secret)\s*$/i.test(c.label || '') && !/gpos/i.test(c.k || '') && !c.seOpcao) { c.seOpcao = [integ.k, window.INTEGRADORES_PIX_CLIENT.slice()]; cfg.pixClientCondMudou = true; }
       });
       cfg.pixClientCondV11289 = true;
+    }
+    // 1.12.97: PIX Integrado GPOS sem Tipo de chave PIX e Chave PIX. Uma vez só (marca pixGposSemChaveV11297)
+    if (!cfg.pixGposSemChaveV11297) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = sec && sec.campos, i0 = cs ? cs.findIndex(c => c.tipo === 'simnao' && /gpos/i.test(c.label || '')) : -1;
+      if (i0 >= 0) {
+        const sai = [];
+        for (let j = i0 + 1; j < cs.length; j++) { const c = cs[j]; if (c.solto || c.tipo === 'simnao') break; if (/tipo\s+de\s+chave/i.test(c.label || '') || /^\s*chave\s+pix\s*$/i.test(c.label || '')) sai.push(c); }
+        if (sai.length) { const fica = cs.filter(c => !sai.includes(c)); cs.length = 0; cs.push(...fica); cfg.pixGposSemChaveMudou = true; }
+      }
+      cfg.pixGposSemChaveV11297 = true;
     }
     return cfg;
   };
