@@ -59,8 +59,12 @@ input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1p
     <p class="msg" id="erro" role="alert" hidden></p>
     <p class="dica">A assinatura eletrônica registra o seu nome, CPF, data e hora, IP e aparelho (MP 2.200-2/2001).</p>
   </form>
-  <button class="bt sec" type="button" id="baixar" hidden>Baixar termo assinado (PDF)</button>
+  <div id="fim" hidden style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="bt sec" type="button" id="baixar" style="margin-top:0">Baixar termo assinado (PDF)</button>
+    <button class="bt" type="button" id="fechar" style="margin-top:0">Fechar</button>
+  </div>
 </main></div>
+<script src="fechar.js"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="termo-pix.js"></script>
 <script type="module">
@@ -86,10 +90,11 @@ function desenharTexto(){
 }
 function assinado(){
   const a=D.aceite||{};
-  status(true,'Termo assinado',`Por ${a.nome}${a.cpf?' (CPF '+a.cpf+')':''} em ${TermoPix.dataHora(a)}. Guarde o PDF para os seus registros.`);
-  $('form').hidden=true; $('baixar').hidden=false;
+  status(true,'Termo assinado. Obrigado!',`Por ${a.nome}${a.cpf?' (CPF '+a.cpf+')':''} em ${TermoPix.dataHora(a)}. Se quiser, baixe o PDF para os seus registros.`);
+  $('form').hidden=true; $('fim').hidden=false;
 }
 $('baixar').addEventListener('click',()=>{ try{ TermoPix.pdf(D).save((D.tipo==='gpos'?'Termo de adesao PIX PDV movel - ':'Termo de adesao PIX TEF - ')+String((D.cliente||{}).razao||'cliente').replace(/[\\/:*?"<>|]/g,'')+'.pdf') }catch(e){ console.error(e); alert('Não foi possível gerar o PDF agora.') } });
+$('fechar').addEventListener('click',()=>{ if(window.sgFechar) window.sgFechar(); else window.close() });
 $('cpf').addEventListener('input',e=>{ e.target.value=cpfFmt(e.target.value) });
 $('form').addEventListener('submit',async e=>{
   e.preventDefault(); const er=$('erro'); er.hidden=true;
