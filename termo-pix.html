@@ -89,7 +89,7 @@ function assinado(){
   status(true,'Termo assinado',`Por ${a.nome}${a.cpf?' (CPF '+a.cpf+')':''} em ${TermoPix.dataHora(a)}. Guarde o PDF para os seus registros.`);
   $('form').hidden=true; $('baixar').hidden=false;
 }
-$('baixar').addEventListener('click',()=>{ try{ TermoPix.pdf(D).save('Termo de adesao PIX TEF - '+String((D.cliente||{}).razao||'cliente').replace(/[\\/:*?"<>|]/g,'')+'.pdf') }catch(e){ console.error(e); alert('Não foi possível gerar o PDF agora.') } });
+$('baixar').addEventListener('click',()=>{ try{ TermoPix.pdf(D).save((D.tipo==='gpos'?'Termo de adesao PIX PDV movel - ':'Termo de adesao PIX TEF - ')+String((D.cliente||{}).razao||'cliente').replace(/[\\/:*?"<>|]/g,'')+'.pdf') }catch(e){ console.error(e); alert('Não foi possível gerar o PDF agora.') } });
 $('cpf').addEventListener('input',e=>{ e.target.value=cpfFmt(e.target.value) });
 $('form').addEventListener('submit',async e=>{
   e.preventDefault(); const er=$('erro'); er.hidden=true;
@@ -120,7 +120,7 @@ $('form').addEventListener('submit',async e=>{
     const snap=await F.getDoc(ref);
     if(!snap.exists()) return status(false,'Termo não encontrado.','Peça um novo link ao seu consultor Argo Sistemas.');
     D={ id, ...snap.data() };
-    $('sub').textContent='Argo Sistemas · '+((D.cliente||{}).razao||'');
+    $('sub').textContent='Argo Sistemas · '+((D.cliente||{}).razao||''); if(D.tipo==='gpos'){ document.querySelector('header h1').textContent='Termo de adesão PIX PDV móvel'; document.title='Termo de adesão PIX PDV móvel · Argo Sistemas' }
     $('carregando').hidden=true; desenharTexto();
     if(D.aceitoEm&&D.aceite) return assinado();
     const sg=D.sugestao||{}; if(sg.nome) $('nome').value=sg.nome; if(sg.cpf) $('cpf').value=cpfFmt(sg.cpf);
