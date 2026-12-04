@@ -847,10 +847,20 @@
     const direto = !pid && !!ctx.task; if (direto) { C.direto = true; C.tid = ctx.task.id; d.querySelector('#ptSalvar').textContent = 'Salvar final'; }
     const ler = async (...c) => { try { const r = await prazo(F.getDoc(F.doc(db, ...c)), 20000, 'ler os dados'); return r.exists() ? r.data() : null; } catch (e) { if (e && e.code === ESGOTOU) throw e; return null; } };
     const json = x => { try { return x && x.json ? JSON.parse(x.json) : null; } catch (e) { return null; } };
+    // 1.12.90: os Parâmetros Pré TASK publicados não podem cair no formulário padrão por uma falha de leitura (aparecia
+    // "Contato e agenda / O que foi vendido / Operação do cliente"). Tenta 3 vezes; se não conseguir, mostra o erro com "Tentar de novo"
+    const lerCfg4 = async () => {
+      let erro = null;
+      for (let i = 0; i < 3; i++) {
+        try { const r = await prazo(F.getDoc(F.doc(db, 'config', 'etapa4')), 20000, 'ler os Parâmetros Pré TASK'); if (!r.exists()) return null; const d = r.data(); if (d.json && !json(d)) throw new Error('Parâmetros Pré TASK publicados ilegíveis'); return d; }
+        catch (e) { if (e && e.code === ESGOTOU) throw e; erro = e; await new Promise(ok => setTimeout(ok, 700 * (i + 1))); }
+      }
+      const e = new Error('Não foi possível carregar os Parâmetros Pré TASK publicados (' + ((erro && (erro.code || erro.message)) || 'erro') + '). Verifique a internet e tente de novo.'); e.code = 'parametros'; throw e;
+    };
     const tk = direto ? ctx.task : null, pre4 = (tk && tk.pre4) || null;
     const [p, e4, e2, cfg4, pub2, band] = await Promise.all(direto
-      ? [{ direto: true, cliente: tk.apelido || tk.razao || '', cnpj: tk.cnpj || '', cidade: [tk.cidade, tk.uf].filter(Boolean).join(' - ') }, pre4, { valores: (pre4 && pre4.v2) || {}, direto: true }, ler('config', 'etapa4'), ler('publico', 'etapa2'), ler('publico', 'bandeiras')]
-      : [ler('propostas', pid), ler('propostas', pid, 'etapa4', 'dados'), ler('propostas', pid, 'etapa2', 'resposta'), ler('config', 'etapa4'), ler('publico', 'etapa2'), ler('publico', 'bandeiras')]);
+      ? [{ direto: true, cliente: tk.apelido || tk.razao || '', cnpj: tk.cnpj || '', cidade: [tk.cidade, tk.uf].filter(Boolean).join(' - ') }, pre4, { valores: (pre4 && pre4.v2) || {}, direto: true }, lerCfg4(), ler('publico', 'etapa2'), ler('publico', 'bandeiras')]
+      : [ler('propostas', pid), ler('propostas', pid, 'etapa4', 'dados'), ler('propostas', pid, 'etapa2', 'resposta'), lerCfg4(), ler('publico', 'etapa2'), ler('publico', 'bandeiras')]);
     if (!C || (direto ? C.tid !== tk.id : C.pid !== pid)) return;
     BAND_LOGOS = json(band);
     if (!p) { d.querySelector('#ptBody').innerHTML = '<p class="hint">Proposta não encontrada.</p>'; return; }
