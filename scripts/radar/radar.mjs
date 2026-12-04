@@ -23,6 +23,8 @@ import * as simlampa from './fontes/simlampa.mjs';
 import * as poa from './fontes/poa.mjs';
 import * as semadgo from './fontes/semadgo.mjs';
 import * as anpFonte from './fontes/anp.mjs';
+import * as anpNovos from './fontes/anpnovos.mjs';
+import * as cnpjNovos from './fontes/cnpjnovos.mjs';
 
 const inicio = new Date();
 const dia = d => new Date(d).toISOString().slice(0, 10);
@@ -41,13 +43,15 @@ const FONTES = [{ mod: iomat, uf: 'MT' }, { mod: famurs, uf: 'RS' }, { mod: doer
   { mod: paraSigpub('arom', 'RO', 'Diário Oficial dos Municípios de Rondônia (AROM)'), uf: 'RO' }, { mod: querido.paraUF('RO', 'RO'), uf: 'RO' },
   { mod: semadgo, uf: 'GO' }, { mod: paraImprensa({ id: 'doe-go', nome: 'Diário Oficial do Estado de GO (avisos de licença)', url: 'https://diariooficial.abc.go.gov.br/', base: 'https://diariooficial.abc.go.gov.br/', sigla: 'DOE-GO' }), uf: 'GO' },
   { mod: paraSigpub('agm', 'GO', 'Diário Oficial dos Municípios de Goiás (AGM)'), uf: 'GO' }, { mod: paraSigpub('fgm', 'GO', 'Diário Oficial dos Municípios Goianos (FGM)'), uf: 'GO' }, { mod: querido.paraUF('GO', 'GO'), uf: 'GO' },
-  { mod: doems, uf: 'MS' }, { mod: querido.paraUF('MS', 'MS'), uf: 'MS' }].filter(f => !process.env.RADAR_FONTES || process.env.RADAR_FONTES.split(',').includes(f.mod.info.id));
+  { mod: doems, uf: 'MS' }, { mod: querido.paraUF('MS', 'MS'), uf: 'MS' },
+  // 1.12.96: em todos os Estados, postos recém-autorizados na ANP e CNPJs novos de posto (Receita Federal)
+  ...['MT', 'RS', 'SC', 'PR', 'SP', 'SE', 'PA', 'TO', 'RO', 'GO', 'MS'].flatMap(uf => [{ mod: anpNovos.paraUF(uf), uf }, { mod: cnpjNovos.paraUF(uf), uf }])].filter(f => !process.env.RADAR_FONTES || process.env.RADAR_FONTES.split(',').includes(f.mod.info.id));
 const NOME_UF = { MT: 'MATO GROSSO', RS: 'RIO GRANDE DO SUL', SC: 'SANTA CATARINA', PR: 'PARANÁ', SP: 'SÃO PAULO', SE: 'SERGIPE', PA: 'PARÁ', TO: 'TOCANTINS', RO: 'RONDÔNIA', GO: 'GOIÁS', MS: 'MATO GROSSO DO SUL' };
 
 const PRIOR_CAT = ['novo', 'tanques', 'ampliacao', 'reforma', 'renovacao', 'titularidade', 'ponto_proprio', 'outro'];
 const PRIOR_CONF = ['confirmado', 'possivel', 'analise', 'nao_confirmado'];
-const RELEVANTES = /^(req_lp|req_li|req_lp_li|req_lp_li_lo|emitida_lp|emitida_li)$/;
-const NOMES_EVENTO = { req_lp: 'Solicitação de Licença Prévia', req_li: 'Solicitação de Licença de Instalação', req_lo: 'Solicitação de Licença de Operação', req_lp_li: 'Solicitação de LP e LI', req_lp_li_lo: 'Solicitação de LP, LI e LO', req_renov: 'Solicitação de renovação', req_titular: 'Mudança de titularidade ou razão social', req_outro: 'Requerimento ao órgão ambiental', emitida_lp: 'Licença Prévia emitida', emitida_li: 'Licença de Instalação emitida', emitida_lo: 'Licença de Operação emitida', emitida: 'Licença emitida', indeferido: 'Indeferido ou arquivado' };
+const RELEVANTES = /^(req_lp|req_li|req_lp_li|req_lp_li_lo|emitida_lp|emitida_li|autorizado_anp)$/;
+const NOMES_EVENTO = { cnpj_aberto: 'CNPJ de posto aberto (Receita Federal)', autorizado_anp: 'Posto autorizado pela ANP', req_lp: 'Solicitação de Licença Prévia', req_li: 'Solicitação de Licença de Instalação', req_lo: 'Solicitação de Licença de Operação', req_lp_li: 'Solicitação de LP e LI', req_lp_li_lo: 'Solicitação de LP, LI e LO', req_renov: 'Solicitação de renovação', req_titular: 'Mudança de titularidade ou razão social', req_outro: 'Requerimento ao órgão ambiental', emitida_lp: 'Licença Prévia emitida', emitida_li: 'Licença de Instalação emitida', emitida_lo: 'Licença de Operação emitida', emitida: 'Licença emitida', indeferido: 'Indeferido ou arquivado' };
 const NOMES_CAT = { novo: 'Novo posto de combustível', ampliacao: 'Ampliação de posto existente', reforma: 'Reforma de posto existente', tanques: 'Instalação de tanques', renovacao: 'Renovação de licença', titularidade: 'Mudança de titularidade', ponto_proprio: 'Ponto de abastecimento próprio (fazenda ou frota)', outro: 'Outro evento de posto' };
 
 // ---------- 1) é hora de pesquisar? ----------
@@ -153,7 +157,7 @@ for (const a of unicos.sort((x, y) => String(x.dataPublicacao).localeCompare(Str
   const docNovo = !docsExist.has(a.docId);
 
   // campos: o que já existe só é trocado por um valor vindo de documento (nunca apagado)
-  for (const k of ['razao', 'fantasia', 'municipio', 'ibge', 'endereco']) if (a[k] && !e[k]) e[k] = a[k];
+  for (const k of ['razao', 'fantasia', 'municipio', 'ibge', 'endereco', 'telefone', 'email']) if (a[k] && !e[k]) e[k] = a[k];
   if (a.cnpj && !e.cnpj) { e.cnpj = a.cnpj; if (campoFonte.cnpj) e.campoFonte = { ...(e.campoFonte || {}), cnpj: campoFonte.cnpj }; }
   if (ap) { e.anp = { bandeira: ap.b || '', autorizacao: ap.a || '', vinculada: ap.dv || '' }; if (!e.razao) { e.razao = ap.r; e.campoFonte = { ...(e.campoFonte || {}), razao: 'anp' }; } }
   if (a.coord && (!e.lat || e.coordFonte === 'municipio')) { [e.lat, e.lng] = a.coord; e.coordFonte = 'documento'; }
@@ -194,7 +198,8 @@ for (const a of unicos.sort((x, y) => String(x.dataPublicacao).localeCompare(Str
     docsExist.add(a.docId);
     novosDocs.push({ id: a.docId, eid, pid, uf: a.uf, fonte: a.fonte, fonteNome: a.fonteNome, url: a.url, pdf: a.pdf, local: a.local, titulo: `${NOMES_EVENTO[a.evento] || 'Aviso'} · ${a.razao || 'empresa não identificada'}`, dataPublicacao: a.dataPublicacao, coletado: inicio, tipoDoc: a.tipoDoc, evento: a.evento, categoria: a.categoria, confianca: a.confianca, municipio: a.municipio || '', razao: a.razao || '', cnpj: a.cnpj || '', processo: a.processo || '', orgao: a.orgao || '', atividade: a.atividade || '', trecho: a.trecho });
     historico.push({ eid, pid, uf: a.uf, tipo: novoEmp ? 'identificado' : 'novo_documento', descricao: `${novoEmp ? 'Identificado' : 'Novo documento'}: ${NOMES_EVENTO[a.evento] || a.evento} (${a.fonteNome}, ${a.dataPublicacao.split('-').reverse().join('/')})`, de: antes.situacao || '', para: e.situacao || '', doc: a.docId, por: 'robô', em: inicio });
-    const relevante = (novoEmp && ['novo', 'ampliacao', 'tanques', 'reforma'].includes(e.categoria)) || (!novoEmp && RELEVANTES.test(a.evento));
+    // 1.12.96: a primeira coleta de uma fonte nova (sem ultimaOk) não gera alertas: seria uma enxurrada de coisas já antigas
+    const relevante = !!(fontesDb[a.fonte]?.ultimaOk || !db) && ((novoEmp && ['novo', 'ampliacao', 'tanques', 'reforma'].includes(e.categoria)) || (!novoEmp && RELEVANTES.test(a.evento)));
     if (relevante && a.dataPublicacao >= recente) {
       const tit = (novoEmp && e.categoria === 'novo' ? 'NOVO POSTO IDENTIFICADO EM ' : 'MOVIMENTAÇÃO DE POSTO EM ') + NOME_UF[a.uf];
       alertas.push({ eid, uf: a.uf, doc: a.docId, titulo: tit, criado: inicio, lidoPor: [], canal: 'app',

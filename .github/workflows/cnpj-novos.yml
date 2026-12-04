@@ -1,0 +1,46 @@
+name: CNPJs novos de posto (Receita Federal)
+
+# Radar de Novos Postos: todo dia confere se a Receita publicou um mês novo da base de CNPJ. Se publicou, separa os
+# postos de combustível (CNAE 4731-8/00) ativos abertos nos últimos 365 dias e grava anp/cnpj-novos.json, que o Radar
+# cruza com a base da ANP (scripts/radar/fontes/cnpjnovos.mjs). Num push de código processa o mês mais recente de novo.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Processar de novo mesmo se o mês já foi processado'
+        type: boolean
+        default: false
+  push:
+    paths:
+      - 'scripts/cnpj-novos.mjs'
+      - '.github/workflows/cnpj-novos.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cnpj-novos
+  cancel-in-progress: false
+
+jobs:
+  cnpj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Separar CNPJs novos de posto
+        run: node scripts/cnpj-novos.mjs ${{ (github.event_name == 'push' || inputs.forcar == true) && '--forcar' || '' }}
+      - name: Gravar se mudou
+        run: |
+          if [ -z "$(git status --porcelain anp/cnpj-novos.json)" ]; then echo "Nada novo."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898341+github-actions[bot]@users.noreply.github.com"
+          git add anp/cnpj-novos.json
+          git commit -q -m "Radar: CNPJs novos de posto (Receita Federal, $(node -e "console.log(require('./anp/cnpj-novos.json').mes)"))"
+          for i in 1 2 3; do git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 10; done
+          exit 1

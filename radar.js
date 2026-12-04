@@ -16,8 +16,8 @@ const PEND = '<em class="rdpend">pendente de confirmação</em>';
 const val = v => (v === undefined || v === null || v === '') ? PEND : esc(v);
 
 export const CATEGORIAS = { novo: 'Novo posto de combustível', ampliacao: 'Ampliação de posto existente', reforma: 'Reforma de posto existente', tanques: 'Instalação de tanques', renovacao: 'Renovação de licença', titularidade: 'Mudança de titularidade', ponto_proprio: 'Ponto de abastecimento próprio (fazenda ou frota)', outro: 'Outro evento de posto' };
-export const EVENTOS = { req_lp: 'Solicitação de Licença Prévia', req_li: 'Solicitação de Licença de Instalação', req_lo: 'Solicitação de Licença de Operação', req_lp_li: 'Solicitação de LP e LI', req_lp_li_lo: 'Solicitação de LP, LI e LO', req_renov: 'Solicitação de renovação', req_titular: 'Mudança de titularidade ou razão social', req_outro: 'Requerimento ao órgão ambiental', emitida_lp: 'Licença Prévia emitida', emitida_li: 'Licença de Instalação emitida', emitida_lo: 'Licença de Operação emitida', emitida: 'Licença emitida', indeferido: 'Indeferido ou arquivado', analise: 'Processo em análise' };
-export const SITUACOES = { solicitado: 'Solicitado (protocolo)', analise: 'Em análise', aprovado: 'Aprovado / licença emitida', indeferido: 'Indeferido ou arquivado', autorizado_anp: 'Autorizado pela ANP' };
+export const EVENTOS = { cnpj_aberto: 'CNPJ de posto aberto (Receita Federal)', autorizado_anp: 'Posto autorizado pela ANP', req_lp: 'Solicitação de Licença Prévia', req_li: 'Solicitação de Licença de Instalação', req_lo: 'Solicitação de Licença de Operação', req_lp_li: 'Solicitação de LP e LI', req_lp_li_lo: 'Solicitação de LP, LI e LO', req_renov: 'Solicitação de renovação', req_titular: 'Mudança de titularidade ou razão social', req_outro: 'Requerimento ao órgão ambiental', emitida_lp: 'Licença Prévia emitida', emitida_li: 'Licença de Instalação emitida', emitida_lo: 'Licença de Operação emitida', emitida: 'Licença emitida', indeferido: 'Indeferido ou arquivado', analise: 'Processo em análise' };
+export const SITUACOES = { solicitado: 'Solicitado (protocolo)', analise: 'Em análise', aprovado: 'Aprovado / licença emitida', indeferido: 'Indeferido ou arquivado', autorizado_anp: 'Autorizado pela ANP', cnpj_aberto: 'CNPJ aberto, ainda sem autorização da ANP' };
 export const CONFIANCA = { confirmado: 'Processo confirmado', possivel: 'Possível novo empreendimento', analise: 'Documento aguardando análise', nao_confirmado: 'Informação não confirmada' };
 // Fontes previstas: só aparecem como "monitoradas" depois de uma execução real com sucesso (radar_fontes)
 // Registro antigo, sem Estado, é de MT (o Radar começou por lá)
@@ -202,6 +202,8 @@ function kpis() {
   const k = [
     ['Empreendimentos', a.length],
     ['Novos em 30 dias', a.filter(e => String(e.primeiraData || '').slice(0, 10) >= d30).length],
+    ['CNPJs novos sem ANP', a.filter(e => e.situacao === 'cnpj_aberto').length],
+    ['Autorizados ANP em 30 dias', a.filter(e => temEv(e, /^autorizado_anp$/) && String(e.ultimaData || '').slice(0, 10) >= d30).length],
     ['LP solicitadas', a.filter(e => temEv(e, /^req_lp/)).length],
     ['LI solicitadas', a.filter(e => temEv(e, /^req_(li|lp_li)/)).length],
     ['Em análise', a.filter(e => e.situacao === 'solicitado' || e.situacao === 'analise').length],
@@ -339,7 +341,7 @@ async function detalhe(eid) {
   $('rdDlgBody').innerHTML = `<div class="crmleadf">
     <div class="crmbloco"><h4>Empresa</h4><dl class="rddl">
       <dt>Razão social</dt><dd>${val(e.razao)}</dd><dt>Nome fantasia</dt><dd>${val(e.fantasia)}</dd><dt>CNPJ</dt><dd>${e.cnpj ? fmtCnpj(e.cnpj) : PEND}</dd>
-      <dt>Município</dt><dd>${e.municipio ? esc(e.municipio) + ' – ' + ufDe(e) : PEND}</dd><dt>Endereço</dt><dd>${val(e.endereco)}</dd>
+      <dt>Município</dt><dd>${e.municipio ? esc(e.municipio) + ' – ' + ufDe(e) : PEND}</dd><dt>Endereço</dt><dd>${val(e.endereco)}</dd>${e.telefone ? `<dt>Telefone</dt><dd>${esc(e.telefone)}</dd>` : ''}${e.email ? `<dt>E-mail</dt><dd>${esc(e.email)}</dd>` : ''}
       <dt>Coordenadas</dt><dd>${e.lat ? `${e.lat}, ${e.lng} <small>(${e.coordFonte === 'anp' ? 'base da ANP' : e.coordFonte === 'documento' ? 'documento' : 'centro do município, aproximado'})</small>` : PEND}</dd>
       <dt>Categoria</dt><dd>${esc(CATEGORIAS[e.categoria] || '')}</dd><dt>Situação</dt><dd>${esc(SITUACOES[e.situacao] || '')}</dd>
       <dt>Confiança</dt><dd><span class="pill rdconf ${esc(e.confianca || '')}">${esc(CONFIANCA[e.confianca] || '')}</span></dd>
