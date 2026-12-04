@@ -31,6 +31,13 @@
 #ptBody{padding:16px}
 .ptgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:start}
 .ptgrid .full,.ptgrid>.ptfull{grid-column:1/-1}
+.pttermo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent,#ff6a00) 35%,var(--line,#ddd));background:color-mix(in srgb,var(--accent,#ff6a00) 7%,transparent);border-radius:10px}
+.pttermo.ok{border-color:color-mix(in srgb,#1f7a46 40%,var(--line,#ddd));background:color-mix(in srgb,#1f7a46 8%,transparent)}
+.pttermo .tt{flex:1;min-width:220px}.pttermo .tt b{display:block}.pttermo .tt small{color:var(--muted)}
+.pttermo .st{font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,#d69e2e 18%,transparent);color:#8a5a00}
+.pttermo.ok .st{background:color-mix(in srgb,#1f7a46 16%,transparent);color:#1f7a46}
+.pttermo .zap{background:#1fa855;color:#fff;border-color:#1fa855}
+.pttermo .falta{flex-basis:100%;font-size:12.5px;color:var(--danger,#b42335)}
 /* Status e datas: Status e Modalidade lado a lado; datas e responsáveis em linhas próprias, com as colunas do resto da tela */
 .ptlin1{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:start}
 .ptlin{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px 14px;align-items:start}
@@ -526,6 +533,19 @@
     });
     root.addEventListener('click', ev => { const b = ev.target.closest('[data-anxrm]'); if (!b) return; const box = b.closest('[data-anx]'), st = anx[box.dataset.anx], i = +b.dataset.anxrm.slice(1); if (b.dataset.anxrm[0] === 's') st.salvos.splice(i, 1); else st.novos.splice(i, 1); desenharAnexo(box, anx); });
   }
+  // 1.12.91: Tipo de chave PIX = CNPJ sugere o CNPJ do estabelecimento (da filial do campo) na Chave PIX, se ela estiver vazia
+  function sugerirChaveCnpj(root, el) {
+    if (!el || !el.matches || !el.matches('select[data-pk]') || el.value !== 'CNPJ' || !/tipo de chave/.test(rotuloDe(el)) || !C || !C.pre) return;
+    const k = el.dataset.pk, m = k.match(/^f(\d+)__/), pref = m ? m[0] : '';
+    const ins = [...root.querySelectorAll('input[data-pk]')], i0 = ins.findIndex(x => el.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const alvo = i0 < 0 ? null : ins.slice(i0).find(x => x.dataset.pk.startsWith(pref) && (pref || !/^f\d+__/.test(x.dataset.pk)) && /^chave( pix)?$/.test(rotuloDe(x)));
+    if (!alvo || String(alvo.value || '').trim()) return;
+    const fil = m ? C.pre.filiais[+m[1]] : C.pre.filiais[0], cn = fmtCnpj((fil && fil.cnpj) || C.v2.cnpj || C.p.cnpj || '');
+    if (!cn) return;
+    alvo.value = cn; alvo.dispatchEvent(new Event('input', { bubbles: true }));
+    let n = alvo.parentElement.querySelector('.ptauto'); if (!n) { n = document.createElement('small'); n.className = 'ptauto'; alvo.after(n); }
+    n.textContent = '✓ Sugerido: CNPJ do estabelecimento'; alvo.addEventListener('input', ev => { if (ev.isTrusted) n.remove(); }, { once: true });
+  }
   // Segmentos (botões de escolha) e campos condicionais
   function ligarCampos(root) {
     if (root._segLigado) return; root._segLigado = true; ligarBancos(root); ligarListas(root);
@@ -533,6 +553,7 @@
     root.addEventListener('change', ev => {
       const bo = ev.target.closest && ev.target.closest('[data-bancooutro]');
       if (bo) { const box = bo.closest('.ptbanco'), inp = box.querySelector('input[data-pk]'); box.classList.toggle('outro', bo.checked); if (bo.checked) { fecharBancos(box); inp.placeholder = 'Digite o nome do banco'; inp.focus(); } else { inp.placeholder = 'Digite o nome ou o código do banco'; if (!(window.BANCOS_FEBRABAN || []).includes(inp.value.trim())) inp.value = ''; inp.focus(); abrirBancos(inp, false); } return; }
+      sugerirChaveCnpj(root, ev.target); // 1.12.91
       sincronizar(root);
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
@@ -991,7 +1012,7 @@
     // Salvar parcial também no fim de cada tela de Validação
     corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
-    ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo);
+    ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo);
     corpo.addEventListener('pt-mudou', ev => { cabecalhoMudou(ev); conferirFinal(); });
     corpo.addEventListener('input', () => conferirFinal()); corpo.addEventListener('change', () => conferirFinal());
     conferirFinal(true);
@@ -1517,6 +1538,82 @@
       ${l('Aceito por', esc(p.ctAceitoNome))}${l('CPF', esc(p.ctAceitoCpf))}${l('Cargo', esc(p.ctAceitoCargo))}${l('Data do aceite', esc(fmtTs(p.ctAceitoEm)))}
       ${C.verContrato && p.ctEm ? '<div class="ptbtns full"><button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>`);
   }
+  /* 1.12.91: Termo de adesão PIX TEF (SiTef – Software Express). Com Sim no Pix TEF Fixo, o bloco mostra o termo: botão de envio
+     pelo WhatsApp (link termo-pix.html#<id>), Copiar link, o status (aguardando / assinado) e o PDF assinado.
+     O termo fica em termosPix/{id aleatório} (leitura pública por id; origem = proposta ou card do TASK + filial). Os dados do
+     cliente vêm do Pré-Contrato; no cadastro direto no TASK, sem eles, pede o contrato social. Não trava o salvar */
+  const pixTefSn = s => (s.campos || []).find(c => c.tipo === 'simnao' && /pix\s+tef\s+fixo/i.test(c.label || ''));
+  function termoHtml(s, pref) {
+    const sn = pixTefSn(s); if (!sn || !C || (!C.pid && !C.tid) || !window.TermoPix) return '';
+    return `<div class="ptdw full" data-dep="${esc(pref + sn.k)}"><div class="pttermo" data-pttermo="${esc(pref)}"><div class="tt"><b>Termo de adesão PIX TEF (SiTef – Software Express)</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">Carregando…</span></div></div>`;
+  }
+  const termoOrigem = pref => (C.pid ? 'p_' + C.pid : 't_' + C.tid) + '|' + (pref || 'base');
+  const termoLink = id => new URL('termo-pix.html', location.href).href.split('#')[0].split('?')[0] + '#' + id;
+  const v2Lab = re => { for (const sc of (C.cfg2.secoes || [])) for (const c of (sc.campos || [])) if (re.test(String(c.label || '').trim()) && String(C.v2[c.k] || '').trim()) return String(C.v2[c.k]).trim(); return ''; };
+  function termoCliente(pref) {
+    const m = String(pref).match(/^f(\d+)__/), j = m ? +m[1] : 0, fil = C.pre.filiais[j] || {}, inf = fil.info || {}, p = C.p || {};
+    const [cid0, uf0] = String(p.cidade || '').split(/\s+-\s+/);
+    const v2cn = dig(C.v2.cnpj || v2Lab(/^cnpj$/i)), base = !j || !dig(fil.cnpj) || dig(fil.cnpj) === v2cn;
+    if (base) return { razao: C.v2.razao || v2Lab(/raz[aã]o social/i) || fil.razao || p.cliente || '', cnpj: fmtCnpj(C.v2.cnpj || v2Lab(/^cnpj$/i) || fil.cnpj || p.cnpj || ''),
+      endereco: v2Lab(/^(endere[cç]o|logradouro|rua)\b/i), numero: v2Lab(/^(n[uú]mero|n[º°o]\.?)$/i), bairro: v2Lab(/^bairro$/i),
+      cidade: v2Lab(/^(cidade|munic[ií]pio)$/i) || fil.cidade || cid0 || '', uf: v2Lab(/^(estado|uf)$/i) || fil.uf || p.uf || uf0 || '' };
+    return { razao: fil.razao || inf.razao || '', cnpj: fmtCnpj(fil.cnpj), endereco: inf.logradouro || inf.rua || inf.endereco || '', numero: inf.numero || '', bairro: inf.bairro || '', cidade: fil.cidade || inf.municipio || '', uf: fil.uf || inf.uf || '' };
+  }
+  function termoContato(root, pref) {
+    const sc = (C.cfg4.secoes || []).find(x => x.id === 'contatoTefPix') || (C.cfg4.secoes || []).find(x => /contato.*tef/i.test(x.titulo || ''));
+    const cs = (sc && sc.campos) || [], kN = (cs.find(c => /nome/i.test(c.label || '')) || {}).k, kF = (cs.find(c => c.tipo === 'telefone' || /telefone|whats/i.test(c.label || '')) || {}).k;
+    const val = k => { if (!k) return ''; for (const kk of [pref + k, k, 'f0__' + k]) { const el = root.querySelector(`[data-pk="${CSS.escape(kk)}"]`); const v = el ? el.value : C.v[kk]; if (String(v || '').trim()) return String(v).trim(); } return ''; };
+    return { nome: val(kN) || C.v2.respNome || C.v2.tecNome || '', fone: dig(val(kF) || C.v2.respFone || C.v2.tecFone || '') };
+  }
+  async function termoBuscar(pref) {
+    C.termos = C.termos || {}; if (C.termos[pref] !== undefined) return C.termos[pref];
+    const { F, db } = C, q = await F.getDocs(F.query(F.collection(db, 'termosPix'), F.where('origem', '==', termoOrigem(pref))));
+    const d = q.docs[0]; C.termos[pref] = d ? { id: d.id, ...d.data() } : null; return C.termos[pref];
+  }
+  function termoPintar(box) {
+    const pref = box.dataset.pttermo, t = (C.termos || {})[pref], a = t && t.aceitoEm && t.aceite;
+    box.classList.toggle('ok', !!a);
+    const st = a ? `✓ Assinado por ${esc(t.aceite.nome)}${t.aceite.cpf ? ' (CPF ' + esc(t.aceite.cpf) + ')' : ''} em ${esc(window.TermoPix.dataHora(t.aceite))}`
+      : t ? `Aguardando assinatura${t.enviadoEm ? ' · enviado ' + esc(t.enviadoEm instanceof Date ? t.enviadoEm.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : fmtTs(t.enviadoEm)) : ''}` : 'Ainda não enviado';
+    box.innerHTML = `<div class="tt"><b>Termo de adesão PIX TEF (SiTef – Software Express)</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">${st}</span>` +
+      (a ? `<button type="button" data-ptt="pdf">⬇ Baixar termo assinado</button>` : `<button type="button" class="zap" data-ptt="zap">Enviar termo pelo WhatsApp</button><button type="button" data-ptt="link">Copiar link</button>`) +
+      '<span class="falta" hidden></span>';
+  }
+  async function termoGarantir(root, pref) {
+    const cli = termoCliente(pref), falta = window.TermoPix.faltas(cli);
+    if (falta.length) { const e = new Error((C.direto ? 'Para gerar o termo, peça o contrato social do cliente e preencha os dados da empresa no Pré-Contrato' : 'Para gerar o termo, complete os dados da empresa no Pré-Contrato') + ' (falta: ' + falta.join(', ') + ').'); e.falta = true; throw e; }
+    const { F, db } = C, t = await termoBuscar(pref), sug = { nome: C.v2.respNome || '', cpf: C.v2.respCpf || '' }, ct = termoContato(root, pref);
+    const dados = { cliente: cli, sugestao: sug, contato: ct, enviadoEm: F.serverTimestamp(), por: (C.perfil && (C.perfil.nome || C.perfil.email)) || '' };
+    if (t && t.aceitoEm) return t;
+    if (t) { await F.updateDoc(F.doc(db, 'termosPix', t.id), dados); Object.assign(t, dados, { enviadoEm: new Date() }); return t; }
+    const ref = F.doc(F.collection(db, 'termosPix'));
+    const novo = { origem: termoOrigem(pref), pid: C.pid || '', tid: C.tid || '', ...dados, criadoEm: F.serverTimestamp(), porUid: (C.perfil && C.perfil.uid) || '', aceite: null, aceitoEm: null };
+    await F.setDoc(ref, novo); C.termos[pref] = { id: ref.id, ...novo, enviadoEm: new Date() }; return C.termos[pref];
+  }
+  function ligarTermos(root) {
+    const boxes = [...root.querySelectorAll('[data-pttermo]')]; if (!boxes.length) return;
+    boxes.forEach(b => termoBuscar(b.dataset.pttermo).then(() => termoPintar(b)).catch(e => { console.error('Termo PIX:', e); b.querySelector('.st').textContent = 'Não foi possível ver o status do termo agora.'; }));
+    if (root._termoLigado) return; root._termoLigado = true;
+    root.addEventListener('click', async ev => {
+      const bt = ev.target.closest('[data-ptt]'); if (!bt) return; const box = bt.closest('[data-pttermo]'), pref = box.dataset.pttermo, aviso = box.querySelector('.falta');
+      const avisar = t => { aviso.textContent = t; aviso.hidden = !t; };
+      avisar(''); const acao = bt.dataset.ptt;
+      if (acao === 'pdf') { const t = C.termos[pref]; try { window.TermoPix.pdf(t).save('Termo de adesao PIX TEF - ' + String(t.cliente.razao || 'cliente').replace(/[\\/:*?"<>|]/g, '') + '.pdf'); } catch (e) { avisar('Não foi possível gerar o PDF agora.'); } return; }
+      const w = acao === 'zap' ? window.open('', '_blank') : null; bt.disabled = true;
+      try {
+        const t = await termoGarantir(root, pref), link = termoLink(t.id);
+        if (acao === 'link') { try { await navigator.clipboard.writeText(link); avisar(''); bt.textContent = 'Link copiado ✓'; setTimeout(() => { bt.textContent = 'Copiar link'; }, 2500); } catch (e) { prompt('Copie o link do termo:', link); } }
+        else {
+          const ct = t.contato || {}, num = ct.fone ? (ct.fone.length <= 11 ? '55' + ct.fone : ct.fone) : '';
+          const txt = `Olá${ct.nome ? ' ' + ct.nome.split(' ')[0] : ''}! Para ativarmos o recebimento via PIX no TEF (SiTef – Software Express) da ${t.cliente.razao}, precisamos que o responsável assine o Termo de Responsabilidade e Adesão.\n\nPara ler e assinar, acesse:\n${link}\n\n${(C.perfil && C.perfil.nome) || ''} - Argo Sistemas`.replace(/\n\n - Argo Sistemas$/, '\n\nArgo Sistemas');
+          const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(txt);
+          if (w && !w.closed) w.location.href = url; else window.open(url, '_blank');
+          if (!num) avisar('Sem telefone no Contato Cliente: TEF / PIX: escolha o contato no WhatsApp.');
+        }
+        termoPintar(box); if (acao === 'link') { const b2 = box.querySelector('[data-ptt="link"]'); if (b2) { b2.textContent = 'Link copiado ✓'; setTimeout(() => { b2.textContent = 'Copiar link'; }, 2500); } }
+      } catch (e) { if (w) w.close(); console.error('Termo PIX:', e); avisar(e.falta ? e.message : 'Não foi possível preparar o termo (' + (e.code || e.message) + ').'); bt.disabled = false; }
+    });
+  }
   function painelParam(s, i, emb) {
     const fils = C.pre.filiais, tit = String(s.bloco || s.titulo || '').replace(/:\s*$/, ''); // bloco: título do bloco quando difere do item do menu (TEF dentro de TEF / PIX)
     // dentro da aba Base e posto: sem painel próprio, só o bloco
@@ -1525,10 +1622,10 @@
     const antes = dentro(true), extra = dentro(false) + compDentro(i).map(blocoComp).join('');
     const pn = emb ? (id, t, sub, html) => `<div class="ptemb" data-ptp="${id}">${html}${extra}</div>` : (id, t, sub, html) => painel(id, t, sub, antes + html + extra);
     const cols = s.colunas ? ` data-cols="${esc(s.colunas)}"` : '';
-    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx)}</div></div>`);
+    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx)}${termoHtml(s, '')}</div></div>`);
     const at = Math.min(C.filAtiva, fils.length - 1);
     return pn('p' + i, s.titulo, 'preenchido filial por filial', `<div class="pttabs" role="tablist">${fils.map((f, j) => `<button type="button" role="tab" data-ptfi="${j}" aria-selected="${j === at}">${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}</button>`).join('')}</div>` +
-      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}</div></div>`).join(''));
+      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}${termoHtml(s, 'f' + j + '__')}</div></div>`).join(''));
   }
   function painelAnexos() {
     const an = C.an, pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [];

@@ -1,0 +1,16 @@
+// Termo de adesão PIX TEF (termo-pix.html, Pré TASK). Id aleatório = segredo do link.
+// Qualquer pessoa lê UM termo pelo id e assina uma única vez (só aceite + aceitoEm = horário do servidor).
+// Usuários ativos listam (busca pela origem), criam e reenviam enquanto não foi assinado. Só o ADM apaga.
+    match /termosPix/{id} {
+      allow get: if true;
+      allow list: if ativo();
+      allow create: if ativo() && request.resource.data.aceitoEm == null && request.resource.data.aceite == null
+        && request.resource.data.porUid == request.auth.uid;
+      allow update: if (ativo() && resource.data.aceitoEm == null && request.resource.data.aceitoEm == null && request.resource.data.aceite == null)
+        || (resource.data.aceitoEm == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceite', 'aceitoEm'])
+            && request.resource.data.aceitoEm == request.time
+            && request.resource.data.aceite.nome is string && request.resource.data.aceite.nome.size() <= 160
+            && request.resource.data.aceite.cpf is string && request.resource.data.aceite.hash is string);
+      allow delete: if adm();
+    }
