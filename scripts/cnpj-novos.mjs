@@ -43,6 +43,8 @@ async function linhas(arq, grepArgs, cada) {
   for await (const l of rl) if (l) cada(l.replace(/^"|"$/g, '').split('";"'));
   await new Promise(ok => sub.on('close', ok));
 }
+// 3 downloads ao mesmo tempo: o servidor da Receita entrega ~5 MB/s por conexão (um por vez estourava 2 h)
+async function emParalelo(n, itens, f) { const fila = [...itens]; await Promise.all(Array.from({ length: n }, async () => { while (fila.length) await f(fila.shift()); })); }
 const iso = d => /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '';
 
 const anterior = await readFile(SAIDA, 'utf8').then(JSON.parse).catch(() => null);
@@ -59,7 +61,7 @@ log(`Municípios da Receita: ${munRF.size}`);
 
 const corte = new Date(Date.now() - JANELA * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
 const achados = new Map();
-for (let i = 0; i <= 9; i++) {
+await emParalelo(3, [...Array(10).keys()], async i => {
   const arq = TMP + `est${i}.zip`; await baixar(url(`Estabelecimentos${i}.zip`), arq);
   let n = 0;
   await linhas(arq, `-F '"${CNAE}"'`, c => {
@@ -72,15 +74,15 @@ for (let i = 0; i <= 9; i++) {
       ba: c[17] || '', cep: c[18] || '', uf: c[19], m: munRF.get(c[20]) || '', tel: c[22] ? `(${c[21]}) ${c[22]}` : '', email: (c[27] || '').toLowerCase() });
   });
   await rm(arq, { force: true }); log(`Estabelecimentos${i}: ${n} postos ativos abertos desde ${iso(corte)}`);
-}
+});
 // razão social (Empresas*.zip), só dos CNPJs achados
 const basicos = [...new Set([...achados.values()].map(x => x.b))]; const razao = new Map();
 await writeFile(TMP + 'basicos.txt', basicos.map(b => `"${b}";"`).join('\n') + '\n');
-for (let i = 0; i <= 9; i++) {
+await emParalelo(3, [...Array(10).keys()], async i => {
   const arq = TMP + `emp${i}.zip`; await baixar(url(`Empresas${i}.zip`), arq);
   await linhas(arq, `-F -f ${TMP}basicos.txt`, c => { if (basicos.length && c[0] && !razao.has(c[0])) razao.set(c[0], c[1]); });
-  await rm(arq, { force: true });
-}
+  await rm(arq, { force: true }); log(`Empresas${i}: razão social de ${razao.size} de ${basicos.length}`);
+});
 const postos = [...achados.values()].map(({ b, ...x }) => ({ ...x, r: razao.get(b) || '' })).sort((a, b) => b.ini.localeCompare(a.ini));
 const porUF = {}; postos.forEach(p => { porUF[p.uf] = (porUF[p.uf] || 0) + 1; });
 await writeFile(SAIDA, JSON.stringify({ mes, janela: JANELA, gerado: new Date().toISOString(), total: postos.length, porUF, postos }) + '\n');
