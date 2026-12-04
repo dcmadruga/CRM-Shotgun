@@ -26,11 +26,14 @@ window.ETAPA4_PADRAO = {
 // Uma vez só (marca tefPixJunto): se o ADM mudar ou apagar a seção PIX e publicar, fica como ele deixou.
 // 1.12.34: integradores Pix aceitos no Pix TEF Fixo (software Express), passados pelo Diego, em ordem alfabética.
 // Só os aceitos: a lista não tem Outros. GerenciaNet hoje se chama Efí Bank
-window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (Efí Bank)', 'Itaú', 'Mercado Pago', 'Santander', 'Senff', 'Sicoob', 'Sicredi', 'Verdecard'];
+// 1.12.88: lista nova (Software Express), passada pelo Diego
+window.INTEGRADORES_PIX_PADRAO = ['AILOS', 'Banco do Brasil S.A', 'Banco Santander (Brasil) S.A', 'Banco Senff S.A', 'Banco Sicoob S.A', 'Banco Triângulo S.A', 'Banrisul', 'Bradesco S.A', 'Caixa', 'Cielo', 'Cresol', 'Efi', 'Itaú Unibanco S.A', 'Mercado Pago', 'Numbrs', 'PagHiper', 'Pagseguro/Pagbank', 'PicPay', 'PSP Fiserv', 'Quero-Quero Pag', 'Realize CFI', 'Safra', 'Sicredi', 'Stone', 'Unicred do Brasil'];
+// nomes da lista antiga (1.12.34) → nome da lista nova, para o que já foi escolhido aparecer na opção certa
+window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb: 'Banco do Brasil S.A', bradesco: 'Bradesco S.A', 'gerencianet (efi bank)': 'Efi', gerencianet: 'Efi', 'efi bank': 'Efi', itau: 'Itaú Unibanco S.A', santander: 'Banco Santander (Brasil) S.A', senff: 'Banco Senff S.A', sicoob: 'Banco Sicoob S.A', pagseguro: 'Pagseguro/Pagbank', pagbank: 'Pagseguro/Pagbank', fiserv: 'PSP Fiserv', triangulo: 'Banco Triângulo S.A', unicred: 'Unicred do Brasil' };
 (function () {
   const PIX = () => ({ id: 'pix', titulo: 'PIX', colunas: 4, campos: [
     { k: 'pixIntegrado', label: 'Pix TEF Fixo (software Express)', tipo: 'simnao', req: true, show: true },
-    { k: 'pixBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
+    { k: 'pixBanco', label: 'Integrador PIX (Software Express)', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
     { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
     { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true },
     ...PIX_CLIENT(),
@@ -464,6 +467,17 @@ window.INTEGRADORES_PIX_PADRAO = ['Banco do Brasil', 'Bradesco', 'GerenciaNet (E
         cfg.pixGposMudou = true;
       }
       cfg.pixGposV11235 = true;
+    }
+    // 1.12.88: o Integrador Pix do Pix TEF Fixo (lista de integradores aceitos, não a de adquirentes GPOS) passa a se chamar
+    // "Integrador PIX (Software Express)" e ganha a lista nova. Uma vez só (marca pixIntSeV11288): se o ADM mudar e publicar, fica
+    if (!cfg.pixIntSeV11288) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      ((sec && sec.campos) || []).forEach(c => {
+        if (c.tipo === 'opcoes' && /^\s*integrador\s+pix\s*$/i.test(c.label || '') && (c.k === 'pixBanco' || /verdecard|senff/i.test(c.opcoes || '')) && !/gpos/i.test(c.k || '')) {
+          c.label = 'Integrador PIX (Software Express)'; c.opcoes = window.INTEGRADORES_PIX_PADRAO.join(', '); delete c.outros; cfg.pixIntSeMudou = true;
+        }
+      });
+      cfg.pixIntSeV11288 = true;
     }
     return cfg;
   };

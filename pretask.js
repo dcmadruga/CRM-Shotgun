@@ -164,6 +164,9 @@
   const ehAdq = c => c.tipo === 'opcoes' && ((/adquirente/i.test(c.label || '') && !/\bbanco\b/i.test(c.label || '')) || /integrador\s+pix/i.test(c.label || ''));
   function valAdq(c, ops, val) {
     const t = String(val ?? '').trim(); if (!t || !ehAdq(c) || ops.includes(t) || ehOutro(t.split(':')[0])) return val;
+    // 1.12.88: nome da lista antiga do Integrador PIX (Software Express) → nome da lista nova (ex.: Itaú → Itaú Unibanco S.A)
+    const ant = (window.INTEGRADORES_PIX_ANTIGOS || {})[t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()];
+    if (ant && ops.includes(ant)) return ant;
     const m = window.casarAdquirente ? window.casarAdquirente(ops, t) : '', ou = ops.find(ehOutro);
     return m || (ou ? ou + ': ' + t : val);
   }
