@@ -110,6 +110,8 @@ $('form').addEventListener('submit',async e=>{
     D.aceite=a; assinado();
   }catch(x){ console.error(x); bt.disabled=false; bt.textContent='Assinar termo'; falha('Não foi possível registrar a assinatura ('+(x.code||x.message)+'). Verifique a internet e tente de novo.') }
 });
+// 1.12.94: outro link aberto na mesma aba (só muda o #) recarrega a página, para nunca assinar o termo anterior
+addEventListener('hashchange',()=>location.reload());
 (async()=>{
   const id=decodeURIComponent(location.hash.slice(1)).trim();
   if(!/^[A-Za-z0-9]{12,40}$/.test(id)) return status(false,'Link inválido.','Peça um novo link ao seu consultor Argo Sistemas.');
