@@ -10,17 +10,20 @@
     return [rua + (num ? ', n° ' + num : ''), s(c.bairro) ? 'Bairro ' + s(c.bairro) : '', loc].filter(Boolean).join(', ');
   };
   // Blocos do termo: t = tipo (tit, p, cl = cláusula, li = item de lista)
+  // 1.12.93: dois modelos: tef (Pix TEF Fixo, SiTef – Software Express) e gpos (PIX Integrado GPOS, PDV móvel)
+  const gpos = d => !!d && d.tipo === 'gpos';
+  const nomeTermo = d => gpos(d) ? 'Termo de adesão PIX PDV móvel (GPOS)' : 'Termo de adesão PIX TEF (SiTef – Software Express)';
   function blocos(d) {
-    const c = (d && d.cliente) || {};
+    const c = (d && d.cliente) || {}, g = gpos(d), sist = g ? 'PDV móvel' : 'TEF';
     return [
-      { t: 'tit', x: 'TERMO DE RESPONSABILIDADE E ADESÃO – USO DE PAGAMENTO VIA PIX EM TEF (SITEF – SOFTWARE EXPRESS)' },
+      { t: 'tit', x: g ? 'TERMO DE RESPONSABILIDADE E ADESÃO – USO DE PAGAMENTO VIA PIX EM PDV MÓVEL' : 'TERMO DE RESPONSABILIDADE E ADESÃO – USO DE PAGAMENTO VIA PIX EM TEF (SITEF – SOFTWARE EXPRESS)' },
       { t: 'p', x: 'Pelo presente instrumento particular, de um lado:' },
       { t: 'p', x: `${ARGO.razao}, pessoa jurídica de direito privado, inscrita no CNPJ sob nº ${ARGO.cnpj}, com sede em ${ARGO.sede}, doravante denominada simplesmente “ARGO SISTEMAS”, neste ato representada por ${ARGO.rep}, CPF ${ARGO.repCpf}, conforme procuração.` },
       { t: 'p', x: 'e, de outro lado,' },
       { t: 'p', x: `${s(c.razao).toUpperCase() || 'RAZÃO SOCIAL'}, pessoa jurídica inscrita no CNPJ sob nº ${s(c.cnpj) || '—'}, com sede/endereço em ${enderecoTxt(c) || '—'}, doravante denominada simplesmente “CLIENTE”;` },
       { t: 'p', x: 'têm entre si justo e acordado o presente Termo de Responsabilidade e Adesão, que se regerá pelas cláusulas e condições abaixo:' },
       { t: 'cl', x: 'CLÁUSULA 1 – OBJETO' },
-      { t: 'p', x: '1.1. O presente instrumento tem por objeto a formalização da ativação e utilização da funcionalidade de recebimento de pagamentos via PIX no sistema de TEF (Sitef - Software Express) disponibilizado pela ARGO SISTEMAS.' },
+      { t: 'p', x: '1.1. O presente instrumento tem por objeto a formalização da ativação e utilização da funcionalidade de recebimento de pagamentos via PIX no sistema de ' + (g ? 'PDV móvel' : 'TEF (Sitef - Software Express)') + ' disponibilizado pela ARGO SISTEMAS.' },
       { t: 'cl', x: 'CLÁUSULA 2 – RESPONSABILIDADE DO CLIENTE' },
       { t: 'p', x: '2.1. O CLIENTE declara estar ciente de que a utilização do meio de pagamento PIX é de sua exclusiva responsabilidade.' },
       { t: 'p', x: '2.2. Compete exclusivamente ao CLIENTE:' },
@@ -28,7 +31,7 @@
       { t: 'cl', x: 'CLÁUSULA 3 – LIMITAÇÃO DE RESPONSABILIDADE DA ARGO SISTEMAS' },
       { t: 'p', x: '3.1. A ARGO SISTEMAS não realiza a gestão financeira das transações efetuadas via PIX.' },
       { t: 'p', x: '3.2. A ARGO SISTEMAS não possui acesso a:' },
-      ...['contas bancárias do CLIENTE;', 'extratos financeiros;', 'dados de transações realizadas junto às instituições financeiras.'].map(x => ({ t: 'li', x })),
+      ...['contas bancárias do CLIENTE;', 'extratos financeiros;', ...(g ? ['chaves PIX;'] : []), 'dados de transações realizadas junto às instituições financeiras.'].map(x => ({ t: 'li', x })),
       { t: 'p', x: '3.3. A ARGO SISTEMAS não se responsabiliza, em hipótese alguma, por:' },
       ...['divergências de valores recebidos;', 'falhas, instabilidades ou indisponibilidades de instituições financeiras;', 'não confirmação de pagamentos;', 'erros de envio ou recebimento de valores;', 'fraudes, estornos ou transações indevidas;', 'dificuldades na identificação, rastreamento ou localização de transações;', 'quaisquer prejuízos financeiros decorrentes do uso do PIX.'].map(x => ({ t: 'li', x })),
       { t: 'cl', x: 'CLÁUSULA 4 – SUPORTE E INTERMEDIAÇÃO' },
@@ -36,7 +39,7 @@
       { t: 'p', x: '4.2. A ARGO SISTEMAS não possui obrigação de:' },
       ...['suporte financeiro;', 'verificação de transações;', 'intermediação junto a bancos ou instituições de pagamento.'].map(x => ({ t: 'li', x })),
       { t: 'cl', x: 'CLÁUSULA 5 – ACEITE E VIGÊNCIA' },
-      { t: 'p', x: '5.1. A ativação da funcionalidade PIX no sistema de TEF implica na aceitação integral e irretratável dos termos deste instrumento.' },
+      { t: 'p', x: '5.1. A ativação da funcionalidade PIX no sistema de ' + sist + ' implica na aceitação integral e irretratável dos termos deste instrumento.' },
       { t: 'p', x: '5.2. O presente termo entra em vigor na data de sua assinatura eletrônica e permanecerá válido enquanto o CLIENTE utilizar a funcionalidade.' },
       { t: 'cl', x: 'CLÁUSULA 6 – VALIDADE JURÍDICA DA ASSINATURA DIGITAL' },
       { t: 'p', x: '6.1. As partes concordam que este documento poderá ser assinado eletronicamente, nos termos da Medida Provisória nº 2.200-2/2001, sendo consideradas válidas e eficazes as assinaturas realizadas por meio de plataformas digitais.' },
@@ -87,8 +90,8 @@
       doc.setFont('helvetica', 'normal'); doc.setTextColor(40, 40, 40); doc.text(ls, M + 4, y + 10); y += h + 4;
     }
     const n = doc.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(140, 140, 140); doc.text(`Termo de adesão PIX TEF · ${s(c.razao)} · página ${i} de ${n}`, W / 2, H - 10, { align: 'center' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(140, 140, 140); doc.text(`${nomeTermo(d)} · ${s(c.razao)} · página ${i} de ${n}`, W / 2, H - 10, { align: 'center' }); }
     return doc;
   }
-  window.TermoPix = { blocos, pdf, faltas, enderecoTxt, dataHora, ARGO };
+  window.TermoPix = { blocos, pdf, faltas, enderecoTxt, dataHora, nomeTermo, ARGO };
 })();

@@ -1542,12 +1542,15 @@
      pelo WhatsApp (link termo-pix.html#<id>), Copiar link, o status (aguardando / assinado) e o PDF assinado.
      O termo fica em termosPix/{id aleatório} (leitura pública por id; origem = proposta ou card do TASK + filial). Os dados do
      cliente vêm do Pré-Contrato; no cadastro direto no TASK, sem eles, pede o contrato social. Não trava o salvar */
-  const pixTefSn = s => (s.campos || []).find(c => c.tipo === 'simnao' && /pix\s+tef\s+fixo/i.test(c.label || ''));
+  // 1.12.93: também no PIX Integrado GPOS (termo do PDV móvel). tipo: 'tef' ou 'gpos'
+  const termoSns = s => (s.campos || []).filter(c => c.tipo === 'simnao' && (/pix\s+tef\s+fixo/i.test(c.label || '') || /pix\s+integrado\s+gpos/i.test(c.label || ''))).map(c => ({ sn: c, tipo: /gpos/i.test(c.label || '') ? 'gpos' : 'tef' }));
+  const termoNome = tipo => window.TermoPix.nomeTermo({ tipo });
   function termoHtml(s, pref) {
-    const sn = pixTefSn(s); if (!sn || !C || (!C.pid && !C.tid) || !window.TermoPix) return '';
-    return `<div class="ptdw full" data-dep="${esc(pref + sn.k)}"><div class="pttermo" data-pttermo="${esc(pref)}"><div class="tt"><b>Termo de adesão PIX TEF (SiTef – Software Express)</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">Carregando…</span></div></div>`;
+    if (!C || (!C.pid && !C.tid) || !window.TermoPix) return '';
+    return termoSns(s).map(({ sn, tipo }) => `<div class="ptdw full" data-dep="${esc(pref + sn.k)}"><div class="pttermo" data-pttermo="${esc(pref)}" data-tipo="${tipo}"><div class="tt"><b>${esc(termoNome(tipo))}</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">Carregando…</span></div></div>`).join('');
   }
-  const termoOrigem = pref => (C.pid ? 'p_' + C.pid : 't_' + C.tid) + '|' + (pref || 'base');
+  const termoChave = (pref, tipo) => pref + '|' + tipo;
+  const termoOrigem = (pref, tipo) => (C.pid ? 'p_' + C.pid : 't_' + C.tid) + '|' + (pref || 'base') + (tipo === 'gpos' ? '|gpos' : '');
   const termoLink = id => new URL('termo-pix.html', location.href).href.split('#')[0].split('?')[0] + '#' + id;
   const v2Lab = re => { for (const sc of (C.cfg2.secoes || [])) for (const c of (sc.campos || [])) if (re.test(String(c.label || '').trim()) && String(C.v2[c.k] || '').trim()) return String(C.v2[c.k]).trim(); return ''; };
   function termoCliente(pref) {
@@ -1565,48 +1568,48 @@
     const val = k => { if (!k) return ''; for (const kk of [pref + k, k, 'f0__' + k]) { const el = root.querySelector(`[data-pk="${CSS.escape(kk)}"]`); const v = el ? el.value : C.v[kk]; if (String(v || '').trim()) return String(v).trim(); } return ''; };
     return { nome: val(kN) || C.v2.respNome || C.v2.tecNome || '', fone: dig(val(kF) || C.v2.respFone || C.v2.tecFone || '') };
   }
-  async function termoBuscar(pref) {
-    C.termos = C.termos || {}; if (C.termos[pref] !== undefined) return C.termos[pref];
-    const { F, db } = C, qq = F.query(F.collection(db, 'termosPix'), F.where('origem', '==', termoOrigem(pref)));
+  async function termoBuscar(pref, tipo) {
+    const ch = termoChave(pref, tipo); C.termos = C.termos || {}; if (C.termos[ch] !== undefined) return C.termos[ch];
+    const { F, db } = C, qq = F.query(F.collection(db, 'termosPix'), F.where('origem', '==', termoOrigem(pref, tipo)));
     let q; try { q = F.getDocsFromServer ? await F.getDocsFromServer(qq) : await F.getDocs(qq); } catch (e) { q = await F.getDocs(qq); } // 1.12.92: status da assinatura sempre do servidor
-    const d = q.docs[0]; C.termos[pref] = d ? { id: d.id, ...d.data() } : null; return C.termos[pref];
+    const d = q.docs[0]; C.termos[ch] = d ? { id: d.id, ...d.data() } : null; return C.termos[ch];
   }
   function termoPintar(box) {
-    const pref = box.dataset.pttermo, t = (C.termos || {})[pref], a = t && t.aceitoEm && t.aceite;
+    const pref = box.dataset.pttermo, tipo = box.dataset.tipo || 'tef', t = (C.termos || {})[termoChave(pref, tipo)], a = t && t.aceitoEm && t.aceite;
     box.classList.toggle('ok', !!a);
     const st = a ? `✓ Assinado por ${esc(t.aceite.nome)}${t.aceite.cpf ? ' (CPF ' + esc(t.aceite.cpf) + ')' : ''} em ${esc(window.TermoPix.dataHora(t.aceite))}`
       : t ? `Aguardando assinatura${t.enviadoEm ? ' · enviado ' + esc(t.enviadoEm instanceof Date ? t.enviadoEm.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : fmtTs(t.enviadoEm)) : ''}` : 'Ainda não enviado';
-    box.innerHTML = `<div class="tt"><b>Termo de adesão PIX TEF (SiTef – Software Express)</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">${st}</span>` +
+    box.innerHTML = `<div class="tt"><b>${esc(termoNome(tipo))}</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">${st}</span>` +
       (a ? `<button type="button" data-ptt="pdf">⬇ Baixar termo assinado</button>` : `<button type="button" class="zap" data-ptt="zap">Enviar termo pelo WhatsApp</button><button type="button" data-ptt="link">Copiar link</button>`) +
       '<span class="falta" hidden></span>';
   }
-  async function termoGarantir(root, pref) {
+  async function termoGarantir(root, pref, tipo) {
     const cli = termoCliente(pref), falta = window.TermoPix.faltas(cli);
     if (falta.length) { const e = new Error((C.direto ? 'Para gerar o termo, peça o contrato social do cliente e preencha os dados da empresa no Pré-Contrato' : 'Para gerar o termo, complete os dados da empresa no Pré-Contrato') + ' (falta: ' + falta.join(', ') + ').'); e.falta = true; throw e; }
-    const { F, db } = C, t = await termoBuscar(pref), sug = { nome: C.v2.respNome || '', cpf: C.v2.respCpf || '' }, ct = termoContato(root, pref);
+    const { F, db } = C, t = await termoBuscar(pref, tipo), sug = { nome: C.v2.respNome || '', cpf: C.v2.respCpf || '' }, ct = termoContato(root, pref);
     const dados = { cliente: cli, sugestao: sug, contato: ct, enviadoEm: F.serverTimestamp(), por: (C.perfil && (C.perfil.nome || C.perfil.email)) || '' };
     if (t && t.aceitoEm) return t;
     if (t) { await F.updateDoc(F.doc(db, 'termosPix', t.id), dados); Object.assign(t, dados, { enviadoEm: new Date() }); return t; }
     const ref = F.doc(F.collection(db, 'termosPix'));
-    const novo = { origem: termoOrigem(pref), pid: C.pid || '', tid: C.tid || '', ...dados, criadoEm: F.serverTimestamp(), porUid: (C.perfil && C.perfil.uid) || '', aceite: null, aceitoEm: null };
-    await F.setDoc(ref, novo); C.termos[pref] = { id: ref.id, ...novo, enviadoEm: new Date() }; return C.termos[pref];
+    const novo = { origem: termoOrigem(pref, tipo), tipo, pid: C.pid || '', tid: C.tid || '', ...dados, criadoEm: F.serverTimestamp(), porUid: (C.perfil && C.perfil.uid) || '', aceite: null, aceitoEm: null };
+    await F.setDoc(ref, novo); return (C.termos[termoChave(pref, tipo)] = { id: ref.id, ...novo, enviadoEm: new Date() });
   }
   function ligarTermos(root) {
     const boxes = [...root.querySelectorAll('[data-pttermo]')]; if (!boxes.length) return;
-    boxes.forEach(b => termoBuscar(b.dataset.pttermo).then(() => termoPintar(b)).catch(e => { console.error('Termo PIX:', e); b.querySelector('.st').textContent = 'Não foi possível ver o status do termo agora.'; }));
+    boxes.forEach(b => termoBuscar(b.dataset.pttermo, b.dataset.tipo || 'tef').then(() => termoPintar(b)).catch(e => { console.error('Termo PIX:', e); b.querySelector('.st').textContent = 'Não foi possível ver o status do termo agora.'; }));
     if (root._termoLigado) return; root._termoLigado = true;
     root.addEventListener('click', async ev => {
-      const bt = ev.target.closest('[data-ptt]'); if (!bt) return; const box = bt.closest('[data-pttermo]'), pref = box.dataset.pttermo, aviso = box.querySelector('.falta');
+      const bt = ev.target.closest('[data-ptt]'); if (!bt) return; const box = bt.closest('[data-pttermo]'), pref = box.dataset.pttermo, tipo = box.dataset.tipo || 'tef', aviso = box.querySelector('.falta');
       const avisar = t => { aviso.textContent = t; aviso.hidden = !t; };
       avisar(''); const acao = bt.dataset.ptt;
-      if (acao === 'pdf') { const t = C.termos[pref]; try { window.TermoPix.pdf(t).save('Termo de adesao PIX TEF - ' + String(t.cliente.razao || 'cliente').replace(/[\\/:*?"<>|]/g, '') + '.pdf'); } catch (e) { avisar('Não foi possível gerar o PDF agora.'); } return; }
+      if (acao === 'pdf') { const t = C.termos[termoChave(pref, tipo)]; try { window.TermoPix.pdf(t).save((tipo === 'gpos' ? 'Termo de adesao PIX PDV movel - ' : 'Termo de adesao PIX TEF - ') + String(t.cliente.razao || 'cliente').replace(/[\\/:*?"<>|]/g, '') + '.pdf'); } catch (e) { avisar('Não foi possível gerar o PDF agora.'); } return; }
       const w = acao === 'zap' ? window.open('', '_blank') : null; bt.disabled = true;
       try {
-        const t = await termoGarantir(root, pref), link = termoLink(t.id);
+        const t = await termoGarantir(root, pref, tipo), link = termoLink(t.id);
         if (acao === 'link') { try { await navigator.clipboard.writeText(link); avisar(''); bt.textContent = 'Link copiado ✓'; setTimeout(() => { bt.textContent = 'Copiar link'; }, 2500); } catch (e) { prompt('Copie o link do termo:', link); } }
         else {
           const ct = t.contato || {}, num = ct.fone ? (ct.fone.length <= 11 ? '55' + ct.fone : ct.fone) : '';
-          const txt = `Olá${ct.nome ? ' ' + ct.nome.split(' ')[0] : ''}! Para ativarmos o recebimento via PIX no TEF (SiTef – Software Express) da ${t.cliente.razao}, precisamos que o responsável assine o Termo de Responsabilidade e Adesão.\n\nPara ler e assinar, acesse:\n${link}\n\n${(C.perfil && C.perfil.nome) || ''} - Argo Sistemas`.replace(/\n\n - Argo Sistemas$/, '\n\nArgo Sistemas');
+          const txt = `Olá${ct.nome ? ' ' + ct.nome.split(' ')[0] : ''}! Para ativarmos o recebimento via PIX ${tipo === 'gpos' ? 'no PDV móvel (GPOS)' : 'no TEF (SiTef – Software Express)'} da ${t.cliente.razao}, precisamos que o responsável assine o Termo de Responsabilidade e Adesão.\n\nPara ler e assinar, acesse:\n${link}\n\n${(C.perfil && C.perfil.nome) || ''} - Argo Sistemas`.replace(/\n\n - Argo Sistemas$/, '\n\nArgo Sistemas');
           const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(txt);
           if (w && !w.closed) w.location.href = url; else window.open(url, '_blank');
           if (!num) avisar('Sem telefone no Contato Cliente: TEF / PIX: escolha o contato no WhatsApp.');
