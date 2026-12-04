@@ -1567,7 +1567,8 @@
   }
   async function termoBuscar(pref) {
     C.termos = C.termos || {}; if (C.termos[pref] !== undefined) return C.termos[pref];
-    const { F, db } = C, q = await F.getDocs(F.query(F.collection(db, 'termosPix'), F.where('origem', '==', termoOrigem(pref))));
+    const { F, db } = C, qq = F.query(F.collection(db, 'termosPix'), F.where('origem', '==', termoOrigem(pref)));
+    let q; try { q = F.getDocsFromServer ? await F.getDocsFromServer(qq) : await F.getDocs(qq); } catch (e) { q = await F.getDocs(qq); } // 1.12.92: status da assinatura sempre do servidor
     const d = q.docs[0]; C.termos[pref] = d ? { id: d.id, ...d.data() } : null; return C.termos[pref];
   }
   function termoPintar(box) {
