@@ -328,7 +328,7 @@
       if (c.seSim && c.seSim.length) h = `<div class="ptdw" data-depou="${esc([].concat(c.seSim).map(k => pref + k).join('|'))}">${h}</div>`;
       if (c.seNao && c.seNao.length) h = `<div class="ptdw" data-depnao="${esc([].concat(c.seNao).map(k => pref + k).join('|'))}">${h}</div>`; // 1.12.38: só com Não em uma delas
       if (c.bandTit) h = `<p class="ptbtit full">Perguntas da bandeira ${esc(c.bandTit)}</p>` + h;
-      if (c.seOpcao) h = `<div class="ptdw" data-cond="${esc(pref + c.seOpcao[0])}" data-op="${esc(c.seOpcao[1])}">${h}</div>`;
+      if (c.seOpcao) h = `<div class="ptdw" data-cond="${esc(pref + c.seOpcao[0])}" data-op="${esc([].concat(c.seOpcao[1]).join('||'))}">${h}</div>`; // 1.12.89: uma opção ou uma lista (separadas por ||)
       // Cada Sim/Não que abre começa um grupo próprio: não fica dentro do grupo anterior (TEF Fixo x PDV Móvel x Cartões Frota são independentes)
       const abre = c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0) && i < campos.length - 1;
       if (c.solto || abre) dep = null;
@@ -343,7 +343,7 @@
     root.querySelectorAll('[data-naobranca]').forEach(w => { w.hidden = ehBranca(valorDe(w.dataset.naobranca)); });
     root.querySelectorAll('[data-depou]').forEach(w => { w.hidden = !w.dataset.depou.split('|').some(k => valorDe(k) === 'Sim'); }); // Sim em qualquer uma
     root.querySelectorAll('[data-depnao]').forEach(w => { w.hidden = !w.dataset.depnao.split('|').some(k => valorDe(k) === 'Não'); }); // Não em qualquer uma
-    root.querySelectorAll('[data-cond]').forEach(w => { w.hidden = valorDe(w.dataset.cond) !== w.dataset.op; });
+    root.querySelectorAll('[data-cond]').forEach(w => { w.hidden = !w.dataset.op.split('||').includes(valorDe(w.dataset.cond)); });
     root.querySelectorAll('[data-det]').forEach(w => { w.hidden = !valorDe(w.dataset.det); });
     root.querySelectorAll('[data-outro]').forEach(o => { o.hidden = !ehOutro(valorDe(o.dataset.outro)); });
     root.querySelectorAll('button[data-manual]').forEach(b => { b.hidden = !manualDe(valorDe(b.dataset.manual)); });
@@ -410,7 +410,7 @@
     campos.forEach((c, i) => {
       const abre = c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0) && i < campos.length - 1;
       if (c.solto || abre) dep = null;
-      const oculto = (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.seNao && c.seNao.length && ![].concat(c.seNao).some(k => v[pref + k] === 'Não')) || (c.naoBranca && ehBranca(v[pref + c.naoBranca])) || (c.seOpcao && String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim() !== c.seOpcao[1]);
+      const oculto = (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.seNao && c.seNao.length && ![].concat(c.seNao).some(k => v[pref + k] === 'Não')) || (c.naoBranca && ehBranca(v[pref + c.naoBranca])) || (c.seOpcao && ![].concat(c.seOpcao[1]).includes(String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim()));
       if (abre) dep = c.k;
       if (oculto) return; const x = v[pref + c.k], tem = Array.isArray(x) ? x.length : String(x || '').trim(); if (tem) algum++;
       if (!c.req) return; tot++; if (tem) ok++;

@@ -29,6 +29,8 @@ window.ETAPA4_PADRAO = {
 // 1.12.88: lista nova (Software Express), passada pelo Diego
 window.INTEGRADORES_PIX_PADRAO = ['AILOS', 'Banco do Brasil S.A', 'Banco Santander (Brasil) S.A', 'Banco Senff S.A', 'Banco Sicoob S.A', 'Banco Triângulo S.A', 'Banrisul', 'Bradesco S.A', 'Caixa', 'Cielo', 'Cresol', 'Efi', 'Itaú Unibanco S.A', 'Mercado Pago', 'Numbrs', 'PagHiper', 'Pagseguro/Pagbank', 'PicPay', 'PSP Fiserv', 'Quero-Quero Pag', 'Realize CFI', 'Safra', 'Sicredi', 'Stone', 'Unicred do Brasil'];
 // nomes da lista antiga (1.12.34) → nome da lista nova, para o que já foi escolhido aparecer na opção certa
+// 1.12.89: integradores que pedem Client ID e Client Secret (os outros pedem só a Chave PIX: Caixa, Cresol, Itaú, PicPay e Stone)
+window.INTEGRADORES_PIX_CLIENT = window.INTEGRADORES_PIX_PADRAO.filter(o => !['Caixa', 'Cresol', 'Itaú Unibanco S.A', 'PicPay', 'Stone'].includes(o));
 window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb: 'Banco do Brasil S.A', bradesco: 'Bradesco S.A', 'gerencianet (efi bank)': 'Efi', gerencianet: 'Efi', 'efi bank': 'Efi', itau: 'Itaú Unibanco S.A', santander: 'Banco Santander (Brasil) S.A', senff: 'Banco Senff S.A', sicoob: 'Banco Sicoob S.A', pagseguro: 'Pagseguro/Pagbank', pagbank: 'Pagseguro/Pagbank', fiserv: 'PSP Fiserv', triangulo: 'Banco Triângulo S.A', unicred: 'Unicred do Brasil' };
 (function () {
   const PIX = () => ({ id: 'pix', titulo: 'PIX', colunas: 4, campos: [
@@ -40,9 +42,10 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
     ...PIX_GPOS()
   ] });
   // 1.12.46: credenciais do integrador no Pix TEF Fixo (só com Sim, junto com Integrador, Tipo de chave e Chave)
-  const PIX_CLIENT = ks => { ks = ks || {}; return [
-    { k: ks.id || 'pixClientId', label: 'Client ID', tipo: 'texto', req: true, show: true },
-    { k: ks.secret || 'pixClientSecret', label: 'Client Secret', tipo: 'texto', req: true, show: true }
+  // 1.12.89: só aparecem (e só são obrigatórios) quando o integrador escolhido pede (INTEGRADORES_PIX_CLIENT)
+  const PIX_CLIENT = ks => { ks = ks || {}; const se = [ks.banco || 'pixBanco', window.INTEGRADORES_PIX_CLIENT.slice()]; return [
+    { k: ks.id || 'pixClientId', label: 'Client ID', tipo: 'texto', req: true, show: true, seOpcao: se },
+    { k: ks.secret || 'pixClientSecret', label: 'Client Secret', tipo: 'texto', req: true, show: true, seOpcao: se }
   ]; };
   // 1.12.35: PIX Integrado GPOS (Sim / Não), logo depois do Pix TEF Fixo, no mesmo bloco PIX. Com Sim, pede os próprios
   // Integrador Pix, Tipo de chave PIX e Chave PIX (independentes dos do TEF Fixo). "abre": é um grupo próprio, não fica dentro do anterior
@@ -478,6 +481,17 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
         }
       });
       cfg.pixIntSeV11288 = true;
+    }
+    // 1.12.89: Client ID e Client Secret do Pix TEF Fixo só com integrador que pede (os outros pedem só a Chave PIX).
+    // Uma vez só (marca pixClientCondV11289): se o ADM mudar e publicar, fica
+    if (!cfg.pixClientCondV11289) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = (sec && sec.campos) || [];
+      const integ = cs.find(c => c.tipo === 'opcoes' && /software\s+express/i.test(c.label || '')) || cs.find(c => c.k === 'pixBanco');
+      if (integ) cs.forEach(c => {
+        if (/^\s*client\s*(id|secret)\s*$/i.test(c.label || '') && !/gpos/i.test(c.k || '') && !c.seOpcao) { c.seOpcao = [integ.k, window.INTEGRADORES_PIX_CLIENT.slice()]; cfg.pixClientCondMudou = true; }
+      });
+      cfg.pixClientCondV11289 = true;
     }
     return cfg;
   };
