@@ -31,6 +31,7 @@
 #ptBody{padding:16px}
 .ptgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:start}
 .ptgrid .full,.ptgrid>.ptfull{grid-column:1/-1}
+.ptgrid .pttermo{grid-column:1/-1}
 .pttermo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent,#ff6a00) 35%,var(--line,#ddd));background:color-mix(in srgb,var(--accent,#ff6a00) 7%,transparent);border-radius:10px}
 .pttermo.ok{border-color:color-mix(in srgb,#1f7a46 40%,var(--line,#ddd));background:color-mix(in srgb,#1f7a46 8%,transparent)}
 .pttermo .tt{flex:1;min-width:220px}.pttermo .tt b{display:block}.pttermo .tt small{color:var(--muted)}
@@ -325,7 +326,9 @@
   }
   // Seção: Sim/Não que "abre" mostra os campos seguintes só com Sim
   function camposHtml(campos, pref, v, anx) {
-    let dep = null; const G = gruposLista(campos);
+    let dep = null, depC = null; const G = gruposLista(campos);
+    // 1.12.95: o quadro do termo PIX entra logo depois do último campo do grupo do Sim / Não (TEF Fixo ou GPOS), em linha inteira
+    const fecha = () => { const t = depC ? termoPainel(depC, pref) : ''; depC = null; return t; };
     return campos.map((c, i) => {
       const gl = G.dep.get(c.k);
       if (gl) { if (gl.deps[0] !== c) return ''; let h = listaHtml(gl, pref, v, anx); if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`; return h; }
@@ -338,11 +341,12 @@
       if (c.seOpcao) h = `<div class="ptdw" data-cond="${esc(pref + c.seOpcao[0])}" data-op="${esc([].concat(c.seOpcao[1]).join('||'))}">${h}</div>`; // 1.12.89: uma opção ou uma lista (separadas por ||)
       // Cada Sim/Não que abre começa um grupo próprio: não fica dentro do grupo anterior (TEF Fixo x PDV Móvel x Cartões Frota são independentes)
       const abre = c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0) && i < campos.length - 1;
-      if (c.solto || abre) dep = null;
+      let antes = '';
+      if (c.solto || abre) { dep = null; antes = fecha(); }
       if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`;
-      if (abre) dep = pref + c.k;
-      return h;
-    }).join('');
+      if (abre) { dep = pref + c.k; depC = c; }
+      return antes + h;
+    }).join('') + fecha();
   }
   function sincronizar(root) {
     const valorDe = k => { const el = root.querySelector(`[data-pk="${CSS.escape(k)}"]`); if (!el) return ''; if (el.dataset.seg) return el.querySelector('[aria-pressed=true]')?.dataset.v || ''; return el.value; };
@@ -1545,9 +1549,10 @@
   // 1.12.93: também no PIX Integrado GPOS (termo do PDV móvel). tipo: 'tef' ou 'gpos'
   const termoSns = s => (s.campos || []).filter(c => c.tipo === 'simnao' && (/pix\s+tef\s+fixo/i.test(c.label || '') || /pix\s+integrado\s+gpos/i.test(c.label || ''))).map(c => ({ sn: c, tipo: /gpos/i.test(c.label || '') ? 'gpos' : 'tef' }));
   const termoNome = tipo => window.TermoPix.nomeTermo({ tipo });
-  function termoHtml(s, pref) {
-    if (!C || (!C.pid && !C.tid) || !window.TermoPix) return '';
-    return termoSns(s).map(({ sn, tipo }) => `<div class="ptdw full" data-dep="${esc(pref + sn.k)}"><div class="pttermo" data-pttermo="${esc(pref)}" data-tipo="${tipo}"><div class="tt"><b>${esc(termoNome(tipo))}</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">Carregando…</span></div></div>`).join('');
+  function termoPainel(sn, pref) {
+    if (!C || (!C.pid && !C.tid) || !window.TermoPix || !sn) return '';
+    const m = termoSns({ campos: [sn] })[0]; if (!m) return '';
+    return `<div class="ptdw" data-dep="${esc(pref + sn.k)}"><div class="pttermo full" data-pttermo="${esc(pref)}" data-tipo="${m.tipo}"><div class="tt"><b>${esc(termoNome(m.tipo))}</b><small>O cliente precisa assinar antes da ativação do PIX.</small></div><span class="st">Carregando…</span></div></div>`;
   }
   const termoChave = (pref, tipo) => pref + '|' + tipo;
   const termoOrigem = (pref, tipo) => (C.pid ? 'p_' + C.pid : 't_' + C.tid) + '|' + (pref || 'base') + (tipo === 'gpos' ? '|gpos' : '');
@@ -1626,10 +1631,10 @@
     const antes = dentro(true), extra = dentro(false) + compDentro(i).map(blocoComp).join('');
     const pn = emb ? (id, t, sub, html) => `<div class="ptemb" data-ptp="${id}">${html}${extra}</div>` : (id, t, sub, html) => painel(id, t, sub, antes + html + extra);
     const cols = s.colunas ? ` data-cols="${esc(s.colunas)}"` : '';
-    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx)}${termoHtml(s, '')}</div></div>`);
+    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx)}</div></div>`);
     const at = Math.min(C.filAtiva, fils.length - 1);
     return pn('p' + i, s.titulo, 'preenchido filial por filial', `<div class="pttabs" role="tablist">${fils.map((f, j) => `<button type="button" role="tab" data-ptfi="${j}" aria-selected="${j === at}">${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}</button>`).join('')}</div>` +
-      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}${termoHtml(s, 'f' + j + '__')}</div></div>`).join(''));
+      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}</div></div>`).join(''));
   }
   function painelAnexos() {
     const an = C.an, pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [];

@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.95', data: '2026-12-04', titulo: 'Quadro do termo PIX no lugar certo', itens: ['No Pré TASK, o quadro do termo do Pix TEF Fixo agora aparece logo abaixo dos campos do TEF Fixo, em linha inteira, e o PIX Integrado GPOS fica separado, embaixo, com o seu próprio quadro.'] },
   { v: '1.12.94', data: '2026-12-04', titulo: 'Termo PIX: link novo na mesma aba', itens: ['Abrir o link de outro termo na mesma aba do navegador agora recarrega a página, para nunca assinar o termo que estava aberto antes.'] },
   { v: '1.12.93', data: '2026-12-04', titulo: 'Termo de adesão PIX também no GPOS', itens: ['No Pré TASK (TEF / PIX), com Sim no PIX Integrado GPOS aparece o Termo de Responsabilidade e Adesão do PDV móvel, com o mesmo envio pelo WhatsApp, Copiar link, status e PDF assinado. O GPOS não pede Client ID nem Client Secret.'] },
   { v: '1.12.92', data: '2026-12-04', titulo: 'Status do termo PIX sempre atualizado', itens: ['O Pré TASK passa a buscar o status do termo de adesão PIX direto no servidor, para mostrar "Assinado" assim que o cliente assina.'] },
