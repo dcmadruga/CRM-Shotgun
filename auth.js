@@ -927,6 +927,17 @@ async function iniciar() {
     });
     window.shotgunAvisos('comp', out);
   }
+  // 1.13.3: resumo curto do andamento, para o quadro de Propostas e o título do Passo 4 (null quando o formulário não foi enviado)
+  function compResumo(p) {
+    if (p.e4Em) return null;
+    const env = Array.isArray(p.e4Envios) && p.e4Envios.length, c = compDe(p) || {};
+    if (compRespondido(p)) return { cls: 'ok', txt: 'cliente respondeu', longo: 'Formulário respondido pelo cliente' };
+    if (!env) return null;
+    const tot = Number(c.total) || 0, n = Math.min(Number(c.preenchidos) || 0, tot);
+    if (c.abertoEm && tot) return { cls: 'wait', txt: `cliente preenchendo ${n}/${tot}`, longo: `Cliente preenchendo o formulário · ${n} de ${tot} itens` };
+    if (c.abertoEm) return { cls: 'wait', txt: 'cliente abriu o formulário', longo: 'Cliente abriu o formulário' };
+    return { cls: 'wait', txt: 'formulário enviado', longo: 'Formulário enviado · o cliente ainda não abriu' };
+  }
   const fmtIso = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
   // Linha do tempo no Passo 4: enviado → aberto → preenchendo → respondido
   function compHtml(p) {
@@ -1032,12 +1043,12 @@ async function iniciar() {
   const COLS = ['Proposta', 'Pré-Contrato', 'Contrato', 'Pré TASK', 'No TASK'];
   function miniStatus(p) {
     const c = passoAtual(p), ven = p.status !== 'aprovada' && p.validade && p.validade < hojeIso();
-    return [ehPend(p) ? ['salva', 'pendente de envio'] : ven ? ['exp', 'vencida'] : ['wait', 'aguardando aprovação'], ['wait', 'aguardando dados'], p.ctEm ? ['wait', 'aguardando aceite'] : ['', 'gerar contrato'], ['', 'com o vendedor'], ['ok', 'no TASK']][c];
+    return [ehPend(p) ? ['salva', 'pendente de envio'] : ven ? ['exp', 'vencida'] : ['wait', 'aguardando aprovação'], ['wait', 'aguardando dados'], p.ctEm ? ['wait', 'aguardando aceite'] : ['', 'gerar contrato'], (cr => cr ? [cr.cls, cr.txt] : ['', 'com o vendedor'])(compResumo(p)), ['ok', 'no TASK']][c];
   }
   function desenharQuadro(vis) {
     $('pBoard').innerHTML = COLS.map((t, ci) => {
       const cs = vis.filter(p => passoAtual(p) === ci);
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b title="${esc(p.cliente)}">${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b title="${esc(p.cliente)}">${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
     }).join('');
   }
   function aplicarModo2() { $('pModoQuadro').setAttribute('aria-pressed', String(modoQuadro)); $('pModoLista').setAttribute('aria-pressed', String(!modoQuadro)); $('pBoard').hidden = !modoQuadro; }
@@ -1154,7 +1165,7 @@ async function iniciar() {
               : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}`}
           </div>
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
-        <div class="etapa${p.ctAceitoEm ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : ''}</div>
+        <div class="etapa${p.ctAceitoEm ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : p.ctAceitoEm && compResumo(p) ? (cr => `<span class="pill ${cr.cls}">${esc(cr.longo)}</span>`)(compResumo(p)) : ''}</div>
           <div class="acts e2acts">
             ${!p.ctAceitoEm ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">Libera quando o cliente aceitar o contrato. Responsabilidade do vendedor.</span>'
               : (p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'

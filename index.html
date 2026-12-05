@@ -690,6 +690,10 @@ table.users{min-width:640px}
 .pmini b,.pmini .pvend{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .pmini .pvend{font-style:italic}
 .pmini:not([aria-pressed="true"]) .pill{display:none}
+/* 1.13.3: andamento do cliente no formulário de informações complementares, sempre visível no card da coluna Pré TASK */
+.pmini .pcomp{font-weight:600;color:var(--purple);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmini .pcomp.ok{color:var(--ok-text)}
+.pmini .pcomp span{font-size:8px;vertical-align:2px}
 /* Telemetria */
 .telefiltro{max-width:280px}.telefiltro[hidden]{display:none}#teleCid{min-width:220px}
 .teleembreve{border:1px dashed var(--line);border-radius:10px;padding:18px;background:var(--field);display:grid;gap:6px;justify-items:start}
