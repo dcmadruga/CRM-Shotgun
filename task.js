@@ -640,34 +640,40 @@ const temStart = m => { const top = topDe(m); return !!top && (filhosDe(top).som
 // 26.12.05 (pedido do Diego): no start presencial, nº de técnicos e pedido de reserva de hotel ao cliente entram na mensagem.
 // Vendedor que acompanha o start: lista de vendedores cujas revendas atuam no Estado do cliente
 const ehPresencial = t => /presencial/i.test(t.modalidade || '');
-const vendsDoUf = t => { const uf = String(t.uf || '').toUpperCase(); const L = vendsU.filter(v => !uf || v.ufs.includes(uf)); const cur = t.startVend; if (cur && cur.uid && !L.some(v => v.uid === cur.uid)) L.unshift({ uid: cur.uid, nome: cur.nome || 'Vendedor', ufs: [] }); return L; };
+// 26.12.05: mais de um vendedor pode acompanhar o start (startVends = [{uid, nome}]; startVend antigo = um só)
+const vendsStart = t => Array.isArray(t.startVends) ? t.startVends.filter(v => v && v.uid) : t.startVend && t.startVend.uid ? [t.startVend] : [];
+const juntaNomes = L => L.length <= 1 ? (L[0] || '') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1];
+const vendsDoUf = t => { const uf = String(t.uf || '').toUpperCase(); const L = vendsU.filter(v => !uf || v.ufs.includes(uf)); vendsStart(t).slice().reverse().forEach(cur => { if (!L.some(v => v.uid === cur.uid)) L.unshift({ uid: cur.uid, nome: cur.nome || 'Vendedor', ufs: [] }); }); return L; };
 function msgStart(t) {
-  const pres = ehPresencial(t), n = parseInt(t.startTec, 10) || 0, v = t.startVend && t.startVend.nome;
+  const pres = ehPresencial(t), n = parseInt(t.startTec, 10) || 0, vs = vendsStart(t).map(v => v.nome).filter(Boolean);
   return [`Olá${t.contato ? ' ' + t.contato : ''}! O start da implantação do sistema está agendado para ${fmtD(t.start)}${t.modalidade ? ' (' + t.modalidade.toLowerCase() + ')' : ''}.`,
     pres && n ? `Vamos enviar ${n} técnico${n > 1 ? 's' : ''} para o start.` : '',
     pres && t.startHotel !== false ? `Pedimos, por gentileza, que vocês façam a reserva do hotel para ${n > 1 ? 'os técnicos' : n === 1 ? 'o técnico' : 'a nossa equipe'} nas datas do start e nos confirmem.` : '',
-    v ? `Quem acompanha pelo comercial é ${v}.` : '',
+    vs.length ? `${vs.length > 1 ? 'Quem acompanha pelo comercial são' : 'Quem acompanha pelo comercial é'} ${juntaNomes(vs)}.` : '',
     'Qualquer dúvida, estamos à disposição.'].filter(Boolean).join(' ');
 }
+// vendedores marcados na tela (caixinhas)
+const vendsMarcados = t0 => { const box = document.getElementById('mdStartVends'); if (!box) return vendsStart(t0); return [...box.querySelectorAll('input[type=checkbox]:checked')].map(c => { const v = vendsU.find(x => x.uid === c.value) || vendsStart(t0).find(x => x.uid === c.value) || { uid: c.value, nome: c.dataset.nome || '' }; return { uid: v.uid, nome: v.nome || '' }; }); };
 // prévia da mensagem acompanha o que a pessoa digita, antes de salvar
 function previaStart() {
   const box = document.querySelector('.mdstart'); if (!box || !$('tkMods')) return; const t0 = tasks.find(x => x.id === $('tkMods').dataset.id); if (!t0) return;
-  const tec = $('mdStartTec'), hot = $('mdStartHotel'), ve = $('mdStartVend'), dt = $('mdStartData');
-  const vu = ve ? ve.value : '', vo = vu ? vendsU.find(x => x.uid === vu) || t0.startVend : null;
-  const t = { ...t0, start: (dt && dt.value) || t0.start, startTec: tec ? tec.value : t0.startTec, startHotel: hot ? hot.checked : t0.startHotel, startVend: ve ? (vo ? { uid: vu, nome: vo.nome } : null) : t0.startVend };
+  const tec = $('mdStartTec'), hot = $('mdStartHotel'), dt = $('mdStartData');
+  const t = { ...t0, start: (dt && dt.value) || t0.start, startTec: tec ? tec.value : t0.startTec, startHotel: hot ? hot.checked : t0.startHotel, startVends: vendsMarcados(t0) };
   const p = box.querySelector('.mdmsg p'); if (p) p.textContent = msgStart(t);
   const a = box.querySelector('a.mdwa'); if (a) a.href = a.href.replace(/\?text=.*$/, '?text=' + encodeURIComponent(msgStart(t)));
+  const n = box.querySelector('.mdvends summary b'); if (n) n.textContent = t.startVends.length ? juntaNomes(t.startVends.map(v => v.nome)) : 'Ninguém';
 }
-['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (e.target && /^mdStart(Tec|Hotel|Vend|Data)$/.test(e.target.id || '')) previaStart(); }));
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (e.target && (/^mdStart(Tec|Hotel|Data)$/.test(e.target.id || '') || e.target.closest && e.target.closest('#mdStartVends'))) previaStart(); }));
 function startHtml(t, m, pode) {
   if (!temStart(m)) return ''; const ed = pode || admin, fone = dig(t.fone), pres = ehPresencial(t), dis = ed ? '' : ' disabled';
   const wa = t.start && fone.length >= 10 ? `<a class="mdwa" target="_blank" rel="noopener" href="https://wa.me/${fone.length <= 11 ? '55' + fone : fone}?text=${encodeURIComponent(msgStart(t))}">Avisar o cliente no WhatsApp</a>` : '';
-  const vs = vendsDoUf(t), vsel = (t.startVend || {}).uid || '';
+  const vs = vendsDoUf(t), sel = new Set(vendsStart(t).map(v => v.uid)), nomes = vendsStart(t).map(v => v.nome);
   const extra = `${pres ? `<label><span>Técnicos enviados</span><input type="number" id="mdStartTec" min="0" max="20" step="1" inputmode="numeric" value="${esc(t.startTec || '')}" placeholder="0"${dis}></label>
     <label class="mdchk"><input type="checkbox" id="mdStartHotel"${t.startHotel !== false ? ' checked' : ''}${dis}><span>Pedir ao cliente a reserva do hotel</span></label>` : ''}
-    <label><span>Vendedor que acompanha${t.uf ? ' (atua em ' + esc(String(t.uf).toUpperCase()) + ')' : ''}</span><select id="mdStartVend"${dis}><option value="">Ninguém</option>${vs.map(v => `<option value="${esc(v.uid)}"${v.uid === vsel ? ' selected' : ''}>${esc(v.nome)}</option>`).join('')}</select></label>`;
+    <div class="mdvendsw"><span>Vendedores que acompanham${t.uf ? ' (atuam em ' + esc(String(t.uf).toUpperCase()) + ')' : ''}</span><details class="mdvends"><summary><b>${esc(nomes.length ? juntaNomes(nomes) : 'Ninguém')}</b><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div id="mdStartVends" class="mdvendsbox">${vs.length ? vs.map(v => `<label class="mdchk"><input type="checkbox" value="${esc(v.uid)}" data-nome="${esc(v.nome)}"${sel.has(v.uid) ? ' checked' : ''}${dis}><span>${esc(v.nome)}</span></label>`).join('') : '<small>Nenhum vendedor atua no Estado deste cliente.</small>'}</div></details></div>`;
   const prev = t.start ? `<div class="mdmsg"><span>Mensagem para o cliente</span><p>${esc(msgStart(t))}</p></div>` : '';
-  return `<div class="mdstart"><label><span>Data do start</span><input type="date" id="mdStartData" value="${esc(t.start || '')}"${dis}></label>${extra}${ed ? '<button type="button" data-mdstart="1">Salvar start</button>' : ''}${wa}${prev}<small>A data é a mesma do card, do Pré TASK e da Agenda. O vendedor é avisado quando ela muda.${!vs.length ? ' Nenhum vendedor atua no Estado deste cliente.' : ''}</small></div>`;
+  return `<div class="mdstart"><label><span>Data do start</span><input type="date" id="mdStartData" value="${esc(t.start || '')}"${dis}></label>${extra}${ed ? '<button type="button" data-mdstart="1">Salvar start</button>' : ''}${wa}${prev}<small>A data é a mesma do card, do Pré TASK e da Agenda. Os vendedores são avisados quando ela muda.</small></div>`;
 }
 // 1.13.7: setor Não se aplica neste cliente. Marca o próprio setor (mesmo antes de liberar) ou o ADM, com motivo
 function naHtml(t, m) {
@@ -719,6 +725,47 @@ const ICO_COLAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 // Imagem da área de transferência vira arquivo com nome (o envio reduz e grava como JPG)
 const arqDoPrint = (blob, tipo) => new File([blob], 'print-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ((tipo || 'image/png').split('/')[1] || 'png'), { type: tipo || 'image/png' });
 const ICO_CAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+// 26.12.05 (pedido do Diego): resumo do que interessa a cada setor, no topo de Módulos. Só leitura, com dados que já existem
+// no card (datas, modalidade, start), nos dados dos outros setores (link da base, técnico, adquirente…) e nos acessos remotos.
+function resumoSetor(t, m) {
+  const top = topDe(m) || m, id = top.id, tit = String(top.titulo || ''), dd = mid => (((t.mods || {})[mid] || {}).dados) || {};
+  const lk = linkBaseDe(t), b = baseLib(t), fone = dig(t.fone);
+  const acessos = []; Object.values(t.mods || {}).forEach(x => Object.values((x && x.proc) || {}).forEach(s => { if (s && s.acesso && s.acesso.id && !acessos.some(a => a.id === s.acesso.id)) acessos.push(s.acesso); }));
+  const vendStart = juntaNomes(vendsStart(t).map(v => v.nome).filter(Boolean)), tec = parseInt(t.startTec, 10) || 0, tecResp = dd('start').tecnico;
+  const I = {
+    link: lk ? { l: 'Link da base', v: lk.url, link: comHttp(lk.url), copia: lk.url } : { l: 'Link da base', v: 'ainda não informado', vazio: true },
+    base: t.dataBase ? { l: 'Data da base', v: fmtD(t.dataBase) + (b ? ' · liberada' : '') } : null,
+    start: t.start ? { l: 'Start', v: fmtD(t.start) + (t.modalidade ? ' · ' + t.modalidade : '') } : { l: 'Start', v: 'sem data', vazio: true },
+    tecs: tec ? { l: 'Técnicos enviados', v: String(tec) } : null,
+    tecResp: tecResp ? { l: 'Técnico responsável', v: String(tecResp) } : null,
+    vend: vendStart ? { l: vendsStart(t).length > 1 ? 'Vendedores do start' : 'Vendedor do start', v: vendStart } : null,
+    contato: t.contato || fone ? { l: 'Contato do cliente', v: [t.contato, fone ? fmtFone(fone) : ''].filter(Boolean).join(' · '), link: fone.length >= 10 ? `https://wa.me/${fone.length <= 11 ? '55' + fone : fone}` : '' } : null,
+    cnpj: t.cnpj ? { l: 'CNPJ', v: fmtCnpj(t.cnpj), copia: dig(t.cnpj) } : null,
+    local: t.cidade ? { l: 'Cidade', v: [t.cidade, t.uf].filter(Boolean).join(' - ') } : null,
+    acesso: acessos.length ? { l: 'Acesso remoto', v: acessos.map(a => (a.tipo ? a.tipo + ' ' : '') + a.id).join(' · '), copia: acessos[0].id } : null,
+    adq: dd('tef').adqPrincipal ? { l: 'Adquirente', v: [dd('tef').adqPrincipal, dd('tef').outrosAdq].filter(Boolean).join(', ') } : null,
+    bandeira: dd('integ').bandeira ? { l: 'Bandeira', v: String(dd('integ').bandeira) } : null,
+  };
+  const por = /^impl/i.test(id) || /implanta/i.test(tit) ? ['base', 'link', 'start', 'cnpj', 'contato']
+    : /^prestart$/.test(id) || /pr[ée]\s*-?\s*start/i.test(tit) ? ['link', 'base', 'start', 'acesso', 'cnpj', 'contato']
+    : /^start$/.test(id) || /^start$/i.test(tit.trim()) ? ['start', 'tecs', 'vend', 'link', 'acesso', 'local', 'contato']
+    : /^posstart$/.test(id) || /p[óo]s\s*-?\s*start/i.test(tit) ? ['start', 'tecResp', 'link', 'acesso', 'contato']
+    : /^tef$/.test(id) || /tef|pix/i.test(tit) ? ['link', 'cnpj', 'start', 'contato']
+    : /^boletos$/.test(id) || /boleto/i.test(tit) ? ['link', 'cnpj', 'start', 'contato']
+    : /^integ$/.test(id) || /integra/i.test(tit) ? ['link', 'bandeira', 'cnpj', 'contato']
+    : /^conc$/.test(id) || /concilia/i.test(tit) ? ['link', 'adq', 'cnpj', 'contato']
+    : /^posvenda$/.test(id) || /p[óo]s\s*-?\s*venda/i.test(tit) ? ['start', 'tecResp', 'vend', 'contato', 'local']
+    : ['link', 'start', 'contato'];
+  return por.map(k => I[k]).filter(Boolean);
+}
+const fmtFone = d => d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
+const ICO_ABRIR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+function resumoHtml(t, m) {
+  const it = resumoSetor(t, m); if (!it.length) return '';
+  const ok = u => u && /^https?:\/\//i.test(u);
+  return `<div class="mdres"><b class="mdres-t">Resumo para esta etapa</b><dl>${it.map(x => `<div class="mdres-i${x.vazio ? ' vazio' : ''}"><dt>${esc(x.l)}</dt><dd><span>${ok(x.link) && !x.vazio ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.v)}</a>` : esc(x.v)}</span>${ok(x.link) && !x.vazio ? `<a class="tkc-ib" href="${esc(x.link)}" target="_blank" rel="noopener" title="Abrir" aria-label="Abrir ${esc(x.l)}">${ICO_ABRIR}</a>` : ''}${x.copia && !x.vazio ? `<button type="button" class="tkc-ib" data-mdcopia="${esc(x.copia)}" title="Copiar" aria-label="Copiar ${esc(x.l)}">${ICO_COPIAR}</button>` : ''}</dd></div>`).join('')}</dl></div>`;
+}
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
@@ -738,6 +785,7 @@ function formMods(id, mid) {
     <div class="dgcorpo">
       <div class="mdtopo"><h4>${esc(m.titulo)}${m.pai ? `<small>etapa de ${esc((L.find(x => x.id === m.pai) || {}).titulo || '')}</small>` : ''}</h4><span class="hint">${c.f} de ${c.tot} processos finalizados${c.ne ? ` · <b class="mdnetxt">${txtNe(c.ne)}</b>` : ''}</span></div>
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
+      ${resumoHtml(t, m)}
       ${(() => { const d = String(m.desc != null ? m.desc : (window.MODULO_DESC ? window.MODULO_DESC(m.id) : '') || '').trim(); return d ? `<div class="mddesc"><b>Responsabilidades do setor</b><p>${esc(d)}</p></div>` : ''; })()}
       ${libHtml(t, m, lib)}
       ${naHtml(t, m)}
@@ -1397,6 +1445,7 @@ function ligar() {
   $('tkDlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-novo]')) { e.preventDefault(); e.target.closest('.tkck').querySelector('[data-ck=additem]').click(); } });
   $('tkDlgBody').addEventListener('click', async e => {
     const dg = e.target.closest('[data-dg]'); if (dg) return mostrarDg(dg.dataset.dg);
+    const cp = e.target.closest('[data-mdcopia]'); if (cp) { const v = cp.dataset.mdcopia; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => dmsg('Copiado: ' + v), () => dmsg('Não deu para copiar. Toque e segure no texto para copiar.')); return; }
     const md = e.target.closest('[data-md]'); if (md) return formMods($('tkMods').dataset.id, md.dataset.md);
     if (e.target.closest('[data-frcanc]') && $('tkMods')) { pedeFr = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
     const fok = e.target.closest('[data-frok]'), rok = e.target.closest('[data-ressok]');
@@ -1428,18 +1477,18 @@ function ligar() {
     if (e.target.closest('[data-mdstart]') && $('tkMods')) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, t0 = tkM(), v = $('mdStartData').value; if (!(admin || podeEditar(t0, mdM()))) return;
       if (!v) { dmsg('Escolha a data do start.'); sgFalta('mdStartData', { msg: 'Escolha a data do start.' }); return; }
-      const tecEl = $('mdStartTec'), hotEl = $('mdStartHotel'), vEl = $('mdStartVend');
+      const tecEl = $('mdStartTec'), hotEl = $('mdStartHotel');
       const tec = tecEl ? Math.max(0, Math.min(20, parseInt(tecEl.value, 10) || 0)) : (t0.startTec || 0), hotel = hotEl ? hotEl.checked : t0.startHotel !== false;
-      const vu = vEl ? vEl.value : ((t0.startVend || {}).uid || ''), vo = vu ? (vendsU.find(x => x.uid === vu) || (t0.startVend && t0.startVend.uid === vu ? t0.startVend : { uid: vu, nome: '' })) : null, vend = vo ? { uid: vo.uid, nome: vo.nome || '' } : null;
-      const ant = t0.start, mudouData = v !== ant, mudouVend = ((t0.startVend || {}).uid || '') !== vu;
+      const vends = vendsMarcados(t0), antV = vendsStart(t0), chave = L => L.map(v => v.uid).sort().join(',');
+      const ant = t0.start, mudouData = v !== ant, mudouVend = chave(antV) !== chave(vends), novosV = vends.filter(x => !antV.some(y => y.uid === x.uid));
       const mudou = mudouData || tec !== (parseInt(t0.startTec, 10) || 0) || hotel !== (t0.startHotel !== false) || mudouVend;
       if (!mudou) { dmsg('Nada mudou no start.'); return; }
-      const partes = [mudouData ? (ant ? `mudou a data do start de ${fmtD(ant)} para ${fmtD(v)}` : `agendou o start para ${fmtD(v)}`) : '', tecEl && tec !== (parseInt(t0.startTec, 10) || 0) ? `${tec} técnico${tec === 1 ? '' : 's'} no start` : '', mudouVend ? (vend ? `vendedor do start: ${vend.nome}` : 'tirou o vendedor do start') : ''].filter(Boolean);
-      return salvarMods(id, () => {}, mid, (partes.join('; ') || 'atualizou o start') + '.', { start: v, startTec: tec, startHotel: hotel, startVend: vend }).then(ok => {
+      const partes = [mudouData ? (ant ? `mudou a data do start de ${fmtD(ant)} para ${fmtD(v)}` : `agendou o start para ${fmtD(v)}`) : '', tecEl && tec !== (parseInt(t0.startTec, 10) || 0) ? `${tec} técnico${tec === 1 ? '' : 's'} no start` : '', mudouVend ? (vends.length ? `vendedores do start: ${juntaNomes(vends.map(x => x.nome))}` : 'tirou os vendedores do start') : ''].filter(Boolean);
+      return salvarMods(id, () => {}, mid, (partes.join('; ') || 'atualizou o start') + '.', { start: v, startTec: tec, startHotel: hotel, startVends: vends, startVend: vends[0] || null }).then(ok => {
         if (!ok) return; dmsg('Start salvo.');
         const txt = `Start ${mudouData && ant ? 'remarcado de ' + fmtD(ant) + ' para ' : 'agendado para '}${fmtD(v)}${t0.modalidade ? ' (' + t0.modalidade + ')' : ''}${tec && ehPresencial(t0) ? ', ' + tec + ' técnico' + (tec > 1 ? 's' : '') : ''}.`;
         if (mudouData) avisarVendedor(t0, ant ? 'Start remarcado' : 'Start agendado', txt);
-        if (vend && (mudouVend || mudouData) && vend.uid !== vendUid(t0) && vend.uid !== (perfil || {}).uid && window.shotgunNotificar) window.shotgunNotificar({ titulo: `Você acompanha o start: ${t0.apelido || t0.razao || 'cliente'}`, texto: txt, para: vend.uid, aba: 'tabTask' }).catch(er => console.warn('aviso vendedor do start', er));
+        (mudouData ? vends : novosV).filter(x => x.uid !== vendUid(t0) && x.uid !== (perfil || {}).uid).forEach(x => { if (window.shotgunNotificar) window.shotgunNotificar({ titulo: `Você acompanha o start: ${t0.apelido || t0.razao || 'cliente'}`, texto: txt, para: x.uid, aba: 'tabTask' }).catch(er => console.warn('aviso vendedor do start', er)); });
       });
     }
     const na = e.target.closest('[data-mdna]');
