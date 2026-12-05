@@ -146,9 +146,16 @@
   // Avisos montados por outros módulos sem gravar nada (ex.: Agenda). Cada aviso: { id, titulo, texto, setor, t, abrir }
   window.shotgunAvisos = (chave, lista) => { porQuery['x:' + chave] = (lista || []).map(n => ({ auto: true, ...n })); desenhar(); };
 
+  // 26.12.05.009: o ouvinte dos módulos tenta de novo sozinho se o Firestore recusar (antes morria calado até recarregar)
+  let religMod = null;
+  function ouvirMods() {
+    if (unsubMod) try { unsubMod(); } catch (e) {} clearTimeout(religMod);
+    unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => { try { const j = d.exists() && d.data().json; if (j) MODS = JSON.parse(j); if (MODS && window.modulosCompletar) window.modulosCompletar(MODS); } catch (e) {} desenhar(); },
+      e => { console.warn('Avisos: módulos', e); unsubMod = null; if (uid) religMod = setTimeout(() => { if (uid && !unsubMod) ouvirMods(); }, 60000); });
+  }
   function parar() {
     unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [];
-    [unsubMod, unsubLidas].forEach(u => { if (u) try { u(); } catch (e) {} }); unsubMod = unsubLidas = null;
+    clearTimeout(religMod); [unsubMod, unsubLidas].forEach(u => { if (u) try { u(); } catch (e) {} }); unsubMod = unsubLidas = null;
     if (anpTimer) { clearInterval(anpTimer); anpTimer = null; }
     porQuery = {}; lidas = { ate: 0, ids: [] }; uid = null; perfil = null; admin = false;
     if ($('sgNotif')) { abrir(false); $('sgNotif').hidden = true; }
@@ -258,7 +265,7 @@
     }
     ouvirAceitas(); ouvirAnp();
     unsubLidas = F.onSnapshot(F.doc(db, 'notifLidas', uid), d => { const x = d.exists() ? d.data() : {}; lidas = { ate: ms(x.ate) || (x.ate === null ? Date.now() : 0), ids: Array.isArray(x.ids) ? x.ids : [] }; desenhar(); }, () => {});
-    unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => { try { const j = d.exists() && d.data().json; if (j) MODS = JSON.parse(j); if (MODS && window.modulosCompletar) window.modulosCompletar(MODS); } catch (e) {} desenhar(); }, () => {});
+    ouvirMods();
   }
   setInterval(() => { if (aberto) desenhar(); }, 60000);
 

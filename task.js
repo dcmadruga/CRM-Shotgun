@@ -39,7 +39,7 @@ const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 
 window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; });
+window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; });
 
 // Ouvintes do quadro: se o banco recusar (ex.: cota diária de leituras esgotada), o Firestore encerra o ouvinte
 // para sempre e o automático parava sem aviso até recarregar a página. Agora ele tenta de novo sozinho.
@@ -55,6 +55,40 @@ function ouvirTasks() {
     if (tasksErro) { tasksErro = false; msg(''); }
     tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus(); lembrarPreparacao(); window.dispatchEvent(new Event('tk-tasks'));
   }, e => { tasksErro = true; msg('Não foi possível carregar os cadastros (' + (e.code || 'erro') + '). Tentando de novo em 1 minuto…'); console.warn('TASK: cards', e); unsubT = null; if (perfil) religT = setTimeout(() => { if (perfil && !unsubT) ouvirTasks(); }, 60000); });
+}
+// 26.12.05.009: processos dos módulos (Parâmetros Módulos TASK, config/modulos). Antes o ouvinte não tinha tratamento de erro:
+// se o Firestore recusasse uma vez (cota de leituras esgotada, conexão caída), ele morria calado e o TASK seguia com os
+// módulos PADRÃO do código (os 6 processos de fábrica do Pré Start) até recarregar a página, como se o cadastro tivesse sumido.
+// Agora: guarda no aparelho a última versão publicada que chegou, usa essa cópia enquanto o servidor não responde,
+// ignora a leitura do cache local que vem sem os módulos e tenta de novo sozinho, como os outros ouvintes.
+const MODS_LS = 'sg-modulos-publicados';
+let religMod = null, modsErro = false, modsFonte = 'padrao'; // padrao | aparelho | servidor
+const modsDoAparelho = () => { try { const j = localStorage.getItem(MODS_LS); return j ? JSON.parse(j) : null; } catch (e) { return null; } };
+function aplicarMods(obj, fonte) {
+  MODS = obj; modsFonte = fonte;
+  try { if (window.modulosCompletar) window.modulosCompletar(MODS); if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); } catch (e) { console.warn('TASK: completar módulos', e); }
+  window.TK_MODS = MODS;
+  // O status automático só grava com os módulos confirmados pelo servidor (nunca com os padrão nem com a cópia do aparelho)
+  modsOk = fonte === 'servidor'; acertarStatus();
+  window.dispatchEvent(new Event('tk-modulos')); desenhar();
+  if ($('tkDlg').open && $('tkDlg').dataset.modo === 'mods' && $('tkMods')) formMods($('tkMods').dataset.id, $('tkMods').dataset.mid);
+}
+function ouvirMods() {
+  if (unsubMod) unsubMod(); clearTimeout(religMod);
+  if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc, 'aparelho'); }
+  unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => {
+    const j = d && d.exists && d.exists() && d.data().json, cache = !!(d && d.metadata && d.metadata.fromCache);
+    if (!j && cache) return; // o cache local veio sem os módulos: espera a resposta do servidor em vez de usar os padrão
+    let obj; try { obj = j ? JSON.parse(j) : JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })); } catch (e) { console.warn('TASK: módulos ilegíveis', e); return; }
+    if (j) { try { localStorage.setItem(MODS_LS, j); } catch (e) {} }
+    if (modsErro) { modsErro = false; msg(''); }
+    aplicarMods(obj, cache ? 'aparelho' : 'servidor');
+  }, e => {
+    console.warn('TASK: módulos', e); unsubMod = null; modsErro = true;
+    if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc, 'aparelho'); }
+    msg('Não foi possível carregar os processos dos módulos (' + (e && e.code || 'erro') + ').' + (modsFonte === 'padrao' ? ' Os processos aparecem quando a conexão voltar.' : ' Mostrando a última versão salva neste aparelho.') + ' Tentando de novo em 1 minuto…');
+    if (perfil) religMod = setTimeout(() => { if (perfil && !unsubMod) ouvirMods(); }, 60000);
+  });
 }
 function ouvirAprovadas() {
   if (unsubP) unsubP(); clearTimeout(religP);
@@ -74,7 +108,7 @@ function iniciar() {
   tasksOk = false; aprovadas = null; modsOk = false;
   ouvirTasks(); ouvirAprovadas();
   if (unsubMod) unsubMod();
-  unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => { try { const j = d && d.exists && d.exists() && d.data().json; if (j) MODS = JSON.parse(j); if (window.modulosCompletar) window.modulosCompletar(MODS); if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); } catch (e) {} modsOk = true; window.TK_MODS = MODS; acertarStatus(); window.dispatchEvent(new Event('tk-modulos')); desenhar(); if ($('tkDlg').open && $('tkDlg').dataset.modo === 'mods') formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }, () => {});
+  ouvirMods();
   unsubM = F.onSnapshot(F.collection(db, 'taskTemplates'), qs => {
     templates = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     if ($('tkDlg').open && $('tkDlg').dataset.modo === 'templates') desenharTemplates();
@@ -687,6 +721,8 @@ const arqDoPrint = (blob, tipo) => new File([blob], 'print-' + new Date().toISOS
 const ICO_CAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
+  // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
+  if (modsFonte === 'padrao') { abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(mid || '')}"><p class="hint" style="padding:16px">Carregando os processos publicados em Parâmetros Módulos TASK…${modsErro ? ' Sem conexão com o servidor agora; tentando de novo.' : ''}</p></div>`); return; }
   const L = MODS.secoes || [], ordem = []; L.filter(m => !m.pai).forEach(m => { ordem.push(m); L.filter(x => x.pai === m.id).forEach(x => ordem.push(x)); });
   const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (pedeFoto && (pedeFoto.id !== id || !m || pedeFoto.mid !== m.id)) pedeFoto = null; if (pedeNe && (pedeNe.id !== id || !m || pedeNe.mid !== m.id)) pedeNe = null; if (pedeFr && (pedeFr.id !== id || !m || pedeFr.mid !== m.id)) pedeFr = null; if (pedePerg && (pedePerg.id !== id || !m || pedePerg.mid !== m.id)) pedePerg = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
   const d = dlg(), top = d.open ? d.scrollTop : 0;
