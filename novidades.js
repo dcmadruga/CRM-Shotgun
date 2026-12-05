@@ -18,6 +18,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '26.12.05.006', data: '2026-12-05', titulo: 'TASK: Implantação, Pré Start e Start sempre à vista', itens: ['No card da TASK, Implantação, Pré Start e Start aparecem sempre, nessa ordem, mesmo com a lista de setores fechada.', 'Ao abrir a lista, os demais setores vêm em seguida, dos mais concluídos para os menos concluídos.'] },
   { v: '26.12.05.005', data: '2026-12-05', titulo: 'TASK: nomes dos setores abreviados', itens: ['Na lista de setores do card, nomes longos ficaram abreviados (ex.: Homolog. Boletos) para mostrar nome, situação e contagem sem cortes.', 'Segure o dedo ou passe o mouse sobre o setor para ver o nome completo.'] },
   { v: '26.12.05.004', data: '2026-12-05', titulo: 'TASK: setores em cortina', itens: ['No card da TASK, toque na barra de setores para abrir a lista com todos eles; toque de novo para fechar.', 'Os setores aparecem em ordem: primeiro os concluídos, depois os mais adiantados, até os que ainda não começaram.'] },
   { v: '26.12.05.003', data: '2026-12-05', titulo: 'Etapa TASK abre direto o TASK', itens: ['Na proposta que já está no TASK, tocar na etapa "TASK" leva direto para o card dela no quadro do TASK, sem passar pela tela intermediária.', 'O botão "Abrir o TASK" também abre o card da proposta, e aparece para quem tem acesso ao TASK.'] },
