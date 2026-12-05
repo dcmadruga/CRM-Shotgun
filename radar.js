@@ -202,16 +202,16 @@ function kpis() {
   const k = [
     ['Empreendimentos', a.length],
     ['Novos em 30 dias', a.filter(e => String(e.primeiraData || '').slice(0, 10) >= d30).length],
-    ['CNPJs novos sem ANP', a.filter(e => e.situacao === 'cnpj_aberto').length],
-    ['Autorizados ANP em 30 dias', a.filter(e => temEv(e, /^autorizado_anp$/) && String(e.ultimaData || '').slice(0, 10) >= d30).length],
-    ['LP solicitadas', a.filter(e => temEv(e, /^req_lp/)).length],
-    ['LI solicitadas', a.filter(e => temEv(e, /^req_(li|lp_li)/)).length],
+    ['CNPJs novos sem ANP', a.filter(e => e.situacao === 'cnpj_aberto').length, 'Agência Nacional do Petróleo'],
+    ['Autorizados ANP em 30 dias', a.filter(e => temEv(e, /^autorizado_anp$/) && String(e.ultimaData || '').slice(0, 10) >= d30).length, 'Agência Nacional do Petróleo'],
+    ['LP solicitadas', a.filter(e => temEv(e, /^req_lp/)).length, 'Licença Prévia'],
+    ['LI solicitadas', a.filter(e => temEv(e, /^req_(li|lp_li)/)).length, 'Licença de Instalação'],
     ['Em análise', a.filter(e => e.situacao === 'solicitado' || e.situacao === 'analise').length],
     ['Fontes monitoradas', fontesUF().filter(f => f.situacao === 'integrada' && f.ativa !== false).length],
     ['Alertas pendentes', naoLidos().length],
     ['Aguardando revisão', a.filter(e => !e.revisao || e.revisao.status === 'pendente').length]
   ];
-  return `<div class="rdkpis">${k.map(([n, v]) => `<div class="rdkpi"><b>${v}</b><small>${n}</small></div>`).join('')}</div>`;
+  return `<div class="rdkpis">${k.map(([n, v, x]) => `<div class="rdkpi"><b>${v}</b><small>${n}</small>${x ? `<i>${x}</i>` : ''}</div>`).join('')}</div>`;
 }
 
 function linha(e) {
