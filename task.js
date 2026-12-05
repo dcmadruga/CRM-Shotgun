@@ -255,7 +255,8 @@ function setoresCard(t) {
   const det = x => { if (x.atr) return 'atrasado'; if (x.k === 'co') return 'concluído'; if (x.pc) return 'pend. cliente'; if (x.e.k === 'pe') return x.e.txt.toLowerCase(); if (x.e.k === 'li') return 'a iniciar'; if (x.e.k === 'ag' || x.e.k === 'na') return x.e.txt.toLowerCase(); const q = quemCuida(t, x.m); return q ? primeiroNome(q.nome) : ''; };
   const rot = x => x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt);
   const barra = lista.filter(x => cs.includes(x.m));
-  const linha = x => `<div class="f-${x.k}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn" title="${esc(x.m.titulo + (det(x) ? ' · ' + det(x) : ''))}">${esc(nomeCurto(x.m.titulo))}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em></div>`;
+  // 26.12.05 (pedido do Diego): cada setor é atalho; abre Módulos já no setor. Quem não é do setor (ou antes de liberar) abre só para ver
+  const linha = x => { const ed = podeEditar(t, x.m), dica = x.m.titulo + (det(x) ? ' · ' + det(x) : '') + (ed ? ' · toque para trabalhar' : ' · toque para ver (só leitura)'); return `<button type="button" class="tkc-li f-${x.k}${ed ? ' ed' : ''}" data-tk="mods" data-mid="${esc(x.m.id)}" title="${esc(dica)}" aria-label="${esc(dica)}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn">${esc(nomeCurto(x.m.titulo))}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em>${ed ? '<svg class="tkc-go" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>' : '<svg class="tkc-go" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'}</button>`; };
   return `<details class="tkc-reg" data-cort="${esc(t.id)}"${cortAberta.has(t.id) ? ' open' : ''}><summary><div class="tkc-regh"><b>${co} de ${cs.length} setores concluídos</b><span>${tot.f}/${tot.tot} proc.<svg class="tkc-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
     <div class="tkc-seg" role="img" aria-label="${esc(barra.map(rot).join(', '))}">${barra.map(x => `<i class="s-${x.k}" title="${esc(rot(x))}"></i>`).join('')}</div>
     ${fixos.length ? `<div class="tkc-foco tkc-fixos">${fixos.map(linha).join('')}</div>` : ''}</summary>
@@ -1265,7 +1266,7 @@ function ligar() {
     if (b.dataset.tk === 'ct') return verContrato(b.dataset.pid, b);
     if (b.dataset.tk === 'e4') return verRef(b.dataset.pid);
     if (b.dataset.tk === 'filiais') return verFiliais(tasks.find(t => t.id === id));
-    if (b.dataset.tk === 'mods') return formMods(id);
+    if (b.dataset.tk === 'mods') { if (b.dataset.mid) { e.preventDefault(); e.stopPropagation(); } return formMods(id, b.dataset.mid); }
     if (b.dataset.tk === 'vermods') { if (modsAbertos.has(id)) modsAbertos.delete(id); else modsAbertos.add(id); desenhar(); return; }
     if (b.dataset.tk === 'linkbase') { const lk = linkBaseDe(tasks.find(t => t.id === id) || {}); if (!lk) return formMods(id, modDoLink());
       const ok = () => { b.classList.add('ok'); b.title = 'Link copiado'; msg('Link da base copiado: ' + lk.url); setTimeout(() => { b.classList.remove('ok'); b.title = 'Copiar link para baixar a base'; }, 1800); };
