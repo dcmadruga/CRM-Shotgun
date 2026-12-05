@@ -685,6 +685,47 @@ const ICO_COLAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 // Imagem da área de transferência vira arquivo com nome (o envio reduz e grava como JPG)
 const arqDoPrint = (blob, tipo) => new File([blob], 'print-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ((tipo || 'image/png').split('/')[1] || 'png'), { type: tipo || 'image/png' });
 const ICO_CAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+// 26.12.05 (pedido do Diego): resumo do que interessa a cada setor, no topo de Módulos. Só leitura, com dados que já existem
+// no card (datas, modalidade, start), nos dados dos outros setores (link da base, técnico, adquirente…) e nos acessos remotos.
+function resumoSetor(t, m) {
+  const top = topDe(m) || m, id = top.id, tit = String(top.titulo || ''), dd = mid => (((t.mods || {})[mid] || {}).dados) || {};
+  const lk = linkBaseDe(t), b = baseLib(t), fone = dig(t.fone);
+  const acessos = []; Object.values(t.mods || {}).forEach(x => Object.values((x && x.proc) || {}).forEach(s => { if (s && s.acesso && s.acesso.id && !acessos.some(a => a.id === s.acesso.id)) acessos.push(s.acesso); }));
+  const vendStart = t.startVend && t.startVend.nome, tec = parseInt(t.startTec, 10) || 0, tecResp = dd('start').tecnico;
+  const I = {
+    link: lk ? { l: 'Link da base', v: lk.url, link: comHttp(lk.url), copia: lk.url } : { l: 'Link da base', v: 'ainda não informado', vazio: true },
+    base: t.dataBase ? { l: 'Data da base', v: fmtD(t.dataBase) + (b ? ' · liberada' : '') } : null,
+    start: t.start ? { l: 'Start', v: fmtD(t.start) + (t.modalidade ? ' · ' + t.modalidade : '') } : { l: 'Start', v: 'sem data', vazio: true },
+    tecs: tec ? { l: 'Técnicos enviados', v: String(tec) } : null,
+    tecResp: tecResp ? { l: 'Técnico responsável', v: String(tecResp) } : null,
+    vend: vendStart ? { l: 'Vendedor do start', v: vendStart } : null,
+    contato: t.contato || fone ? { l: 'Contato do cliente', v: [t.contato, fone ? fmtFone(fone) : ''].filter(Boolean).join(' · '), link: fone.length >= 10 ? `https://wa.me/${fone.length <= 11 ? '55' + fone : fone}` : '' } : null,
+    cnpj: t.cnpj ? { l: 'CNPJ', v: fmtCnpj(t.cnpj), copia: dig(t.cnpj) } : null,
+    local: t.cidade ? { l: 'Cidade', v: [t.cidade, t.uf].filter(Boolean).join(' - ') } : null,
+    acesso: acessos.length ? { l: 'Acesso remoto', v: acessos.map(a => (a.tipo ? a.tipo + ' ' : '') + a.id).join(' · '), copia: acessos[0].id } : null,
+    adq: dd('tef').adqPrincipal ? { l: 'Adquirente', v: [dd('tef').adqPrincipal, dd('tef').outrosAdq].filter(Boolean).join(', ') } : null,
+    bandeira: dd('integ').bandeira ? { l: 'Bandeira', v: String(dd('integ').bandeira) } : null,
+  };
+  const por = /^impl/i.test(id) || /implanta/i.test(tit) ? ['base', 'link', 'start', 'cnpj', 'contato']
+    : /^prestart$/.test(id) || /pr[ée]\s*-?\s*start/i.test(tit) ? ['link', 'base', 'start', 'acesso', 'cnpj', 'contato']
+    : /^start$/.test(id) || /^start$/i.test(tit.trim()) ? ['start', 'tecs', 'vend', 'link', 'acesso', 'local', 'contato']
+    : /^posstart$/.test(id) || /p[óo]s\s*-?\s*start/i.test(tit) ? ['start', 'tecResp', 'link', 'acesso', 'contato']
+    : /^tef$/.test(id) || /tef|pix/i.test(tit) ? ['link', 'cnpj', 'start', 'contato']
+    : /^boletos$/.test(id) || /boleto/i.test(tit) ? ['link', 'cnpj', 'start', 'contato']
+    : /^integ$/.test(id) || /integra/i.test(tit) ? ['link', 'bandeira', 'cnpj', 'contato']
+    : /^conc$/.test(id) || /concilia/i.test(tit) ? ['link', 'adq', 'cnpj', 'contato']
+    : /^posvenda$/.test(id) || /p[óo]s\s*-?\s*venda/i.test(tit) ? ['start', 'tecResp', 'vend', 'contato', 'local']
+    : ['link', 'start', 'contato'];
+  return por.map(k => I[k]).filter(Boolean);
+}
+const fmtFone = d => d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
+const ICO_ABRIR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+function resumoHtml(t, m) {
+  const it = resumoSetor(t, m); if (!it.length) return '';
+  const ok = u => u && /^https?:\/\//i.test(u);
+  return `<div class="mdres"><b class="mdres-t">Resumo para esta etapa</b><dl>${it.map(x => `<div class="mdres-i${x.vazio ? ' vazio' : ''}"><dt>${esc(x.l)}</dt><dd><span>${ok(x.link) && !x.vazio ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.v)}</a>` : esc(x.v)}</span>${ok(x.link) && !x.vazio ? `<a class="tkc-ib" href="${esc(x.link)}" target="_blank" rel="noopener" title="Abrir" aria-label="Abrir ${esc(x.l)}">${ICO_ABRIR}</a>` : ''}${x.copia && !x.vazio ? `<button type="button" class="tkc-ib" data-mdcopia="${esc(x.copia)}" title="Copiar" aria-label="Copiar ${esc(x.l)}">${ICO_COPIAR}</button>` : ''}</dd></div>`).join('')}</dl></div>`;
+}
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   const L = MODS.secoes || [], ordem = []; L.filter(m => !m.pai).forEach(m => { ordem.push(m); L.filter(x => x.pai === m.id).forEach(x => ordem.push(x)); });
@@ -702,6 +743,7 @@ function formMods(id, mid) {
     <div class="dgcorpo">
       <div class="mdtopo"><h4>${esc(m.titulo)}${m.pai ? `<small>etapa de ${esc((L.find(x => x.id === m.pai) || {}).titulo || '')}</small>` : ''}</h4><span class="hint">${c.f} de ${c.tot} processos finalizados${c.ne ? ` · <b class="mdnetxt">${txtNe(c.ne)}</b>` : ''}</span></div>
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
+      ${resumoHtml(t, m)}
       ${(() => { const d = String(m.desc != null ? m.desc : (window.MODULO_DESC ? window.MODULO_DESC(m.id) : '') || '').trim(); return d ? `<div class="mddesc"><b>Responsabilidades do setor</b><p>${esc(d)}</p></div>` : ''; })()}
       ${libHtml(t, m, lib)}
       ${naHtml(t, m)}
@@ -1361,6 +1403,7 @@ function ligar() {
   $('tkDlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-novo]')) { e.preventDefault(); e.target.closest('.tkck').querySelector('[data-ck=additem]').click(); } });
   $('tkDlgBody').addEventListener('click', async e => {
     const dg = e.target.closest('[data-dg]'); if (dg) return mostrarDg(dg.dataset.dg);
+    const cp = e.target.closest('[data-mdcopia]'); if (cp) { const v = cp.dataset.mdcopia; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => dmsg('Copiado: ' + v), () => dmsg('Não deu para copiar. Toque e segure no texto para copiar.')); return; }
     const md = e.target.closest('[data-md]'); if (md) return formMods($('tkMods').dataset.id, md.dataset.md);
     if (e.target.closest('[data-frcanc]') && $('tkMods')) { pedeFr = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
     const fok = e.target.closest('[data-frok]'), rok = e.target.closest('[data-ressok]');
