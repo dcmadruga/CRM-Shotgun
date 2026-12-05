@@ -76,6 +76,7 @@
   };
 
   window.addEventListener('shotgun-crm', e => { ({ F, db, perfil, admin } = e.detail); pronto = false; fUser = ''; if (!modo) modo = celular() ? 'dia' : 'semana'; ref = hoje(); });
+  window.addEventListener('tk-tasks', () => { if (pronto) desenhar(); });
   window.addEventListener('crm-dados', e => { leads = e.detail.leads || []; usuarios = e.detail.usuarios || {}; pronto = true; desenhar(); if (dlg().open && dlg().dataset.modo === 'form') atualizarConflito(); });
   window.addEventListener('argo-sair', () => { leads = []; usuarios = {}; pronto = false; fUser = ''; if (dlg() && dlg().open) dlg().close(); });
 
@@ -90,6 +91,11 @@
   function lembretes() {
     if (!verProx) return [];
     return leads.filter(l => doUser(l) && l.prox && !l._temProp && l.etapa !== 'perdido' && !proxResolvido(l)).map(l => ({ k: 'prox', l, data: l.prox, ord: -1 }));
+  }
+  // 1.13.10: starts de implantação marcados no TASK (data do start do card). Vendedor vê os dos seus clientes; o ADM vê todos (ou o do filtro)
+  function starts() {
+    if (!window.TK_starts) return [];
+    return window.TK_starts().filter(x => admin ? (!fUser || x.owner === fUser) : x.owner === perfil.uid).map(x => ({ k: 'start', l: { id: '', empresa: x.nome, cidade: x.cidade }, s: x, data: x.data, ord: -2 }));
   }
   // O próximo contato já está resolvido quando o lead tem uma demonstração (agendada, confirmada ou realizada) do dia dele em diante:
   // ex.: o contato era 26/11 e a demonstração foi reagendada para 28/11. Aí o lembrete some, em vez de ficar "Atrasado".
@@ -123,6 +129,12 @@
   const cmp = (largo, chave) => largo ? { c: '', a: '' } : { c: ' compacto' + (abertos.has(chave) ? ' aberto' : ''), a: ` data-chave="${esc(chave)}" aria-expanded="${abertos.has(chave)}"` };
   function itemHtml(x, largo) {
     const l = x.l, dono = admin && l.vendedor ? `<small class="agdono">${esc(l.vendedor)}</small>` : '', nome = esc(l.empresa || '(sem nome)');
+    if (x.k === 'start') {
+      const sx = x.s, nm = esc(sx.nome);
+      return `<div class="agwrap start"><button type="button" class="agit start" data-agtk="${esc(sx.id)}" title="Abrir no TASK">
+        <span class="aghora">Start da implantação</span><b title="${nm}">${nm}</b>${sx.cidade ? `<small class="agcid">${esc(sx.cidade)}</small>` : ''}
+        ${largo ? `<small>${esc([sx.modalidade, sx.base ? 'Base liberada' : 'Base ainda não liberada'].filter(Boolean).join(' · '))}</small>` : ''}</button></div>`;
+    }
     if (x.k === 'prox') {
       const atras = x.data < hoje(), c0 = contatosDe(l)[0] || {}, k = cmp(largo, 'p:' + l.id);
       return `<div class="agwrap prox${k.c}"><button type="button" class="agit prox${atras ? ' atras' : ''}" data-lead="${esc(l.id)}"${k.a}>
@@ -148,7 +160,7 @@
     montarFiltro();
     document.querySelectorAll('#agModo button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modo === modo)));
     $('agProxChk').checked = verProx;
-    const todos = [...demos(), ...lembretes()], h = hoje();
+    const todos = [...demos(), ...lembretes(), ...starts()], h = hoje();
     const futuras = todos.filter(x => x.k === 'demo' && x.data >= h && aberta(x.d)).length, pend = todos.filter(x => x.k === 'demo' && semResultado(x.d)).length;
     $('agCount').textContent = pronto ? `${futuras} demonstraç${futuras === 1 ? 'ão agendada' : 'ões agendadas'}${pend ? ` · ${pend} sem resultado` : ''}` : '';
     $('agNavBox').hidden = modo === 'prox';
@@ -728,6 +740,7 @@
       if (qp) { telaProx(qp.dataset.lead, qp.dataset.qprox); return; }
       const q = e.target.closest('[data-qst]');
       if (q) { statusRapido(q.dataset.qst, q.dataset.lead, q.dataset.demo); return; }
+      const tk = e.target.closest('[data-agtk]'); if (tk) { if (window.TK_abrirCard) window.TK_abrirCard(tk.dataset.agtk); return; }
       const it = e.target.closest('[data-lead]'); if (!it) return;
       const w = it.closest('.agwrap.compacto');
       if (w && !w.classList.contains('aberto') && it.dataset.chave) { // um card aberto por vez: fecha o anterior
