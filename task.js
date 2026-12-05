@@ -15,8 +15,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // 1.13.6: status automático. Ninguém escolhe mais: sai do andamento dos setores (statusAuto, em Módulos).
 // Card finalizado na mão antes da 1.13.6 (sem a marca stAuto) continua Finalizado até alguém mudar um processo dele.
 const legadoFin = t => !t.stAuto && (t.status === 'fin' || (!STATUS[t.status] && !!t.finalizado));
-const statusDe = t => legadoFin(t) ? 'fin' : statusAuto(t);
-const STATUS = { and: 'Em andamento', fut: 'Aguardando início', fin: 'Finalizado' };
+// 1.13.7: Suspenso (ADM, com motivo): congela o TASK até alguém retomar. Fica fora de Minhas tarefas
+const statusCalc = t => t.suspenso ? 'sus' : statusAuto(t);
+const statusDe = t => t.suspenso ? 'sus' : legadoFin(t) ? 'fin' : statusAuto(t);
+const STATUS = { and: 'Em andamento', fut: 'Aguardando início', fin: 'Finalizado', sus: 'Suspenso' };
+const parado = t => ['fin', 'sus'].includes(statusDe(t));
 const progresso = t => { const it = (t.checklists || []).flatMap(c => c.itens || []); return { feitos: it.filter(i => i.ok).length, total: it.length }; };
 // Estados de atuação (os da revenda da pessoa, Administração → Revendas): quem é vendedor e não é administrador vê só os cards de clientes
 // dos seus Estados. Administrador e equipe só TASK (sem perfil de vendedor) continuam vendo todos.
@@ -87,7 +90,7 @@ function iniciar() {
 /* ---------- Lista ---------- */
 function filtrados(ignorarAba) {
   const b = $('tkBusca').value.trim().toLowerCase(), bd = dig(b), rc = $('tkRespCad').value, rs = $('tkRespStart').value;
-  return vistos().filter(t => (ignorarAba || aba === 'todos' || (aba === 'prep' ? statusDe(t) !== 'fin' && !pronto(t) : statusDe(t) === aba))
+  return vistos().filter(t => (ignorarAba || aba === 'todos' || (aba === 'prep' ? !parado(t) && !pronto(t) : statusDe(t) === aba))
     && (!rc || t.respCadastro?.uid === rc) && (!rs || t.respStart?.uid === rs)
     && (!b || [t.apelido, t.razao, t.cidade].join(' ').toLowerCase().includes(b) || (bd.length >= 3 && dig(t.cnpj).includes(bd))));
 }
@@ -101,7 +104,8 @@ function minhasTarefas() {
   if (setorVer === null) setorVer = meus.length === 1 ? meus[0] : meus.length ? 'meus' : '';
   const alvo = setorVer === 'meus' ? meus : setorVer ? [setorVer] : top.map(m => m.id);
   const mods = (MODS.secoes || []).filter(m => alvo.includes(topDe(m).id)), hj = hoje(), b = $('tkBusca').value.trim().toLowerCase(), bd = dig(b), itens = [];
-  vistos().filter(t => statusDe(t) !== 'fin' && (!b || [t.apelido, t.razao, t.cidade].join(' ').toLowerCase().includes(b) || (bd.length >= 3 && dig(t.cnpj).includes(bd)))).forEach(t => mods.forEach(m => (m.processos || []).forEach(p => {
+  vistos().filter(t => !parado(t) && (!b || [t.apelido, t.razao, t.cidade].join(' ').toLowerCase().includes(b) || (bd.length >= 3 && dig(t.cnpj).includes(bd)))).forEach(t => mods.forEach(m => (m.processos || []).forEach(p => {
+    if (naDe(t, topDe(m).id)) return; // setor Não se aplica neste cliente
     const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; if (st === 'fi') return;
     itens.push({ t, m, p, st, s, pz: prazoDe(t, p) });
   })));
@@ -129,7 +133,7 @@ function desenhar() {
   $('tkRespCad').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rcV);
   $('tkRespStart').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rsV);
   const sem = filtrados(true);
-  const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (statusDe(t) !== 'fin' && !pronto(t)) n.prep++; });
+  const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0, sus: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (!parado(t) && !pronto(t)) n.prep++; });
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
   const vis = filtrados().sort((a, b) => statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9')));
   $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
@@ -167,13 +171,13 @@ function origemDe(t) {
   return p.leadId && !String(p.leadId).startsWith('auto-') ? { cls: 'lead', txt: 'Veio de Lead' } : { cls: 'prop', txt: 'Veio de Proposta' };
 }
 function faseHtml(t) {
-  if (statusDe(t) === 'fin') return '';
+  if (parado(t)) return '';
   return pronto(t) ? '<span class="tkfase ok" title="Pré TASK completo: as equipes já podem trabalhar">Pronto para as equipes</span>' : '<span class="tkfase prep" title="Faltam dados obrigatórios no Pré TASK">Em preparação</span>';
 }
 function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0;
   return `<article class="tkcard" data-id="${esc(t.id)}">
-    <div class="tkpills">${st === 'fin' || pronto(t) ? `<span class="tkst ${st}">${STATUS[st]}</span>` : ''}${faseHtml(t)}<span class="tkorig ${origemDe(t).cls}">${origemDe(t).txt}</span>${admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover</button>' : ''}</div>
+    <div class="tkpills">${st === 'fin' || st === 'sus' || pronto(t) ? `<span class="tkst ${st}">${STATUS[st]}</span>` : ''}${faseHtml(t)}<span class="tkorig ${origemDe(t).cls}">${origemDe(t).txt}</span>${admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover</button>' : ''}</div>
     ${t.dataBase || t.start ? `<div class="tkdatas">${t.dataBase ? `<span class="tkbaserow"><span class="tkstart tkbase">Data da base: ${esc(fmtD(t.dataBase))}</span>${(() => { const lk = linkBaseDe(t); return `<button type="button" class="tklink${lk ? '' : ' vazio'}" data-tk="linkbase"${lk ? '' : ' disabled'} title="${lk ? 'Copiar link para baixar a base' : 'Link da base ainda não informado e salvo (Módulos › Implantação)'}" aria-label="${lk ? 'Copiar link da base' : 'Link da base ainda não informado'}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>`; })()}</span>` : ''}${t.start ? `<span class="tkstart">Data do start: ${esc(fmtD(t.start))}</span>` : ''}${t.modalidade ? `<span class="tkstart tkmod">${esc(t.modalidade)}</span>` : ''}</div>` : ''}
     ${t.logo ? `<div class="tklogobox"><img class="tklogo" src="${esc(t.logo)}" alt="Logo de ${esc(t.apelido || t.razao || '')}"></div>` : ''}
     ${t.central ? '' : `<h3>${esc(t.apelido || t.razao || 'Sem nome')}</h3>
@@ -253,6 +257,7 @@ const pendAbertas = (t, lista) => lista.flatMap(m => pendsDe(t, m.id).filter(p =
 // Situação do módulo (com as etapas dele): Aguardando, Liberado, Em andamento, Com pendência, Concluído
 function estadoMod(t, m) {
   const top = topDe(m), lista = m.pai ? [m] : filhosDe(top), c = contaMod(t, lista), pa = pendAbertas(t, lista).length;
+  if (naDe(t, top.id)) return { k: 'na', txt: 'Não se aplica' };
   if (c.tot && c.f + c.ne === c.tot) return { k: 'co', txt: 'Concluído' }; // 1.13.6: Não executado (com motivo) conta como feito
   if (!liberacao(t, m).ok) return { k: 'ag', txt: 'Aguardando' };
   if (pa) return { k: 'pe', txt: pa + (pa > 1 ? ' pendências' : ' pendência') };
@@ -263,23 +268,34 @@ function estadoMod(t, m) {
    Aguardando início: nenhum processo iniciado. Em andamento: algum setor começou. Finalizado: todos os setores que contam
    para finalizar (Parâmetros Módulos TASK; o Pós-vendas não conta) com todos os processos Finalizados ou Não executados.
    Em preparação (Pré TASK incompleto) continua vindo de pronto(). */
+// 1.13.7: setor "Não se aplica" neste cliente (tasks/{id}.mods[mid].na = { motivo, por, em }): não segura a finalização
+const naDe = (t, mid) => (((t.mods || {})[mid] || {}).na) || null;
 const contaFim = m => window.modContaFim ? window.modContaFim(m) : m.id !== 'posvenda';
 const setorConcluido = (t, top) => { const c = contaMod(t, filhosDe(top)); return c.tot > 0 && c.f + c.ne === c.tot; };
 function statusAuto(t) {
-  const L = topos().filter(m => contaFim(m) && contaMod(t, filhosDe(m)).tot);
+  const L = topos().filter(m => contaFim(m) && !naDe(t, m.id) && contaMod(t, filhosDe(m)).tot);
   if (L.length && L.every(m => setorConcluido(t, m))) return 'fin';
   return topos().some(m => jaComecou(t, m)) ? 'and' : 'fut';
 }
 // Para o Pré TASK mostrar o status do card (só leitura)
-window.TK_statusTxt = id => { const t = tasks.find(x => x.id === id); if (!t) return ''; const st = statusDe(t); return st !== 'fin' && !pronto(t) ? 'Em preparação' : STATUS[st]; };
+window.TK_statusTxt = id => { const t = tasks.find(x => x.id === id); return t ? statusTxt(t) : ''; };
+const statusTxt = t => { const st = statusDe(t); return !parado(t) && !pronto(t) ? 'Em preparação' : STATUS[st]; };
+// 1.13.7: resumo para o CRM (lead): status e situação de cada setor
+window.TK_resumo = t => { if (!t) return null; t = tasks.find(x => x.id === t.id) || t; return { status: statusTxt(t), k: !parado(t) && !pronto(t) ? 'prep' : statusDe(t), setores: topos().map(m => ({ t: m.titulo, ...estadoMod(t, m) })) }; };
+// Vendedor do cliente (dono da proposta), para o sino
+const vendUid = t => { const p = propostaDe(t); return (p && p.owner) || ''; };
+function avisarVendedor(t, titulo, texto) {
+  const u = vendUid(t); if (!u || !perfil || u === perfil.uid || !window.shotgunNotificar) return;
+  window.shotgunNotificar({ titulo: `${titulo}: ${t.apelido || t.razao || 'cliente'}`, texto, para: u, aba: 'tabTask' }).catch(e => console.warn('aviso ao vendedor', e));
+}
 // Cards gravados com status diferente do calculado (manual antigo ou mudança nos Parâmetros): acerta no banco, uma vez.
 // Só quem é ADM ou TASK grava; os finalizados na mão antes da 1.13.6 ficam como estão.
 const acertando = new Set();
 function acertarStatus() {
   if (!tasksOk || !modsOk || !podeCriar) return;
   tasks.forEach(t => {
-    if (legadoFin(t)) return;
-    const st = statusAuto(t), fin = st === 'fin';
+    if (legadoFin(t) && !t.suspenso) return;
+    const st = statusCalc(t), fin = st === 'fin';
     if (t.stAuto && t.status === st && !!t.finalizado === fin) return;
     const k = t.id + ':' + st; if (acertando.has(k)) return; acertando.add(k);
     const up = { status: st, finalizado: fin, stAuto: true };
@@ -445,15 +461,23 @@ const prazoDe = (t, p) => { if (p.prazo === '' || p.prazo == null || !t.dataBase
 const modsAbertos = new Set();
 function modsCard(t) {
   const top = (MODS.secoes || []).filter(m => !m.pai); if (!top.length) return '';
-  const linhas = top.map(m => { const c = contaMod(t, filhosDe(m)), pct = c.tot ? c.f * 100 / c.tot : 0, pa = c.tot ? c.an * 100 / c.tot : 0, e = estadoMod(t, m); return `<div class="tkmod est-${e.k}${c.pa.length ? ' parado' : ''}" title="${esc(e.txt + ' · ' + c.f + ' de ' + c.tot + ' processos finalizados' + (c.ne ? ' · ' + txtNe(c.ne) : '') + (c.an ? ' · ' + c.an + ' iniciados' : ''))}"><span><span class="tkdot" aria-hidden="true"></span>${esc(m.titulo)}</span><i><b style="width:${pct}%"></b>${c.ne ? `<b class="ne" style="width:${c.ne * 100 / c.tot}%"></b>` : ''}<b class="an" style="width:${pa}%"></b></i><em>${c.f}/${c.tot}${c.ne ? ` <span class="mdnetxt" title="${esc(txtNe(c.ne))}">+${c.ne}</span>` : ''}</em></div>`; }).join('');
+  const linhas = top.map(m => { const c = contaMod(t, filhosDe(m)), pct = c.tot ? c.f * 100 / c.tot : 0, pa = c.tot ? c.an * 100 / c.tot : 0, e = estadoMod(t, m); return `<div class="tkmod est-${e.k}${c.pa.length ? ' parado' : ''}" title="${esc(e.txt + ' · ' + c.f + ' de ' + c.tot + ' processos finalizados' + (c.ne ? ' · ' + txtNe(c.ne) : '') + (c.an ? ' · ' + c.an + ' iniciados' : ''))}"><span><span class="tkdot" aria-hidden="true"></span>${esc(m.titulo)}</span><i><b style="width:${pct}%"></b>${c.ne ? `<b class="ne" style="width:${c.ne * 100 / c.tot}%"></b>` : ''}<b class="an" style="width:${pa}%"></b></i><em>${e.k === 'na' ? 'n/a' : c.f + '/' + c.tot}${e.k !== 'na' && c.ne ? ` <span class="mdnetxt" title="${esc(txtNe(c.ne))}">+${c.ne}</span>` : ''}</em></div>`; }).join('');
   const pa = contaMod(t, MODS.secoes || []).pa, pe = pendAbertas(t, MODS.secoes || []), pc = pe.filter(x => x.com === 'Cliente').length;
-  const tot = contaMod(t, top.flatMap(filhosDe)), ab = modsAbertos.has(t.id);
-  return `<button type="button" class="tkvermods" data-tk="vermods" aria-expanded="${ab}"><span>${ab ? 'Ocultar' : 'Mostrar'} módulos</span><small>${tot.f} de ${tot.tot} processos${tot.ne ? ' · ' + tot.ne + ' com ressalva' : ''}</small></button>${ab ? `<div class="tkmods">${linhas}</div>` : ''}${pe.length ? `<div class="tkpend" title="${esc(pe.map(x => x.mt + ': ' + x.txt).join('\n'))}">${pe.length} pendência${pe.length > 1 ? 's' : ''} aberta${pe.length > 1 ? 's' : ''}${pc ? ' · ' + pc + ' com o cliente' : ''}</div>` : ''}${pa.length ? `<div class="tkparado" title="${esc(pa.join('\n'))}">${pa.length} processo${pa.length > 1 ? 's' : ''} parado${pa.length > 1 ? 's' : ''} · ${esc(pa[0].split(':')[0])}</div>` : ''}`;
+  // 1.13.7: régua de setores sempre visível (antes ficava atrás de "Mostrar módulos")
+  const tot = contaMod(t, top.flatMap(filhosDe)), cs = top.filter(m => contaFim(m) && !naDe(t, m.id) && contaMod(t, filhosDe(m)).tot), co = cs.filter(m => setorConcluido(t, m)).length;
+  return `<div class="tkmodsres"><b>${co} de ${cs.length} setores concluídos</b><small>${tot.f} de ${tot.tot} processos${tot.ne ? ' · ' + tot.ne + ' com ressalva' : ''}</small></div><div class="tkmods">${linhas}</div>${pe.length ? `<div class="tkpend" title="${esc(pe.map(x => x.mt + ': ' + x.txt).join('\n'))}">${pe.length} pendência${pe.length > 1 ? 's' : ''} aberta${pe.length > 1 ? 's' : ''}${pc ? ' · ' + pc + ' com o cliente' : ''}</div>` : ''}${pa.length ? `<div class="tkparado" title="${esc(pa.join('\n'))}">${pa.length} processo${pa.length > 1 ? 's' : ''} parado${pa.length > 1 ? 's' : ''} · ${esc(pa[0].split(':')[0])}</div>` : ''}`;
 }
 const fmtQ = ms => ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
 function libHtml(t, m, lib) {
   if (lib.ok) return `<div class="mdlib ok"><span class="dot"></span><div><b>Liberado${lib.em ? ' em ' + esc(fmtQ(lib.em)) : ''}</b><small>${esc(lib.txt)}</small></div></div>`;
   return `<div class="mdlib ag"><span class="dot"></span><div><b>Aguardando liberação</b><small>${esc(lib.txt)}. Até lá a equipe só acompanha.</small></div>${podeLiberar(t, m) ? '<button type="button" data-mdlib="1">Liberar agora</button>' : ''}</div>`;
+}
+// 1.13.7: setor Não se aplica neste cliente. Marca o próprio setor (mesmo antes de liberar) ou o ADM, com motivo
+function naHtml(t, m) {
+  if (m.pai) return ''; const na = naDe(t, m.id), quem = admin || podeMod(m);
+  if (na) return `<div class="mdna on"><div><b>Não se aplica a este cliente</b><small>${esc(na.motivo || '')}${na.por ? ' · ' + esc(na.por) : ''}${na.em ? ' · ' + esc(fmtQ(na.em)) : ''}</small></div>${quem ? '<button type="button" data-mdna="0">Voltar a aplicar</button>' : ''}</div>`;
+  if (!quem) return '';
+  return `<details class="mdna"><summary>Este setor não se aplica a este cliente?</summary><div class="tkrow"><input id="mdNaMot" placeholder="Motivo (obrigatório). Ex.: cliente não usa integração" aria-label="Motivo"><button type="button" data-mdna="1">Marcar Não se aplica</button></div><small class="hint">O setor sai da conta para finalizar o TASK e da fila de Minhas tarefas.</small></details>`;
 }
 function pendHtml(t, m, pode) {
   const L = pendsDe(t, m.id), ab = L.filter(p => p.st !== 're'), re = L.filter(p => p.st === 're').slice(-5).reverse(), hj = hoje();
@@ -517,6 +541,7 @@ function formMods(id, mid) {
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
       ${(() => { const d = String(m.desc != null ? m.desc : (window.MODULO_DESC ? window.MODULO_DESC(m.id) : '') || '').trim(); return d ? `<div class="mddesc"><b>Responsabilidades do setor</b><p>${esc(d)}</p></div>` : ''; })()}
       ${libHtml(t, m, lib)}
+      ${naHtml(t, m)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${(m.campos || []).filter(x => x.show !== false).length ? `<div class="ptsec"><h5>Dados</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml((m.campos || []).filter(x => x.show !== false), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
       <div class="ptsec"><h5>Processos</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${acessoHtml(t, m, p, s, pode)}${pergHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Motivo de não executado" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Motivo de não executado" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não executado</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}${st === 'ne' ? '<div class="mdneloc">Não executado: este processo não pode mais ser finalizado.' + (admin ? ' Como administrador, você pode reabrir (Não iniciado, Iniciado ou Parado).' : '') + '</div>' : ''}${st === 'fi' && s.ress && !(pedeFr && pedeFr.pid === p.id) ? `<div class="mdmot"><input data-ress="${esc(p.id)}" value="${esc(s.ress)}" placeholder="Ressalva" aria-label="Ressalva" maxlength="300"><button type="button" data-ressok="${esc(p.id)}">Salvar ressalva</button></div>` : ''}${pedeFr && pedeFr.id === t.id && pedeFr.mid === m.id && pedeFr.pid === p.id ? `<div class="mdmot mdfrbox"><input data-frmot="${esc(p.id)}" value="${esc((s && s.ress) || '')}" placeholder="Qual é a ressalva? (obrigatório)" aria-label="Ressalva" maxlength="300"><button type="button" class="primary" data-frok="${esc(p.id)}">Salvar como Finalizado com ressalvas</button><button type="button" data-frcanc="1">Cancelar</button><small>A ressalva é obrigatória e fica registrada no processo.</small></div>` : ''}</div>
@@ -587,7 +612,7 @@ async function salvarMods(id, fn, mid, nota) {
   novos.forEach(m => anotar(mods, m.id, 'Módulo liberado. ' + liberacao(depois, m).txt + '.'));
   // 1.13.6: o status do TASK acompanha os setores. Card finalizado na mão antes da 1.13.6 só muda se um processo mudar
   const sts = x => JSON.stringify(topos().flatMap(filhosDe).map(m => (m.processos || []).map(p => (procDe(x, m.id, p.id) || {}).st || '')));
-  const stAntes = statusDe(t), stNovo = statusAuto(depois), up = {};
+  const stAntes = statusDe(t), stNovo = statusCalc(depois), up = {};
   if (!legadoFin(t) || sts(t) !== sts(depois)) {
     Object.assign(up, { status: stNovo, finalizado: stNovo === 'fin', stAuto: true });
     if (stNovo === 'fin' && !t.finalizado) up.finalizadoEm = F.serverTimestamp(); else if (stNovo !== 'fin' && t.finalizado) up.finalizadoEm = null;
@@ -595,6 +620,8 @@ async function salvarMods(id, fn, mid, nota) {
   }
   try {
     await F.updateDoc(F.doc(db, 'tasks', id), { mods, ...up, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email }); t.mods = mods; if (up.status) Object.assign(t, { status: up.status, finalizado: up.finalizado, stAuto: true });
+    if (up.status && stNovo !== stAntes && stNovo === 'and' && stAntes === 'fut') avisarVendedor(t, 'Implantação começou', `${quemSou()} iniciou o trabalho no TASK. Acompanhe os setores no card.`);
+    if (up.status && stNovo !== stAntes && stNovo === 'fin') avisarVendedor(t, 'TASK finalizado', 'Todos os setores concluíram a implantação.');
     if (up.status && stNovo !== stAntes) msg(`Status do TASK${t.apelido || t.razao ? ' ' + (t.apelido || t.razao) : ''}: ${STATUS[stNovo]}.`);
     novos.forEach(m => avisarLiberado(depois, m, liberacao(depois, m).txt));
     formMods(id, mid); if (novos.length) setTimeout(() => { const ant = $('tkDlgMsg').textContent; dmsg((ant ? ant + ' ' : '') + 'Liberado para: ' + novos.map(m => m.titulo).join(', ') + '. O setor foi avisado no sino.'); }, 60);
@@ -647,7 +674,7 @@ function formDados(t) {
   const cheios = (...v) => v.filter(x => String(x || '').trim()).length;
   const secs = [
     { id: 'status', titulo: 'Status', marca: marcaDe(cheios(t.dataBase, t.start, t.respStart?.uid), 3), html: `
-      <div class="full tkstauto"><span>Status</span><b>${t.id ? esc(window.TK_statusTxt(t.id) || STATUS.fut) : 'Em preparação'}</b><small>Automático: muda sozinho conforme os setores trabalham nos processos.</small></div>
+      <div class="full tkstauto"><span>Status</span><b>${t.id ? esc(window.TK_statusTxt(t.id) || STATUS.fut) : 'Em preparação'}</b><small>${t.suspenso ? `Suspenso por ${esc(t.suspenso.por || '')}${t.suspenso.em ? ' em ' + esc(fmtQ(t.suspenso.em)) : ''}: ${esc(t.suspenso.motivo || '')}` : 'Automático: muda sozinho conforme os setores trabalham nos processos.'}</small>${t.id && admin ? (t.suspenso ? '<button type="button" id="tkRetomar">Retomar o TASK</button>' : '<span class="tkrow"><input id="tkSuspMot" placeholder="Motivo para suspender (ex.: cliente pediu para adiar)" aria-label="Motivo da suspensão"><button type="button" id="tkSusp">Suspender</button></span>') : ''}</div>
       <label>Data da base<input id="tkBase" type="date" value="${esc(t.dataBase || '')}"></label>
       <label>Data do start<input id="tkStart" type="date" value="${esc(t.start || '')}"></label>
       <label>Responsável pelo cadastro${sel('tkRC', t.respCadastro)}</label>
@@ -1197,6 +1224,13 @@ function ligar() {
     const ps = e.target.closest('[data-pst]');
     const tkM = () => tasks.find(x => x.id === $('tkMods').dataset.id) || {}, mdM = () => (MODS.secoes || []).find(x => x.id === $('tkMods').dataset.mid);
     if ((ps || e.target.closest('[data-motok]') || e.target.closest('[data-mdsalvar]') || e.target.closest('[data-pdadd]') || e.target.closest('[data-pdres]')) && $('tkMods') && !podeEditar(tkM(), mdM())) { dmsg(podeMod(mdM()) ? 'Este módulo ainda aguarda liberação.' : 'Só o setor responsável altera este módulo.'); return; }
+    const na = e.target.closest('[data-mdna]');
+    if (na && $('tkMods')) {
+      const id = $('tkMods').dataset.id, m0 = topDe(mdM()); if (!(admin || podeMod(m0))) return;
+      if (na.dataset.mdna === '1') { const v = ($('mdNaMot') || {}).value ? $('mdNaMot').value.trim() : ''; if (!v) { dmsg('Escreva o motivo.'); sgFalta('mdNaMot', { msg: 'Escreva o motivo.' }); return; }
+        return salvarMods(id, mods => { const x = mods[m0.id] = mods[m0.id] || {}; x.na = { motivo: v.slice(0, 300), por: quemSou(), em: Date.now() }; }, m0.id, `marcou o setor como Não se aplica: ${v}`).then(ok => { if (ok) dmsg('Setor marcado como Não se aplica.'); }); }
+      return salvarMods(id, mods => { const x = mods[m0.id] = mods[m0.id] || {}; delete x.na; }, m0.id, 'voltou a aplicar o setor neste cliente.').then(ok => { if (ok) dmsg('O setor voltou a contar para o TASK.'); });
+    }
     // Liberar agora (ADM ou setor que normalmente libera)
     if (e.target.closest('[data-mdlib]')) { const id = $('tkMods').dataset.id, m0 = topDe(mdM()); if (!podeLiberar(tkM(), m0)) return; return salvarMods(id, mods => { const x = mods[m0.id] = mods[m0.id] || {}; x.lib = { manual: true, em: Date.now(), por: quemSou() }; }, $('tkMods').dataset.mid); }
     // Pendências
@@ -1206,7 +1240,7 @@ function ligar() {
       const mm = mdM(), pp = pid && (mm.processos || []).find(x => x.id === pid);
       return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.pend = (x.pend || []).concat([{ id: uid(), txt, com, prazo, pid: pid || '', st: 'ab', em: Date.now(), por: quemSou() }]);
         if (pp) { x.proc = x.proc || {}; const ant = x.proc[pid] || {}; x.proc[pid] = { ...ant, st: 'pa', por: quemSou(), em: Date.now(), desde: ant.st === 'pa' ? (ant.desde || Date.now()) : Date.now(), motivo: txt }; } },
-        mid, `abriu pendência com ${com}: ${txt}${prazo ? ' (prazo ' + fmtD(prazo) + ')' : ''}${pp ? '. "' + pp.t + '" ficou Parado' : ''}.`).then(ok => { if (ok) dmsg('Pendência aberta.'); });
+        mid, `abriu pendência com ${com}: ${txt}${prazo ? ' (prazo ' + fmtD(prazo) + ')' : ''}${pp ? '. "' + pp.t + '" ficou Parado' : ''}.`).then(ok => { if (ok) { dmsg('Pendência aberta.'); if (com === 'Cliente') avisarVendedor(tkM(), 'Pendência com o cliente', `${mm.titulo}: ${txt}${prazo ? ' (prazo ' + fmtD(prazo) + ')' : ''}. Se puder, ajude a cobrar.`); } });
     }
     const pr = e.target.closest('[data-pdres]');
     if (pr) {
@@ -1311,6 +1345,15 @@ function ligar() {
     if (b.id === 'tkAnpBtn') return pesquisarAnp();
     if (b.dataset.anexo) return baixarAnexo(b.dataset.pid || $('tkE2').dataset.pid, b.dataset.anexo, b);
     if (b.id === 'tkE2Copiar') { try { await navigator.clipboard.writeText($('tkE2').dataset.texto || ''); dmsg('Dados copiados.'); } catch (_) { dmsg('Não foi possível copiar.'); } return; }
+    if ((b.id === 'tkSusp' || b.id === 'tkRetomar') && admin) {
+      const id = $('tkForm').dataset.id, t = tasks.find(x => x.id === id); if (!t) return;
+      const sus = b.id === 'tkSusp', v = sus ? $('tkSuspMot').value.trim() : ''; if (sus && !v) { dmsg('Escreva o motivo.'); sgFalta('tkSuspMot', { msg: 'Escreva o motivo.' }); return; }
+      const novo = { ...t, suspenso: sus ? { motivo: v.slice(0, 300), por: quemSou(), em: Date.now() } : null }, st = statusCalc(novo);
+      const up = { suspenso: novo.suspenso, status: st, finalizado: st === 'fin', stAuto: true, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email };
+      if (st === 'fin' && !t.finalizado) up.finalizadoEm = F.serverTimestamp(); else if (st !== 'fin' && t.finalizado) up.finalizadoEm = null;
+      try { await F.updateDoc(F.doc(db, 'tasks', id), up); Object.assign(t, up); avisarVendedor(t, sus ? 'TASK suspenso' : 'TASK retomado', sus ? v : `Status: ${STATUS[st]}.`); dlg().close(); msg(sus ? 'TASK suspenso.' : 'TASK retomado: ' + STATUS[st] + '.'); }
+      catch (er) { dmsg('Não foi possível salvar (' + (er.code || 'erro') + ').'); } return;
+    }
     if (b.id === 'tkExcluir') { const id = $('tkForm').dataset.id; if (!confirmar(b, 'task' + id, 'Confirmar exclusão')) return; try { await removerTask(id); dlg().close(); msg('Cadastro excluído.'); } catch (er) { dmsg('Não foi possível excluir (' + (er.code || 'erro') + ').'); } return; }
     if (b.dataset.imp) return importar(b.dataset.imp, b);
     if (b.dataset.ck) {
