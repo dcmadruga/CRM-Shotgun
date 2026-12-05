@@ -53,7 +53,7 @@ function ouvirTasks() {
     tasks = todos.filter(t => !t.removido);
     if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); // andamento lançado no módulo PIX da v271 volta para o TEF / PIX
     if (tasksErro) { tasksErro = false; msg(''); }
-    tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus();
+    tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus(); window.dispatchEvent(new Event('tk-tasks'));
   }, e => { tasksErro = true; msg('Não foi possível carregar os cadastros (' + (e.code || 'erro') + '). Tentando de novo em 1 minuto…'); console.warn('TASK: cards', e); unsubT = null; if (perfil) religT = setTimeout(() => { if (perfil && !unsubT) ouvirTasks(); }, 60000); });
 }
 function ouvirAprovadas() {
@@ -90,7 +90,7 @@ function iniciar() {
 /* ---------- Lista ---------- */
 function filtrados(ignorarAba) {
   const b = $('tkBusca').value.trim().toLowerCase(), bd = dig(b), rc = $('tkRespCad').value, rs = $('tkRespStart').value;
-  return vistos().filter(t => (ignorarAba || aba === 'todos' || (aba === 'prep' ? !parado(t) && !pronto(t) : statusDe(t) === aba))
+  return vistos().filter(t => (ignorarAba || aba === 'todos' || (aba === 'prep' ? !parado(t) && !pronto(t) : aba === 'atr' ? setoresAtrasados(t).length > 0 : statusDe(t) === aba))
     && (!rc || t.respCadastro?.uid === rc) && (!rs || t.respStart?.uid === rs)
     && (!b || [t.apelido, t.razao, t.cidade].join(' ').toLowerCase().includes(b) || (bd.length >= 3 && dig(t.cnpj).includes(bd))));
 }
@@ -133,7 +133,7 @@ function desenhar() {
   $('tkRespCad').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rcV);
   $('tkRespStart').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rsV);
   const sem = filtrados(true);
-  const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0, sus: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (!parado(t) && !pronto(t)) n.prep++; });
+  const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0, sus: 0, atr: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (!parado(t) && !pronto(t)) n.prep++; if (setoresAtrasados(t).length) n.atr++; });
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
   const vis = filtrados().sort((a, b) => statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9')));
   $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
@@ -272,6 +272,9 @@ window.TK_statusTxt = id => { const t = tasks.find(x => x.id === id); return t ?
 const statusTxt = t => { const st = statusDe(t); return !parado(t) && !pronto(t) ? 'Em preparação' : STATUS[st]; };
 // 1.13.7: resumo para o CRM (lead): status e situação de cada setor
 window.TK_resumo = t => { if (!t) return null; t = tasks.find(x => x.id === t.id) || t; return { status: statusTxt(t), k: !parado(t) && !pronto(t) ? 'prep' : statusDe(t), setores: topos().map(m => ({ t: m.titulo, ...estadoMod(t, m) })) }; };
+// 1.13.10: starts marcados, para a Agenda (só cards em aberto, com data do start)
+window.TK_starts = () => tasks.filter(t => t.start && !parado(t)).map(t => ({ id: t.id, nome: t.apelido || t.razao || 'Cliente', cidade: [t.cidade, t.uf].filter(Boolean).join(' - '), data: t.start, modalidade: t.modalidade || '', owner: vendUid(t), base: !!baseLib(t) }));
+window.TK_abrirCard = id => { const t = tasks.find(x => x.id === id); const tab = $('tabTask') || document.getElementById('tabTask'); if (tab) tab.click(); if (!t) return; minhas = false; aba = 'todos'; if ($('tkBusca')) $('tkBusca').value = t.apelido || t.razao || ''; desenhar(); setTimeout(() => formMods(id, (topos().find(m => temStart(m)) || {}).id), 60); };
 // Vendedor do cliente (dono da proposta), para o sino
 const vendUid = t => { const p = propostaDe(t); return (p && p.owner) || ''; };
 function avisarVendedor(t, titulo, texto) {
@@ -464,20 +467,42 @@ function finalizarTodos(id, mid, url, top) {
   }, mid, (nomeTop ? 'finalizou todos os processos do tópico "' + nomeTop + '"' : 'finalizou todos os processos do módulo') + (url ? ' (link da base: ' + url + ')' : '') + '.').then(ok => { if (ok) dmsg(nomeTop ? 'Todos os processos de "' + nomeTop + '" foram finalizados.' : 'Todos os processos deste módulo foram finalizados.'); if (ok && pulados.length) dmsg((nomeTop ? 'Processos de "' + nomeTop + '" finalizados' : 'Processos do módulo finalizados') + ', menos ' + (pulados.length > 1 ? 'os que exigem foto: ' : 'o que exige foto: ') + pulados.map(p => '"' + p.t + '"').join(', ') + '. Anexe a foto em cada um para finalizar.'); return ok; });
 }
 const prazoDe = (t, p) => { if (p.prazo === '' || p.prazo == null || !t.dataBase) return ''; const dt = new Date(t.dataBase + 'T12:00:00'); dt.setDate(dt.getDate() + (+p.prazo || 0)); return dt.toISOString().slice(0, 10); };
+// 1.13.10: setor atrasado = liberado, não concluído e com processo em aberto que passou do prazo
+function atrasoSetor(t, top) {
+  if (naDe(t, top.id) || setorConcluido(t, top) || !liberacao(t, top).ok) return 0; const hj = hoje();
+  return filhosDe(top).reduce((n, m) => n + (m.processos || []).filter(p => { const s = procDe(t, m.id, p.id); if (s && ['fi', 'ne'].includes(s.st)) return false; const pz = prazoDe(t, p); return pz && pz < hj; }).length, 0);
+}
+const setoresAtrasados = t => parado(t) || !pronto(t) ? [] : topos().filter(m => atrasoSetor(t, m));
+// 1.13.10: quem está cuidando do setor = quem mexeu por último num processo dele
+function quemCuida(t, top) {
+  let ult = null; filhosDe(top).forEach(m => (m.processos || []).forEach(p => { const s = procDe(t, m.id, p.id); if (s && s.por && s.st && s.st !== 'ni' && (!ult || (s.em || 0) > (ult.em || 0))) ult = s; }));
+  return ult ? { nome: ult.por, em: ult.em } : null;
+}
+const primeiroNome = n => String(n || '').trim().split(/\s+/)[0] || '';
 // Lista de módulos do card: escondida por padrão, abre no botão Mostrar (o estado fica só nesta tela)
 const modsAbertos = new Set();
 function modsCard(t) {
   const top = (MODS.secoes || []).filter(m => !m.pai); if (!top.length) return '';
-  const linhas = top.map(m => { const c = contaMod(t, filhosDe(m)), pct = c.tot ? c.f * 100 / c.tot : 0, pa = c.tot ? c.an * 100 / c.tot : 0, e = estadoMod(t, m); return `<div class="tkmod est-${e.k}${c.pa.length ? ' parado' : ''}" title="${esc(e.txt + ' · ' + c.f + ' de ' + c.tot + ' processos finalizados' + (c.ne ? ' · ' + txtNe(c.ne) : '') + (c.an ? ' · ' + c.an + ' iniciados' : ''))}"><span><span class="tkdot" aria-hidden="true"></span>${esc(m.titulo)}</span><i><b style="width:${pct}%"></b>${c.ne ? `<b class="ne" style="width:${c.ne * 100 / c.tot}%"></b>` : ''}<b class="an" style="width:${pa}%"></b></i><em>${e.k === 'na' ? 'n/a' : c.f + '/' + c.tot}${e.k !== 'na' && c.ne ? ` <span class="mdnetxt" title="${esc(txtNe(c.ne))}">+${c.ne}</span>` : ''}</em></div>`; }).join('');
+  const linhas = top.map(m => { const c = contaMod(t, filhosDe(m)), pct = c.tot ? c.f * 100 / c.tot : 0, pa = c.tot ? c.an * 100 / c.tot : 0, e = estadoMod(t, m), atr = atrasoSetor(t, m), qc = e.k !== 'na' && e.k !== 'ag' ? quemCuida(t, m) : null; return `<div class="tkmod est-${e.k}${c.pa.length ? ' parado' : ''}${atr ? ' atr' : ''}" title="${esc(e.txt + (atr ? ' · ' + atr + (atr > 1 ? ' processos atrasados' : ' processo atrasado') : '') + ' · ' + c.f + ' de ' + c.tot + ' processos finalizados' + (c.ne ? ' · ' + txtNe(c.ne) : '') + (c.an ? ' · ' + c.an + ' iniciados' : '') + (qc ? ' · com ' + qc.nome + (qc.em ? ' desde ' + fmtQ(qc.em) : '') : ''))}"><span><span class="tkdot" aria-hidden="true"></span>${esc(m.titulo)}${qc ? `<small class="tkquem"> · ${esc(primeiroNome(qc.nome))}</small>` : ''}</span><i><b style="width:${pct}%"></b>${c.ne ? `<b class="ne" style="width:${c.ne * 100 / c.tot}%"></b>` : ''}<b class="an" style="width:${pa}%"></b></i><em>${e.k === 'na' ? 'n/a' : c.f + '/' + c.tot}${e.k !== 'na' && c.ne ? ` <span class="mdnetxt" title="${esc(txtNe(c.ne))}">+${c.ne}</span>` : ''}</em></div>`; }).join('');
   const pa = contaMod(t, MODS.secoes || []).pa, pe = pendAbertas(t, MODS.secoes || []), pc = pe.filter(x => x.com === 'Cliente').length;
   // 1.13.7: régua de setores sempre visível (antes ficava atrás de "Mostrar módulos")
   const tot = contaMod(t, top.flatMap(filhosDe)), cs = top.filter(m => contaFim(m) && !naDe(t, m.id) && contaMod(t, filhosDe(m)).tot), co = cs.filter(m => setorConcluido(t, m)).length;
-  return `<div class="tkmodsres"><b>${co} de ${cs.length} setores concluídos</b><small>${tot.f} de ${tot.tot} processos${tot.ne ? ' · ' + tot.ne + ' com ressalva' : ''}</small></div><div class="tkmods">${linhas}</div>${pe.length ? `<div class="tkpend" title="${esc(pe.map(x => x.mt + ': ' + x.txt).join('\n'))}">${pe.length} pendência${pe.length > 1 ? 's' : ''} aberta${pe.length > 1 ? 's' : ''}${pc ? ' · ' + pc + ' com o cliente' : ''}</div>` : ''}${pa.length ? `<div class="tkparado" title="${esc(pa.join('\n'))}">${pa.length} processo${pa.length > 1 ? 's' : ''} parado${pa.length > 1 ? 's' : ''} · ${esc(pa[0].split(':')[0])}</div>` : ''}`;
+  const at = setoresAtrasados(t);
+  return `${at.length ? `<div class="tkatr" title="Processos que passaram do prazo (contado a partir da Data da base)">Atrasado: ${esc(at.map(m => m.titulo).join(', '))}</div>` : ''}<div class="tkmodsres"><b>${co} de ${cs.length} setores concluídos</b><small>${tot.f} de ${tot.tot} processos${tot.ne ? ' · ' + tot.ne + ' com ressalva' : ''}</small></div><div class="tkmods">${linhas}</div>${pe.length ? `<div class="tkpend" title="${esc(pe.map(x => x.mt + ': ' + x.txt).join('\n'))}">${pe.length} pendência${pe.length > 1 ? 's' : ''} aberta${pe.length > 1 ? 's' : ''}${pc ? ' · ' + pc + ' com o cliente' : ''}</div>` : ''}${pa.length ? `<div class="tkparado" title="${esc(pa.join('\n'))}">${pa.length} processo${pa.length > 1 ? 's' : ''} parado${pa.length > 1 ? 's' : ''} · ${esc(pa[0].split(':')[0])}</div>` : ''}`;
 }
 const fmtQ = ms => ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
 function libHtml(t, m, lib) {
   if (lib.ok) return `<div class="mdlib ok"><span class="dot"></span><div><b>Liberado${lib.em ? ' em ' + esc(fmtQ(lib.em)) : ''}</b><small>${esc(lib.txt)}</small></div></div>`;
   return `<div class="mdlib ag"><span class="dot"></span><div><b>Aguardando liberação</b><small>${esc(lib.txt)}. Até lá a equipe só acompanha.</small></div>${podeLiberar(t, m) ? '<button type="button" data-mdlib="1">Liberar agora</button>' : ''}</div>`;
+}
+// 1.13.10: Data do start num lugar só. Pré Start e Start editam a mesma data do card (a do Pré TASK, dos Dados gerais e da Agenda).
+// "Agendar o start" só finaliza com a data informada. O vendedor é avisado; o cliente, pelo WhatsApp, num toque
+const ehAgendarStart = p => !!p && /agend/i.test(p.t || '') && /start/i.test(p.t || '');
+const temStart = m => { const top = topDe(m); return !!top && (filhosDe(top).some(x => (x.processos || []).some(ehAgendarStart)) || /^\s*start\s*$/i.test(top.titulo || '')); };
+function startHtml(t, m, pode) {
+  if (!temStart(m)) return ''; const ed = pode || admin, fone = dig(t.fone);
+  const wa = t.start && fone.length >= 10 ? `<a class="mdwa" target="_blank" rel="noopener" href="https://wa.me/${fone.length <= 11 ? '55' + fone : fone}?text=${encodeURIComponent(`Olá${t.contato ? ' ' + t.contato : ''}! O start da implantação do sistema está agendado para ${fmtD(t.start)}${t.modalidade ? ' (' + t.modalidade.toLowerCase() + ')' : ''}. Qualquer dúvida, estamos à disposição.`)}">Avisar o cliente no WhatsApp</a>` : '';
+  return `<div class="mdstart"><label><span>Data do start</span><input type="date" id="mdStartData" value="${esc(t.start || '')}"${ed ? '' : ' disabled'}></label>${ed ? '<button type="button" data-mdstart="1">Salvar data do start</button>' : ''}${wa}<small>É a mesma data do card, do Pré TASK e da Agenda. O vendedor é avisado quando ela muda.</small></div>`;
 }
 // 1.13.7: setor Não se aplica neste cliente. Marca o próprio setor (mesmo antes de liberar) ou o ADM, com motivo
 function naHtml(t, m) {
@@ -549,6 +574,7 @@ function formMods(id, mid) {
       ${(() => { const d = String(m.desc != null ? m.desc : (window.MODULO_DESC ? window.MODULO_DESC(m.id) : '') || '').trim(); return d ? `<div class="mddesc"><b>Responsabilidades do setor</b><p>${esc(d)}</p></div>` : ''; })()}
       ${libHtml(t, m, lib)}
       ${naHtml(t, m)}
+      ${startHtml(t, m, pode)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${(m.campos || []).filter(x => x.show !== false).length ? `<div class="ptsec"><h5>Dados</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml((m.campos || []).filter(x => x.show !== false), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
       <div class="ptsec"><h5>Processos</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${acessoHtml(t, m, p, s, pode)}${pergHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Por que não se aplica" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Por que não se aplica" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não se aplica</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}${st === 'ne' ? '<div class="mdneloc">Não se aplica: este processo não pode mais ser finalizado.' + (admin ? ' Como administrador, você pode reabrir (Não iniciado, Iniciado ou Parado).' : '') + '</div>' : ''}${st === 'fi' && s.ress && !(pedeFr && pedeFr.pid === p.id) ? `<div class="mdmot"><input data-ress="${esc(p.id)}" value="${esc(s.ress)}" placeholder="Ressalva" aria-label="Ressalva" maxlength="300"><button type="button" data-ressok="${esc(p.id)}">Salvar ressalva</button></div>` : ''}${st === 'fi' && !s.ress && pode && !(pedeFr && pedeFr.pid === p.id) ? `<button type="button" class="linkbtn mdaddress" data-pst="fr" data-pid="${esc(p.id)}">Adicionar ressalva</button>` : ''}${pedeFr && pedeFr.id === t.id && pedeFr.mid === m.id && pedeFr.pid === p.id ? `<div class="mdmot mdfrbox"><input data-frmot="${esc(p.id)}" value="${esc((s && s.ress) || '')}" placeholder="Qual é a ressalva? (obrigatório)" aria-label="Ressalva" maxlength="300"><button type="button" class="primary" data-frok="${esc(p.id)}">Salvar como Finalizado com ressalvas</button><button type="button" data-frcanc="1">Cancelar</button><small>A ressalva é obrigatória e fica registrada no processo.</small></div>` : ''}</div>
@@ -608,7 +634,7 @@ async function doPreTask(t, m, dados, box) {
     const lab = el.closest('.ptf') || el.parentElement; if (lab && !lab.querySelector('.mdpre')) { const n = document.createElement('small'); n.className = 'ptauto mdpre'; n.textContent = '✓ Veio do Pré TASK. Confira e toque em Salvar dados.'; lab.appendChild(n); }
   });
 }
-async function salvarMods(id, fn, mid, nota) {
+async function salvarMods(id, fn, mid, nota, extra) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   const mods = JSON.parse(JSON.stringify(t.mods || {}));
   const antes = new Set(topos().filter(m => liberacao(t, m).ok).map(m => m.id));
@@ -626,7 +652,7 @@ async function salvarMods(id, fn, mid, nota) {
     if (stNovo !== stAntes) anotar(mods, mid || topos()[0].id, `Status do TASK: ${STATUS[stAntes]} → ${STATUS[stNovo]} (automático).`);
   }
   try {
-    await F.updateDoc(F.doc(db, 'tasks', id), { mods, ...up, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email }); t.mods = mods; if (up.status) Object.assign(t, { status: up.status, finalizado: up.finalizado, stAuto: true });
+    await F.updateDoc(F.doc(db, 'tasks', id), { mods, ...up, ...(extra || {}), alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email }); t.mods = mods; if (extra) Object.assign(t, extra); if (up.status) Object.assign(t, { status: up.status, finalizado: up.finalizado, stAuto: true });
     if (up.status && stNovo !== stAntes && stNovo === 'and' && stAntes === 'fut') avisarVendedor(t, 'Implantação começou', `${quemSou()} iniciou o trabalho no TASK. Acompanhe os setores no card.`);
     if (up.status && stNovo !== stAntes && stNovo === 'fin') avisarVendedor(t, 'TASK finalizado', 'Todos os setores concluíram a implantação.');
     if (up.status && stNovo !== stAntes) msg(`Status do TASK${t.apelido || t.razao ? ' ' + (t.apelido || t.razao) : ''}: ${STATUS[stNovo]}.`);
@@ -1229,6 +1255,12 @@ function ligar() {
     const ps = e.target.closest('[data-pst]');
     const tkM = () => tasks.find(x => x.id === $('tkMods').dataset.id) || {}, mdM = () => (MODS.secoes || []).find(x => x.id === $('tkMods').dataset.mid);
     if ((ps || e.target.closest('[data-motok]') || e.target.closest('[data-mdsalvar]') || e.target.closest('[data-pdadd]') || e.target.closest('[data-pdres]')) && $('tkMods') && !podeEditar(tkM(), mdM())) { dmsg(podeMod(mdM()) ? 'Este módulo ainda aguarda liberação.' : 'Só o setor responsável altera este módulo.'); return; }
+    if (e.target.closest('[data-mdstart]') && $('tkMods')) {
+      const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, t0 = tkM(), v = $('mdStartData').value; if (!(admin || podeEditar(t0, mdM()))) return;
+      if (!v) { dmsg('Escolha a data do start.'); sgFalta('mdStartData', { msg: 'Escolha a data do start.' }); return; } if (v === t0.start) { dmsg('A data do start já é essa.'); return; }
+      const ant = t0.start;
+      return salvarMods(id, () => {}, mid, ant ? `mudou a data do start de ${fmtD(ant)} para ${fmtD(v)}.` : `agendou o start para ${fmtD(v)}.`, { start: v }).then(ok => { if (!ok) return; dmsg('Data do start salva.'); avisarVendedor(t0, ant ? 'Start remarcado' : 'Start agendado', `Start ${ant ? 'remarcado de ' + fmtD(ant) + ' para ' : 'agendado para '}${fmtD(v)}${t0.modalidade ? ' (' + t0.modalidade + ')' : ''}.`); });
+    }
     const na = e.target.closest('[data-mdna]');
     if (na && $('tkMods')) {
       const id = $('tkMods').dataset.id, m0 = topDe(mdM()); if (!(admin || podeMod(m0))) return;
@@ -1279,6 +1311,7 @@ function ligar() {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = ps.dataset.pid, st = ps.dataset.pst, quem = perfil.nome || perfil.email;
       const mm = (MODS.secoes || []).find(x => x.id === mid), pp = mm && (mm.processos || []).find(x => x.id === pid);
       const passou = pergPass === pid; pergPass = null;
+      if (st === 'fi' && ehAgendarStart(pp) && !(tasks.find(x => x.id === id) || {}).start) { dmsg('Informe e salve a Data do start (no topo deste módulo) para finalizar "' + pp.t + '".'); const i = $('mdStartData'); if (i) { i.focus(); sgFalta('mdStartData', { msg: 'Falta a data do start.' }); } return; }
       const jaFi = (procDe(tasks.find(x => x.id === id) || {}, mid, pid) || {}).st === 'fi';
       if (pedePerg && pedePerg.pid === pid && st !== 'fi' && st !== 'fr') pedePerg = null;
       { const s0 = procDe(tasks.find(x => x.id === id) || {}, mid, pid);
