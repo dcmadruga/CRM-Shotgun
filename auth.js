@@ -1171,8 +1171,9 @@ async function iniciar() {
               : (p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'
               : compRespondido(p) ? '<button type="button" class="primary" data-a="e4" title="Abre o Pré TASK com as respostas do cliente já preenchidas">Preencher Pré TASK Vendedor</button>'
               : '<button type="button" class="primary" data-a="e4">Preencher dados</button>') +
+                (!p.e4Em && compRespondido(p) ? '<button type="button" class="wa" disabled title="O cliente já respondeu o formulário">' + ICO_WA + '<span class="btxt">Enviar Solicitação de informações complementares<small>o cliente já respondeu</small></span></button><button type="button" disabled title="O cliente já respondeu o formulário">Copiar link das informações complementares</button>' :
                 `<button type="button" class="wa" data-a="e4comp" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} com o link do formulário de informações complementares do Pré TASK">${ICO_WA}<span class="btxt">Enviar Solicitação de informações complementares<small>formulário para o cliente preencher</small></span></button>` +
-                '<button type="button" data-a="e4compcopy">Copiar link das informações complementares</button>' +
+                '<button type="button" data-a="e4compcopy">Copiar link das informações complementares</button>') +
                 (p.e4Em ? '' : '<span class="hint">Responsabilidade do vendedor.</span>')}
           </div>
           ${p.ctAceitoEm && !p.e4Em ? compHtml(p) : p.ctAceitoEm && p.compEm ? `<div class="meta">Informações complementares recebidas do cliente em ${esc(fmtTs(p.compEm))}.</div>` : ''}
