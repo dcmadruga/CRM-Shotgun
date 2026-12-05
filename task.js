@@ -178,7 +178,7 @@ function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0;
   return `<article class="tkcard" data-id="${esc(t.id)}">
     <div class="tkpills">${st === 'fin' || st === 'sus' || pronto(t) ? `<span class="tkst ${st}">${STATUS[st]}</span>` : ''}${faseHtml(t)}<span class="tkorig ${origemDe(t).cls}">${origemDe(t).txt}</span>${admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover</button>' : ''}</div>
-    ${t.dataBase || t.start ? `<div class="tkdatas">${t.dataBase ? `<span class="tkbaserow"><span class="tkstart tkbase">Data da base: ${esc(fmtD(t.dataBase))}</span>${(() => { const lk = linkBaseDe(t); return `<button type="button" class="tklink${lk ? '' : ' vazio'}" data-tk="linkbase"${lk ? '' : ' disabled'} title="${lk ? 'Copiar link para baixar a base' : 'Link da base ainda não informado e salvo (Módulos › Implantação)'}" aria-label="${lk ? 'Copiar link da base' : 'Link da base ainda não informado'}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>`; })()}</span>` : ''}${t.start ? `<span class="tkstart">Data do start: ${esc(fmtD(t.start))}</span>` : ''}${t.modalidade ? `<span class="tkstart tkmod">${esc(t.modalidade)}</span>` : ''}</div>` : ''}
+    ${t.dataBase || t.start ? `<div class="tkdatas">${t.dataBase ? `<span class="tkbaserow"><span class="tkstart tkbase">Data da base: ${esc(fmtD(t.dataBase))}</span>${baseLib(t) ? '' : (() => { const lk = linkBaseDe(t); return `<button type="button" class="tklink${lk ? '' : ' vazio'}" data-tk="linkbase"${lk ? '' : ' disabled'} title="${lk ? 'Copiar link para baixar a base' : 'Link da base ainda não informado e salvo (Módulos › Implantação)'}" aria-label="${lk ? 'Copiar link da base' : 'Link da base ainda não informado'}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>`; })()}</span>` : ''}${t.start ? `<span class="tkstart">Data do start: ${esc(fmtD(t.start))}</span>` : ''}${t.modalidade ? `<span class="tkstart tkmod">${esc(t.modalidade)}</span>` : ''}</div>` : ''}${baseLibHtml(t)}
     ${t.logo ? `<div class="tklogobox"><img class="tklogo" src="${esc(t.logo)}" alt="Logo de ${esc(t.apelido || t.razao || '')}"></div>` : ''}
     ${t.central ? '' : `<h3>${esc(t.apelido || t.razao || 'Sem nome')}</h3>
     ${t.razao && t.razao !== t.apelido ? `<div class="tkraz">${esc(t.razao)}</div>` : ''}`}
@@ -224,6 +224,7 @@ const regraDe = m => { const top = topDe(m); return (top && top.libera) || { tip
 const jaComecou = (t, top) => filhosDe(top).some(m => (m.processos || []).some(p => { const s = procDe(t, m.id, p.id); return s && s.st && s.st !== 'ni'; }));
 // 1.13.8: a regra fixa da 1.12.58 (Pré Start, Start e Pós Start esperam "Liberar a base") virou a regra configurada desses módulos
 // em Parâmetros Módulos TASK (modulosCompletar, marca startRegraV1138): agora uma regra só para todos os setores
+// 1.13.9: Pré Start, Start e Pós Start não ficam liberados só porque alguém já iniciou um processo: esperam a regra (base liberada) ou o ADM
 function liberacao(t, m) {
   const top = topDe(m); if (!top) return { ok: true, txt: '' };
   const x = ((t.mods || {})[top.id] || {}).lib, r = regraDe(top);
@@ -234,11 +235,11 @@ function liberacao(t, m) {
   if (mm && pp) {
     const s = procDe(t, mm.id, pp.id);
     if (s && s.st === 'fi') return { ok: true, txt: `${mm.titulo} finalizou "${pp.t}"${s.por ? ' (' + s.por + ')' : ''}`, em: s.em, dep };
-    if (jaComecou(t, top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado', dep };
+    if (jaComecou(t, top) && !ehStartMod(top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado', dep };
     return { ok: false, txt: `Libera quando ${mm.titulo} finalizar "${pp.t}"`, dep };
   }
   if (pronto(t)) return { ok: true, txt: 'TASK pronto: Pré TASK completo' };
-  if (jaComecou(t, top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado' };
+  if (jaComecou(t, top) && !ehStartMod(top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado' };
   return { ok: false, txt: 'Libera quando o Pré TASK estiver completo' };
 }
 const pendsDe = (t, mid) => ((((t.mods || {})[mid] || {}).pend) || []);
@@ -312,6 +313,23 @@ function linkBaseDe(t) {
   const ms = (MODS.secoes || []).filter(m => m.id === 'impl' || topDe(m).id === 'impl' || /implanta/i.test(topDe(m).titulo || ''));
   for (const m of ms) { const c = (m.campos || []).find(x => /link/i.test(x.label || '') && /base/i.test(x.label || '')) || (m.campos || []).find(x => x.k === 'linkBase'); const v = c && (((t.mods || {})[m.id] || {}).dados || {})[c.k]; if (v && String(v).trim()) return { url: String(v).trim(), mid: m.id }; }
   return null;
+}
+// 1.13.9: base liberada pela Implantação (processo "Liberar a base" finalizado, ou o campo Sim/Não "Base liberada") em destaque no card, com o link
+function baseLib(t) {
+  const nz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const impl = (MODS.secoes || []).find(x => !x.pai && (x.id === 'impl' || /implant/i.test(nz(x.titulo)))); if (!impl) return null;
+  const p = (impl.processos || []).find(x => /liber/i.test(x.t || '') && /\bbase\b/i.test(x.t || '')), s = p && procDe(t, impl.id, p.id);
+  if (s && s.st === 'fi') return { em: s.em, por: s.por || '' };
+  const c = (impl.campos || []).find(x => x.tipo === 'simnao' && /base/i.test(x.label || '') && /liberad/i.test(x.label || '')), d = ((t.mods || {})[impl.id] || {});
+  return c && /^s/i.test(String((d.dados || {})[c.k] || '')) ? { em: d.dadosEm, por: d.dadosPor || '' } : null;
+}
+function baseLibHtml(t) {
+  const b = baseLib(t); if (!b) return '';
+  const lk = linkBaseDe(t), url = lk ? comHttp(lk.url) : '', ok = url && /^https?:\/\//i.test(url), txt = lk ? lk.url.replace(/^https?:\/\//i, '').replace(/\/$/, '') : '';
+  const quando = b.em ? new Date(b.em).toLocaleDateString('pt-BR') : '';
+  return `<div class="tkbaselib"><div class="tkbaselib1"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg><b>Base liberada</b>${quando ? `<small>em ${esc(quando)}${b.por ? ' · ' + esc(b.por) : ''}</small>` : ''}</div>`
+    + (lk ? `<div class="tkbaselib2">${ok ? `<a href="${esc(url)}" target="_blank" rel="noopener" title="Abrir o link da base">${esc(txt)}</a>` : `<span>${esc(txt)}</span>`}<button type="button" class="tklink" data-tk="linkbase" title="Copiar link para baixar a base" aria-label="Copiar link da base"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>` : '<div class="tkbaselib2 vazio">Link da base ainda não informado (Módulos › Implantação)</div>')
+    + '</div>';
 }
 const modDoLink = () => { const m = (MODS.secoes || []).find(m => (m.campos || []).some(x => /link/i.test(x.label || '') && /base/i.test(x.label || '')) && /implanta/i.test(topDe(m).titulo || '')); return m ? m.id : 'impl'; };
 // Processo "Criar a base" (Implantação): só finaliza com o link da base, que vai também para o campo "Link da base"
