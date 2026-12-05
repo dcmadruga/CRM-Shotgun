@@ -1030,7 +1030,11 @@ async function iniciar() {
   const atualVisto = {};
   function passosHtml(p, sel) {
     const f = feitosDe(p), cur = passoAtual(p);
-    return `<div class="jsteps" role="group" aria-label="Passos da proposta">${PASSOS.map((t, i) => `<button type="button" class="jst ${f[i] ? 'done' : i === cur ? 'cur' : 'lock'}" data-a="passo" data-i="${i}" aria-current="${i === sel ? 'step' : 'false'}" title="${t}${f[i] ? ': concluído' : i === cur ? ': próximo passo' : ': ainda bloqueado'}"><span class="bar"></span><span class="lbl"><span class="dot">${f[i] ? '✓' : i + 1}</span><em>${t}</em></span></button>`).join('')}</div>`;
+    return `<div class="jsteps" role="group" aria-label="Passos da proposta">${PASSOS.map((t, i) => `<button type="button" class="jst ${f[i] ? 'done' : i === cur ? 'cur' : 'lock'}" data-a="passo" data-i="${i}" aria-current="${i === sel ? 'step' : 'false'}" title="${t}${i === 4 && f[i] && (fb.admin || fb.temTask) ? ': abrir o card no TASK' : f[i] ? ': concluído' : i === cur ? ': próximo passo' : ': ainda bloqueado'}"><span class="bar"></span><span class="lbl"><span class="dot">${f[i] ? '✓' : i + 1}</span><em>${t}</em></span></button>`).join('')}</div>`;
+  }
+  function irTask(p) {
+    if (window.TK_abrirProposta) return window.TK_abrirProposta(p.id);
+    abrirAba('tabTask');
   }
   function mostrarPasso(card, i) {
     passoSel[card.dataset.id] = i;
@@ -1180,7 +1184,7 @@ async function iniciar() {
           ${p.ctAceitoEm ? enviosHtml(p.e4Envios, ['comp']) : ''}
           <div class="e4box" hidden></div></div>
         <div class="etapa${p.e4Em ? '' : ' bloq'}" data-passo="4"${oc(4)}><div class="etit">Passo 5 · TASK ${p.e4Em ? '<span class="pill ok">NO TASK</span>' : ''}</div>
-          <div class="acts">${p.e4Em ? `<span class="hint">O card desta proposta foi para o quadro do TASK, onde a equipe de implantação acompanha os checklists.</span>${fb.admin ? '<button type="button" data-a="irtask">Abrir o TASK</button>' : ''}` : '<span class="hint">O card entra sozinho no TASK quando o passo 4 for salvo.</span>'}</div></div>
+          <div class="acts">${p.e4Em ? `<span class="hint">O card desta proposta foi para o quadro do TASK, onde a equipe de implantação acompanha os checklists.</span>${fb.admin || fb.temTask ? '<button type="button" data-a="irtask">Abrir o TASK</button>' : ''}` : '<span class="hint">O card entra sozinho no TASK quando o passo 4 for salvo.</span>'}</div></div>
         </div>`;
     }).join('') : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Clique em "+ Nova proposta" para criar a primeira.'}</p>`;
   }
@@ -1508,10 +1512,12 @@ async function iniciar() {
   $('pList').addEventListener('click', async e => {
     const bt = e.target.closest('[data-a]'), a = bt && bt.dataset.a, card = e.target.closest('.pcard'); if (!a || !card) return;
     const p = props.find(x => x.id === card.dataset.id); if (!p) return;
+    // 26.12.05.003: proposta já no TASK: clicar na etapa TASK abre direto o card dela no quadro do TASK (quem tem acesso ao TASK)
+    if (a === 'passo' && +bt.dataset.i === 4 && p.e4Em && (fb.admin || fb.temTask)) return irTask(p);
     if (a === 'passo') return mostrarPasso(card, +bt.dataset.i);
     if (a === 'duvidas') return verDuvidas(p, card);
     if (a === 'duvresp') { abrirWa(p.waCli, `Olá ${bt.dataset.nome || p.contato || ''}! Sobre a sua dúvida na proposta nº ${p.numero}:\n`); return; }
-    if (a === 'irtask') return abrirAba('tabTask');
+    if (a === 'irtask') return irTask(p);
     if (a === 'excluirp') return excluirProposta(p, bt);
     if (a === 'e4') return abrirPreTask(p);
     if (a === 'e4ver') return etapa4(p, card, false);

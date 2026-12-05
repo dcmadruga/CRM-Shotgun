@@ -352,6 +352,8 @@ window.TK_resumo = t => { if (!t) return null; t = tasks.find(x => x.id === t.id
 // 1.13.10: starts marcados, para a Agenda (só cards em aberto, com data do start)
 window.TK_starts = () => tasks.filter(t => t.start && !parado(t)).map(t => ({ id: t.id, nome: t.apelido || t.razao || 'Cliente', cidade: [t.cidade, t.uf].filter(Boolean).join(' - '), data: t.start, modalidade: t.modalidade || '', owner: vendUid(t), base: !!baseLib(t) }));
 window.TK_abrirCard = id => { const t = tasks.find(x => x.id === id); const tab = $('tabTask') || document.getElementById('tabTask'); if (tab) tab.click(); if (!t) return; minhas = false; aba = 'todos'; if ($('tkBusca')) $('tkBusca').value = t.apelido || t.razao || ''; desenhar(); setTimeout(() => formMods(id, (topos().find(m => temStart(m)) || {}).id), 60); };
+// 26.12.05.003: abre o card do TASK a partir da proposta (o card usa o id da proposta, ou a guarda em propostaId / propostaVinc)
+window.TK_abrirProposta = pid => { const t = tasks.find(x => !x.removido && x.id === pid) || tasks.find(x => !x.removido && (x.propostaId === pid || x.propostaVinc === pid)); window.TK_abrirCard(t ? t.id : pid); };
 // 1.13.11: card "Em preparação" parado há 3 dias ou mais: lembra o vendedor no sino (no máximo a cada 3 dias). Quem é ADM ou TASK dispara
 const lembrando = new Set();
 function lembrarPreparacao() {
