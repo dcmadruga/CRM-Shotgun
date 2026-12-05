@@ -262,12 +262,37 @@ function vLista(el) {
   ligarFiltros(el, pinta); pinta();
 }
 
+/* 1.12.99: divisas dos Estados destacadas no mapa (malha do IBGE, qualidade mínima, ~100 KB, guardada no navegador) */
+const UF_IBGE = { 11: 'RO', 12: 'AC', 13: 'AM', 14: 'RR', 15: 'PA', 16: 'AP', 17: 'TO', 21: 'MA', 22: 'PI', 23: 'CE', 24: 'RN', 25: 'PB', 26: 'PE', 27: 'AL', 28: 'SE', 29: 'BA', 31: 'MG', 32: 'ES', 33: 'RJ', 35: 'SP', 41: 'PR', 42: 'SC', 43: 'RS', 50: 'MS', 51: 'MT', 52: 'GO', 53: 'DF' };
+let malhaUFs = null;
+async function carregarMalhaUFs() {
+  if (malhaUFs) return malhaUFs;
+  try { const c = localStorage.getItem('sgMalhaUFsV1'); if (c) return (malhaUFs = JSON.parse(c)); } catch (e) {}
+  const r = await fetch('https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo%2Bjson&intrarregiao=UF&qualidade=minima');
+  if (!r.ok) throw new Error('IBGE ' + r.status);
+  malhaUFs = await r.json(); try { localStorage.setItem('sgMalhaUFsV1', JSON.stringify(malhaUFs)); } catch (e) {}
+  return malhaUFs;
+}
+function desenharUFs(L, m) {
+  carregarMalhaUFs().then(g => {
+    if (m !== mapa) return; // o mapa foi trocado enquanto carregava
+    const cor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#FF5A1F';
+    if (!m.getPane('ufs')) { m.createPane('ufs'); m.getPane('ufs').style.zIndex = 350; m.getPane('ufs').style.pointerEvents = 'none'; }
+    L.geoJSON(g, {
+      pane: 'ufs', interactive: false,
+      style: f => { const s = UF_IBGE[f.properties && f.properties.codarea]; return s === uf ? { color: cor, weight: 3.5, opacity: 1, fill: false } : { color: '#2d2a32', weight: 2, opacity: .75, fill: false, dashArray: '' }; },
+      onEachFeature: (f, ly) => { const s = UF_IBGE[f.properties && f.properties.codarea]; if (s) ly.bindTooltip(s, { permanent: true, direction: 'center', className: 'rduf' + (s === uf ? ' atual' : '') }); }
+    }).addTo(m);
+  }).catch(e => console.warn('Divisas dos Estados indisponíveis:', e));
+}
+
 function vMapa(el) {
   el.innerHTML = filtrosHtml() + '<div id="rdMapa" class="rdmapa"></div><p class="hint">Ponto cheio: endereço exato (base da ANP ou documento). Ponto vazado: centro do município, localização aproximada.</p>';
   carregarLeaflet().then(L => {
     if (mapa) { mapa.remove(); mapa = null; }
     mapa = L.map('rdMapa', { scrollWheelZoom: false }).setView(...CENTRO_UF[uf]);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(mapa);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap · divisas IBGE' }).addTo(mapa);
+    desenharUFs(L, mapa);
     const pinta = () => {
       if (camada) camada.remove(); camada = L.layerGroup().addTo(mapa);
       const cor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#FF5A1F';
