@@ -210,17 +210,51 @@ function faseHtml(t) {
   const f = Array.isArray(t.preFaltas) ? t.preFaltas : [];
   return `<span class="tkfase prep" title="Faltam dados obrigatórios no Pré TASK">Em preparação</span>${f.length ? `<button type="button" class="tkfaltas" data-tk="dados" title="${esc('Falta: ' + f.join(', '))}"><b>Falta${f.length > 1 ? 'm' : ''} ${f.length} dado${f.length > 1 ? 's' : ''}:</b> ${esc(f.slice(0, 3).join(', '))}${f.length > 3 ? '…' : ''}<span>Completar</span></button>` : ''}`;
 }
+// 26.12.05: card resumido (prévia aprovada). Cabeçalho com miniatura do logo, status e datas numa linha, faixa fina de base liberada,
+// barra de setores (um traço por setor) e só os setores que pedem atenção agora (até 3). O resto fica em DADOS, Módulos e no menu.
+const ICO = {
+  mais: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg>',
+  abrir: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>',
+  copiar: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+};
+const fmtDC = iso => { const [, m, d] = String(iso || '').split('-'); return d ? `${d}/${m}` : ''; };
+function nomeCard(t) {
+  const c = t.central, fs = (c && c.filiais) || [];
+  if (c && c.tipo !== 'simples') { const f1 = fs.find(f => f.f100 || (c.f100 && c.f100 === f.cod)); return { nome: c.nome || t.apelido || t.razao || 'Sem nome', sub: ['Central', fs.length ? fs.length + (fs.length > 1 ? ' filiais' : ' filial') : '', f1 ? 'F100 = ' + f1.cod : ''].filter(Boolean).join(' · ') }; }
+  if (c) { const f = fs[0] || {}; return { nome: t.apelido || t.razao || 'Sem nome', sub: ['Posto simples', f.cod, fmtCnpj(f.cnpj || t.cnpj)].filter(Boolean).join(' · ') }; }
+  return { nome: t.apelido || t.razao || 'Sem nome', sub: [t.razao && t.razao !== t.apelido ? t.razao : '', [t.cidade, t.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · ') };
+}
+function menuCard(t) {
+  const p = propostaDe(t), fs = (t.central && t.central.filiais) || [], lk = linkBaseDe(t);
+  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
+  return `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações">${ICO.mais}</summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small>${itens}</div></details>`;
+}
+function baseFaixa(t) {
+  const b = baseLib(t); if (!b) return ''; const lk = linkBaseDe(t), url = lk ? comHttp(lk.url) : '', ok = url && /^https?:\/\//i.test(url);
+  return `<div class="tkc-base">${ICO.ok}<span><b>Base liberada</b> <small>${b.em ? esc(fmtDC(new Date(b.em).toISOString().slice(0, 10))) : ''}${b.por ? ' · ' + esc(primeiroNome(b.por)) : ''}</small></span>${lk ? `${ok ? `<a class="tkc-ib" href="${esc(url)}" target="_blank" rel="noopener" title="${esc('Abrir o link da base: ' + lk.url)}" aria-label="Abrir o link da base">${ICO.abrir}</a>` : ''}<button type="button" class="tkc-ib" data-tk="linkbase" title="Copiar link da base" aria-label="Copiar link da base">${ICO.copiar}</button>` : '<small class="tkc-sem">sem link</small>'}</div>`;
+}
+function setoresCard(t) {
+  const top = topos(); if (!top.length) return '';
+  const info = top.map(m => { const e = estadoMod(t, m), c = contaMod(t, filhosDe(m)), atr = atrasoSetor(t, m), pc = pendAbertas(t, filhosDe(m)).filter(x => x.com === 'Cliente').length; return { m, e, c, atr, pc, k: atr ? 'at' : e.k }; });
+  const cs = top.filter(m => contaFim(m) && !naDe(t, m.id) && contaMod(t, filhosDe(m)).tot), co = cs.filter(m => setorConcluido(t, m)).length, tot = contaMod(t, top.flatMap(filhosDe));
+  const peso = x => x.atr ? 0 : x.e.k === 'pe' ? 1 : x.e.k === 'an' ? 2 : x.e.k === 'li' ? 3 : 9;
+  const foco = info.filter(x => peso(x) < 9).sort((a, b) => peso(a) - peso(b)).slice(0, 3);
+  const det = x => { if (x.atr) return 'atrasado'; if (x.pc) return 'pendência com o cliente'; if (x.e.k === 'pe') return x.e.txt; if (x.e.k === 'li') return 'a iniciar'; const q = quemCuida(t, x.m); return q ? primeiroNome(q.nome) : ''; };
+  return `<div class="tkc-reg"><div class="tkc-regh"><b>${co} de ${cs.length} setores concluídos</b><span>${tot.f}/${tot.tot} processos</span></div>
+    <div class="tkc-seg" role="img" aria-label="${esc(info.filter(x => cs.includes(x.m)).map(x => x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt)).join(', '))}">${info.filter(x => cs.includes(x.m)).map(x => `<i class="s-${x.k}" title="${esc(x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt))}"></i>`).join('')}</div>
+    ${foco.length ? `<div class="tkc-foco">${foco.map(x => `<div class="f-${x.k}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn">${esc(x.m.titulo)}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em></div>`).join('')}</div>` : ''}</div>`;
+}
 function cartao(t) {
-  const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0;
-  return `<article class="tkcard" data-id="${esc(t.id)}">
-    <div class="tkpills">${st === 'fin' || st === 'sus' || pronto(t) ? `<span class="tkst ${st}">${STATUS[st]}</span>` : ''}${faseHtml(t)}${pronto(t) ? '' : `<span class="tkorig ${origemDe(t).cls}">${origemDe(t).txt}</span>`}${admin ? `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small><button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button></div></details>` : ''}</div>
-    ${t.dataBase || t.start ? `<div class="tkdatas">${t.dataBase ? `<span class="tkbaserow"><span class="tkstart tkbase">Data da base: ${esc(fmtD(t.dataBase))}</span>${baseLib(t) ? '' : (() => { const lk = linkBaseDe(t); return `<button type="button" class="tklink${lk ? '' : ' vazio'}" data-tk="linkbase"${lk ? '' : ' disabled'} title="${lk ? 'Copiar link para baixar a base' : 'Link da base ainda não informado e salvo (Módulos › Implantação)'}" aria-label="${lk ? 'Copiar link da base' : 'Link da base ainda não informado'}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>`; })()}</span>` : ''}${t.start ? `<span class="tkstart">Data do start: ${esc(fmtD(t.start))}</span>` : ''}${t.modalidade ? `<span class="tkstart tkmod">${esc(t.modalidade)}</span>` : ''}</div>` : ''}${baseLibHtml(t)}
-    ${t.logo ? `<div class="tklogobox"><img class="tklogo" src="${esc(t.logo)}" alt="Logo de ${esc(t.apelido || t.razao || '')}"></div>` : ''}
-    ${t.central ? '' : `<h3>${esc(t.apelido || t.razao || 'Sem nome')}</h3>
-    ${t.razao && t.razao !== t.apelido ? `<div class="tkraz">${esc(t.razao)}</div>` : ''}`}
-    ${t.central ? `<div class="tkcentral"><small>${t.central.tipo === 'simples' ? 'Posto simples' : 'Central'}</small>${t.central.tipo === 'simples' ? `<b>${esc(t.apelido || t.razao || '')}</b>` : t.central.nome ? `<b>${esc(t.central.nome)}</b>` : ''}${(() => { const fs = t.central.filiais || [], f1 = t.central.tipo === 'simples' ? null : fs.find(f => f.f100 || (t.central.f100 && t.central.f100 === f.cod)); return f1 ? `<div class="tkf100"><span class="tk100">F100</span> = ${esc(f1.cod)}</div>` : ''; })()}${(t.central.filiais || []).map(f => `<div class="tkfil">${esc([f.cod, f.tipo, f.cnpj].filter(Boolean).join(' - '))}</div>`).join('')}${(t.central.filiais || []).length ? `<button type="button" class="tkver" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : ''}</div>` : ''}
-    ${etapas(t)}
-    ${modsCard(t)}
+  const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0, nc = nomeCard(t), prep = !parado(t) && !pronto(t);
+  const meta = [t.dataBase ? `Base <b>${esc(fmtDC(t.dataBase))}</b>` : '', t.start ? `Start <b>${esc(fmtDC(t.start))}</b>` : '', t.modalidade ? esc(t.modalidade) : ''].filter(Boolean).join(' · ');
+  const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
+  return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
+    <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}</div>${menuCard(t)}</div>
+    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}">${prep ? 'Em preparação' : STATUS[st]}</span>${meta ? `<span class="tkc-meta">${meta}</span>` : ''}</div>
+    ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
+    ${baseFaixa(t)}
+    ${setoresCard(t)}
     ${pr.total ? `<div class="tkprogtxt">Checklists antigos: ${pr.feitos} de ${pr.total} itens (${pct}%)</div>` : ''}
     <div class="tkacts"><button type="button" data-tk="dados"${pronto(t) ? ' title="Pré TASK completo: todos os obrigatórios lançados"' : ''}>${pronto(t) ? 'DADOS' : 'Pré TASK'}</button><button type="button" class="primary" data-tk="mods">Módulos</button>${pr.total ? '<button type="button" data-tk="check">Checklists antigos</button>' : ''}</div>
   </article>`;
