@@ -1,20 +1,24 @@
 // Novidades do Shotgun: o que mudou em cada versão, em linguagem de usuário.
 // A janela "Novidades" abre sozinha uma vez quando o app atualiza (uma vez por versão, por usuário, em cada aparelho)
-// e pode ser revista a qualquer momento tocando em "Versão A.M.R" no cabeçalho.
+// e pode ser revista a qualquer momento tocando em "Versão ..." no cabeçalho.
 //
-// NUMERAÇÃO (desde nov/2026): A.M.R, por exemplo 1.11.302
-//   A = ano do app (1 = 2026, 2 = 2027, ...), M = mês (1 a 12), R = número da release dentro do mês.
-//   R continua subindo dentro do mês e volta a 1 na primeira release de um mês novo (ex.: 1.11.310 → 1.12.1).
-//   As entradas antigas (até 301) ficam com número simples: o app sabe que elas vêm antes de qualquer A.M.R.
+// NUMERAÇÃO (desde 05/12/2026): AA.MM.DD.NNN, por exemplo 26.12.05.001
+//   AA = ano com 2 dígitos, MM = mês, DD = dia (data de Cuiabá), NNN = número da publicação naquele dia (001, 002, ...).
+//   Num dia novo, NNN volta a 001. Ex.: 26.12.05.001, 26.12.05.002, 26.12.06.001.
+//   Entradas antigas ficam como estão: A.M.R (1.13.11, nov e dez/2026) e número simples (até 301). O app sabe que vêm antes.
 //
-// COMO ACRESCENTAR UMA VERSÃO (em todo PR que sobe a versão do sw.js):
-//   1. Suba a versão em sw.js (const VERSAO = 'shotgun-A.M.R'). Não mexa no "shotgun-v302" do comentário da 1ª linha.
+// COMO ACRESCENTAR UMA VERSÃO (em todo PR que publica algo):
+//   1. Rode na raiz do repositório: node scripts/versao.mjs --aplicar
+//      Ele lê a versão atual do sw.js, calcula a próxima (mesmo dia: NNN + 1; dia novo: 001), grava no sw.js
+//      e mostra a linha para colar aqui. Não mexa no "shotgun-v302" do comentário da 1ª linha do sw.js.
 //   2. Coloque uma entrada NO TOPO da lista abaixo com a mesma versão, entre aspas:
-//        { v: 'A.M.R', data: 'AAAA-MM-DD', titulo: 'Frase curta', itens: ['O que a pessoa vê de diferente.', '...'] },
+//        { v: 'AA.MM.DD.NNN', data: 'AAAA-MM-DD', titulo: 'Frase curta', itens: ['O que a pessoa vê de diferente.', '...'] },
 //      Escreva para quem usa o app: o que mudou na tela e onde encontrar. Sem nomes de código ou de arquivo.
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
-//   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
+//   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
+//      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '26.12.05.001', data: '2026-12-05', titulo: 'Versão com a data da publicação', itens: ['A versão do app passa a mostrar a data em que foi publicada: ano, mês, dia e o número da publicação no dia. Exemplo: 26.12.05.001 é a primeira publicação de 5 de dezembro de 2026.', 'As versões anteriores continuam nas Novidades com a numeração antiga (até 1.13.11).'] },
   { v: '1.13.11', data: '2026-12-05', titulo: 'TASK: card mais enxuto, o que falta no Pré TASK e Painel da implantação', itens: ['Depois do Pré TASK completo, as etapas da venda (proposta, pré-contrato e contrato) viram uma linha só, "Venda concluída", e o card destaca a implantação. A origem e o Remover foram para o menu de três pontos.', 'Card em preparação mostra o que falta no Pré TASK (gravado no último Salvar parcial), com o atalho Completar.', 'Se o card ficar em preparação por 3 dias ou mais, o vendedor recebe um lembrete no sino.', 'Novo botão Painel no TASK: quantos clientes há em cada situação, quantos têm setor atrasado, o tempo médio de implantação e, por setor, quantos estão em andamento, a iniciar, atrasados e o tempo médio. Mostra também qual setor mais segura os clientes agora. Toque num número para abrir a lista.'] },
   { v: '1.13.10', data: '2026-12-05', titulo: 'TASK: atrasos à vista, data do start num lugar só e quem cuida de cada setor', itens: ['O setor que passou do prazo fica em vermelho na régua do card, com o aviso "Atrasado" e os setores. Nova aba Atrasados no quadro do TASK.', 'Ao lado de cada setor aparece quem mexeu por último nele, para você saber com quem falar.', 'Pré Start e Start têm o campo Data do start no topo do módulo. É a mesma data do card, do Pré TASK e dos Dados gerais. "Agendar o start" só finaliza com a data salva, o vendedor é avisado no sino e há um botão para avisar o cliente no WhatsApp.', 'Os starts marcados aparecem na Agenda do vendedor (o ADM vê todos). Toque para abrir o card no TASK.'] },
   { v: '1.13.9', data: '2026-12-05', titulo: 'TASK: base liberada em destaque no card', itens: ['Quando a Implantação finaliza "Liberar a base", o card do TASK mostra o selo verde "Base liberada", com a data e quem liberou.', 'O link da base aparece logo abaixo, para abrir com um toque, com o botão de copiar ao lado.', 'Pré Start, Start e Pós Start só são liberados quando a base é liberada (ou pelo ADM, em "Liberar agora"). Antes, se alguém já tivesse iniciado um processo neles, o módulo ficava liberado mesmo sem a base.'] },
@@ -703,8 +707,10 @@ window.SHOTGUN_NOVIDADES = [
 
 (function () {
   const LISTA = window.SHOTGUN_NOVIDADES || [];
-  // Ordem das versões: '1.11.302' (A.M.R) vale A*1e8 + M*1e6 + R; número antigo (301) vale ele mesmo, sempre menor
-  const chaveV = v => { const m = String(v ?? '').match(/^(\d+)\.(\d+)\.(\d+)$/); return m ? m[1] * 1e8 + m[2] * 1e6 + +m[3] : (+v || 0); };
+  // Ordem das versões: '26.12.05.001' (AA.MM.DD.NNN) vale 1e12 + AAMMDD*1000 + NNN, sempre maior que as antigas;
+  // '1.13.11' (A.M.R) vale A*1e8 + M*1e6 + R; número antigo (301) vale ele mesmo, sempre menor
+  const chaveV = v => { const s = String(v ?? ''); let m = s.match(/^(\d{2})\.(\d{2})\.(\d{2})\.(\d{3})$/); if (m) return 1e12 + (m[1] + m[2] + m[3]) * 1e3 + +m[4];
+    m = s.match(/^(\d+)\.(\d+)\.(\d+)$/); return m ? m[1] * 1e8 + m[2] * 1e6 + +m[3] : (+v || 0); };
   const ULTIMA = LISTA.reduce((m, n) => chaveV(n.v) > chaveV(m) ? n.v : m, 0);
   const MAX_AUTO = 5;                 // na abertura automática, no máximo as 5 versões mais recentes que a pessoa ainda não viu
   const CHAVE = 'shotgun-novidades-vista';
