@@ -247,13 +247,19 @@ function setoresCard(t) {
   // ordem: concluídos, depois pela fração feita (maior primeiro), depois andamento > pendente > liberado > aguardando; não se aplica por último
   const grau = x => x.k === 'na' ? -2 : x.k === 'co' ? 2 : x.c.tot ? x.c.f / x.c.tot : 0;
   const ord = { co: 0, at: 1, an: 2, pe: 3, li: 4, ag: 5, na: 6 };
-  const lista = info.slice().sort((a, b) => grau(b) - grau(a) || (ord[a.k] ?? 9) - (ord[b.k] ?? 9));
+  const resto = info.slice().sort((a, b) => grau(b) - grau(a) || (ord[a.k] ?? 9) - (ord[b.k] ?? 9));
+  // 26.12.05 (pedido do Diego): Implantação, Pré Start e Start sempre primeiro, nessa ordem, e visíveis com a cortina fechada
+  const FIXOS = [['impl', /^implanta/i], ['prestart', /^pr[ée]\s*-?\s*start$/i], ['start', /^start$/i]];
+  const fixos = FIXOS.map(([id, re]) => resto.find(x => x.m.id === id) || resto.find(x => re.test(String(x.m.titulo || '').trim()))).filter(Boolean);
+  const lista = fixos.concat(resto.filter(x => !fixos.includes(x)));
   const det = x => { if (x.atr) return 'atrasado'; if (x.k === 'co') return 'concluído'; if (x.pc) return 'pend. cliente'; if (x.e.k === 'pe') return x.e.txt.toLowerCase(); if (x.e.k === 'li') return 'a iniciar'; if (x.e.k === 'ag' || x.e.k === 'na') return x.e.txt.toLowerCase(); const q = quemCuida(t, x.m); return q ? primeiroNome(q.nome) : ''; };
   const rot = x => x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt);
   const barra = lista.filter(x => cs.includes(x.m));
-  return `<details class="tkc-reg" data-cort="${esc(t.id)}"${cortAberta.has(t.id) ? ' open' : ''}><summary><div class="tkc-regh"><b>${co} de ${cs.length} setores concluídos</b><span>${tot.f}/${tot.tot} processos<svg class="tkc-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
-    <div class="tkc-seg" role="img" aria-label="${esc(barra.map(rot).join(', '))}">${barra.map(x => `<i class="s-${x.k}" title="${esc(rot(x))}"></i>`).join('')}</div></summary>
-    <div class="tkc-foco">${lista.map(x => `<div class="f-${x.k}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn" title="${esc(x.m.titulo + (det(x) ? ' · ' + det(x) : ''))}">${esc(nomeCurto(x.m.titulo))}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em></div>`).join('')}</div></details>`;
+  const linha = x => `<div class="f-${x.k}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn" title="${esc(x.m.titulo + (det(x) ? ' · ' + det(x) : ''))}">${esc(nomeCurto(x.m.titulo))}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em></div>`;
+  return `<details class="tkc-reg" data-cort="${esc(t.id)}"${cortAberta.has(t.id) ? ' open' : ''}><summary><div class="tkc-regh"><b>${co} de ${cs.length} setores concluídos</b><span>${tot.f}/${tot.tot} proc.<svg class="tkc-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+    <div class="tkc-seg" role="img" aria-label="${esc(barra.map(rot).join(', '))}">${barra.map(x => `<i class="s-${x.k}" title="${esc(rot(x))}"></i>`).join('')}</div>
+    ${fixos.length ? `<div class="tkc-foco tkc-fixos">${fixos.map(linha).join('')}</div>` : ''}</summary>
+    <div class="tkc-foco tkc-resto">${lista.filter(x => !fixos.includes(x)).map(linha).join('')}</div></details>`;
 }
 function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0, nc = nomeCard(t), prep = !parado(t) && !pronto(t);
