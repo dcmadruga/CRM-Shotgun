@@ -68,6 +68,15 @@
       mods.secoes.forEach(m => (m.campos || []).forEach(x => { if (ok(x)) { x.tipo = 'opcoes'; x.opcoes = ADQ.join(', '); x.outros = true; delete x.ph; } }));
       mods.adquirentesV11232 = true;
     }
+    // 1.13.8: a regra fixa da 1.12.58 (Pré Start, Start e Pós Start só liberam depois de "Liberar a base" na Implantação)
+    // vira a regra configurada desses módulos. Uma vez só (marca startRegraV1138): se o ADM mudar e publicar, fica como ele deixou
+    if (!mods.startRegraV1138) {
+      const nz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const impl = mods.secoes.find(m => !m.pai && /implant/i.test(nz(m.titulo)));
+      const pb = impl && (impl.processos || []).find(x => /liber/i.test(x.t || '') && /\bbase\b/i.test(x.t || ''));
+      if (pb) mods.secoes.forEach(m => { if (!m.pai && m !== impl && /start/i.test(nz(m.titulo))) m.libera = { tipo: 'proc', mid: impl.id, pid: pb.id }; });
+      mods.startRegraV1138 = true;
+    }
     if (!mods.temPosvenda) { if (!mods.secoes.some(m => m.id === 'posvenda')) mods.secoes.push(JSON.parse(JSON.stringify(POSVENDA))); mods.temPosvenda = true; }
     return mods;
   };
@@ -105,5 +114,5 @@
   window.PEND_COM = ['Cliente', 'Equipe interna', 'Outro setor', 'Banco', 'Adquirente', 'Bandeira', 'Fornecedor', 'Outro'];
   // "Não executado" (ne, com motivo obrigatório) substituiu "Em andamento" (an) na 1.12.10. Andamento antigo gravado como an aparece como Iniciado.
   // "Finalizado com ressalvas" (fr, 1.12.12) é só na tela: grava st 'fi' com o texto em ress, então conta como finalizado em tudo.
-  window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não executado', pa: 'Parado', fi: 'Finalizado', fr: 'Finalizado com ressalvas' };
+  window.PROC_STATUS = { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não se aplica', pa: 'Parado', fi: 'Finalizado', fr: 'Finalizado com ressalvas' };
 })();
