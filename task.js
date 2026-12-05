@@ -3,7 +3,7 @@
 let F, db, perfil, admin = false, podeCriar = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
 // Módulos do TASK (Implantação, TEF/PIX…): configurados em Parâmetros Módulos TASK
 let MODS = window.MODULOS_PADRAO ? JSON.parse(JSON.stringify(window.MODULOS_PADRAO)) : { secoes: [] };
-let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, setorVer = null, modsOk = false;
+let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, painelOn = false, setorVer = null, modsOk = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dig = v => String(v || '').replace(/\D/g, '');
@@ -53,13 +53,13 @@ function ouvirTasks() {
     tasks = todos.filter(t => !t.removido);
     if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); // andamento lançado no módulo PIX da v271 volta para o TEF / PIX
     if (tasksErro) { tasksErro = false; msg(''); }
-    tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus(); window.dispatchEvent(new Event('tk-tasks'));
+    tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus(); lembrarPreparacao(); window.dispatchEvent(new Event('tk-tasks'));
   }, e => { tasksErro = true; msg('Não foi possível carregar os cadastros (' + (e.code || 'erro') + '). Tentando de novo em 1 minuto…'); console.warn('TASK: cards', e); unsubT = null; if (perfil) religT = setTimeout(() => { if (perfil && !unsubT) ouvirTasks(); }, 60000); });
 }
 function ouvirAprovadas() {
   if (unsubP) unsubP(); clearTimeout(religP);
   unsubP = F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')), qs => {
-    aprovadas = qs.docs.map(d => ({ id: d.id, ...d.data() })); sincronizar(); desenhar();
+    aprovadas = qs.docs.map(d => ({ id: d.id, ...d.data() })); sincronizar(); desenhar(); lembrarPreparacao();
   }, e => { console.warn('TASK: propostas aprovadas', e); unsubP = null; if (perfil) religP = setTimeout(() => { if (perfil && !unsubP) ouvirAprovadas(); }, 60000); });
 }
 function iniciar() {
@@ -124,11 +124,42 @@ function minhasTarefas() {
       return html || '<p class="hint">Nenhum processo pendente para este setor.</p>';
     })()}</div>`;
 }
+/* 1.13.11: Painel da implantação. Tudo calculado na tela a partir dos cards (respeita os Estados de atuação), sem gravar nada.
+   Tempo do setor: do primeiro processo mexido até o último Finalizado/Não se aplica, nos setores concluídos.
+   Tempo do TASK: da criação do card até a finalização, nos finalizados dos últimos 90 dias. */
+const msTs = v => v && v.seconds ? v.seconds * 1000 : typeof v === 'number' ? v : 0;
+function tempoSetor(t, top) {
+  if (!setorConcluido(t, top)) return null; let ini = Infinity, fim = 0;
+  filhosDe(top).forEach(m => (m.processos || []).forEach(p => { const s = procDe(t, m.id, p.id); if (!s || !s.st || s.st === 'ni') return; ini = Math.min(ini, s.desde || s.em || Infinity); if (['fi', 'ne'].includes(s.st)) fim = Math.max(fim, s.em || 0); }));
+  return ini < Infinity && fim >= ini ? (fim - ini) / 864e5 : null;
+}
+const mediaDias = L => L.length ? L.reduce((a, b) => a + b, 0) / L.length : null;
+const txtDias = d => d == null ? '—' : d < 1 ? 'menos de 1 dia' : Math.round(d) + (Math.round(d) === 1 ? ' dia' : ' dias');
+function painelHtml() {
+  const L = vistos(), agora = Date.now(), abertos = L.filter(t => !parado(t));
+  const k = { prep: abertos.filter(t => !pronto(t)).length, fut: abertos.filter(t => pronto(t) && statusDe(t) === 'fut').length, and: abertos.filter(t => statusDe(t) === 'and').length, atr: L.filter(t => setoresAtrasados(t).length).length, sus: L.filter(t => statusDe(t) === 'sus').length, fin30: L.filter(t => statusDe(t) === 'fin' && agora - msTs(t.finalizadoEm) < 30 * 864e5).length };
+  const durs = L.filter(t => statusDe(t) === 'fin' && msTs(t.finalizadoEm) && msTs(t.criado) && agora - msTs(t.finalizadoEm) < 90 * 864e5).map(t => (msTs(t.finalizadoEm) - msTs(t.criado)) / 864e5);
+  const linhas = topos().map(m => {
+    const ems = abertos.filter(t => pronto(t)), est = ems.map(t => estadoMod(t, m).k);
+    return { m, and: est.filter(x => x === 'an' || x === 'pe').length, li: est.filter(x => x === 'li').length, ag: est.filter(x => x === 'ag').length, atr: ems.filter(t => atrasoSetor(t, m)).length, med: mediaDias(L.map(t => tempoSetor(t, m)).filter(x => x != null)) };
+  });
+  const segura = linhas.filter(x => x.and + x.li + x.atr).sort((a, b) => (b.atr * 3 + b.and * 2 + b.li) - (a.atr * 3 + a.and * 2 + a.li))[0];
+  const tile = (n, rot, cls, abaK) => `<button type="button" class="pnkpi${cls ? ' ' + cls : ''}"${abaK ? ` data-pnaba="${abaK}"` : ''}><b>${n}</b><span>${rot}</span></button>`;
+  return `<div class="pnwrap">
+    <div class="pnkpis">${tile(k.prep, 'Em preparação', 'prep', 'prep')}${tile(k.fut, 'Aguardando início', '', 'fut')}${tile(k.and, 'Em andamento', 'and', 'and')}${tile(k.atr, 'Com setor atrasado', 'atr', 'atr')}${tile(k.sus, 'Suspensos', '', 'sus')}${tile(k.fin30, 'Finalizados em 30 dias', 'fin', 'fin')}</div>
+    <p class="pnfrase">${segura ? `Quem mais segura os clientes agora: <b>${esc(segura.m.titulo)}</b> (${segura.and + segura.li} em aberto${segura.atr ? `, ${segura.atr} atrasado${segura.atr > 1 ? 's' : ''}` : ''}).` : 'Nenhum setor com clientes em aberto.'} Tempo médio de implantação (finalizados em 90 dias): <b>${esc(txtDias(mediaDias(durs)))}</b>${durs.length ? ` em ${durs.length} cliente${durs.length > 1 ? 's' : ''}` : ''}.</p>
+    <div class="pntab"><table><thead><tr><th>Setor</th><th>Em andamento</th><th>A iniciar</th><th>Atrasados</th><th>Aguardando liberação</th><th>Tempo médio</th></tr></thead><tbody>
+      ${linhas.map(x => `<tr${segura && x.m === segura.m ? ' class="pnseg"' : ''}><td>${esc(x.m.titulo)}</td><td>${x.and}</td><td>${x.li}</td><td${x.atr ? ' class="pnatr"' : ''}>${x.atr}</td><td>${x.ag}</td><td>${esc(txtDias(x.med))}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="hint">Conta os cards que você vê no TASK. Tempo médio do setor: do primeiro processo iniciado ao último finalizado, nos clientes em que ele concluiu.</p></div>`;
+}
 function desenhar() {
   if (!$('tkGrid')) return;
-  $('tkMinhas').setAttribute('aria-pressed', String(minhas)); $('tkAbas').hidden = minhas; document.querySelector('.tkfiltros').hidden = minhas;
+  const so = minhas || painelOn;
+  $('tkMinhas').setAttribute('aria-pressed', String(minhas)); if ($('tkPainel')) $('tkPainel').setAttribute('aria-pressed', String(painelOn)); $('tkAbas').hidden = so; document.querySelector('.tkfiltros').hidden = so;
   avisoUfs();
   if (minhas) { $('tkGrid').innerHTML = minhasTarefas(); return; }
+  if (painelOn) { $('tkGrid').innerHTML = painelHtml(); return; }
   const rcV = $('tkRespCad').value, rsV = $('tkRespStart').value, base = vistos().length;
   $('tkRespCad').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rcV);
   $('tkRespStart').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rsV);
@@ -151,6 +182,8 @@ function propostaDe(t) {
 }
 function etapas(t) {
   const p = propostaDe(t);
+  // 1.13.11: depois do Pré TASK completo, as etapas da venda viram uma linha só (o card destaca a implantação)
+  if (p && pronto(t) && p.ctAceitoEm) { const dd = p.ctAceitoEm.toDate ? p.ctAceitoEm.toDate().toLocaleDateString('pt-BR') : ''; return `<div class="tkvenda"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg><span>Venda concluída${dd ? ` <small>contrato aceito em ${esc(dd)}</small>` : ''}</span><button type="button" class="tkver" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button></div>`; }
   if (direto(t) && !p) return `<div class="tketapas"><span class="tke none">Cadastro direto no TASK: proposta e contrato não se aplicam</span></div>`;
   if (!p) return `<div class="tketapas"><span class="tke none">${t.propostaId ? 'Proposta ainda não aprovada' : 'Sem proposta vinculada'}</span></div>`;
   const e = (n, nome, ok, quando, pend) => `<span class="tke ${ok ? 'ok' : pend ? 'pend' : 'none'}" title="${esc(nome + (quando ? ' em ' + quando : ''))}"><b>${ok ? '✓' : n}</b>${esc(nome)}${ok && quando ? `<small>${esc(quando)}</small>` : pend ? `<small>${esc(pend)}</small>` : ''}</span>`;
@@ -172,12 +205,15 @@ function origemDe(t) {
 }
 function faseHtml(t) {
   if (parado(t)) return '';
-  return pronto(t) ? '<span class="tkfase ok" title="Pré TASK completo: as equipes já podem trabalhar">Pronto para as equipes</span>' : '<span class="tkfase prep" title="Faltam dados obrigatórios no Pré TASK">Em preparação</span>';
+  if (pronto(t)) return '<span class="tkfase ok" title="Pré TASK completo: as equipes já podem trabalhar">Pronto para as equipes</span>';
+  // 1.13.11: o que falta no Pré TASK (gravado no último Salvar parcial), com atalho para completar
+  const f = Array.isArray(t.preFaltas) ? t.preFaltas : [];
+  return `<span class="tkfase prep" title="Faltam dados obrigatórios no Pré TASK">Em preparação</span>${f.length ? `<button type="button" class="tkfaltas" data-tk="dados" title="${esc('Falta: ' + f.join(', '))}"><b>Falta${f.length > 1 ? 'm' : ''} ${f.length} dado${f.length > 1 ? 's' : ''}:</b> ${esc(f.slice(0, 3).join(', '))}${f.length > 3 ? '…' : ''}<span>Completar</span></button>` : ''}`;
 }
 function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0;
   return `<article class="tkcard" data-id="${esc(t.id)}">
-    <div class="tkpills">${st === 'fin' || st === 'sus' || pronto(t) ? `<span class="tkst ${st}">${STATUS[st]}</span>` : ''}${faseHtml(t)}<span class="tkorig ${origemDe(t).cls}">${origemDe(t).txt}</span>${admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover</button>' : ''}</div>
+    <div class="tkpills">${st === 'fin' || st === 'sus' || pronto(t) ? `<span class="tkst ${st}">${STATUS[st]}</span>` : ''}${faseHtml(t)}${pronto(t) ? '' : `<span class="tkorig ${origemDe(t).cls}">${origemDe(t).txt}</span>`}${admin ? `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small><button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button></div></details>` : ''}</div>
     ${t.dataBase || t.start ? `<div class="tkdatas">${t.dataBase ? `<span class="tkbaserow"><span class="tkstart tkbase">Data da base: ${esc(fmtD(t.dataBase))}</span>${baseLib(t) ? '' : (() => { const lk = linkBaseDe(t); return `<button type="button" class="tklink${lk ? '' : ' vazio'}" data-tk="linkbase"${lk ? '' : ' disabled'} title="${lk ? 'Copiar link para baixar a base' : 'Link da base ainda não informado e salvo (Módulos › Implantação)'}" aria-label="${lk ? 'Copiar link da base' : 'Link da base ainda não informado'}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>`; })()}</span>` : ''}${t.start ? `<span class="tkstart">Data do start: ${esc(fmtD(t.start))}</span>` : ''}${t.modalidade ? `<span class="tkstart tkmod">${esc(t.modalidade)}</span>` : ''}</div>` : ''}${baseLibHtml(t)}
     ${t.logo ? `<div class="tklogobox"><img class="tklogo" src="${esc(t.logo)}" alt="Logo de ${esc(t.apelido || t.razao || '')}"></div>` : ''}
     ${t.central ? '' : `<h3>${esc(t.apelido || t.razao || 'Sem nome')}</h3>
@@ -275,6 +311,19 @@ window.TK_resumo = t => { if (!t) return null; t = tasks.find(x => x.id === t.id
 // 1.13.10: starts marcados, para a Agenda (só cards em aberto, com data do start)
 window.TK_starts = () => tasks.filter(t => t.start && !parado(t)).map(t => ({ id: t.id, nome: t.apelido || t.razao || 'Cliente', cidade: [t.cidade, t.uf].filter(Boolean).join(' - '), data: t.start, modalidade: t.modalidade || '', owner: vendUid(t), base: !!baseLib(t) }));
 window.TK_abrirCard = id => { const t = tasks.find(x => x.id === id); const tab = $('tabTask') || document.getElementById('tabTask'); if (tab) tab.click(); if (!t) return; minhas = false; aba = 'todos'; if ($('tkBusca')) $('tkBusca').value = t.apelido || t.razao || ''; desenhar(); setTimeout(() => formMods(id, (topos().find(m => temStart(m)) || {}).id), 60); };
+// 1.13.11: card "Em preparação" parado há 3 dias ou mais: lembra o vendedor no sino (no máximo a cada 3 dias). Quem é ADM ou TASK dispara
+const lembrando = new Set();
+function lembrarPreparacao() {
+  if (!tasksOk || !podeCriar || !aprovadas) return; const agora = Date.now(), D3 = 3 * 864e5;
+  tasks.forEach(t => {
+    if (pronto(t) || parado(t) || lembrando.has(t.id)) return;
+    const u = vendUid(t); if (!u || !perfil || u === perfil.uid) return;
+    const mexeu = Math.max(t.preFaltasEm || 0, (t.alteradoEm && t.alteradoEm.seconds ? t.alteradoEm.seconds * 1000 : 0), (t.criado && t.criado.seconds ? t.criado.seconds * 1000 : 0));
+    if (!mexeu || agora - mexeu < D3 || agora - (t.preLembrete || 0) < D3) return;
+    lembrando.add(t.id); const f = Array.isArray(t.preFaltas) ? t.preFaltas : [];
+    F.updateDoc(F.doc(db, 'tasks', t.id), { preLembrete: agora }).then(() => avisarVendedor(t, 'Pré TASK parado', `O card está em preparação há ${Math.floor((agora - mexeu) / 864e5)} dias.${f.length ? ' Falta: ' + f.slice(0, 5).join(', ') + '.' : ''} Complete o Pré TASK para as equipes começarem.`)).catch(e => console.warn('lembrete Pré TASK', e));
+  });
+}
 // Vendedor do cliente (dono da proposta), para o sino
 const vendUid = t => { const p = propostaDe(t); return (p && p.owner) || ''; };
 function avisarVendedor(t, titulo, texto) {
@@ -1144,7 +1193,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 function ligar() {
   if (ligado || !$('tkGrid')) return; ligado = true;
   $('tkBusca').addEventListener('input', desenhar);
-  $('tkMinhas').addEventListener('click', () => { minhas = !minhas; desenhar(); });
+  $('tkMinhas').addEventListener('click', () => { minhas = !minhas; if (minhas) painelOn = false; desenhar(); });
+  $('tkGrid').addEventListener('click', e => { const b = e.target.closest('[data-pnaba]'); if (!b) return; painelOn = false; aba = b.dataset.pnaba; desenhar(); });
+  if ($('tkPainel')) $('tkPainel').addEventListener('click', () => { painelOn = !painelOn; if (painelOn) minhas = false; desenhar(); });
   $('tkGrid').addEventListener('change', e => { if (e.target.id === 'tkSetor') { setorVer = e.target.value; desenhar(); } });
   $('tkGrid').addEventListener('click', e => { const it = e.target.closest('[data-mtid]'); if (it) formMods(it.dataset.mtid, it.dataset.mtmod); });
   $('tkRespCad').addEventListener('change', desenhar);

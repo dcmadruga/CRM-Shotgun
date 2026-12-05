@@ -1993,6 +1993,7 @@
         .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })));
       const libAntes = liberadas(), valOk = proxValOk(secsComFalta(vres));
       const doc = { pre, parcial: !!parcial, valores, campos: { ...cab, ...campos }, secoes, valOk: [...valOk], em: F.serverTimestamp(), por, porUid: perfil.uid, porEmail: perfil.email || '' };
+      C.preFaltas = parcial ? [...new Set(faltas.map(x => String(x[1])))].slice(0, 12) : []; // 1.13.11: o card mostra o que falta
       if (C.direto) { await salvarDireto(doc, pre, e2Lido, parcial, por); if (parcial && faltas.length) avisarFaltas(); return; }
       await F.setDoc(F.doc(db, 'propostas', pid, 'etapa4', 'dados'), doc);
       // Pré-Contrato alterado: corrige o original e registra quem alterou
@@ -2014,7 +2015,7 @@
       if (!parcial && (C.task || C.podeTask)) {
         try {
           const tid = (C.task && C.task.id) || pid;
-          const up = { preOk: true, dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
+          const up = { preOk: true, preFaltas: [], dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
           const ref = F.doc(db, 'tasks', tid), ex = await F.getDoc(ref);
           if (ex.exists() && !ex.data().removido) { await F.updateDoc(ref, up); taskOk = true; if (ex.data().preOk !== true && window.TK_aoPronto) window.TK_aoPronto(tid, ex.data().apelido || C.p.cliente || ''); }
           // Card ainda não existe (primeiro salvar final): cria agora, sem depender de alguém estar com o quadro do TASK aberto
@@ -2023,7 +2024,7 @@
       }
       // Salvar parcial depois de um salvar final: o card volta a mostrar "Pré TASK" (só esse campo muda)
       if (parcial && (C.task || C.podeTask)) {
-        try { const ref = F.doc(db, 'tasks', (C.task && C.task.id) || pid), ex = await F.getDoc(ref); if (ex.exists() && !ex.data().removido && ex.data().preOk !== false) await F.updateDoc(ref, { preOk: false }); } catch (e) { console.warn('Pré TASK: card do TASK', e); }
+        try { const ref = F.doc(db, 'tasks', (C.task && C.task.id) || pid), ex = await F.getDoc(ref); if (ex.exists() && !ex.data().removido) await F.updateDoc(ref, { preOk: false, preFaltas: C.preFaltas || [], preFaltasEm: Date.now() }); } catch (e) { console.warn('Pré TASK: card do TASK', e); }
       }
       C.e4 = { ...doc, em: { toDate: () => new Date() } }; C.valOk = valOk;
       const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : '.');
@@ -2047,7 +2048,7 @@
     const vinc = (document.getElementById('ptVinc') || {}).value; if (vinc !== undefined) C.propostaVinc = vinc || '';
     const pv = (C.propostasLivres || []).find(x => x.id === C.propostaVinc);
     const card = {
-      origem: 'direto', pre4: { ...doc, v2 }, preOk: !parcial, preSync: Date.now(),
+      origem: 'direto', pre4: { ...doc, v2 }, preOk: !parcial, preFaltas: parcial ? (C.preFaltas || []) : [], preFaltasEm: Date.now(), preSync: Date.now(),
       apelido: pre.nome || C.p.cliente || f1.razao || '', razao: f1.razao || v2.razao || '', cnpj: dig(f1.cnpj || ''), cidade: f1.cidade || v2.cidade || '', uf: String(f1.uf || v2.uf || '').toUpperCase(),
       contato: v2.respNome || (C.task && C.task.contato) || '', email: v2.respEmail || v2.finEmail || (C.task && C.task.email) || '', fone: v2.respFone || (C.task && C.task.fone) || '',
       dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre),
