@@ -1148,8 +1148,11 @@
   const startDaBase = b => { const m = String(b || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return ''; const d = new Date(+m[1], +m[2] - 1, +m[3] + DIAS_START); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   function painelStatus() {
     const P = C.pre, p = C.p, email = (C.dono && C.dono.email) || p.vendedorEmail || '';
-    return painel('status', 'Status e datas', 'o status é o mesmo do card no quadro do TASK', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
-      <div class="full ptlin1"><div class="ptf"><span>Status</span>${seg('status', [['fut', 'FUTURO'], ['and', 'EM ANDAMENTO'], ['fin', 'FINALIZADO']], P.status, 'st')}</div>
+    // 1.13.6: status do TASK é automático (puxado pelos setores); aqui só aparece
+    const ST = { fut: 'Aguardando início', and: 'Em andamento', fin: 'Finalizado' }, tid = (C.task && C.task.id) || C.tid || C.pid;
+    const stTxt = (tid && window.TK_statusTxt && window.TK_statusTxt(tid)) || (C.task && C.task.preOk ? ST[C.task.status] || ST.fut : 'Em preparação');
+    return painel('status', 'Status e datas', 'o status do TASK muda sozinho conforme os setores trabalham', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
+      <div class="full ptlin1"><div class="ptf"><span>Status do TASK</span><div class="ptro">${esc(stTxt)}<small>automático: muda sozinho conforme os setores trabalham</small></div></div>
         <div class="ptf"><span>Modalidade <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
       <div class="full ptlin"><label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}"></label>
         <label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}" title="A partir de ${DIAS_START} dias corridos depois da Data da Base"><small class="ptauto">A partir de ${DIAS_START} dias corridos depois da Data da Base</small></label></div>
@@ -1979,12 +1982,12 @@
       const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && f.cod === P.f100 }));
       const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
       // Campos legíveis do cabeçalho (o TASK e a mensagem usam este texto)
-      const cab = { 'Status': STATUS[pre.status], 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
+      const cab = { 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
       cab[central ? 'Nome da Central' : 'Nome do Posto'] = pre.nome; if (central) { cab['Quantidade de Filiais'] = String(filiais.length); cab['F100'] = pre.f100; }
       cab[central ? 'Filiais' : 'Unidade'] = filiais.map(f => [f.cod, f.tipo, f.cnpj, f.razao, [f.cidade, f.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' - ') + (f.f100 ? ' (F100)' : '')).join('\n');
       Object.keys(cab).forEach(k => { if (!cab[k]) delete cab[k]; });
       valores.base__fil = filiais;
-      const secoes = [{ titulo: 'Status', labels: ['Status', 'Data da Base', 'Data do Start', 'Modalidade'] }, { titulo: 'Base', labels: ['Tipo de Base', 'Inclusão', 'Central que recebe a filial', 'Cliente Potencial + de 5 Unidades'] }]
+      const secoes = [{ titulo: 'Status', labels: ['Data da Base', 'Data do Start', 'Modalidade'] }, { titulo: 'Base', labels: ['Tipo de Base', 'Inclusão', 'Central que recebe a filial', 'Cliente Potencial + de 5 Unidades'] }]
         // Conversão de Dados logo abaixo da Base, antes do Posto simples / Central (mesma ordem do formulário)
         .concat(blocosBase().map(b => ({ titulo: b.titulo, labels: b.campos.flatMap(c => [c.label, c.label + ' - ' + (c.detalhe || '')]) })))
         .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })));
@@ -2010,9 +2013,8 @@
       let taskOk = false;
       if (!parcial && (C.task || C.podeTask)) {
         try {
-          const tid = (C.task && C.task.id) || pid, fin = pre.status === 'fin';
-          const up = { preOk: true, status: pre.status, finalizado: fin, dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
-          if (C.task && fin !== !!C.task.finalizado) up.finalizadoEm = fin ? F.serverTimestamp() : null;
+          const tid = (C.task && C.task.id) || pid;
+          const up = { preOk: true, dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
           const ref = F.doc(db, 'tasks', tid), ex = await F.getDoc(ref);
           if (ex.exists() && !ex.data().removido) { await F.updateDoc(ref, up); taskOk = true; if (ex.data().preOk !== true && window.TK_aoPronto) window.TK_aoPronto(tid, ex.data().apelido || C.p.cliente || ''); }
           // Card ainda não existe (primeiro salvar final): cria agora, sem depender de alguém estar com o quadro do TASK aberto
@@ -2039,7 +2041,7 @@
   }
   // Cadastro direto: grava o Pré TASK dentro do próprio card do TASK (cria o card no primeiro salvar)
   async function salvarDireto(doc, pre, e2Lido, parcial, por) {
-    const { F, db, perfil } = C, ref = F.doc(db, 'tasks', C.tid), fin = pre.status === 'fin';
+    const { F, db, perfil } = C, ref = F.doc(db, 'tasks', C.tid);
     const v2 = {}; Object.entries(e2Lido.valores || {}).forEach(([k, x]) => { if (x !== '' && x != null) v2[k.replace(/^e2:/, '')] = x; });
     const f1 = (pre.filiais || []).find(f => f.f100) || (pre.filiais || [])[0] || {};
     const vinc = (document.getElementById('ptVinc') || {}).value; if (vinc !== undefined) C.propostaVinc = vinc || '';
@@ -2048,12 +2050,11 @@
       origem: 'direto', pre4: { ...doc, v2 }, preOk: !parcial, preSync: Date.now(),
       apelido: pre.nome || C.p.cliente || f1.razao || '', razao: f1.razao || v2.razao || '', cnpj: dig(f1.cnpj || ''), cidade: f1.cidade || v2.cidade || '', uf: String(f1.uf || v2.uf || '').toUpperCase(),
       contato: v2.respNome || (C.task && C.task.contato) || '', email: v2.respEmail || v2.finEmail || (C.task && C.task.email) || '', fone: v2.respFone || (C.task && C.task.fone) || '',
-      status: pre.status, finalizado: fin, dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre),
+      dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre),
       respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, propostaVinc: C.propostaVinc || '', propostaNumero: pv ? pv.numero || '' : '',
       alteradoEm: F.serverTimestamp(), alteradoPor: por
     };
-    if (C.novo) Object.assign(card, { criado: F.serverTimestamp(), criadoPor: por, checklists: [], respStart: null, obs: '' });
-    if (C.task && fin !== !!C.task.finalizado) card.finalizadoEm = fin ? F.serverTimestamp() : null;
+    if (C.novo) Object.assign(card, { criado: F.serverTimestamp(), criadoPor: por, checklists: [], respStart: null, obs: '', status: 'fut', finalizado: false, stAuto: true });
     const jaPronto = !!(C.task && C.task.preOk === true);
     await F.setDoc(ref, card, { merge: true });
     if (!parcial && !jaPronto && window.TK_aoPronto) window.TK_aoPronto(C.tid, card.apelido);
