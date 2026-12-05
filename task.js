@@ -39,7 +39,7 @@ const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 
 window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; });
+window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; });
 
 // Ouvintes do quadro: se o banco recusar (ex.: cota diária de leituras esgotada), o Firestore encerra o ouvinte
 // para sempre e o automático parava sem aviso até recarregar a página. Agora ele tenta de novo sozinho.
@@ -62,10 +62,28 @@ function ouvirTasks() {
 // Agora: guarda no aparelho a última versão publicada que chegou, usa essa cópia enquanto o servidor não responde,
 // ignora a leitura do cache local que vem sem os módulos e tenta de novo sozinho, como os outros ouvintes.
 const MODS_LS = 'sg-modulos-publicados';
-let religMod = null, modsErro = false, modsFonte = 'padrao'; // padrao | aparelho | servidor
+let religMod = null, modsErro = false, modsFonte = 'padrao', modsEspera = null; // padrao | fabrica | aparelho | servidor
+// 26.12.05.011: a espera pelos módulos publicados tem limite. Sem resposta do servidor em 6 s (e sem cópia no aparelho),
+// tenta uma leitura direta no servidor; se também não vier, abre com os processos de fábrica e um aviso bem visível
+// (antes de 26.12.05.011 a tela de Módulos ficava presa em "Carregando…"). O status automático não grava nesse estado.
+function esperarMods() {
+  clearTimeout(modsEspera);
+  modsEspera = setTimeout(async () => {
+    if (modsFonte !== 'padrao') return;
+    try {
+      const d = await (F.getDocFromServer || F.getDoc)(F.doc(db, 'config', 'modulos'));
+      if (modsFonte !== 'padrao' && modsFonte !== 'fabrica') return;
+      const j = d && d.exists && d.exists() && d.data().json;
+      if (j) { try { localStorage.setItem(MODS_LS, j); } catch (e) {} aplicarMods(JSON.parse(j), 'servidor'); return; }
+      if (d && d.exists && !d.exists()) { aplicarMods(JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })), 'servidor'); return; }
+    } catch (e) { console.warn('TASK: leitura direta dos módulos', e); }
+    if (modsFonte === 'padrao') aplicarMods(JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })), 'fabrica');
+  }, 6000);
+}
+const avisoFabrica = () => modsFonte === 'fabrica' ? '<p class="tkatr" role="alert" style="grid-column:1/-1;margin:0">Atenção: não foi possível ler os processos publicados em Parâmetros Módulos TASK (sem resposta do servidor). Mostrando os processos de fábrica. Recarregue o app; se continuar, verifique a internet.</p>' : '';
 const modsDoAparelho = () => { try { const j = localStorage.getItem(MODS_LS); return j ? JSON.parse(j) : null; } catch (e) { return null; } };
 function aplicarMods(obj, fonte) {
-  MODS = obj; modsFonte = fonte;
+  MODS = obj; modsFonte = fonte; if (fonte !== 'fabrica') clearTimeout(modsEspera);
   try { if (window.modulosCompletar) window.modulosCompletar(MODS); if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); } catch (e) { console.warn('TASK: completar módulos', e); }
   window.TK_MODS = MODS;
   // O status automático só grava com os módulos confirmados pelo servidor (nunca com os padrão nem com a cópia do aparelho)
@@ -76,6 +94,7 @@ function aplicarMods(obj, fonte) {
 function ouvirMods() {
   if (unsubMod) unsubMod(); clearTimeout(religMod);
   if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc, 'aparelho'); }
+  if (modsFonte === 'padrao' || modsFonte === 'fabrica') esperarMods();
   unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => {
     const j = d && d.exists && d.exists() && d.data().json, cache = !!(d && d.metadata && d.metadata.fromCache);
     if (!j && cache) return; // o cache local veio sem os módulos: espera a resposta do servidor em vez de usar os padrão
@@ -85,8 +104,8 @@ function ouvirMods() {
     aplicarMods(obj, cache ? 'aparelho' : 'servidor');
   }, e => {
     console.warn('TASK: módulos', e); unsubMod = null; modsErro = true;
-    if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc, 'aparelho'); }
-    msg('Não foi possível carregar os processos dos módulos (' + (e && e.code || 'erro') + ').' + (modsFonte === 'padrao' ? ' Os processos aparecem quando a conexão voltar.' : ' Mostrando a última versão salva neste aparelho.') + ' Tentando de novo em 1 minuto…');
+    if (modsFonte === 'padrao') { const loc = modsDoAparelho(); aplicarMods(loc || JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })), loc ? 'aparelho' : 'fabrica'); }
+    msg('Não foi possível carregar os processos dos módulos (' + (e && e.code || 'erro') + ').' + (modsFonte === 'fabrica' ? ' Mostrando os processos de fábrica até a conexão voltar.' : ' Mostrando a última versão salva neste aparelho.') + ' Tentando de novo em 1 minuto…');
     if (perfil) religMod = setTimeout(() => { if (perfil && !unsubMod) ouvirMods(); }, 60000);
   });
 }
@@ -769,7 +788,7 @@ function resumoHtml(t, m) {
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
-  if (modsFonte === 'padrao') { abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(mid || '')}"><p class="hint" style="padding:16px">Carregando os processos publicados em Parâmetros Módulos TASK…${modsErro ? ' Sem conexão com o servidor agora; tentando de novo.' : ''}</p></div>`); return; }
+  if (modsFonte === 'padrao') { abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(mid || '')}"><p class="hint" style="padding:16px">Carregando os processos publicados em Parâmetros Módulos TASK…</p></div>`); return; }
   const L = MODS.secoes || [], ordem = []; L.filter(m => !m.pai).forEach(m => { ordem.push(m); L.filter(x => x.pai === m.id).forEach(x => ordem.push(x)); });
   const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (pedeFoto && (pedeFoto.id !== id || !m || pedeFoto.mid !== m.id)) pedeFoto = null; if (pedeNe && (pedeNe.id !== id || !m || pedeNe.mid !== m.id)) pedeNe = null; if (pedeFr && (pedeFr.id !== id || !m || pedeFr.mid !== m.id)) pedeFr = null; if (pedePerg && (pedePerg.id !== id || !m || pedePerg.mid !== m.id)) pedePerg = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
   const d = dlg(), top = d.open ? d.scrollTop : 0;
@@ -780,7 +799,7 @@ function formMods(id, mid) {
   const pode = podeEditar(t, m), lib = liberacao(t, m), pend = (m.processos || []).filter(p => { const s = procDe(t, m.id, p.id); return (!s || (s.st !== 'fi' && s.st !== 'ne')) && !semFoto(t, m.id, p); }).length;
   const meta = (p, s) => { const st = s ? s.st : 'ni'; const quem = s && s.por ? ' · ' + s.por : ''; const txt = st === 'fi' ? `${s.ress ? 'Finalizado com ressalvas' : 'Finalizado'} em ${fmtDia(s.em)}${quem}` : st === 'pa' ? `Parado desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'ne' ? `Não se aplica em ${fmtDia(s.desde || s.em)}${quem}` : st === 'in' ? `Iniciado em ${fmtDia(s.desde || s.em)}${quem}` : 'Não iniciado'; return [txt, p.resp ? 'resp.: ' + p.resp : '', prazo(p)].filter(Boolean).join(' · '); };
   window.PtCampos && window.PtCampos.estilos();
-  abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(m.id)}">
+  abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(m.id)}">${avisoFabrica()}
     <nav class="dgmenu" aria-label="Módulos">${ordem.map(nav).join('')}</nav>
     <div class="dgcorpo">
       <div class="mdtopo"><h4>${esc(m.titulo)}${m.pai ? `<small>etapa de ${esc((L.find(x => x.id === m.pai) || {}).titulo || '')}</small>` : ''}</h4><span class="hint">${c.f} de ${c.tot} processos finalizados${c.ne ? ` · <b class="mdnetxt">${txtNe(c.ne)}</b>` : ''}</span></div>
