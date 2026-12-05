@@ -234,16 +234,23 @@ function baseFaixa(t) {
   const b = baseLib(t); if (!b) return ''; const lk = linkBaseDe(t), url = lk ? comHttp(lk.url) : '', ok = url && /^https?:\/\//i.test(url);
   return `<div class="tkc-base">${ICO.ok}<span><b>Base liberada</b> <small>${b.em ? esc(fmtDC(new Date(b.em).toISOString().slice(0, 10))) : ''}${b.por ? ' · ' + esc(primeiroNome(b.por)) : ''}</small></span>${lk ? `${ok ? `<a class="tkc-ib" href="${esc(url)}" target="_blank" rel="noopener" title="${esc('Abrir o link da base: ' + lk.url)}" aria-label="Abrir o link da base">${ICO.abrir}</a>` : ''}<button type="button" class="tkc-ib" data-tk="linkbase" title="Copiar link da base" aria-label="Copiar link da base">${ICO.copiar}</button>` : '<small class="tkc-sem">sem link</small>'}</div>`;
 }
+// 26.12.05: régua de setores em cortina. Fechada: só o resumo e a barra. Aberta: todos os setores,
+// do mais concluído para o menos concluído. Guarda quais cards estão abertos para não fechar a cada atualização.
+const cortAberta = new Set();
 function setoresCard(t) {
   const top = topos(); if (!top.length) return '';
   const info = top.map(m => { const e = estadoMod(t, m), c = contaMod(t, filhosDe(m)), atr = atrasoSetor(t, m), pc = pendAbertas(t, filhosDe(m)).filter(x => x.com === 'Cliente').length; return { m, e, c, atr, pc, k: atr ? 'at' : e.k }; });
   const cs = top.filter(m => contaFim(m) && !naDe(t, m.id) && contaMod(t, filhosDe(m)).tot), co = cs.filter(m => setorConcluido(t, m)).length, tot = contaMod(t, top.flatMap(filhosDe));
-  const peso = x => x.atr ? 0 : x.e.k === 'pe' ? 1 : x.e.k === 'an' ? 2 : x.e.k === 'li' ? 3 : 9;
-  const foco = info.filter(x => peso(x) < 9).sort((a, b) => peso(a) - peso(b)).slice(0, 3);
-  const det = x => { if (x.atr) return 'atrasado'; if (x.pc) return 'pendência com o cliente'; if (x.e.k === 'pe') return x.e.txt; if (x.e.k === 'li') return 'a iniciar'; const q = quemCuida(t, x.m); return q ? primeiroNome(q.nome) : ''; };
-  return `<div class="tkc-reg"><div class="tkc-regh"><b>${co} de ${cs.length} setores concluídos</b><span>${tot.f}/${tot.tot} processos</span></div>
-    <div class="tkc-seg" role="img" aria-label="${esc(info.filter(x => cs.includes(x.m)).map(x => x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt)).join(', '))}">${info.filter(x => cs.includes(x.m)).map(x => `<i class="s-${x.k}" title="${esc(x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt))}"></i>`).join('')}</div>
-    ${foco.length ? `<div class="tkc-foco">${foco.map(x => `<div class="f-${x.k}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn">${esc(x.m.titulo)}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em></div>`).join('')}</div>` : ''}</div>`;
+  // ordem: concluídos, depois pela fração feita (maior primeiro), depois andamento > pendente > liberado > aguardando; não se aplica por último
+  const grau = x => x.k === 'na' ? -2 : x.k === 'co' ? 2 : x.c.tot ? x.c.f / x.c.tot : 0;
+  const ord = { co: 0, at: 1, an: 2, pe: 3, li: 4, ag: 5, na: 6 };
+  const lista = info.slice().sort((a, b) => grau(b) - grau(a) || (ord[a.k] ?? 9) - (ord[b.k] ?? 9));
+  const det = x => { if (x.atr) return 'atrasado'; if (x.k === 'co') return 'concluído'; if (x.pc) return 'pendência com o cliente'; if (x.e.k === 'pe') return x.e.txt; if (x.e.k === 'li') return 'a iniciar'; if (x.e.k === 'ag' || x.e.k === 'na') return x.e.txt; const q = quemCuida(t, x.m); return q ? primeiroNome(q.nome) : ''; };
+  const rot = x => x.m.titulo + ': ' + (x.atr ? 'atrasado' : x.e.txt);
+  const barra = lista.filter(x => cs.includes(x.m));
+  return `<details class="tkc-reg" data-cort="${esc(t.id)}"${cortAberta.has(t.id) ? ' open' : ''}><summary><div class="tkc-regh"><b>${co} de ${cs.length} setores concluídos</b><span>${tot.f}/${tot.tot} processos<svg class="tkc-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+    <div class="tkc-seg" role="img" aria-label="${esc(barra.map(rot).join(', '))}">${barra.map(x => `<i class="s-${x.k}" title="${esc(rot(x))}"></i>`).join('')}</div></summary>
+    <div class="tkc-foco">${lista.map(x => `<div class="f-${x.k}"><span class="tkdot" aria-hidden="true"></span><span class="tkc-fn">${esc(x.m.titulo)}${det(x) ? ` <small>· ${esc(det(x))}</small>` : ''}</span><em>${x.c.f}/${x.c.tot}</em></div>`).join('')}</div></details>`;
 }
 function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0, nc = nomeCard(t), prep = !parado(t) && !pronto(t);
@@ -1230,6 +1237,7 @@ function ligar() {
   $('tkMinhas').addEventListener('click', () => { minhas = !minhas; if (minhas) painelOn = false; desenhar(); });
   $('tkGrid').addEventListener('click', e => { const b = e.target.closest('[data-pnaba]'); if (!b) return; painelOn = false; aba = b.dataset.pnaba; desenhar(); });
   if ($('tkPainel')) $('tkPainel').addEventListener('click', () => { painelOn = !painelOn; if (painelOn) minhas = false; desenhar(); });
+  $('tkGrid').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.cort) d.open ? cortAberta.add(d.dataset.cort) : cortAberta.delete(d.dataset.cort); }, true);
   $('tkGrid').addEventListener('change', e => { if (e.target.id === 'tkSetor') { setorVer = e.target.value; desenhar(); } });
   $('tkGrid').addEventListener('click', e => { const it = e.target.closest('[data-mtid]'); if (it) formMods(it.dataset.mtid, it.dataset.mtmod); });
   $('tkRespCad').addEventListener('change', desenhar);
