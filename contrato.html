@@ -972,7 +972,10 @@ async function selfieTirada({blob,vivo}, aid){
 }
 function usarCameraAqui(){
   $('sfQr').hidden=true; $('sfFeita').hidden=true; $('sfCam').hidden=false; $('sfBar').innerHTML=ic('cam')+'Câmera deste aparelho';
-  camLocal=montarSelfie($('sfCam'), r=>selfieTirada(r)); camLocal.abrir();
+  camLocal=montarSelfie($('sfCam'), r=>selfieTirada(r));
+  // 1.13.2: no computador, volta para a tela do QR Code (ex.: a câmera não abriu ou não tem câmera)
+  if(!ehCelular()){ const v=document.createElement('button'); v.type='button'; v.className='b'; v.innerHTML=ic('esq')+'Voltar para o QR Code (tirar no celular)'; v.addEventListener('click',()=>{ pararSelfieLocal(); entrarSelfie() }); $('sfCam').appendChild(v) }
+  camLocal.abrir();
 }
 function entrarSelfie(){
   if(A.selfie){ mostrarSelfie(); return }

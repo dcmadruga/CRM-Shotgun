@@ -15,6 +15,7 @@
 //   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
 //   Se dois PRs disputarem a mesma versão, quem fizer o merge depois troca para a próxima livre aqui e no sw.js.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.13.2', data: '2026-12-05', titulo: 'Selfie do contrato: voltar para o QR Code', itens: ['No aceite completo pelo computador, depois de tocar em "Usar a câmera deste aparelho" o cliente pode voltar para a tela do QR Code e tirar a selfie no celular (útil quando a câmera do computador não abre).'] },
   { v: '1.13.1', data: '2026-12-05', titulo: 'Itens da proposta legíveis de novo', itens: ['No computador, a descrição dos itens (licenças e mensalidades) tinha virado uma coluna fininha por causa das opções ao lado. Agora as opções (Isento, Novo valor, Ocultar, Não constar no contrato, ordem) ficam numa linha embaixo e a descrição volta a ocupar a largura toda.'] },
   { v: '1.13.0', data: '2026-12-05', titulo: 'Radar: siglas por extenso nos indicadores', itens: ['Nos indicadores do Radar de Novos Postos, LP, LI e ANP ganharam embaixo o nome completo: Licença Prévia, Licença de Instalação e Agência Nacional do Petróleo.'] },
   { v: '1.12.99', data: '2026-12-05', titulo: 'Radar: divisas dos Estados no mapa', itens: ['No mapa do Radar de Novos Postos, as divisas dos Estados aparecem destacadas, com a sigla de cada Estado. O Estado escolhido fica com o contorno na cor laranja.'] },
