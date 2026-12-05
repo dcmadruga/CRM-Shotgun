@@ -41,6 +41,9 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .items{display:flex;flex-direction:column}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 70px 120px auto;gap:8px 10px;padding:10px 0;border-bottom:1px dashed var(--line);align-items:end}
 .item:first-child{padding-top:0}
+/* 1.13.1: com Novo valor, Isenção e as setas de ordem, as opções ocupavam tanto espaço que a descrição virava uma coluna fininha.
+   No computador as opções vão para uma linha própria embaixo (no celular já era assim) */
+@media (min-width:641px){ .item:not(.cfg){grid-template-columns:minmax(0,1fr) 70px 120px} .item:not(.cfg) .acts{grid-column:1/-1;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;padding-bottom:0} }
 .item .desc{display:flex;flex-direction:column;gap:6px;min-width:0}
 .item .desc textarea.sub{font-style:italic;font-size:13px;min-height:0;resize:none;overflow:hidden;line-height:1.4;field-sizing:content}
 .item .acts{display:flex;gap:6px;align-items:center;padding-bottom:4px}
