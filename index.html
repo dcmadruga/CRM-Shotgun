@@ -1717,7 +1717,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <button type="button" id="btnModPadrao" class="admin">Restaurar padrão</button>
     <span id="modStatus" class="hint"></span>
   </div>
-  <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Não executado (com motivo obrigatório; depois não pode ser finalizado), Parado, Finalizado ou Finalizado com ressalvas (com a ressalva obrigatória). Marque "Foto ao finalizar" para o processo só ser finalizado com uma foto anexada. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
+  <p class="hint">Cada módulo aparece no card do TASK com os seus campos (dados) e a lista de processos. Cada processo recebe um status: Não iniciado, Iniciado, Não se aplica (com motivo obrigatório; depois não pode ser finalizado), Parado ou Finalizado (com a opção de adicionar uma ressalva). O TASK muda de status sozinho conforme os setores andam e finaliza quando todos os setores marcados em "Conta para finalizar o TASK" concluem. Marque "Foto ao finalizar" para o processo só ser finalizado com uma foto anexada. Um módulo pode ser etapa de outro (ex.: Homologação de Boletos dentro de Implantação).</p>
   <div class="modfil"><label for="modFiltro">Filtrar por módulo</label><select id="modFiltro"><option value="">Todos os módulos</option></select><span id="modFiltroInfo" class="hint"></span></div>
   <div class="uplan admin" role="group" aria-label="Planilha de processos">
     <div class="uplantx"><b>Planilha Excel de processos</b><span class="hint">Exporte os processos ou crie e altere vários de uma vez. A importação entra só nesta tela: nada vai para a equipe antes de publicar.</span><span id="mpStatus" class="hint" role="status" aria-live="polite"></span></div>
@@ -1797,7 +1797,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="tktools">
     <input id="tkBusca" type="search" placeholder="Buscar por posto, razão ou CNPJ…" aria-label="Buscar cadastros">
     <button type="button" id="tkMinhas" aria-pressed="false">Minhas tarefas</button>
-    <button type="button" id="tkTemplates">Templates</button>
+    <button type="button" id="tkTemplates" hidden>Templates</button>
     <button type="button" id="tkImportar">Importar das propostas</button>
     <button type="button" id="tkNovo" class="primary">+ Novo cadastro</button>
   </div>

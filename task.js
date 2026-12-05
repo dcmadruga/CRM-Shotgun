@@ -186,24 +186,24 @@ function cartao(t) {
     ${etapas(t)}
     ${modsCard(t)}
     ${pr.total ? `<div class="tkprogtxt">Checklists antigos: ${pr.feitos} de ${pr.total} itens (${pct}%)</div>` : ''}
-    <div class="tkacts"><button type="button" data-tk="dados"${pronto(t) ? ' title="Pré TASK completo: todos os obrigatórios lançados"' : ''}>${pronto(t) ? 'DADOS' : 'Pré TASK'}</button><button type="button" class="primary" data-tk="mods">Módulos</button>${pr.total ? '<button type="button" data-tk="check">Checklists</button>' : ''}</div>
+    <div class="tkacts"><button type="button" data-tk="dados"${pronto(t) ? ' title="Pré TASK completo: todos os obrigatórios lançados"' : ''}>${pronto(t) ? 'DADOS' : 'Pré TASK'}</button><button type="button" class="primary" data-tk="mods">Módulos</button>${pr.total ? '<button type="button" data-tk="check">Checklists antigos</button>' : ''}</div>
   </article>`;
 }
 
 /* ---------- Módulos: andamento por processo ---------- */
-const PST = window.PROC_STATUS || { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não executado', pa: 'Parado', fi: 'Finalizado', fr: 'Finalizado com ressalvas' };
+const PST = window.PROC_STATUS || { ni: 'Não iniciado', in: 'Iniciado', ne: 'Não se aplica', pa: 'Parado', fi: 'Finalizado', fr: 'Finalizado com ressalvas' };
 // Finalizado com ressalvas: gravado como st 'fi' + ress (texto). Na tela vira o botão fr. Não executado (ne) não pode ser finalizado.
 const stTela = s => !s ? 'ni' : s.st === 'fi' && s.ress ? 'fr' : s.st;
 // "Em andamento" (an) saiu na 1.12.10: o que estava gravado assim aparece (e conta) como Iniciado, sem regravar o card
 const procDe = (t, mid, pid) => { const s = ((((t.mods || {})[mid] || {}).proc || {})[pid]) || null; return s && s.st === 'an' ? { ...s, st: 'in' } : s; };
 const filhosDe = m => [m, ...(MODS.secoes || []).filter(x => x.pai === m.id)];
 // ne: processos Não executados, contados à parte como "com ressalva" (o módulo não chega a 100%)
-const txtNe = n => n ? n + ' com ressalva (não executado' + (n > 1 ? 's' : '') + ')' : '';
+const txtNe = n => n ? n + (n > 1 ? ' não se aplicam' : ' não se aplica') : '';
 function contaMod(t, lista) { let f = 0, an = 0, tot = 0, ne = 0; const pa = []; lista.forEach(m => (m.processos || []).forEach(p => { tot++; const s = procDe(t, m.id, p.id); if (s && s.st === 'fi') f++; if (s && (s.st === 'in' || s.st === 'an')) an++; if (s && s.st === 'pa') pa.push(m.titulo + ': ' + p.t); if (s && s.st === 'ne') ne++; })); return { f, an, tot, pa, ne }; }
 // Tópico finalizado: só quando todos os processos do tópico estão Finalizados (com ou sem ressalvas) ou Não executados.
 // Grava em tasks/{id}.mods[mid].topFim[topId] = { por, em } ('_geral' para os sem tópico). Se algum processo reabrir, deixa de valer.
 const topChave = g => g.id || '_geral';
-const topEncDe = (t, m, g) => { const r = ((((t.mods || {})[m.id] || {}).topFim) || {})[topChave(g)]; return r && g.procs.length && g.procs.every(p => ['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)) ? r : null; };
+const topEncDe = (t, m, g) => { const r = ((((t.mods || {})[m.id] || {}).topFim) || {})[topChave(g)] || {}; return g.procs.length && g.procs.every(p => ['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)) ? r : null; };
 const contaProcs = (t, m, L) => { let f = 0, tot = 0, ne = 0; L.forEach(p => { tot++; const s = procDe(t, m.id, p.id); if (s && s.st === 'fi') f++; if (s && s.st === 'ne') ne++; }); return { ne, f, tot }; };
 // Setores: cada módulo principal é um setor (as etapas dele são do mesmo setor). O ADM marca o setor de cada pessoa em Usuários.
 const topDe = m => (m && m.pai && (MODS.secoes || []).find(x => x.id === m.pai)) || m;
@@ -222,21 +222,10 @@ const topos = () => (MODS.secoes || []).filter(m => !m.pai);
 const regraDe = m => { const top = topDe(m); return (top && top.libera) || { tipo: 'pronto' }; };
 // Já começou (algum processo com status): continua liberado, para não travar quem já estava trabalhando
 const jaComecou = (t, top) => filhosDe(top).some(m => (m.processos || []).some(p => { const s = procDe(t, m.id, p.id); return s && s.st && s.st !== 'ni'; }));
-// 1.12.58: Pré Start, Start e Pós Start só liberam depois que a Implantação finaliza "Liberar a base" (vale mais que a regra configurada).
-// Liberação manual pelo ADM continua valendo. Sem o processo "Liberar a base" na Implantação, fica a regra configurada
-function baseLiberada(t) {
-  const impl = (MODS.secoes || []).find(x => !x.pai && /implant/i.test(String(x.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
-  const p = impl && (impl.processos || []).find(x => /liber/i.test(x.t || '') && /\bbase\b/i.test(x.t || '')); if (!p) return null;
-  const s = procDe(t, impl.id, p.id); return { ok: !!(s && s.st === 'fi'), impl, p, s };
-}
+// 1.13.8: a regra fixa da 1.12.58 (Pré Start, Start e Pós Start esperam "Liberar a base") virou a regra configurada desses módulos
+// em Parâmetros Módulos TASK (modulosCompletar, marca startRegraV1138): agora uma regra só para todos os setores
 function liberacao(t, m) {
   const top = topDe(m); if (!top) return { ok: true, txt: '' };
-  if (ehStartMod(m)) {
-    const b = baseLiberada(t), xm = ((t.mods || {})[m.id] || {}).lib;
-    if (xm && xm.manual) return { ok: true, manual: true, txt: 'Liberado manualmente por ' + (xm.por || ''), em: xm.em, dep: b && b.impl };
-    if (b && b.ok) return { ok: true, txt: `${b.impl.titulo} finalizou "${b.p.t}"${b.s.por ? ' (' + b.s.por + ')' : ''}`, em: b.s.em, dep: b.impl };
-    if (b) return { ok: false, txt: `Libera quando ${b.impl.titulo} finalizar "${b.p.t}"`, dep: b.impl };
-  }
   const x = ((t.mods || {})[top.id] || {}).lib, r = regraDe(top);
   const mm = r.tipo === 'proc' ? (MODS.secoes || []).find(y => y.id === r.mid) : null, pp = mm && (mm.processos || []).find(y => y.id === r.pid);
   const dep = mm ? topDe(mm) : null;
@@ -258,7 +247,7 @@ const pendAbertas = (t, lista) => lista.flatMap(m => pendsDe(t, m.id).filter(p =
 function estadoMod(t, m) {
   const top = topDe(m), lista = m.pai ? [m] : filhosDe(top), c = contaMod(t, lista), pa = pendAbertas(t, lista).length;
   if (naDe(t, top.id)) return { k: 'na', txt: 'Não se aplica' };
-  if (c.tot && c.f + c.ne === c.tot) return { k: 'co', txt: 'Concluído' }; // 1.13.6: Não executado (com motivo) conta como feito
+  if (c.tot && c.f + c.ne === c.tot) return { k: 'co', txt: 'Concluído' }; // 1.13.6: Não se aplica (com motivo) conta como feito
   if (!liberacao(t, m).ok) return { k: 'ag', txt: 'Aguardando' };
   if (pa) return { k: 'pe', txt: pa + (pa > 1 ? ' pendências' : ' pendência') };
   if (c.f || c.an || c.pa.length) return { k: 'an', txt: 'Em andamento' };
@@ -266,7 +255,7 @@ function estadoMod(t, m) {
 }
 /* 1.13.6: status do TASK automático, puxado pelos setores
    Aguardando início: nenhum processo iniciado. Em andamento: algum setor começou. Finalizado: todos os setores que contam
-   para finalizar (Parâmetros Módulos TASK; o Pós-vendas não conta) com todos os processos Finalizados ou Não executados.
+   para finalizar (Parâmetros Módulos TASK; o Pós-vendas não conta) com todos os processos Finalizados ou que não se aplicam.
    Em preparação (Pré TASK incompleto) continua vindo de pronto(). */
 // 1.13.7: setor "Não se aplica" neste cliente (tasks/{id}.mods[mid].na = { motivo, por, em }): não segura a finalização
 const naDe = (t, mid) => (((t.mods || {})[mid] || {}).na) || null;
@@ -390,7 +379,7 @@ function pergHtml(t, m, p, s, st, pode) {
 }
 const semFoto = (t, mid, p) => exigeFoto(p) && !((procDe(t, mid, p.id) || {}).foto || {}).aid;
 let pedeFr = null; // { id, mid, pid } enquanto a pessoa escreve a ressalva
-let pedeNe = null; // { id, mid, pid } enquanto a pessoa escreve o motivo do Não executado
+let pedeNe = null; // { id, mid, pid } enquanto a pessoa escreve o motivo do Não se aplica
 let pedeFoto = null; // { id, mid, pid } quando a pessoa tocou em Finalizado e falta a foto
 const fotoCache = {}; // aid -> data URL
 function reduzirFoto(file) {
@@ -532,7 +521,7 @@ function formMods(id, mid) {
   const fmtDia = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '';
   const prazo = p => { const d = prazoDe(t, p); return d ? 'prazo ' + fmtD(d) : ''; };
   const pode = podeEditar(t, m), lib = liberacao(t, m), pend = (m.processos || []).filter(p => { const s = procDe(t, m.id, p.id); return (!s || (s.st !== 'fi' && s.st !== 'ne')) && !semFoto(t, m.id, p); }).length;
-  const meta = (p, s) => { const st = s ? s.st : 'ni'; const quem = s && s.por ? ' · ' + s.por : ''; const txt = st === 'fi' ? `${s.ress ? 'Finalizado com ressalvas' : 'Finalizado'} em ${fmtDia(s.em)}${quem}` : st === 'pa' ? `Parado desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'ne' ? `Não executado em ${fmtDia(s.desde || s.em)}${quem}` : st === 'in' ? `Iniciado em ${fmtDia(s.desde || s.em)}${quem}` : 'Não iniciado'; return [txt, p.resp ? 'resp.: ' + p.resp : '', prazo(p)].filter(Boolean).join(' · '); };
+  const meta = (p, s) => { const st = s ? s.st : 'ni'; const quem = s && s.por ? ' · ' + s.por : ''; const txt = st === 'fi' ? `${s.ress ? 'Finalizado com ressalvas' : 'Finalizado'} em ${fmtDia(s.em)}${quem}` : st === 'pa' ? `Parado desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'ne' ? `Não se aplica em ${fmtDia(s.desde || s.em)}${quem}` : st === 'in' ? `Iniciado em ${fmtDia(s.desde || s.em)}${quem}` : 'Não iniciado'; return [txt, p.resp ? 'resp.: ' + p.resp : '', prazo(p)].filter(Boolean).join(' · '); };
   window.PtCampos && window.PtCampos.estilos();
   abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(m.id)}">
     <nav class="dgmenu" aria-label="Módulos">${ordem.map(nav).join('')}</nav>
@@ -544,11 +533,11 @@ function formMods(id, mid) {
       ${naHtml(t, m)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${(m.campos || []).filter(x => x.show !== false).length ? `<div class="ptsec"><h5>Dados</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml((m.campos || []).filter(x => x.show !== false), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
-      <div class="ptsec"><h5>Processos</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${acessoHtml(t, m, p, s, pode)}${pergHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Motivo de não executado" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Motivo de não executado" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não executado</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}${st === 'ne' ? '<div class="mdneloc">Não executado: este processo não pode mais ser finalizado.' + (admin ? ' Como administrador, você pode reabrir (Não iniciado, Iniciado ou Parado).' : '') + '</div>' : ''}${st === 'fi' && s.ress && !(pedeFr && pedeFr.pid === p.id) ? `<div class="mdmot"><input data-ress="${esc(p.id)}" value="${esc(s.ress)}" placeholder="Ressalva" aria-label="Ressalva" maxlength="300"><button type="button" data-ressok="${esc(p.id)}">Salvar ressalva</button></div>` : ''}${pedeFr && pedeFr.id === t.id && pedeFr.mid === m.id && pedeFr.pid === p.id ? `<div class="mdmot mdfrbox"><input data-frmot="${esc(p.id)}" value="${esc((s && s.ress) || '')}" placeholder="Qual é a ressalva? (obrigatório)" aria-label="Ressalva" maxlength="300"><button type="button" class="primary" data-frok="${esc(p.id)}">Salvar como Finalizado com ressalvas</button><button type="button" data-frcanc="1">Cancelar</button><small>A ressalva é obrigatória e fica registrada no processo.</small></div>` : ''}</div>
-        <div class="ptseg ps" role="group" aria-label="Status de ${esc(p.t)}">${Object.entries(PST).map(([k, n]) => `<button type="button" data-pst="${k}" data-pid="${esc(p.id)}" aria-pressed="${stTela(s) === k}"${!pode || (st === 'ne' && k !== 'ne' && (k === 'fi' || k === 'fr' || !admin)) ? ' disabled' : ''}${st === 'ne' && (k === 'fi' || k === 'fr') ? ' title="Processo Não executado não pode ser finalizado"' : ''}>${n}</button>`).join('')}</div></div>`; }; const G = window.procGrupos ? window.procGrupos(m) : [{ id: '', t: '', procs: m.processos || [] }]; if (G.length === 1 && !G[0].t) return G[0].procs.map(linha).join(''); return G.map(g => { const cg = contaProcs(t, m, g.procs), pg = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st) && !semFoto(t, m.id, p)).length, pctg = cg.tot ? cg.f * 100 / cg.tot : 0, pedeG = pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.top === g.id; return `<div class="mdtopg" data-top="${esc(g.id)}"><div class="mdtopcab"><b>${esc(g.t)}</b><i aria-hidden="true"><b style="width:${pctg}%"></b>${cg.ne ? `<b class="ne" style="width:${cg.ne * 100 / cg.tot}%"></b>` : ''}</i><span class="mdtopn${cg.tot && cg.f === cg.tot ? ' ok' : ''}" title="${cg.f} de ${cg.tot} processos finalizados neste tópico">${cg.f}/${cg.tot}</span>${cg.ne ? `<span class="mdnetxt">${txtNe(cg.ne)}</span>` : ''}${(() => { const falta = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)), enc = topEncDe(t, m, g); if (!g.procs.length) return '</div>';
-          if (enc) return `<span class="mdtopfim" title="Tópico finalizado">Tópico finalizado${enc.por ? ' · ' + esc(enc.por) : ''}${enc.em ? ' · ' + esc(fmtQ(enc.em)) : ''}</span></div>`;
-          const bt = pode ? `<button type="button" class="mdtodos" data-tpfim="${esc(g.id)}"${falta.length ? ' disabled aria-disabled="true"' : ''} title="${falta.length ? esc('Para finalizar o tópico, faltam: ' + falta.map(p => p.t).join(', ')) : 'Todos os processos estão finalizados ou não executados'}">Finalizar tópico</button>` : '';
-          return bt + '</div>' + (falta.length && pode ? `<div class="mdtopfalta">Para finalizar o tópico, ${falta.length > 1 ? 'faltam' : 'falta'}: ${falta.map(p => esc(p.t)).join(', ')}.</div>` : ''); })()}${g.procs.map(linha).join('') || '<p class="hint">Nenhum processo neste tópico.</p>'}</div>`; }).join(''); })() || '<p class="hint">Nenhum processo neste módulo.</p>'}</div></div>
+      <div class="ptsec"><h5>Processos</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${acessoHtml(t, m, p, s, pode)}${pergHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Por que não se aplica" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Por que não se aplica" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não se aplica</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}${st === 'ne' ? '<div class="mdneloc">Não se aplica: este processo não pode mais ser finalizado.' + (admin ? ' Como administrador, você pode reabrir (Não iniciado, Iniciado ou Parado).' : '') + '</div>' : ''}${st === 'fi' && s.ress && !(pedeFr && pedeFr.pid === p.id) ? `<div class="mdmot"><input data-ress="${esc(p.id)}" value="${esc(s.ress)}" placeholder="Ressalva" aria-label="Ressalva" maxlength="300"><button type="button" data-ressok="${esc(p.id)}">Salvar ressalva</button></div>` : ''}${st === 'fi' && !s.ress && pode && !(pedeFr && pedeFr.pid === p.id) ? `<button type="button" class="linkbtn mdaddress" data-pst="fr" data-pid="${esc(p.id)}">Adicionar ressalva</button>` : ''}${pedeFr && pedeFr.id === t.id && pedeFr.mid === m.id && pedeFr.pid === p.id ? `<div class="mdmot mdfrbox"><input data-frmot="${esc(p.id)}" value="${esc((s && s.ress) || '')}" placeholder="Qual é a ressalva? (obrigatório)" aria-label="Ressalva" maxlength="300"><button type="button" class="primary" data-frok="${esc(p.id)}">Salvar como Finalizado com ressalvas</button><button type="button" data-frcanc="1">Cancelar</button><small>A ressalva é obrigatória e fica registrada no processo.</small></div>` : ''}</div>
+        <div class="ptseg ps" role="group" aria-label="Status de ${esc(p.t)}">${Object.entries(PST).filter(([k]) => k !== 'fr').map(([k, n]) => `<button type="button" data-pst="${k}" data-pid="${esc(p.id)}" aria-pressed="${stTela(s) === k || (k === 'fi' && stTela(s) === 'fr')}"${!pode || (st === 'ne' && k !== 'ne' && (k === 'fi' || k === 'fr' || !admin)) ? ' disabled' : ''}${st === 'ne' && (k === 'fi' || k === 'fr') ? ' title="Processo marcado como Não se aplica não pode ser finalizado"' : ''}>${n}</button>`).join('')}</div></div>`; }; const G = window.procGrupos ? window.procGrupos(m) : [{ id: '', t: '', procs: m.processos || [] }]; if (G.length === 1 && !G[0].t) return G[0].procs.map(linha).join(''); return G.map(g => { const cg = contaProcs(t, m, g.procs), pg = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st) && !semFoto(t, m.id, p)).length, pctg = cg.tot ? cg.f * 100 / cg.tot : 0, pedeG = pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.top === g.id; return `<div class="mdtopg" data-top="${esc(g.id)}"><div class="mdtopcab"><b>${esc(g.t)}</b><i aria-hidden="true"><b style="width:${pctg}%"></b>${cg.ne ? `<b class="ne" style="width:${cg.ne * 100 / cg.tot}%"></b>` : ''}</i><span class="mdtopn${cg.tot && cg.f === cg.tot ? ' ok' : ''}" title="${cg.f} de ${cg.tot} processos finalizados neste tópico">${cg.f}/${cg.tot}</span>${cg.ne ? `<span class="mdnetxt">${txtNe(cg.ne)}</span>` : ''}${(() => { const falta = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)), enc = topEncDe(t, m, g); if (!g.procs.length) return '</div>';
+          if (enc) return `<span class="mdtopfim" title="Tópico finalizado: todos os processos acabaram">Tópico finalizado${enc.por ? ' · ' + esc(enc.por) : ''}${enc.em ? ' · ' + esc(fmtQ(enc.em)) : ''}</span></div>`;
+          const bt = ''; // 1.13.8: o tópico encerra sozinho quando todos os processos dele acabam (sem botão)
+          return bt + '</div>' + (falta.length && pode ? `<div class="mdtopfalta">O tópico encerra sozinho quando acabarem:  ${falta.map(p => esc(p.t)).join(', ')}.</div>` : ''); })()}${g.procs.map(linha).join('') || '<p class="hint">Nenhum processo neste tópico.</p>'}</div>`; }).join(''); })() || '<p class="hint">Nenhum processo neste módulo.</p>'}</div></div>
       ${pendHtml(t, m, pode)}
       ${diarioHtml(t, m)}
     </div></div>`);
@@ -789,7 +778,7 @@ async function salvarDados(form) {
     } else {
       await F.addDoc(F.collection(db, 'tasks'), { ...dados, status: 'fut', finalizado: false, stAuto: true, checklists: [], criado: F.serverTimestamp(), criadoPor: perfil.nome || perfil.email });
     }
-    dlg().close(); msg(id ? 'Cadastro salvo.' : 'Cadastro criado. Agora adicione os checklists.');
+    dlg().close(); msg(id ? 'Cadastro salvo.' : 'Cadastro criado.');
   } catch (e) { dmsg('Não foi possível salvar (' + (e.code || 'erro') + ').'); }
 }
 
@@ -799,14 +788,12 @@ function formCheck(id) {
   const pr = progresso(t);
   abrirDlg('check', 'Checklists · ' + (t.apelido || t.razao), `
     <div data-id="${esc(id)}" id="tkCk">
-      <p class="hint">${pr.total ? `${pr.feitos} de ${pr.total} itens concluídos.` : 'Adicione um checklist a partir de um template.'}</p>
+      <p class="hint">${pr.total ? `${pr.feitos} de ${pr.total} itens concluídos. ` : ''}Checklists antigos: só para consulta. O andamento agora fica em Módulos.</p>
       ${(t.checklists || []).map((c, ci) => {
         const f = (c.itens || []).filter(i => i.ok).length;
-        return `<section class="tkck" data-ci="${ci}"><h4>${esc(c.nome)} <span>${f}/${(c.itens || []).length}</span><button type="button" class="linkbtn" data-ck="delck">Remover</button></h4>
-          <ul>${(c.itens || []).map((it, ii) => `<li><label class="chk"><input type="checkbox" data-ii="${ii}" ${it.ok ? 'checked' : ''}> <span>${esc(it.t)}</span></label>${it.ok && it.por ? `<small>${esc(it.por)}${it.em ? ' · ' + esc(new Date(it.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) : ''}</small>` : ''}</li>`).join('')}</ul>
-          <div class="tkrow"><input data-novo placeholder="Novo item neste checklist" aria-label="Novo item"><button type="button" data-ck="additem">Adicionar</button></div></section>`;
+        return `<section class="tkck" data-ci="${ci}"><h4>${esc(c.nome)} <span>${f}/${(c.itens || []).length}</span></h4>
+          <ul>${(c.itens || []).map((it, ii) => `<li><label class="chk"><input type="checkbox" data-ii="${ii}" ${it.ok ? 'checked' : ''} disabled> <span>${esc(it.t)}</span></label>${it.ok && it.por ? `<small>${esc(it.por)}${it.em ? ' · ' + esc(new Date(it.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) : ''}</small>` : ''}</li>`).join('')}</ul></section>`;
       }).join('')}
-      <div class="tkrow tkadd"><select id="tkTpl">${templates.length ? templates.map(m => `<option value="${esc(m.id)}">${esc(m.nome)} (${(m.itens || []).length} itens)</option>`).join('') : '<option value="">Nenhum template. Crie em "Templates".</option>'}</select><button type="button" data-ck="addck" ${templates.length ? '' : 'disabled'}>Adicionar checklist</button></div>
     </div>`);
 }
 async function salvarChecklists(id, fn) {
@@ -1215,9 +1202,9 @@ function ligar() {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = nok.dataset.neok, t0 = tasks.find(x => x.id === id) || {}, mm = (MODS.secoes || []).find(x => x.id === mid), pp = mm && (mm.processos || []).find(x => x.id === pid);
       if (!podeEditar(t0, mm)) { dmsg('Só o setor responsável altera este módulo, depois de liberado.'); return; }
       const inp = document.querySelector(`[data-nemot="${CSS.escape(pid)}"]`), v = (inp && inp.value || '').trim();
-      if (!v) { dmsg('Escreva o motivo. Sem ele o processo não fica como Não executado.'); if (inp) sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; }
+      if (!v) { dmsg('Escreva o motivo. Sem ele o processo não fica como Não se aplica.'); if (inp) sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; }
       pedeNe = null; const quem = quemSou(), agora = Date.now();
-      return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.proc = x.proc || {}; const ant = x.proc[pid] || {}; x.proc[pid] = { st: 'ne', por: quem, em: agora, desde: agora, motivo: v, ...(ant.foto ? { foto: ant.foto } : {}), ...(ant.resp ? { resp: ant.resp } : {}), ...(ant.acesso ? { acesso: ant.acesso } : {}), ...(ant.link ? { link: ant.link } : {}) }; }, mid, `marcou "${pp ? pp.t : pid}" como Não executado. Motivo: ${v}`).then(ok => { if (ok) dmsg('Marcado como Não executado.'); });
+      return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.proc = x.proc || {}; const ant = x.proc[pid] || {}; x.proc[pid] = { st: 'ne', por: quem, em: agora, desde: agora, motivo: v, ...(ant.foto ? { foto: ant.foto } : {}), ...(ant.resp ? { resp: ant.resp } : {}), ...(ant.acesso ? { acesso: ant.acesso } : {}), ...(ant.link ? { link: ant.link } : {}) }; }, mid, `marcou "${pp ? pp.t : pid}" como Não se aplica. Motivo: ${v}`).then(ok => { if (ok) dmsg('Marcado como Não se aplica.'); });
     }
     const fv = e.target.closest('[data-fotover]'); if (fv && $('tkMods')) return verFoto($('tkMods').dataset.id, fv.dataset.fotover, fv.dataset.fotoleg);
     if (e.target.closest('[data-fotocanc]') && $('tkMods')) { pedeFoto = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
@@ -1277,14 +1264,14 @@ function ligar() {
       const jaFi = (procDe(tasks.find(x => x.id === id) || {}, mid, pid) || {}).st === 'fi';
       if (pedePerg && pedePerg.pid === pid && st !== 'fi' && st !== 'fr') pedePerg = null;
       { const s0 = procDe(tasks.find(x => x.id === id) || {}, mid, pid);
-        if (s0 && s0.st === 'ne' && st !== 'ne') { if (st === 'fi' || st === 'fr') { dmsg('Processo Não executado não pode ser finalizado.'); return; } if (!admin) { dmsg('Só o administrador reabre um processo Não executado.'); return; } } }
+        if (s0 && s0.st === 'ne' && st !== 'ne') { if (st === 'fi' || st === 'fr') { dmsg('Processo marcado como Não se aplica não pode ser finalizado.'); return; } if (!admin) { dmsg('Só o administrador reabre um processo marcado como Não se aplica.'); return; } } }
       if (st === 'fr') { const t0 = tasks.find(x => x.id === id) || {}, s0 = procDe(t0, mid, pid); if (s0 && s0.st === 'fi' && s0.ress) return;
         if (exigeLink(mm, pp) && !(s0 && s0.link)) { dmsg('Este processo só finaliza com o link da base. Use Finalizado e informe o link.'); return; }
         if (semFoto(t0, mid, pp)) { pedeFoto = { id, mid, pid, alvo: 'fr' }; formMods(id, mid); dmsg('Este processo exige foto. Anexe a foto e depois escreva a ressalva.'); return; }
         if (exigePerg(pp) && !passou && !jaFi) { pedePerg = { id, mid, pid, alvo: 'fr' }; formMods(id, mid); dmsg('Responda a pergunta e depois escreva a ressalva.'); return; }
         pedeFr = { id, mid, pid }; formMods(id, mid); dmsg('Escreva a ressalva para finalizar com ressalvas.'); const i = document.querySelector(`[data-frmot="${CSS.escape(pid)}"]`); if (i) i.focus(); return; }
       if (pedeFr && pedeFr.pid === pid) pedeFr = null;
-      if (st === 'ne') { const s0 = procDe(tasks.find(x => x.id === id) || {}, mid, pid); if (s0 && s0.st === 'ne') return; pedeNe = { id, mid, pid }; formMods(id, mid); dmsg('Escreva o motivo para marcar como Não executado.'); const i = document.querySelector(`[data-nemot="${CSS.escape(pid)}"]`); if (i) i.focus(); return; }
+      if (st === 'ne') { const s0 = procDe(tasks.find(x => x.id === id) || {}, mid, pid); if (s0 && s0.st === 'ne') return; pedeNe = { id, mid, pid }; formMods(id, mid); dmsg('Escreva o motivo para marcar como Não se aplica.'); const i = document.querySelector(`[data-nemot="${CSS.escape(pid)}"]`); if (i) i.focus(); return; }
       if (pedeNe && pedeNe.pid === pid) pedeNe = null;
       if (st === 'fi' && semFoto(tasks.find(x => x.id === id) || {}, mid, pp)) { pedeFoto = { id, mid, pid }; formMods(id, mid); dmsg('Este processo exige foto para finalizar. Tire a foto ou envie um arquivo.'); const b = document.querySelector('.mdfotopede.ativo label'); if (b) b.focus(); return; }
       if (pedeFoto && pedeFoto.pid === pid) pedeFoto = null;
@@ -1330,7 +1317,7 @@ function ligar() {
       return salvarMods(id, mods => { const m = mods[mid] = mods[mid] || {}; m.proc = m.proc || {}; const ant = m.proc[pid] || {}; m.proc[pid] = ant.st === 'fi' ? { ...ant, link: url, linkPor: quem, linkEm: Date.now() } : { st: 'fi', por: quem, em: Date.now(), desde: Date.now(), motivo: '', link: url, ...(ant.foto ? { foto: ant.foto } : {}), ...(ant.resp ? { resp: ant.resp } : {}), ...(ant.acesso ? { acesso: ant.acesso } : {}) }; const x = mods[cl.mid] = mods[cl.mid] || {}; x.dados = { ...(x.dados || {}), [cl.k]: url, [cl.lib]: 'Sim' }; pedeLink = null; }, mid, `finalizou com o link da base: ${url}`).then(ok => { if (ok) dmsg('Etapa finalizada com o link da base.'); });
     }
     const mk = e.target.closest('[data-motok]');
-    if (mk) { const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = mk.dataset.motok, inp = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`), v = inp.value.trim(), ne = !!inp.dataset.motreq; if (ne && !v) { dmsg('O motivo do Não executado é obrigatório.'); sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; } return salvarMods(id, mods => { const p = ((mods[mid] || {}).proc || {})[pid]; if (p) p.motivo = v; }, mid, v ? (ne ? 'alterou o motivo do Não executado: ' : 'informou o motivo da parada: ') + v : '').then(ok => { if (ok) dmsg('Motivo salvo.'); }); }
+    if (mk) { const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = mk.dataset.motok, inp = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`), v = inp.value.trim(), ne = !!inp.dataset.motreq; if (ne && !v) { dmsg('O motivo do Não se aplica é obrigatório.'); sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; } return salvarMods(id, mods => { const p = ((mods[mid] || {}).proc || {})[pid]; if (p) p.motivo = v; }, mid, v ? (ne ? 'alterou o motivo do Não se aplica: ' : 'informou o motivo da parada: ') + v : '').then(ok => { if (ok) dmsg('Motivo salvo.'); }); }
     const ms = e.target.closest('[data-mdsalvar]');
     if (ms) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, m = (MODS.secoes || []).find(x => x.id === mid), root = $('mdDados');
