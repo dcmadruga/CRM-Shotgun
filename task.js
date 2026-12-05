@@ -81,6 +81,8 @@ function iniciar() {
   }, () => {});
   F.getDocs(F.collection(db, 'usuarios')).then(qs => {
     todosU = qs.docs.map(d => ({ uid: d.id, nome: d.data().nome || d.data().email || '' }));
+    // 26.12.05: vendedores com os Estados de atuação da revenda, para escolher quem acompanha o start
+    vendsU = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== false && !u.excluido && (u.papel === 'vendedor' || (u.papeis || []).includes('vendedor'))).map(u => ({ uid: u.uid, nome: u.nome || u.email || '', ufs: (Array.isArray(u.estados) ? u.estados : []).map(x => String(x).toUpperCase()) })).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
     resps = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo && !u.excluido && (u.papel === 'task' || u.papel === 'adm' || (u.papeis || []).some(x => x === 'task' || x === 'adm')))
       .map(u => ({ uid: u.uid, nome: u.nome || u.email })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     desenhar();
@@ -601,10 +603,37 @@ function libHtml(t, m, lib) {
 // "Agendar o start" só finaliza com a data informada. O vendedor é avisado; o cliente, pelo WhatsApp, num toque
 const ehAgendarStart = p => !!p && /agend/i.test(p.t || '') && /start/i.test(p.t || '');
 const temStart = m => { const top = topDe(m); return !!top && (filhosDe(top).some(x => (x.processos || []).some(ehAgendarStart)) || /^\s*start\s*$/i.test(top.titulo || '')); };
+// 26.12.05 (pedido do Diego): no start presencial, nº de técnicos e pedido de reserva de hotel ao cliente entram na mensagem.
+// Vendedor que acompanha o start: lista de vendedores cujas revendas atuam no Estado do cliente
+const ehPresencial = t => /presencial/i.test(t.modalidade || '');
+const vendsDoUf = t => { const uf = String(t.uf || '').toUpperCase(); const L = vendsU.filter(v => !uf || v.ufs.includes(uf)); const cur = t.startVend; if (cur && cur.uid && !L.some(v => v.uid === cur.uid)) L.unshift({ uid: cur.uid, nome: cur.nome || 'Vendedor', ufs: [] }); return L; };
+function msgStart(t) {
+  const pres = ehPresencial(t), n = parseInt(t.startTec, 10) || 0, v = t.startVend && t.startVend.nome;
+  return [`Olá${t.contato ? ' ' + t.contato : ''}! O start da implantação do sistema está agendado para ${fmtD(t.start)}${t.modalidade ? ' (' + t.modalidade.toLowerCase() + ')' : ''}.`,
+    pres && n ? `Vamos enviar ${n} técnico${n > 1 ? 's' : ''} para o start.` : '',
+    pres && t.startHotel !== false ? `Pedimos, por gentileza, que vocês façam a reserva do hotel para ${n > 1 ? 'os técnicos' : n === 1 ? 'o técnico' : 'a nossa equipe'} nas datas do start e nos confirmem.` : '',
+    v ? `Quem acompanha pelo comercial é ${v}.` : '',
+    'Qualquer dúvida, estamos à disposição.'].filter(Boolean).join(' ');
+}
+// prévia da mensagem acompanha o que a pessoa digita, antes de salvar
+function previaStart() {
+  const box = document.querySelector('.mdstart'); if (!box || !$('tkMods')) return; const t0 = tasks.find(x => x.id === $('tkMods').dataset.id); if (!t0) return;
+  const tec = $('mdStartTec'), hot = $('mdStartHotel'), ve = $('mdStartVend'), dt = $('mdStartData');
+  const vu = ve ? ve.value : '', vo = vu ? vendsU.find(x => x.uid === vu) || t0.startVend : null;
+  const t = { ...t0, start: (dt && dt.value) || t0.start, startTec: tec ? tec.value : t0.startTec, startHotel: hot ? hot.checked : t0.startHotel, startVend: ve ? (vo ? { uid: vu, nome: vo.nome } : null) : t0.startVend };
+  const p = box.querySelector('.mdmsg p'); if (p) p.textContent = msgStart(t);
+  const a = box.querySelector('a.mdwa'); if (a) a.href = a.href.replace(/\?text=.*$/, '?text=' + encodeURIComponent(msgStart(t)));
+}
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (e.target && /^mdStart(Tec|Hotel|Vend|Data)$/.test(e.target.id || '')) previaStart(); }));
 function startHtml(t, m, pode) {
-  if (!temStart(m)) return ''; const ed = pode || admin, fone = dig(t.fone);
-  const wa = t.start && fone.length >= 10 ? `<a class="mdwa" target="_blank" rel="noopener" href="https://wa.me/${fone.length <= 11 ? '55' + fone : fone}?text=${encodeURIComponent(`Olá${t.contato ? ' ' + t.contato : ''}! O start da implantação do sistema está agendado para ${fmtD(t.start)}${t.modalidade ? ' (' + t.modalidade.toLowerCase() + ')' : ''}. Qualquer dúvida, estamos à disposição.`)}">Avisar o cliente no WhatsApp</a>` : '';
-  return `<div class="mdstart"><label><span>Data do start</span><input type="date" id="mdStartData" value="${esc(t.start || '')}"${ed ? '' : ' disabled'}></label>${ed ? '<button type="button" data-mdstart="1">Salvar data do start</button>' : ''}${wa}<small>É a mesma data do card, do Pré TASK e da Agenda. O vendedor é avisado quando ela muda.</small></div>`;
+  if (!temStart(m)) return ''; const ed = pode || admin, fone = dig(t.fone), pres = ehPresencial(t), dis = ed ? '' : ' disabled';
+  const wa = t.start && fone.length >= 10 ? `<a class="mdwa" target="_blank" rel="noopener" href="https://wa.me/${fone.length <= 11 ? '55' + fone : fone}?text=${encodeURIComponent(msgStart(t))}">Avisar o cliente no WhatsApp</a>` : '';
+  const vs = vendsDoUf(t), vsel = (t.startVend || {}).uid || '';
+  const extra = `${pres ? `<label><span>Técnicos enviados</span><input type="number" id="mdStartTec" min="0" max="20" step="1" inputmode="numeric" value="${esc(t.startTec || '')}" placeholder="0"${dis}></label>
+    <label class="mdchk"><input type="checkbox" id="mdStartHotel"${t.startHotel !== false ? ' checked' : ''}${dis}><span>Pedir ao cliente a reserva do hotel</span></label>` : ''}
+    <label><span>Vendedor que acompanha${t.uf ? ' (atua em ' + esc(String(t.uf).toUpperCase()) + ')' : ''}</span><select id="mdStartVend"${dis}><option value="">Ninguém</option>${vs.map(v => `<option value="${esc(v.uid)}"${v.uid === vsel ? ' selected' : ''}>${esc(v.nome)}</option>`).join('')}</select></label>`;
+  const prev = t.start ? `<div class="mdmsg"><span>Mensagem para o cliente</span><p>${esc(msgStart(t))}</p></div>` : '';
+  return `<div class="mdstart"><label><span>Data do start</span><input type="date" id="mdStartData" value="${esc(t.start || '')}"${dis}></label>${extra}${ed ? '<button type="button" data-mdstart="1">Salvar start</button>' : ''}${wa}${prev}<small>A data é a mesma do card, do Pré TASK e da Agenda. O vendedor é avisado quando ela muda.${!vs.length ? ' Nenhum vendedor atua no Estado deste cliente.' : ''}</small></div>`;
 }
 // 1.13.7: setor Não se aplica neste cliente. Marca o próprio setor (mesmo antes de liberar) ou o ADM, com motivo
 function naHtml(t, m) {
@@ -1070,7 +1099,7 @@ function anexosFiliais(t) {
   else if (t && t.propostaId) anexosE4(t.propostaId).then(arqs => { const el = document.querySelector('#tkDlgBody .tkfilanx'); if (el) el.innerHTML = botoesAnexos(t.propostaId, arqs); });
 }
 // Quem preencheu a Etapa 4 vira o responsável pelo cadastro
-let todosU = [];
+let todosU = [], vendsU = [];
 const respE4 = d => { if (!d || !d.por) return null; const u = (d.porUid && todosU.find(x => x.uid === d.porUid)) || todosU.find(x => x.nome === d.por); return { uid: u ? u.uid : (d.porUid || 'nome:' + d.por), nome: u ? u.nome : d.por, email: d.porEmail || '' }; };
 const completando = new Set();
 function completarDatas() {
@@ -1362,9 +1391,20 @@ function ligar() {
     if ((ps || e.target.closest('[data-motok]') || e.target.closest('[data-mdsalvar]') || e.target.closest('[data-pdadd]') || e.target.closest('[data-pdres]')) && $('tkMods') && !podeEditar(tkM(), mdM())) { dmsg(podeMod(mdM()) ? 'Este módulo ainda aguarda liberação.' : 'Só o setor responsável altera este módulo.'); return; }
     if (e.target.closest('[data-mdstart]') && $('tkMods')) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, t0 = tkM(), v = $('mdStartData').value; if (!(admin || podeEditar(t0, mdM()))) return;
-      if (!v) { dmsg('Escolha a data do start.'); sgFalta('mdStartData', { msg: 'Escolha a data do start.' }); return; } if (v === t0.start) { dmsg('A data do start já é essa.'); return; }
-      const ant = t0.start;
-      return salvarMods(id, () => {}, mid, ant ? `mudou a data do start de ${fmtD(ant)} para ${fmtD(v)}.` : `agendou o start para ${fmtD(v)}.`, { start: v }).then(ok => { if (!ok) return; dmsg('Data do start salva.'); avisarVendedor(t0, ant ? 'Start remarcado' : 'Start agendado', `Start ${ant ? 'remarcado de ' + fmtD(ant) + ' para ' : 'agendado para '}${fmtD(v)}${t0.modalidade ? ' (' + t0.modalidade + ')' : ''}.`); });
+      if (!v) { dmsg('Escolha a data do start.'); sgFalta('mdStartData', { msg: 'Escolha a data do start.' }); return; }
+      const tecEl = $('mdStartTec'), hotEl = $('mdStartHotel'), vEl = $('mdStartVend');
+      const tec = tecEl ? Math.max(0, Math.min(20, parseInt(tecEl.value, 10) || 0)) : (t0.startTec || 0), hotel = hotEl ? hotEl.checked : t0.startHotel !== false;
+      const vu = vEl ? vEl.value : ((t0.startVend || {}).uid || ''), vo = vu ? (vendsU.find(x => x.uid === vu) || (t0.startVend && t0.startVend.uid === vu ? t0.startVend : { uid: vu, nome: '' })) : null, vend = vo ? { uid: vo.uid, nome: vo.nome || '' } : null;
+      const ant = t0.start, mudouData = v !== ant, mudouVend = ((t0.startVend || {}).uid || '') !== vu;
+      const mudou = mudouData || tec !== (parseInt(t0.startTec, 10) || 0) || hotel !== (t0.startHotel !== false) || mudouVend;
+      if (!mudou) { dmsg('Nada mudou no start.'); return; }
+      const partes = [mudouData ? (ant ? `mudou a data do start de ${fmtD(ant)} para ${fmtD(v)}` : `agendou o start para ${fmtD(v)}`) : '', tecEl && tec !== (parseInt(t0.startTec, 10) || 0) ? `${tec} técnico${tec === 1 ? '' : 's'} no start` : '', mudouVend ? (vend ? `vendedor do start: ${vend.nome}` : 'tirou o vendedor do start') : ''].filter(Boolean);
+      return salvarMods(id, () => {}, mid, (partes.join('; ') || 'atualizou o start') + '.', { start: v, startTec: tec, startHotel: hotel, startVend: vend }).then(ok => {
+        if (!ok) return; dmsg('Start salvo.');
+        const txt = `Start ${mudouData && ant ? 'remarcado de ' + fmtD(ant) + ' para ' : 'agendado para '}${fmtD(v)}${t0.modalidade ? ' (' + t0.modalidade + ')' : ''}${tec && ehPresencial(t0) ? ', ' + tec + ' técnico' + (tec > 1 ? 's' : '') : ''}.`;
+        if (mudouData) avisarVendedor(t0, ant ? 'Start remarcado' : 'Start agendado', txt);
+        if (vend && (mudouVend || mudouData) && vend.uid !== vendUid(t0) && vend.uid !== (perfil || {}).uid && window.shotgunNotificar) window.shotgunNotificar({ titulo: `Você acompanha o start: ${t0.apelido || t0.razao || 'cliente'}`, texto: txt, para: vend.uid, aba: 'tabTask' }).catch(er => console.warn('aviso vendedor do start', er));
+      });
     }
     const na = e.target.closest('[data-mdna]');
     if (na && $('tkMods')) {
