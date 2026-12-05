@@ -541,8 +541,8 @@ async function fichaCliente(k) {
       if (!tasksCache) tasksCache = (await F.getDocs(F.collection(db, 'tasks'))).docs.map(d => ({ id: d.id, ...d.data() })).filter(t => !t.removido);
       const ids = new Set(c.props.map(p => p.id));
       const ts = tasksCache.filter(t => ids.has(t.propostaId || t.id) || (dig(t.cnpj).length === 14 && dig(t.cnpj) === dig(c.cnpj)));
-      const ST = { and: 'Em andamento', fut: 'Futuro', fin: 'Finalizado' };
-      if ($('crmTask') && dlg().dataset.k === k) $('crmTask').innerHTML = `<h4>Implantação (TASK)</h4>${ts.length ? `<ul class="crmul">${ts.map(t => `<li>${esc(t.cliente || t.nome || c.nome)} · ${esc(ST[t.status] || (t.finalizado ? 'Finalizado' : 'Futuro'))}${t.dataBase ? ' · Base ' + fmtD(t.dataBase) : ''}</li>`).join('')}</ul>` : '<p class="hint">Ainda não há card no TASK.</p>'}`;
+      const ST = { and: 'Em andamento', fut: 'Aguardando início', fin: 'Finalizado' };
+      if ($('crmTask') && dlg().dataset.k === k) $('crmTask').innerHTML = `<h4>Implantação (TASK)</h4>${ts.length ? `<ul class="crmul">${ts.map(t => `<li>${esc(t.cliente || t.nome || c.nome)} · ${esc(ST[t.status] || (t.finalizado ? 'Finalizado' : 'Aguardando início'))}${t.dataBase ? ' · Base ' + fmtD(t.dataBase) : ''}</li>`).join('')}</ul>` : '<p class="hint">Ainda não há card no TASK.</p>'}`;
     } catch (e) { /* sem acesso ao TASK */ }
   }
 }

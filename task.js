@@ -3,7 +3,7 @@
 let F, db, perfil, admin = false, podeCriar = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
 // Módulos do TASK (Implantação, TEF/PIX…): configurados em Parâmetros Módulos TASK
 let MODS = window.MODULOS_PADRAO ? JSON.parse(JSON.stringify(window.MODULOS_PADRAO)) : { secoes: [] };
-let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, setorVer = null;
+let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, setorVer = null, modsOk = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dig = v => String(v || '').replace(/\D/g, '');
@@ -12,9 +12,11 @@ const fmtD = iso => { if (!iso) return ''; const [y, m, d] = String(iso).split('
 const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
 const fmtCnpj = v => { const d = dig(v); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-// Status de progressão manual (escolhido em Dados gerais); novo cadastro começa como Futuro
-const statusDe = t => STATUS[t.status] ? t.status : t.finalizado ? 'fin' : 'fut';
-const STATUS = { and: 'Em andamento', fut: 'Futuro', fin: 'Finalizado' };
+// 1.13.6: status automático. Ninguém escolhe mais: sai do andamento dos setores (statusAuto, em Módulos).
+// Card finalizado na mão antes da 1.13.6 (sem a marca stAuto) continua Finalizado até alguém mudar um processo dele.
+const legadoFin = t => !t.stAuto && (t.status === 'fin' || (!STATUS[t.status] && !!t.finalizado));
+const statusDe = t => legadoFin(t) ? 'fin' : statusAuto(t);
+const STATUS = { and: 'Em andamento', fut: 'Aguardando início', fin: 'Finalizado' };
 const progresso = t => { const it = (t.checklists || []).flatMap(c => c.itens || []); return { feitos: it.filter(i => i.ok).length, total: it.length }; };
 // Estados de atuação (os da revenda da pessoa, Administração → Revendas): quem é vendedor e não é administrador vê só os cards de clientes
 // dos seus Estados. Administrador e equipe só TASK (sem perfil de vendedor) continuam vendo todos.
@@ -48,7 +50,7 @@ function ouvirTasks() {
     tasks = todos.filter(t => !t.removido);
     if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); // andamento lançado no módulo PIX da v271 volta para o TEF / PIX
     if (tasksErro) { tasksErro = false; msg(''); }
-    tasksOk = true; desenhar(); sincronizar(); completarDatas();
+    tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus();
   }, e => { tasksErro = true; msg('Não foi possível carregar os cadastros (' + (e.code || 'erro') + '). Tentando de novo em 1 minuto…'); console.warn('TASK: cards', e); unsubT = null; if (perfil) religT = setTimeout(() => { if (perfil && !unsubT) ouvirTasks(); }, 60000); });
 }
 function ouvirAprovadas() {
@@ -66,10 +68,10 @@ function iniciar() {
   if (unsubT) unsubT();
   if (unsubM) unsubM();
   if (unsubP) unsubP();
-  tasksOk = false; aprovadas = null;
+  tasksOk = false; aprovadas = null; modsOk = false;
   ouvirTasks(); ouvirAprovadas();
   if (unsubMod) unsubMod();
-  unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => { try { const j = d && d.exists && d.exists() && d.data().json; if (j) MODS = JSON.parse(j); if (window.modulosCompletar) window.modulosCompletar(MODS); if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); } catch (e) {} window.TK_MODS = MODS; window.dispatchEvent(new Event('tk-modulos')); desenhar(); if ($('tkDlg').open && $('tkDlg').dataset.modo === 'mods') formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }, () => {});
+  unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => { try { const j = d && d.exists && d.exists() && d.data().json; if (j) MODS = JSON.parse(j); if (window.modulosCompletar) window.modulosCompletar(MODS); if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); } catch (e) {} modsOk = true; window.TK_MODS = MODS; acertarStatus(); window.dispatchEvent(new Event('tk-modulos')); desenhar(); if ($('tkDlg').open && $('tkDlg').dataset.modo === 'mods') formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }, () => {});
   unsubM = F.onSnapshot(F.collection(db, 'taskTemplates'), qs => {
     templates = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     if ($('tkDlg').open && $('tkDlg').dataset.modo === 'templates') desenharTemplates();
@@ -251,11 +253,39 @@ const pendAbertas = (t, lista) => lista.flatMap(m => pendsDe(t, m.id).filter(p =
 // Situação do módulo (com as etapas dele): Aguardando, Liberado, Em andamento, Com pendência, Concluído
 function estadoMod(t, m) {
   const top = topDe(m), lista = m.pai ? [m] : filhosDe(top), c = contaMod(t, lista), pa = pendAbertas(t, lista).length;
-  if (c.tot && c.f === c.tot) return { k: 'co', txt: 'Concluído' };
+  if (c.tot && c.f + c.ne === c.tot) return { k: 'co', txt: 'Concluído' }; // 1.13.6: Não executado (com motivo) conta como feito
   if (!liberacao(t, m).ok) return { k: 'ag', txt: 'Aguardando' };
   if (pa) return { k: 'pe', txt: pa + (pa > 1 ? ' pendências' : ' pendência') };
   if (c.f || c.an || c.pa.length) return { k: 'an', txt: 'Em andamento' };
   return { k: 'li', txt: 'Liberado' };
+}
+/* 1.13.6: status do TASK automático, puxado pelos setores
+   Aguardando início: nenhum processo iniciado. Em andamento: algum setor começou. Finalizado: todos os setores que contam
+   para finalizar (Parâmetros Módulos TASK; o Pós-vendas não conta) com todos os processos Finalizados ou Não executados.
+   Em preparação (Pré TASK incompleto) continua vindo de pronto(). */
+const contaFim = m => window.modContaFim ? window.modContaFim(m) : m.id !== 'posvenda';
+const setorConcluido = (t, top) => { const c = contaMod(t, filhosDe(top)); return c.tot > 0 && c.f + c.ne === c.tot; };
+function statusAuto(t) {
+  const L = topos().filter(m => contaFim(m) && contaMod(t, filhosDe(m)).tot);
+  if (L.length && L.every(m => setorConcluido(t, m))) return 'fin';
+  return topos().some(m => jaComecou(t, m)) ? 'and' : 'fut';
+}
+// Para o Pré TASK mostrar o status do card (só leitura)
+window.TK_statusTxt = id => { const t = tasks.find(x => x.id === id); if (!t) return ''; const st = statusDe(t); return st !== 'fin' && !pronto(t) ? 'Em preparação' : STATUS[st]; };
+// Cards gravados com status diferente do calculado (manual antigo ou mudança nos Parâmetros): acerta no banco, uma vez.
+// Só quem é ADM ou TASK grava; os finalizados na mão antes da 1.13.6 ficam como estão.
+const acertando = new Set();
+function acertarStatus() {
+  if (!tasksOk || !modsOk || !podeCriar) return;
+  tasks.forEach(t => {
+    if (legadoFin(t)) return;
+    const st = statusAuto(t), fin = st === 'fin';
+    if (t.stAuto && t.status === st && !!t.finalizado === fin) return;
+    const k = t.id + ':' + st; if (acertando.has(k)) return; acertando.add(k);
+    const up = { status: st, finalizado: fin, stAuto: true };
+    if (fin && !t.finalizado) up.finalizadoEm = F.serverTimestamp(); else if (!fin && t.finalizado) up.finalizadoEm = null;
+    F.updateDoc(F.doc(db, 'tasks', t.id), up).catch(e => console.warn('TASK: status automático', t.id, e));
+  });
 }
 // Pode alterar: é do setor (ou ADM) e o módulo já foi liberado
 const podeEditar = (t, m) => podeMod(m) && (admin || liberacao(t, m).ok);
@@ -555,8 +585,17 @@ async function salvarMods(id, fn, mid, nota) {
   // Módulos que esta alteração libera: registra no diário deles e avisa o setor no sino
   const depois = { ...t, mods }, novos = topos().filter(m => !antes.has(m.id) && liberacao(depois, m).ok);
   novos.forEach(m => anotar(mods, m.id, 'Módulo liberado. ' + liberacao(depois, m).txt + '.'));
+  // 1.13.6: o status do TASK acompanha os setores. Card finalizado na mão antes da 1.13.6 só muda se um processo mudar
+  const sts = x => JSON.stringify(topos().flatMap(filhosDe).map(m => (m.processos || []).map(p => (procDe(x, m.id, p.id) || {}).st || '')));
+  const stAntes = statusDe(t), stNovo = statusAuto(depois), up = {};
+  if (!legadoFin(t) || sts(t) !== sts(depois)) {
+    Object.assign(up, { status: stNovo, finalizado: stNovo === 'fin', stAuto: true });
+    if (stNovo === 'fin' && !t.finalizado) up.finalizadoEm = F.serverTimestamp(); else if (stNovo !== 'fin' && t.finalizado) up.finalizadoEm = null;
+    if (stNovo !== stAntes) anotar(mods, mid || topos()[0].id, `Status do TASK: ${STATUS[stAntes]} → ${STATUS[stNovo]} (automático).`);
+  }
   try {
-    await F.updateDoc(F.doc(db, 'tasks', id), { mods, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email }); t.mods = mods;
+    await F.updateDoc(F.doc(db, 'tasks', id), { mods, ...up, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email }); t.mods = mods; if (up.status) Object.assign(t, { status: up.status, finalizado: up.finalizado, stAuto: true });
+    if (up.status && stNovo !== stAntes) msg(`Status do TASK${t.apelido || t.razao ? ' ' + (t.apelido || t.razao) : ''}: ${STATUS[stNovo]}.`);
     novos.forEach(m => avisarLiberado(depois, m, liberacao(depois, m).txt));
     formMods(id, mid); if (novos.length) setTimeout(() => { const ant = $('tkDlgMsg').textContent; dmsg((ant ? ant + ' ' : '') + 'Liberado para: ' + novos.map(m => m.titulo).join(', ') + '. O setor foi avisado no sino.'); }, 60);
     return true;
@@ -608,7 +647,7 @@ function formDados(t) {
   const cheios = (...v) => v.filter(x => String(x || '').trim()).length;
   const secs = [
     { id: 'status', titulo: 'Status', marca: marcaDe(cheios(t.dataBase, t.start, t.respStart?.uid), 3), html: `
-      <label>Status<select id="tkStatus">${['fut', 'and', 'fin'].map(k => `<option value="${k}"${statusDe(t) === k ? ' selected' : ''}>${STATUS[k]}</option>`).join('')}</select></label>
+      <div class="full tkstauto"><span>Status</span><b>${t.id ? esc(window.TK_statusTxt(t.id) || STATUS.fut) : 'Em preparação'}</b><small>Automático: muda sozinho conforme os setores trabalham nos processos.</small></div>
       <label>Data da base<input id="tkBase" type="date" value="${esc(t.dataBase || '')}"></label>
       <label>Data do start<input id="tkStart" type="date" value="${esc(t.start || '')}"></label>
       <label>Responsável pelo cadastro${sel('tkRC', t.respCadastro)}</label>
@@ -715,15 +754,13 @@ async function salvarDados(form) {
   const apelido = $('tkApelido').value.trim(); if (!apelido) { dmsg('Informe o nome do cadastro.'); mostrarDg('posto'); setTimeout(() => sgFalta('tkApelido'), 30); return; }
   const dados = { apelido, cnpj: dig($('tkCnpj').value), razao: $('tkRazao').value.trim(), cidade: $('tkCidade').value.trim(), uf: $('tkUf').value.trim().toUpperCase(),
     email: $('tkEmail').value.trim(), contato: $('tkContato').value.trim(), fone: $('tkFone').value.trim(), start: $('tkStart').value, dataBase: $('tkBase').value, obs: $('tkObs').value.trim(),
-    respCadastro: respDe('tkRC'), respStart: respDe('tkRS'), status: $('tkStatus').value };
+    respCadastro: respDe('tkRC'), respStart: respDe('tkRS') };
   const id = form.dataset.id;
   try {
     if (id) {
-      const t = tasks.find(x => x.id === id), fin = dados.status === 'fin';
-      if (fin !== !!t.finalizado) { dados.finalizado = fin; dados.finalizadoEm = fin ? F.serverTimestamp() : null; }
       await F.updateDoc(F.doc(db, 'tasks', id), { ...dados, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email });
     } else {
-      await F.addDoc(F.collection(db, 'tasks'), { ...dados, finalizado: dados.status === 'fin', checklists: [], criado: F.serverTimestamp(), criadoPor: perfil.nome || perfil.email });
+      await F.addDoc(F.collection(db, 'tasks'), { ...dados, status: 'fut', finalizado: false, stAuto: true, checklists: [], criado: F.serverTimestamp(), criadoPor: perfil.nome || perfil.email });
     }
     dlg().close(); msg(id ? 'Cadastro salvo.' : 'Cadastro criado. Agora adicione os checklists.');
   } catch (e) { dmsg('Não foi possível salvar (' + (e.code || 'erro') + ').'); }
@@ -749,11 +786,9 @@ async function salvarChecklists(id, fn) {
   const t = tasks.find(x => x.id === id); const cl = JSON.parse(JSON.stringify(t.checklists || []));
   fn(cl);
   try {
-    const pr = progresso({ checklists: cl }); const extra = {};
-    if (pr.total && pr.feitos === pr.total && !t.finalizado) { extra.finalizado = true; extra.status = 'fin'; extra.finalizadoEm = F.serverTimestamp(); }
-    await F.updateDoc(F.doc(db, 'tasks', id), { checklists: cl, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email, ...extra });
-    t.checklists = cl; if (extra.finalizado) { t.finalizado = true; t.status = 'fin'; }
-    formCheck(id); if (extra.finalizado) dmsg('Todos os itens concluídos: o cadastro foi marcado como finalizado.');
+    // 1.13.6: checklists antigos não finalizam mais o card; quem finaliza são os setores (status automático)
+    await F.updateDoc(F.doc(db, 'tasks', id), { checklists: cl, alteradoEm: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email });
+    t.checklists = cl; formCheck(id);
   } catch (e) { dmsg('Não foi possível salvar (' + (e.code || 'erro') + ').'); }
 }
 
@@ -891,7 +926,7 @@ function completarDatas() {
       const up = {};
       { const d = await datasE4(t.propostaId); baseSimples(d, t.cnpj);
         // Pré TASK salvo depois da última sincronização: o card passa a refletir o que foi validado
-        if (d && d.pre && d.emMs && d.emMs > (t.preSync || 0)) { Object.assign(up, { status: d.status, finalizado: d.status === 'fin', dataBase: d.dataBase, start: d.start, modalidade: d.modalidade, preSync: d.emMs }); if (respE4(d)) up.respCadastro = { ...respE4(d), email: d.porEmail || '' }; if (d.status === 'fin' && !t.finalizado) up.finalizadoEm = F.serverTimestamp(); } if (!t.respCadastro?.nome && respE4(d)) up.respCadastro = respE4(d); if (d && d.central) await razoesFiliais(d.central, t.central); const sig = c => c ? [c.tipo || '', c.nome, ...(c.filiais || []).map(f => [f.cod, f.tipo, f.cnpj, f.razao || '', f.info ? 1 : 0, JSON.stringify(Object.entries(f.dados || {}).sort())].join('|'))].join('\n') : ''; if (d && sig(d.central) !== sig(t.central)) up.central = d.central || null; }
+        if (d && d.pre && d.emMs && d.emMs > (t.preSync || 0)) { Object.assign(up, { dataBase: d.dataBase, start: d.start, modalidade: d.modalidade, preSync: d.emMs }); if (respE4(d)) up.respCadastro = { ...respE4(d), email: d.porEmail || '' }; } if (!t.respCadastro?.nome && respE4(d)) up.respCadastro = respE4(d); if (d && d.central) await razoesFiliais(d.central, t.central); const sig = c => c ? [c.tipo || '', c.nome, ...(c.filiais || []).map(f => [f.cod, f.tipo, f.cnpj, f.razao || '', f.info ? 1 : 0, JSON.stringify(Object.entries(f.dados || {}).sort())].join('|'))].join('\n') : ''; if (d && sig(d.central) !== sig(t.central)) up.central = d.central || null; }
       if (!t.dataBase && !up.preSync) { const d = await datasE4(t.propostaId); if (d && d.dataBase) up.dataBase = d.dataBase; else if (t.dataBase === undefined) up.dataBase = ''; if (!t.start && d && d.start) up.start = d.start; }
       // Logo: refaz se é de versão antiga ou se ainda não tinha (o anexo pode ter chegado depois)
       if (t.logoV !== 3 || !t.logo) { const lg = await logoDe(t.propostaId); if (lg !== (t.logo || '') || t.logoV !== 3) { up.logo = lg; up.logoV = 3; } }
@@ -919,7 +954,7 @@ async function criarDaProposta(pid, auto) {
     apelido: v.fantasia || p.cliente || '', razao: v.razao || p.cliente || '', cnpj: dig(v.cnpj || p.cnpj), cidade: v.cidade || sc.cidade, uf: (v.uf || sc.uf || '').toUpperCase(),
     email: v.respEmail || v.finEmail || '', contato: v.respNome || p.ctAceitoNome || p.contato || '', fone: v.respFone || p.fone || '',
     respCadastro: respE4(d4) || (auto ? null : { uid: perfil.uid, nome: perfil.nome || perfil.email }), respStart: null, start: d4.start || v.dataImpl || '', obs: v.obs || '',
-    propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', finalizado: d4.status === 'fin', status: d4.status || 'fut', modalidade: d4.modalidade || '', preSync: d4.emMs || 0, checklists: [],
+    propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', finalizado: false, status: 'fut', stAuto: true, modalidade: d4.modalidade || '', preSync: d4.emMs || 0, checklists: [],
     criado: F.serverTimestamp(), criadoPor: auto ? 'Automático (Etapa 4 concluída)' : (perfil.nome || perfil.email), auto: !!auto
   };
   await F.setDoc(ref, novo);

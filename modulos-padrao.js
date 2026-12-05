@@ -71,6 +71,9 @@
     if (!mods.temPosvenda) { if (!mods.secoes.some(m => m.id === 'posvenda')) mods.secoes.push(JSON.parse(JSON.stringify(POSVENDA))); mods.temPosvenda = true; }
     return mods;
   };
+  // 1.13.6: status do TASK automático. O TASK finaliza quando todos os setores que "contam para finalizar" concluem.
+  // Padrão: todos contam, menos o Pós-vendas (continua o trabalho dele com o TASK já finalizado). O ADM muda em Parâmetros Módulos TASK
+  window.modContaFim = m => !!m && (m.contaFim !== undefined ? !!m.contaFim : m.id !== 'posvenda');
   window.MODULOS_PADRAO.temPosvenda = true;
   window.MODULOS_PADRAO.etapasSoltas = true;
   window.MODULOS_PADRAO.adquirentesV11232 = true;
