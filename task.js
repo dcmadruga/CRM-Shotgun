@@ -224,6 +224,7 @@ const regraDe = m => { const top = topDe(m); return (top && top.libera) || { tip
 const jaComecou = (t, top) => filhosDe(top).some(m => (m.processos || []).some(p => { const s = procDe(t, m.id, p.id); return s && s.st && s.st !== 'ni'; }));
 // 1.13.8: a regra fixa da 1.12.58 (Pré Start, Start e Pós Start esperam "Liberar a base") virou a regra configurada desses módulos
 // em Parâmetros Módulos TASK (modulosCompletar, marca startRegraV1138): agora uma regra só para todos os setores
+// 1.13.9: Pré Start, Start e Pós Start não ficam liberados só porque alguém já iniciou um processo: esperam a regra (base liberada) ou o ADM
 function liberacao(t, m) {
   const top = topDe(m); if (!top) return { ok: true, txt: '' };
   const x = ((t.mods || {})[top.id] || {}).lib, r = regraDe(top);
@@ -234,11 +235,11 @@ function liberacao(t, m) {
   if (mm && pp) {
     const s = procDe(t, mm.id, pp.id);
     if (s && s.st === 'fi') return { ok: true, txt: `${mm.titulo} finalizou "${pp.t}"${s.por ? ' (' + s.por + ')' : ''}`, em: s.em, dep };
-    if (jaComecou(t, top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado', dep };
+    if (jaComecou(t, top) && !ehStartMod(top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado', dep };
     return { ok: false, txt: `Libera quando ${mm.titulo} finalizar "${pp.t}"`, dep };
   }
   if (pronto(t)) return { ok: true, txt: 'TASK pronto: Pré TASK completo' };
-  if (jaComecou(t, top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado' };
+  if (jaComecou(t, top) && !ehStartMod(top)) return { ok: true, txt: 'Liberado: o trabalho já tinha começado' };
   return { ok: false, txt: 'Libera quando o Pré TASK estiver completo' };
 }
 const pendsDe = (t, mid) => ((((t.mods || {})[mid] || {}).pend) || []);
