@@ -43,6 +43,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Importar: a chave é o Código; sem ele, o nome do processo dentro do módulo. A linha descreve o processo inteiro (Responsável, Prazo ou Tópico vazios ficam vazios). Tópico novo é criado; módulo que não existe é erro (a planilha não cria módulos). A importação não exclui processos. Prévia com novos, alterações e erros por linha antes de aplicar.
 - A importação só altera `MOD` na tela: depois vale o fluxo normal de Salvar parcial / Salvar e publicar, com a leitura do servidor e o aviso de publicação de outra tela (1.12.14/1.12.15).
 
+## Painel Financeiro
+
+- Menu Painel Financeiro (`financeiro.js`): indicadores, pódio, ranking de vendedores e de revendas, tendência de 12 meses, funil e maiores contratos, com filtro de período (Este mês, Mês passado, Trimestre, Este ano, 12 meses) e, para o ADM, de revenda.
+- Quem vê: ADM vê tudo (lê as propostas criadas nos últimos 24 meses); o gerente da revenda vê a equipe (mesma leitura do Hoje, regra de `docs/revendas-firestore.rules`); o vendedor vê só as próprias propostas, sem rankings. Os dados só são lidos quando a tela abre.
+- Definições: enviada = saiu para o cliente (`enviadaEm` ou `criado`, fora as pendentes de envio); aceita = `ctAceitoEm`; receita recorrente nova = soma de `totMen` dos contratos aceitos no período; conversão = das enviadas no período, quantas já têm contrato aceito; ticket médio = receita ÷ aceitos. Período em andamento compara com o período anterior até o mesmo dia. A revenda de cada vendedor vem de `usuarios/{uid}.revenda`.
+- O pódio mostra a selfie (`fotos/{uid}`) quando a regra deixa ler; senão, as iniciais.
+
 ## Revendas
 
 - Administração > Revendas (só ADM): `revendas/{id}` guarda `nome`, `estados` (UFs de atuação) e `gerente` (uid). O vínculo de cada pessoa fica no cadastro dela (`usuarios/{uid}.revenda`), então cada usuário pertence a uma revenda só. Os Estados de atuação de cada usuário são os da revenda dele (sem revenda, nenhum; o ADM vê todos). O antigo `usuarios/{uid}.estados` continua no Firestore, mas não é mais lido nem mostrado. A tela Usuários também troca a revenda.
