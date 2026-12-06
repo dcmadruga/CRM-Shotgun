@@ -216,12 +216,12 @@
     const fimIv = new Date(iv[1] - 1);
     $('finSub').textContent = `${admin ? (fRev ? nomeRev(fRev) : 'Todas as revendas') : gerente ? 'Equipe ' + (nomeRev(perfil.revenda) || '') : 'Seus números'} · ${mesTxt(iv[0]) === mesTxt(fimIv) ? mesTxt(iv[0]) : mesTxt(iv[0]) + ' a ' + mesTxt(fimIv)}`;
     // Abas Resultados e Metas (ADM e gerente). O vendedor fica só com os resultados.
-    const podeMetas = admin || gerente;
-    if (!podeMetas) { aba = 'res'; definindo = false; }
+    const podeMetas = admin || gerente || !!perfil.revenda;
+    if (!podeMetas) { aba = 'res'; definindo = false; distribuindo = ''; }
     $('finAbas').hidden = !podeMetas;
     document.querySelectorAll('#finAbas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
-    v.classList.toggle('fin-metas', aba === 'metas'); v.classList.toggle('fin-definindo', aba === 'metas' && definindo && admin);
-    $('finDefMetas').hidden = !(admin && aba === 'metas' && !definindo);
+    v.classList.toggle('fin-metas', aba === 'metas'); v.classList.toggle('fin-definindo', aba === 'metas' && ((definindo && admin) || !!distribuindo));
+    $('finDefMetas').hidden = !(admin && aba === 'metas' && !definindo && !distribuindo);
     if (aba === 'metas') { desenharMetas(); return; }
     $('finKpis').innerHTML = carregado ? kpis(r, a) : '<p class="finvazio">Carregando os números…</p>';
     if (!carregado) return;
@@ -251,6 +251,7 @@
     { id: 'conv', nome: 'Convertidos em Negócio efetivo', curto: 'Conversão mínima', ic: 'conv' }
   ];
   let aba = 'res', metas = {}, metasOk = false, definindo = false, mesDef = '', rascunho = {}, salvandoMetas = false, msgMetas = '';
+  let distribuindo = '', mesDist = '', rascDist = {}; // distribuição da meta da revenda entre os vendedores (rid sendo distribuído)
   const mesId = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   const mesDe = id => { const [y, m] = String(id).split('-').map(Number); return new Date(y, m - 1, 1); };
   const mesNome = id => { const d = mesDe(id); return `${MESES[d.getMonth()]}/${d.getFullYear()}`; };
@@ -303,8 +304,8 @@
     return `<span class="mtbar ${s.cls}" aria-hidden="true">${pj > p ? `<i class="proj" style="width:${(pj * 100).toFixed(1)}%"></i>` : ''}<i style="width:${Math.max(real > 0 ? 2 : 0, p * 100).toFixed(1)}%"></i>${fr > 0 && fr < 1 ? `<b style="left:${(fr * 100).toFixed(1)}%"></b>` : ''}</span>`;
   }
   const fmtCampo = (k, v) => k === 'mrr' ? brl(v) : k === 'conv' ? pct(v) : num(v);
-  function kpisMeta(r, m, fr) {
-    return CAMPOS_META.map(c => {
+  function kpisMeta(r, m, fr, campos = CAMPOS_META) {
+    return campos.map(c => {
       const real = c.id === 'conv' ? r.conv : r[c.id], meta = m[c.id], s = situacao(real, meta, fr, c.id === 'conv');
       const proj = c.id !== 'conv' && meta && fr > 0 && fr < 1 ? real / fr : null;
       const val = c.id === 'mrr' ? brl(real) : c.id === 'conv' ? pct(real) : num(real);
@@ -329,6 +330,8 @@
     const l = [], restam = Math.max(0, dias[2] - dias[1]);
     if (admin && !fRev) {
       const revs = porRevenda(vends), rids = Object.keys(revendas);
+      const semDist = rids.filter(rid => temMeta(metaDe([rid], iv)) && !temMetaVend(rid, iv));
+      if (semDist.length) l.push({ cls: 'aten', txt: `Meta ainda não distribuída entre os vendedores: ${semDist.map(rid => `<b>${esc(nomeRev(rid))}</b>`).join(', ')}.` });
       rids.forEach(rid => {
         const m = metaDe([rid], iv), x = revs.find(r => r.rid === rid) || { mrr: 0, aceitas: 0 };
         if (!m.mrr) { l.push({ cls: 'aten', txt: `<b>${esc(nomeRev(rid))}</b> está sem meta de receita neste período.` }); return; }
@@ -342,6 +345,8 @@
       else {
         if (m.mrr && r.mrr < m.mrr && fr < 1) l.push({ cls: situacao(r.mrr, m.mrr, fr).cls === 'ruim' ? 'ruim' : 'aten', txt: `Faltam <b>${brl(m.mrr - r.mrr)}/mês</b> de receita${m.aceitas && r.aceitas < m.aceitas ? ` e <b>${num(m.aceitas - r.aceitas)} contrato${m.aceitas - r.aceitas === 1 ? '' : 's'}</b>` : ''}${restam ? ` em ${num(restam)} dia${restam === 1 ? '' : 's'} út${restam === 1 ? 'il' : 'eis'}` : ''}.` });
         if (m.mrr && r.mrr >= m.mrr) l.push({ cls: 'ok', txt: `Meta de receita batida: ${pct(r.mrr / m.mrr)}.` });
+        if (!temMetaVend(rid, iv)) l.push({ cls: 'aten', txt: `A meta ainda não foi distribuída entre os vendedores.${podeDistribuir(rid) ? ' Use Distribuir meta.' : ''}` });
+        else { const sem = daRevenda(rid).filter(u => !temVend(metaVend(u, rid, iv))).length; if (sem) l.push({ cls: 'aten', txt: `${num(sem)} pessoa${sem === 1 ? '' : 's'} da revenda sem meta individual.` }); }
         // Em aberto: enviada ou aprovada nos últimos 90 dias, sem contrato aceito e não marcada como perdida (mesma etapa do funil do CRM)
         const desde = new Date(agora() - 90 * 864e5), rua = visiveis().filter(p => { const d = enviadaEm(p); return d && d >= desde && !aceitaEm(p) && !p.crmPerdida; });
         if (rua.length && m.mrr && r.mrr < m.mrr) l.push({ cls: 'ritmo', txt: `${num(rua.length)} proposta${rua.length === 1 ? '' : 's'} em aberto (enviadas nos últimos 90 dias, sem contrato), somando ${brl(rua.reduce((s, p) => s + (Number(p.totMen) || 0), 0))}/mês.` });
@@ -366,40 +371,105 @@
       <div class="mthistrot">${d.map(x => `<small>${MESES[x.iv[0].getMonth()]}</small>`).join('')}</div>
     </div><p class="finnota">${fech.length ? `Bateu a meta em ${num(bateu)} de ${num(fech.length)} ${fech.length === 1 ? 'mês fechado' : 'meses fechados'}. Média: ${pct(fech.reduce((s, x) => s + x.p, 0) / fech.length)}.` : 'Primeiro mês com meta.'}</p>`;
   }
-  // Vendedores da revenda: quanto cada um trouxe e quanto isso representa da meta da revenda
-  function vendedoresMeta(vends, m) {
-    const l = ordenar(vends, 'mrr');
-    if (!l.length) return '<p class="finvazio">Sem movimento no período.</p>';
+  /* Metas individuais: metas/{AAAA-MM}_{rid}.vendedores[uid] = { mrr, aceitas, enviadas }.
+     O gerente da revenda (ou o ADM) distribui a meta da revenda entre as pessoas dela. Período com vários meses soma os meses. */
+  const CAMPOS_VEND = CAMPOS_META.filter(c => c.id !== 'conv');
+  function metaVend(uid, rid, iv) {
+    const r = { mrr: null, aceitas: null, enviadas: null, conv: null };
+    mesesDo(iv).forEach(m => { const x = metas[`${m}_${rid}`]?.vendedores?.[uid]; if (!x) return; CAMPOS_VEND.forEach(c => { const v = numMeta(x[c.id]); if (v !== null) r[c.id] = (r[c.id] || 0) + v; }); });
+    return r;
+  }
+  const temVend = mv => !!(mv && (mv.mrr || mv.aceitas || mv.enviadas));
+  const temMetaVend = (rid, iv) => mesesDo(iv).some(m => { const v = metas[`${m}_${rid}`]?.vendedores; return v && Object.keys(v).length > 0; });
+  const daRevenda = rid => Object.entries(usuarios).filter(([, u]) => u.revenda === rid).map(([uid]) => uid);
+  const podeDistribuir = rid => !!rid && (admin || (gerente && rid === perfil?.revenda));
+  // Linha de vendedor com meta individual: posição, foto, nome, barra, % e situação
+  const linhaVend = (x, i, sub) => `<li class="mtvrow">
+      <span class="finpos-n${i < 3 && x.p > 0 ? ' top' : ''}">${x.mv && x.mv.mrr ? i + 1 : '–'}</span>${avatar(x.uid, x.nome)}
+      <span class="finrnome"><b title="${esc(x.nome)}">${esc(x.nome)}</b><small>${sub}</small></span>
+      <span class="mtbarbox">${barra(x.mrr, x.mv.mrr, x.fr, x.s)}<small>${x.mv.mrr ? `${brl(x.mrr)} de ${brl(x.mv.mrr)}/mês` : `${brl(x.mrr)}/mês · sem meta`}</small></span>
+      <b class="mtpct">${x.mv.mrr ? pct(x.mrr / x.mv.mrr) : ''}</b>${pill(x.s)}</li>`;
+  function linhasVend(rid, vends, iv, fr) {
+    const uids = new Set([...daRevenda(rid), ...vends.map(v => v.uid)]);
+    return [...uids].map(uid => {
+      const v = vends.find(x => x.uid === uid) || { uid, nome: nomeDe(uid), mrr: 0, aceitas: 0, enviadas: 0, conv: 0 }, mv = metaVend(uid, rid, iv);
+      return { ...v, mv, fr, p: mv.mrr ? v.mrr / mv.mrr : -1, s: situacao(v.mrr, mv.mrr, fr) };
+    }).sort((a, b) => b.p - a.p || b.mrr - a.mrr || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  }
+  // Vendedores da revenda: com metas individuais, o realizado de cada um x a própria meta; sem elas, quanto cada um trouxe da meta da revenda
+  function vendedoresMeta(vends, m, rid, iv, fr) {
+    if (temMetaVend(rid, iv)) {
+      const l = linhasVend(rid, vends, iv, fr), soma = l.reduce((t, x) => t + (x.mv.mrr || 0), 0), sem = l.filter(x => !temVend(x.mv)).length;
+      return `<ol class="mtvlista">${l.map((x, i) => linhaVend(x, i, `${num(x.aceitas)}${x.mv.aceitas ? ' de ' + num(x.mv.aceitas) : ''} contrato${(x.mv.aceitas || x.aceitas) === 1 ? '' : 's'} · ${num(x.enviadas)}${x.mv.enviadas ? ' de ' + num(x.mv.enviadas) : ''} env`)).join('')}</ol>
+        <p class="finnota">Soma das metas individuais: ${brl(soma)} de ${m.mrr ? brl(m.mrr) : '—'}/mês da revenda${m.mrr && Math.round(soma) !== Math.round(m.mrr) ? ` (${soma < m.mrr ? 'faltam ' + brl(m.mrr - soma) : 'passou ' + brl(soma - m.mrr)})` : ''}.${sem ? ` ${num(sem)} pessoa${sem === 1 ? '' : 's'} sem meta.` : ''}</p>`;
+    }
+    const uids = new Set([...daRevenda(rid), ...vends.map(v => v.uid)]);
+    const l = ordenar([...uids].map(uid => vends.find(x => x.uid === uid) || { uid, nome: nomeDe(uid), mrr: 0, aceitas: 0, enviadas: 0, conv: 0, envContr: 0 }), 'mrr');
+    if (!l.length) return '<p class="finvazio">Ninguém nesta revenda ainda.</p>';
     return `<ol class="finrank vend mtvend">${l.map((x, i) => `<li class="${i < 3 && x.mrr > 0 ? 'top' : ''}">
       <span class="finpos-n">${i + 1}</span>${avatar(x.uid, x.nome)}
       <span class="finrnome"><b title="${esc(x.nome)}">${esc(x.nome)}</b><small>${num(x.enviadas)} env · ${num(x.aceitas)} aceit · ${pct(x.conv)}</small></span>
       <span class="finbar" aria-hidden="true"><i style="width:${m.mrr ? Math.max(x.mrr ? 2 : 0, Math.min(1, x.mrr / m.mrr) * 100).toFixed(1) : 0}%"></i></span>
       <b class="finrval"><span>${brl(x.mrr)}<em>/mês</em></span>${m.mrr ? `<small class="mtpart">${pct(x.mrr / m.mrr)} da meta</small>` : ''}</b>
-    </li>`).join('')}</ol><p class="finnota">A barra mostra quanto cada vendedor já trouxe da meta de receita da revenda. Metas individuais chegam na próxima versão.</p>`;
+    </li>`).join('')}</ol><p class="finnota">${temMeta(m) ? 'A meta da revenda ainda não foi distribuída entre os vendedores. A barra mostra quanto cada um já trouxe da meta da revenda.' : 'A revenda ainda não tem meta neste período.'}</p>`;
+  }
+  // Pódio da meta (ADM, todas as revendas): quem está mais perto de bater a meta individual de receita
+  function podioMeta(vends, iv, fr) {
+    const l = [];
+    Object.keys(revendas).forEach(rid => { if (temMetaVend(rid, iv)) linhasVend(rid, vends.filter(v => v.rev === rid), iv, fr).filter(x => x.mv.mrr).forEach(x => l.push({ ...x, rid })); });
+    if (!l.length) return '';
+    const top = l.sort((a, b) => b.p - a.p || b.mrr - a.mrr).slice(0, 5);
+    return `<section class="fincard"><h3>Pódio da meta <small>% da meta individual de receita</small></h3><ol class="mtvlista">${top.map((x, i) => linhaVend(x, i, esc(nomeRev(x.rid)))).join('')}</ol></section>`;
+  }
+  // Minha meta (vendedor): anel com a receita, o que falta e os indicadores da própria meta
+  function minhaMeta() {
+    const ref = agora(), iv = intervalo(periodo, ref), rid = perfil.revenda, mv = metaVend(perfil.uid, rid, iv), mr = metaDe([rid], iv);
+    if (!rid) return '<p class="finvazio">Você ainda não está numa revenda. As metas são definidas por revenda.</p>';
+    if (!temVend(mv)) return `<section class="fincard mtvazia"><h3>Minha meta</h3><p class="finvazio">${temMeta(mr) ? 'Sua revenda já tem meta neste período, mas o gerente ainda não distribuiu entre os vendedores.' : 'Sua revenda ainda não tem meta neste período.'}</p></section>`;
+    const r = resumo(visiveis(), iv), rt = ritmo(iv, ref), fr = rt[0], s = situacao(r.mrr, mv.mrr, fr);
+    const p = mv.mrr ? Math.min(1, r.mrr / mv.mrr) : 0, C = 2 * Math.PI * 52;
+    const proj = mv.mrr && fr > 0 && fr < 1 ? r.mrr / fr : null, restam = Math.max(0, rt[2] - rt[1]);
+    const falta = CAMPOS_VEND.filter(c => mv[c.id] && r[c.id] < mv[c.id]).map(c => `<div><b>${c.id === 'mrr' ? brl(mv.mrr - r.mrr) : num(mv[c.id] - r[c.id])}</b><small>${c.id === 'mrr' ? 'por mês' : c.id === 'aceitas' ? (mv.aceitas - r.aceitas === 1 ? 'contrato' : 'contratos') : (mv.enviadas - r.enviadas === 1 ? 'proposta' : 'propostas')}</small></div>`);
+    const desde = new Date(ref - 90 * 864e5), rua = visiveis().filter(x => { const d = enviadaEm(x); return d && d >= desde && !aceitaEm(x) && !x.crmPerdida; });
+    return `${fr > 0 && fr < 1 ? `<p class="mtritmo">Dia útil ${num(rt[1])} de ${num(rt[2])}${restam ? ` · faltam ${num(restam)} dia${restam === 1 ? '' : 's'} út${restam === 1 ? 'il' : 'eis'}` : ''}.</p>` : ''}
+      <div class="mtminha">
+        <section class="fincard mtanelcard"><h3>Minha meta <small>receita recorrente nova</small></h3>
+          ${mv.mrr ? `<div class="mtanel" role="img" aria-label="${pct(r.mrr / mv.mrr)} da meta de receita"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="fundo"/><circle cx="60" cy="60" r="52" class="valor ${s.cls}" style="stroke-dasharray:${(p * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
+            <span><b>${pct(r.mrr / mv.mrr)}</b><small>${brl(r.mrr)}<br>de ${brl(mv.mrr)}/mês</small></span></div>` : '<p class="finvazio">Sem meta de receita neste período.</p>'}
+          <p class="mtanelsit">${pill(s)}${proj !== null ? `<small>projeção ${brl(proj)}/mês</small>` : ''}</p>
+        </section>
+        <section class="fincard"><h3>${falta.length ? 'Para bater a meta faltam' : 'Meta batida'}</h3>
+          ${falta.length ? `<div class="mtfaltam">${falta.join('')}</div>` : '<p class="mtmsg">Você já bateu todas as metas do período.</p>'}
+          ${rua.length && falta.length ? `<p class="finnota">Você tem ${num(rua.length)} proposta${rua.length === 1 ? '' : 's'} em aberto (enviadas nos últimos 90 dias, sem contrato), somando ${brl(rua.reduce((t, x) => t + (Number(x.totMen) || 0), 0))}/mês.</p>` : ''}
+        </section>
+      </div>
+      <div class="finkpis mtkpis mtkpis3">${kpisMeta(r, mv, fr, CAMPOS_VEND)}</div>`;
   }
   function desenharMetas() {
     const box = $('finMetas'); if (!box) return;
     if (definindo && admin) { box.innerHTML = telaDefinir(); return; }
+    if (distribuindo && podeDistribuir(distribuindo)) { box.innerHTML = telaDistribuir(); return; }
     if (!carregado || !metasOk) { box.innerHTML = '<p class="finvazio">Carregando as metas…</p>'; return; }
     if (metasErro) { box.innerHTML = `<p class="finvazio">Não foi possível ler as metas (${esc(metasErro)}). ${admin ? 'Confira se as regras de docs/metas-firestore.rules estão publicadas no Firestore.' : 'Avise o administrador.'}</p>`; return; }
+    if (!admin && !gerente) { box.innerHTML = minhaMeta(); return; }
     const ref = agora(), ivP = intervalo(periodo, ref), lista = visiveis();
     const rids = admin ? (fRev ? [fRev] : Object.keys(revendas)) : [perfil.revenda];
     const m = metaDe(rids, ivP);
     // Período com meta só em alguns meses: o realizado e o ritmo contam só esses meses, para comparar o mesmo pedaço
     const iv = m.meses && m.meses < m.total ? m.lista.map(id => { const a = mesDe(id); return [a, new Date(a.getFullYear(), a.getMonth() + 1, 1)]; }) : ivP;
     const r = resumo(lista, iv), rt = ritmo(iv, ref), fr = rt[0], vends = porVendedor(lista, iv);
-    const visao = admin && !fRev ? 'todas' : 'revenda';
+    const visao = admin && !fRev ? 'todas' : 'revenda', podio = visao === 'todas' ? podioMeta(vends, iv, fr) : '';
     const aviso = m.meses && m.meses < m.total ? `<p class="mtaviso">${ic(IC_SIT.aten)}Só ${num(m.meses)} de ${num(m.total)} meses do período têm meta. Meta e realizado mostrados somam apenas esses meses.</p>` : '';
     box.innerHTML = `${fr > 0 && fr < 1 ? `<p class="mtritmo">Dia útil ${num(rt[1])} de ${num(rt[2])} · o traço nas barras marca onde a meta deveria estar hoje e a parte listrada é a projeção no ritmo atual.</p>` : ''}${aviso}
       <div class="finkpis mtkpis">${kpisMeta(r, m, fr)}</div>
       <div class="fingrid">
         ${visao === 'todas'
           ? `<section class="fincard mtlargo"><h3>Revendas: realizado x meta <small>receita recorrente nova · ordenado por % da meta · toque para ver a revenda</small></h3>${rankingMeta(vends, iv, fr)}</section>`
-          : `<section class="fincard"><h3>Vendedores da revenda <small>receita recorrente nova no período</small></h3>${vendedoresMeta(vends, m)}</section>
+          : `<section class="fincard"><h3>Vendedores da revenda ${podeDistribuir(rids[0]) ? `<button type="button" class="findefbtn mini" id="mtDistribuir">${ic(IC.conv)}Distribuir meta</button>` : '<small>receita recorrente nova no período</small>'}</h3>${vendedoresMeta(vends, m, rids[0], iv, fr)}</section>
              <section class="fincard"><h3>Histórico da meta <small>% da meta de receita atingido por mês</small></h3>${historicoMeta(rids, lista)}</section>`}
-        <section class="fincard mtlargo"><h3>Alertas da meta</h3>${alertasMeta(vends, iv, fr, rt)}</section>
+        ${visao === 'todas' && podio ? podio : ''}<section class="fincard${visao === 'todas' && podio ? '' : ' mtlargo'}"><h3>Alertas da meta</h3>${alertasMeta(vends, iv, fr, rt)}</section>
       </div>`;
-    if (visao === 'revenda') carregarFotos(vends.map(v => v.uid));
+    carregarFotos(visao === 'revenda' ? [...new Set([...daRevenda(rids[0]), ...vends.map(v => v.uid)])] : vends.map(v => v.uid));
   }
 
   /* Definir metas (só ADM): tabela de revendas x indicadores do mês escolhido */
@@ -453,16 +523,83 @@
         b.set(ref, d, { merge: true });
       });
       await b.commit();
-      msgMetas = `Metas de ${mesNome(mesDef)} salvas.`;
+      msgMetas = `Metas de ${mesNome(mesDef)} salvas.`; avisosAgendar();
     } catch (e) { msgMetas = `Não foi possível salvar (${e && e.code || 'erro'}). Confira se as regras de docs/metas-firestore.rules estão publicadas.`; }
     salvandoMetas = false; desenharMetas();
   }
+  /* Distribuir meta (gerente da revenda ou ADM): metas individuais do mês, que somam a meta da revenda */
+  function carregarDist() {
+    rascDist = {};
+    const v = metas[`${mesDist}_${distribuindo}`]?.vendedores || {};
+    daRevenda(distribuindo).forEach(uid => { rascDist[uid] = {}; CAMPOS_VEND.forEach(c => { const x = numMeta(v[uid]?.[c.id]); rascDist[uid][c.id] = x === null ? '' : String(x); }); });
+  }
+  function totaisDist() {
+    const doc = metas[`${mesDist}_${distribuindo}`] || {}, uids = Object.keys(rascDist);
+    return CAMPOS_VEND.map(c => { const t = uids.reduce((a, u) => a + (valCampo(rascDist[u]?.[c.id]) || 0), 0), m = numMeta(doc[c.id]); return { c, t, m }; });
+  }
+  const txtTotal = ({ c, t, m }) => `${c.id === 'mrr' ? brl(t) : num(t)}${m !== null ? `<small class="${Math.round(t) === Math.round(m) ? 'ok' : 'dif'}">de ${c.id === 'mrr' ? brl(m) : num(m)}${Math.round(t) === Math.round(m) ? '' : t < m ? ' · faltam ' + (c.id === 'mrr' ? brl(m - t) : num(m - t)) : ' · passou ' + (c.id === 'mrr' ? brl(t - m) : num(t - m))}</small>` : ''}`;
+  function telaDistribuir() {
+    const rid = distribuindo, doc = metas[`${mesDist}_${rid}`], uids = Object.keys(rascDist).sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'));
+    const a = mesDe(mesDist), ant = mesId(new Date(a.getFullYear(), a.getMonth() - 1, 1)), temAnt = !!metas[`${ant}_${rid}`]?.vendedores;
+    const meses = (() => { const r = agora(); return [-1, 0, 1, 2].map(i => mesId(new Date(r.getFullYear(), r.getMonth() + i, 1))); })();
+    const corpo = !doc || !temMeta({ mrr: numMeta(doc.mrr), aceitas: numMeta(doc.aceitas), enviadas: numMeta(doc.enviadas) })
+      ? `<p class="finvazio">A revenda ainda não tem meta em ${mesNome(mesDist)}. ${admin ? 'Defina primeiro a meta da revenda em Definir metas.' : 'Quem define a meta da revenda é o administrador.'}</p>`
+      : !uids.length ? '<p class="finvazio">Ninguém nesta revenda ainda.</p>'
+      : `<p class="finnota">Meta da revenda em ${mesNome(mesDist)}: ${CAMPOS_VEND.filter(c => numMeta(doc[c.id]) !== null).map(c => `${c.curto.toLowerCase()} ${c.id === 'mrr' ? brl(doc.mrr) : num(doc[c.id])}`).join(' · ')}. Campo vazio fica sem meta.</p>
+        <div class="mttabwrap"><table class="mttab mtdist">
+        <thead><tr><th>Vendedor</th>${CAMPOS_VEND.map(c => `<th class="r">${c.nome}</th>`).join('')}</tr></thead>
+        <tbody>${uids.map(uid => `<tr><td><span class="mtdefrev">${avatar(uid, nomeDe(uid))}<span><b>${esc(nomeDe(uid))}</b></span></span></td>
+          ${CAMPOS_VEND.map(c => `<td class="r" data-rot="${esc(c.nome)}"><label class="mtcampo"><span>${c.id === 'mrr' ? 'R$' : ''}</span><input type="text" inputmode="numeric" data-uid="${esc(uid)}" data-k="${c.id}" value="${esc(rascDist[uid]?.[c.id] ?? '')}" aria-label="${esc(c.nome)} de ${esc(nomeDe(uid))}" placeholder="—"><span></span></label></td>`).join('')}</tr>`).join('')}</tbody>
+        <tfoot><tr><td>Soma</td>${totaisDist().map(x => `<td class="r" data-rot="${esc(x.c.curto)}">${txtTotal(x)}</td>`).join('')}</tr></tfoot>
+        </table></div>`;
+    const podeSalvar = doc && uids.length;
+    return `<section class="fincard mtdef">
+      <div class="mtdefhead"><div><h3>Distribuir meta <small>${esc(nomeRev(rid))}</small></h3><p class="finnota">Divida a meta da revenda entre as pessoas da equipe. A soma aparece embaixo.</p></div>
+        <span class="finseg" id="mtMesesDist" role="group" aria-label="Mês da distribuição">${meses.map(m => `<button type="button" data-mesd="${m}" aria-pressed="${m === mesDist}">${mesNome(m)}</button>`).join('')}</span></div>
+      ${corpo}
+      ${msgMetas ? `<p class="mtmsg" role="status">${esc(msgMetas)}</p>` : ''}
+      <div class="mtdefbot">
+        <button type="button" id="mtVoltar">Voltar</button>
+        <span class="mtdefacoes">${podeSalvar ? `<button type="button" id="mtCopiarDist"${temAnt ? '' : ' disabled title="O mês anterior não tem distribuição"'}>Copiar ${mesNome(ant)}</button><button type="button" id="mtDividir">Dividir igualmente</button><button type="button" class="primary" id="mtSalvarDist"${salvandoMetas ? ' disabled' : ''}>${salvandoMetas ? 'Salvando…' : 'Salvar distribuição'}</button>` : ''}</span>
+      </div></section>`;
+  }
+  // Divide a meta da revenda igualmente: receita em múltiplos de R$ 10, contagens inteiras (a sobra vai para os primeiros)
+  function dividirIgual() {
+    const doc = metas[`${mesDist}_${distribuindo}`] || {}, uids = Object.keys(rascDist).sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR')), n = uids.length; if (!n) return;
+    CAMPOS_VEND.forEach(c => {
+      const m = numMeta(doc[c.id]); if (m === null) return;
+      const passo = c.id === 'mrr' ? 10 : 1, base = Math.floor(m / n / passo) * passo; let sobra = Math.round((m - base * n) / passo);
+      uids.forEach(u => { const v = base + (sobra > 0 ? passo : 0); if (sobra > 0) sobra--; rascDist[u][c.id] = String(v); });
+    });
+  }
+  async function salvarDist() {
+    if (salvandoMetas) return;
+    if (!F) { msgMetas = 'Prévia: a distribuição não é gravada.'; desenharMetas(); return; }
+    salvandoMetas = true; msgMetas = ''; desenharMetas();
+    try {
+      const v = {};
+      Object.entries(rascDist).forEach(([uid, x]) => { const o = {}; CAMPOS_VEND.forEach(c => { const n = valCampo(x[c.id]); if (n !== null) o[c.id] = n; }); if (Object.keys(o).length) v[uid] = o; });
+      await F.updateDoc(F.doc(db, 'metas', `${mesDist}_${distribuindo}`), { vendedores: v, atualizadoVend: F.serverTimestamp(), porVend: perfil.uid });
+      msgMetas = `Distribuição de ${mesNome(mesDist)} salva. Cada vendedor vê a própria meta na aba Metas.`; avisosAgendar();
+    } catch (e) { msgMetas = `Não foi possível salvar (${e && e.code || 'erro'}). ${admin ? 'Confira se as regras de docs/metas-firestore.rules estão publicadas.' : 'Avise o administrador.'}`; }
+    salvandoMetas = false; desenharMetas();
+  }
+  function abrirDistribuir(rid) { distribuindo = rid; definindo = false; msgMetas = ''; mesDist = mesId(agora()); carregarDist(); aba = 'metas'; desenhar(); }
   function ligarMetas() {
     const box = $('finMetas'); if (!box || box.dataset.ok) return; box.dataset.ok = '1';
     box.addEventListener('click', e => {
       const rv = e.target.closest('button[data-rev]'); if (rv) { fRev = rv.dataset.rev; montarRevendas(); desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       const ms = e.target.closest('#mtMeses button[data-mes]'); if (ms) { mesDef = ms.dataset.mes; msgMetas = ''; carregarRascunho(); desenharMetas(); return; }
-      if (e.target.closest('#mtVoltar')) { definindo = false; msgMetas = ''; desenhar(); return; }
+      if (e.target.closest('#mtVoltar')) { definindo = false; distribuindo = ''; msgMetas = ''; desenhar(); return; }
+      if (e.target.closest('#mtDistribuir')) { abrirDistribuir(admin ? fRev : perfil.revenda); return; }
+      const md = e.target.closest('#mtMesesDist button[data-mesd]'); if (md) { mesDist = md.dataset.mesd; msgMetas = ''; carregarDist(); desenharMetas(); return; }
+      if (e.target.closest('#mtDividir')) { dividirIgual(); msgMetas = 'Meta dividida igualmente. Ajuste o que quiser e toque em Salvar distribuição.'; desenharMetas(); return; }
+      if (e.target.closest('#mtSalvarDist')) { salvarDist(); return; }
+      if (e.target.closest('#mtCopiarDist')) {
+        const a = mesDe(mesDist), ant = mesId(new Date(a.getFullYear(), a.getMonth() - 1, 1)), v = metas[`${ant}_${distribuindo}`]?.vendedores || {};
+        Object.keys(rascDist).forEach(uid => CAMPOS_VEND.forEach(c => { const x = numMeta(v[uid]?.[c.id]); rascDist[uid][c.id] = x === null ? '' : String(x); }));
+        msgMetas = `Distribuição de ${mesNome(ant)} copiada. Toque em Salvar distribuição para gravar.`; desenharMetas(); return;
+      }
       if (e.target.closest('#mtSalvar')) { salvarMetas(); return; }
       if (e.target.closest('#mtSugerir')) { Object.keys(revendas).forEach(rid => { const s = sugestao(rid, mesDef); CAMPOS_META.forEach(c => { if (s[c.id]) rascunho[rid][c.id] = String(s[c.id]); }); }); msgMetas = 'Sugestões aplicadas. Ajuste o que quiser e toque em Salvar metas.'; desenharMetas(); return; }
       if (e.target.closest('#mtCopiar')) {
@@ -471,7 +608,10 @@
         msgMetas = `Metas de ${mesNome(ant)} copiadas. Toque em Salvar metas para gravar.`; desenharMetas();
       }
     });
-    box.addEventListener('input', e => { const i = e.target.closest('input[data-rid]'); if (!i) return; (rascunho[i.dataset.rid] ||= {})[i.dataset.k] = i.value; totaisDefinir(); });
+    box.addEventListener('input', e => {
+      const i = e.target.closest('input[data-rid]'); if (i) { (rascunho[i.dataset.rid] ||= {})[i.dataset.k] = i.value; totaisDefinir(); return; }
+      const d = e.target.closest('input[data-uid]'); if (d) { (rascDist[d.dataset.uid] ||= {})[d.dataset.k] = d.value; const td = box.querySelectorAll('.mtdist tfoot td'); totaisDist().forEach((x, k) => { if (td[k + 1]) td[k + 1].innerHTML = txtTotal(x); }); }
+    });
   }
   // Atualiza só a linha de total (sem redesenhar a tabela, para não perder o foco do campo)
   function totaisDefinir() {
@@ -481,7 +621,71 @@
     td[1].textContent = brl(tot('mrr')); td[2].textContent = num(tot('aceitas')); td[3].textContent = num(tot('enviadas'));
     td[4].textContent = convs.length ? Math.round(convs.reduce((s, v) => s + v, 0) / convs.length) + '%' : '—';
   }
-  function abrirDefinir() { definindo = true; msgMetas = ''; if (!mesDef) mesDef = mesId(agora()); carregarRascunho(); aba = 'metas'; desenhar(); }
+  function abrirDefinir() { definindo = true; distribuindo = ''; msgMetas = ''; if (!mesDef) mesDef = mesId(agora()); carregarRascunho(); aba = 'metas'; desenhar(); }
+
+  /* Avisos de metas no sino (notificacoes.js, window.shotgunAvisos), montados no login sem gravar nada:
+     - meta do mês definida (vendedor: a própria; gerente: a da revenda, e o pedido para distribuir se ainda não distribuiu);
+     - nos dias 10 e 20: quem está abaixo do ritmo (vendedor: ele; gerente: a revenda; ADM: as revendas, num aviso só);
+     - meta de receita batida. Tocar abre o Painel Financeiro na aba Metas. */
+  let avisosTimer = null;
+  function avisosAgendar() { clearTimeout(avisosTimer); avisosTimer = setTimeout(() => avisosMeta().catch(e => console.warn('avisos de metas', e && e.code || e)), 4000); }
+  function abrirMetasAviso() { aba = 'metas'; definindo = false; distribuindo = ''; const t = $('tabFin'); if (t) t.click(); setTimeout(desenhar, 50); }
+  async function avisosMeta() {
+    if (!F || !perfil || !window.shotgunAvisos) return;
+    const ref = new Date(), mes = mesId(ref), ini = mesDe(mes), fim = new Date(ini.getFullYear(), ini.getMonth() + 1, 1), nm = MESES[ini.getMonth()];
+    const col = F.collection(db, 'metas'), docs = [];
+    if (admin) (await F.getDocs(F.query(col, F.where('mes', '==', mes)))).forEach(d => docs.push(d.data()));
+    else if (perfil.revenda) { const d = await F.getDoc(F.doc(db, 'metas', `${mes}_${perfil.revenda}`)); if (d.exists()) docs.push(d.data()); }
+    if (!docs.length) { window.shotgunAvisos('metas', []); return; }
+    // Receita nova do mês (contratos aceitos) por pessoa
+    const pc = F.collection(db, 'propostas'), rev = {}; let ps = [];
+    if (admin) {
+      (await F.getDocs(F.collection(db, 'usuarios'))).forEach(d => { rev[d.id] = d.data().revenda || ''; });
+      ps = (await F.getDocs(F.query(pc, F.where('ctAceitoEm', '>=', ini)))).docs.map(d => ({ id: d.id, ...d.data() }));
+    } else if (gerente) {
+      const us = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', perfil.revenda)));
+      const uids = us.docs.filter(d => !d.data().excluido).map(d => d.id); if (!uids.includes(perfil.uid)) uids.push(perfil.uid);
+      uids.forEach(u => { rev[u] = perfil.revenda; });
+      for (let i = 0; i < uids.length; i += 30) ps.push(...(await F.getDocs(F.query(pc, F.where('owner', 'in', uids.slice(i, i + 30))))).docs.map(d => ({ id: d.id, ...d.data() })));
+    } else {
+      rev[perfil.uid] = perfil.revenda;
+      ps = (await F.getDocs(F.query(pc, F.where('owner', '==', perfil.uid)))).docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+    ps = ps.filter(x => x.status !== 'substituida'); if (window.sgViaUnica) ps = window.sgViaUnica(ps);
+    const porUid = {}, porRev = {};
+    ps.forEach(x => { const d = aceitaEm(x); if (!d || d < ini || d >= fim) return; const v = Number(x.totMen) || 0; porUid[x.owner] = (porUid[x.owner] || 0) + v; const r = rev[x.owner] || ''; porRev[r] = (porRev[r] || 0) + v; });
+    const fr = ritmo([ini, fim], ref)[0], marcos = [10, 20].filter(d => ref.getDate() >= d), marco = marcos[marcos.length - 1];
+    const tMarco = marco ? new Date(ini.getFullYear(), ini.getMonth(), marco, 8).getTime() : 0, t0 = new Date(ini.getFullYear(), ini.getMonth(), 1, 8).getTime();
+    const tsMs = x => x && x.toMillis ? x.toMillis() : x && x.seconds ? x.seconds * 1000 : 0;
+    const l = [], base = { setor: 'metas', abrir: abrirMetasAviso };
+    const ritmoTxt = (real, meta) => `${brl(real)} de ${brl(meta)}/mês (${pct(real / meta)}). Para bater, faltam ${brl(meta - real)}/mês.`;
+    if (admin) {
+      const abaixo = [], nomes = {};
+      (await F.getDocs(F.collection(db, 'revendas'))).forEach(d => { nomes[d.id] = d.data().nome || 'Revenda'; });
+      docs.forEach(d => {
+        const m = numMeta(d.mrr), real = porRev[d.revenda] || 0; if (!m) return;
+        if (real >= m) l.push({ ...base, id: `meta:${mes}:ok:${d.revenda}`, titulo: `Meta batida: ${nomes[d.revenda] || 'revenda'}`, texto: `Receita nova de ${nm}: ${brl(real)} de ${brl(m)}/mês (${pct(real / m)}).`, t: Date.now() });
+        else if (marco && situacao(real, m, fr).cls === 'ruim') abaixo.push(d.revenda);
+      });
+      if (abaixo.length) {
+        l.push({ ...base, id: `meta:${mes}:d${marco}:adm`, titulo: `${abaixo.length} revenda${abaixo.length === 1 ? '' : 's'} abaixo do ritmo da meta`, texto: abaixo.map(r => nomes[r] || 'Revenda').join(', '), t: tMarco });
+      }
+    } else {
+      const d = docs[0], mr = numMeta(d.mrr), mv = numMeta(d.vendedores?.[perfil.uid]?.mrr), realEu = porUid[perfil.uid] || 0, realRev = porRev[perfil.revenda] || 0;
+      if (gerente) {
+        if (temMeta({ mrr: mr, aceitas: numMeta(d.aceitas), enviadas: numMeta(d.enviadas) })) l.push({ ...base, id: `meta:${mes}:def:${perfil.revenda}`, titulo: `Meta de ${nm} da revenda definida`, texto: mr ? `Receita nova: ${brl(mr)}/mês${numMeta(d.aceitas) ? ` · ${num(d.aceitas)} contratos` : ''}.` : '', t: tsMs(d.atualizado) || t0 });
+        if (!d.vendedores || !Object.keys(d.vendedores).length) l.push({ ...base, id: `meta:${mes}:dist:${perfil.revenda}`, titulo: `Distribua a meta de ${nm} entre os vendedores`, texto: 'Na aba Metas do Painel Financeiro, toque em Distribuir meta.', t: tsMs(d.atualizado) || t0 });
+        if (mr && realRev >= mr) l.push({ ...base, id: `meta:${mes}:ok:${perfil.revenda}`, titulo: 'Meta da revenda batida', texto: `Receita nova de ${nm}: ${brl(realRev)} de ${brl(mr)}/mês (${pct(realRev / mr)}).`, t: Date.now() });
+        else if (mr && marco && situacao(realRev, mr, fr).cls === 'ruim') l.push({ ...base, id: `meta:${mes}:d${marco}:${perfil.revenda}`, titulo: 'Revenda abaixo do ritmo da meta', texto: ritmoTxt(realRev, mr), t: tMarco });
+      }
+      if (mv) {
+        l.push({ ...base, id: `meta:${mes}:eu:${perfil.uid}:${mv}`, titulo: `Sua meta de ${nm}: ${brl(mv)}/mês`, texto: [numMeta(d.vendedores[perfil.uid].aceitas) ? `${num(d.vendedores[perfil.uid].aceitas)} contratos` : '', numMeta(d.vendedores[perfil.uid].enviadas) ? `${num(d.vendedores[perfil.uid].enviadas)} propostas enviadas` : ''].filter(Boolean).join(' · '), t: tsMs(d.atualizadoVend) || t0 });
+        if (realEu >= mv) l.push({ ...base, id: `meta:${mes}:ok:${perfil.uid}`, titulo: 'Você bateu sua meta', texto: `Receita nova de ${nm}: ${brl(realEu)} de ${brl(mv)}/mês (${pct(realEu / mv)}).`, t: Date.now() });
+        else if (marco && situacao(realEu, mv, fr).cls === 'ruim') l.push({ ...base, id: `meta:${mes}:d${marco}:${perfil.uid}`, titulo: 'Você está abaixo do ritmo da sua meta', texto: ritmoTxt(realEu, mv), t: tMarco });
+      }
+    }
+    window.shotgunAvisos('metas', l);
+  }
 
   /* ---------- Dados ---------- */
   const parar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
@@ -493,7 +697,7 @@
   // Metas: o ADM lê as dos últimos 14 meses (e as futuras); o gerente, as da própria revenda
   let metasErro = '';
   function carregarMetas() {
-    if (!F || !(admin || gerente)) return;
+    if (!F || !(admin || perfil?.revenda)) return;
     const col = F.collection(db, 'metas'), r = agora();
     const q = admin ? F.query(col, F.where('mes', '>=', mesId(new Date(r.getFullYear(), r.getMonth() - 14, 1)))) : F.query(col, F.where('revenda', '==', perfil.revenda));
     unsubs.push(F.onSnapshot(q, qs => { metas = {}; qs.forEach(d => { metas[d.id] = d.data(); }); metasOk = true; metasErro = ''; if (aba === 'metas' && !definindo) desenhar(); },
@@ -553,7 +757,7 @@
     per.addEventListener('click', e => { const b = e.target.closest('button[data-per]'); if (b) { periodo = b.dataset.per; desenhar(); } });
     $('finMet').addEventListener('click', e => { const b = e.target.closest('button[data-met]'); if (b) { metrica = b.dataset.met; desenhar(); } });
     $('finRevSel').addEventListener('change', e => { fRev = e.target.value; desenhar(); });
-    $('finAbas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b) { aba = b.dataset.aba; if (aba === 'res') definindo = false; desenhar(); } });
+    $('finAbas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b) { aba = b.dataset.aba; if (aba === 'res') { definindo = false; distribuindo = ''; } desenhar(); } });
     $('finAbas').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { aba = aba === 'res' ? 'metas' : 'res'; desenhar(); $('finAbas').querySelector(`[data-aba="${aba}"]`).focus(); } });
     $('finDefMetas').addEventListener('click', abrirDefinir);
     ligarMetas();
@@ -579,10 +783,10 @@
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    carregado = carregando = false; props = []; usuarios = {}; revendas = {}; fRev = ''; metas = {}; metasOk = false; aba = 'res'; definindo = false; parar(); ligar();
+    carregado = carregando = false; props = []; usuarios = {}; revendas = {}; fRev = ''; metas = {}; metasOk = false; aba = 'res'; definindo = false; distribuindo = ''; parar(); ligar(); avisosAgendar();
     if ($('viewFin') && !$('viewFin').hidden) carregar();
   });
-  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; fotos = {}; metas = {}; metasOk = false; aba = 'res'; definindo = false; pedidas.clear(); carregado = false; });
+  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; fotos = {}; metas = {}; metasOk = false; aba = 'res'; definindo = false; distribuindo = ''; clearTimeout(avisosTimer); pedidas.clear(); carregado = false; });
   document.addEventListener('DOMContentLoaded', ligar);
   new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   document.addEventListener('click', e => { if (e.target.closest('#tabFin')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
@@ -593,8 +797,9 @@
     usuarios = o.usuarios || {}; revendas = o.revendas || {}; fotos = o.fotos || {}; F = null;
     if (o.hoje) agora = () => new Date(o.hoje);
     metas = {}; (o.metas || []).forEach(m => { metas[`${m.mes}_${m.revenda}`] = m; }); metasOk = true; metasErro = '';
-    aba = o.aba || 'res'; fRev = o.rev || ''; definindo = false;
+    aba = o.aba || 'res'; fRev = o.rev || ''; definindo = false; distribuindo = '';
     montarRevendas(); aplicar(o.props || []);
     if (o.definir) { if (o.mesDef) mesDef = o.mesDef; abrirDefinir(); }
+    if (o.distribuir) abrirDistribuir(o.distribuir);
   };
 })();
