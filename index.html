@@ -942,6 +942,19 @@ table.e2resp td:first-child{color:var(--muted);width:40%;font-size:12.5px}
 .pcard .acts button{font-size:13px;padding:6px 10px}
 /* Passo 2 · Pré-Contrato: botões maiores, com resposta ao toque; WhatsApp com o símbolo */
 .pcard .e2acts{gap:10px;flex-wrap:wrap}
+/* 26.12.06: forma de aceite do contrato, definida pelo vendedor no Passo 2 · Pré-Contrato */
+.pcard .aceitef{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;background:var(--surface-2,var(--field))}
+.pcard .aceitef .aft{font-weight:600;font-size:14px;display:flex;flex-direction:column;flex:1 1 220px}
+.pcard .aceitef .aft small{font-weight:400;font-size:12.5px;color:var(--muted)}
+.pcard .afseg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;flex-wrap:wrap}
+.pcard .afseg button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:8px 14px;min-height:44px;justify-content:center;background:var(--surface,#fff);color:var(--fg);transition:background-color .12s ease}
+.pcard .afseg button+button{border-left:1px solid var(--line)}
+.pcard .afseg button b{font-size:13.5px;font-weight:600}
+.pcard .afseg button small{font-size:11.5px;color:var(--muted)}
+.pcard .afseg button[aria-checked="true"]{background:var(--accent);color:var(--accent-fg,#101010)}
+.pcard .afseg button[aria-checked="true"] small{color:inherit;opacity:.8}
+.pcard .afseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media (max-width:600px){.pcard .afseg{display:grid;grid-template-columns:1fr 1fr;width:100%}}
 .pcard .e2acts .e2quebra{flex-basis:100%;height:0}
 .pcard .e2acts .btxt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;line-height:1.2}.pcard .e2acts .btxt small{font-size:11.5px;font-weight:500;color:var(--muted);margin-top:2px}
 .pcard .e2acts button{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:10px 16px;min-height:44px;border-radius:12px;transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease,border-color .12s ease}

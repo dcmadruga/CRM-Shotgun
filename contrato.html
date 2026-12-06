@@ -353,6 +353,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
     <section class="painel" data-p="s" aria-labelledby="tS" hidden>
       <h2 id="tS"><span data-i="filecheck"></span>Aceite simples</h2>
       <p class="sub">O contrato é aceito só com o seu nome e a confirmação, sem documento nem selfie. O registro do aceite fica marcado como aceite simples.</p>
+      <p class="rvolta" data-rvolta hidden><button type="button" class="lnk" data-verresumo><span data-i="esq"></span>Rever o resumo da proposta</button></p>
       <div class="grid">
         <label class="f"><span>Empresa contratante</span><input id="sEmpresa" readonly></label>
         <label class="f"><span>Nome de quem aceita</span><input id="sNome" autocomplete="name" maxlength="120"></label>
@@ -368,6 +369,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
     <section class="painel" data-p="1" aria-labelledby="t1">
       <h2 id="t1"><span data-i="user"></span>Seus dados</h2>
       <p class="sub">Confira os dados de quem vai aceitar o contrato em nome da empresa. Corrija o que for preciso.</p>
+      <p class="rvolta" data-rvolta hidden><button type="button" class="lnk" data-verresumo><span data-i="esq"></span>Rever o resumo da proposta</button></p>
       <div class="grid">
         <label class="f"><span>Empresa contratante</span><input id="iEmpresa" readonly></label>
         <label class="f"><span>CNPJ / CPF da empresa</span><input id="iDoc" readonly></label>
@@ -717,7 +719,7 @@ function desenharPassos(){
 }
 function irPara(n){
   if(n>A.max) return; A.passo=n;
-  $('simplesFaixa').hidden=n!==1; $('passos').hidden=false; // 1.12.81: atalho para trocar a forma de aceite no 1º passo
+  $('simplesFaixa').hidden=true; $('passos').hidden=false; // 26.12.06: forma de aceite definida pelo vendedor, sem troca // 1.12.81: atalho para trocar a forma de aceite no 1º passo
   document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=+s.dataset.p!==n);
   desenharPassos();
   if(n===4) entrarSelfie(); else pararSelfieLocal();
@@ -1155,6 +1157,13 @@ function mostrarEscolha(){
   const c=$('assistente'); if(c.getBoundingClientRect().top<0) c.scrollIntoView({block:'start'});
 }
 $('btnCompleto').addEventListener('click',()=>irPara(A.passo));
+/* 26.12.06: a forma de aceite é definida pelo vendedor no Pré-Contrato (aceiteForma; sem o campo, aceite completo).
+   O cliente vai direto para ela, sem a tela de escolha e sem o "Trocar forma de aceite". */
+const formaAceite=()=>P&&P.aceiteForma==='simples'?'simples':'completo';
+function irAceite(){
+  $('btnTrocaForma').hidden=true; $('sVoltar').hidden=true;
+  if(formaAceite()==='simples') $('btnSimples').click(); else irPara(A.passo);
+}
 $('btnTrocaForma').addEventListener('click',mostrarEscolha);
 $('btnSimples').addEventListener('click',()=>{
   pararSelfieLocal(); $('passos').hidden=true;
@@ -1349,7 +1358,7 @@ function montarResumo(){
   try{ rMontarItens(P.dados) }catch(e){ console.warn('resumo da proposta',e) }
   $('rSub').textContent=`Proposta nº ${P.numero} para ${P.cliente||'a sua empresa'}. Antes do contrato, confira os itens e valores combinados com ${P.vendedor?'o consultor '+P.vendedor:'o seu consultor'}.`;
   $('rVal').textContent=`Proposta emitida em ${fmtD(P.data)}`+(P.validade?`, condição válida até ${fmtD(P.validade)}.`:'.')+' Ao seguir, você lê o contrato e escolhe a forma de aceite.';
-  $('rVolta').hidden=false;
+  $('rVolta').hidden=false; document.querySelectorAll('[data-rvolta]').forEach(e=>e.hidden=false);
 }
 let rPdfB64=null;
 $('rPdf').addEventListener('click',async()=>{
@@ -1364,8 +1373,9 @@ $('rPdf').addEventListener('click',async()=>{
   }catch(e){ $('mR').textContent='Não foi possível abrir o PDF. Tente de novo.' }
   finally{ b.disabled=false }
 });
-$('rIr').addEventListener('click',mostrarEscolha);
+$('rIr').addEventListener('click',()=>irAceite());
 $('btnVerResumo').addEventListener('click',mostrarResumo);
+document.querySelectorAll('[data-verresumo]').forEach(b=>b.addEventListener('click',mostrarResumo));
 
 /* ---------- carga ---------- */
 (async()=>{
@@ -1402,7 +1412,7 @@ $('btnVerResumo').addEventListener('click',mostrarResumo);
     if(sg.nome||sg.cpf||sg.cargo) $('iSug').hidden=false;
 
     $('assistente').hidden=false; desenharLados(); A.passo=1;
-    if(rDireto()){ montarResumo(); mostrarResumo() } else mostrarEscolha();
+    if(rDireto()){ montarResumo(); mostrarResumo() } else irAceite();
     buscarIp(); prepararContratoSocial().catch(()=>{});
   }catch(e){ console.error(e); erro('Não foi possível carregar o contrato. Verifique a internet e tente de novo.') }
 })();

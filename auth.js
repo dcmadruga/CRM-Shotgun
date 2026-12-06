@@ -1050,6 +1050,14 @@ async function iniciar() {
     try { await F.updateDoc(F.doc(db, 'propostas', p.id), { [campo]: F.arrayUnion(reg) }); }
     catch (err) { console.warn('Registro do envio não salvo', err); }
   }
+  /* 26.12.06: forma de aceite do contrato definida pelo vendedor no Passo 2 · Pré-Contrato (campo aceiteForma da proposta).
+     O cliente não escolhe mais: o contrato.html vai direto para o aceite definido. Sem o campo, vale o aceite completo. */
+  const aceiteFormaDe = p => p && p.aceiteForma === 'simples' ? 'simples' : 'completo';
+  function aceiteFormaHtml(p) {
+    const f = aceiteFormaDe(p), b = (v, t, d) => `<button type="button" role="radio" data-a="aceiteforma" data-v="${v}" aria-checked="${f === v}"><b>${t}</b><small>${d}</small></button>`;
+    return `<div class="aceitef"><div class="aft">Forma de aceite do contrato<small>O cliente vai direto para o aceite que você definir aqui.</small></div>
+      <div class="afseg" role="radiogroup" aria-label="Forma de aceite do contrato">${b('completo', 'Aceite completo', 'dados, documento, selfie e assinatura')}${b('simples', 'Aceite simples', 'só o nome e a confirmação')}</div></div>`;
+  }
   function statusDe(p) {
     if (p.status === 'aprovada') return { cls: 'ok', txt: p.envioDireto && !p.aprovadoNome ? 'APROVADA · ENVIO COM CONTRATO' : 'APROVADA' };
     if (ehPend(p)) return { cls: 'salva', txt: 'Pendente de envio' };
@@ -1195,10 +1203,11 @@ async function iniciar() {
             ${ok ? `<button type="button" class="wa${p.e2Em ? '' : ' primary'}" data-a="etapa2">${ICO_WA}Enviar Formulário no WhatsApp</button><button type="button" class="wa" data-a="e2simples" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} pedindo o Contrato Social e o telefone/WhatsApp do estabelecimento">${ICO_WA}<span class="btxt">Enviar Solicitação de Informação simplificada<small>só para elaboração do contrato</small></span></button><span class="e2quebra" aria-hidden="true"></span><button type="button" data-a="etapa2copy">Copiar link do Pré-Contrato</button><button type="button" data-a="etapa2vend">Preencher pelo vendedor</button>`
                  : '<button type="button" disabled>Enviar Formulário no WhatsApp</button><button type="button" disabled>Copiar link do Pré-Contrato</button><span class="hint">Libera quando o cliente aprovar a proposta.</span>'}
           </div>
+          ${ok && !p.ctAceitoEm ? aceiteFormaHtml(p) : ''}
           ${ok ? enviosHtml(p.e2Envios, ['form', 'simples']) : ''}
           <div class="e2dados" hidden></div></div>
         <div class="etapa${p.e2Em ? '' : ' bloq'}" data-passo="2"${oc(2)}><div class="etit">Passo 3 · Contrato ${p.ctAceitoEm ? '<span class="pill ok">CONTRATO ACEITO</span>' : p.ctEm ? '<span class="pill wait">Aguardando aceite</span>' : ''}</div>
-          ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}, CPF ${esc(p.ctAceitoCpf || '')}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite?.simples ? '<br>Aceite simples (provisório): sem documento, selfie e assinatura' + (p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : '') + '.' /* PROVISÓRIO aceite simples */ : p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))}</div>` : ''}
+          ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}, CPF ${esc(p.ctAceitoCpf || '')}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite?.simples ? '<br>Aceite simples (provisório): sem documento, selfie e assinatura' + (p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : '') + '.' /* PROVISÓRIO aceite simples */ : p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))} · ${aceiteFormaDe(p) === 'simples' ? 'aceite simples' : 'aceite completo'} (definido no Pré-Contrato)</div>` : ''}
           <div class="acts e2acts">
             ${!p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
               : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>'
@@ -1551,6 +1560,14 @@ async function iniciar() {
     // 26.12.05.003: proposta já no TASK: clicar na etapa TASK abre direto o card dela no quadro do TASK (quem tem acesso ao TASK)
     if (a === 'passo' && +bt.dataset.i === 4 && p.e4Em && (fb.admin || fb.temTask)) return irTask(p);
     if (a === 'passo') return mostrarPasso(card, +bt.dataset.i);
+    if (a === 'aceiteforma') {
+      const v = bt.dataset.v === 'simples' ? 'simples' : 'completo'; if (aceiteFormaDe(p) === v && p.aceiteForma) return;
+      const antes = p.aceiteForma; p.aceiteForma = v;
+      bt.parentElement.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.v === v)));
+      try { await F.updateDoc(F.doc(db, 'propostas', p.id), { aceiteForma: v }); pMsg(`Proposta nº ${p.numero}: o cliente vai fazer o ${v === 'simples' ? 'aceite simples (só o nome e a confirmação)' : 'aceite completo (dados, documento, selfie e assinatura)'}.`); }
+      catch (err) { p.aceiteForma = antes; bt.parentElement.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.v === aceiteFormaDe(p)))); pMsg('Não foi possível gravar a forma de aceite (' + (err.code || err.message) + ').'); }
+      return;
+    }
     if (a === 'duvidas') return verDuvidas(p, card);
     if (a === 'duvresp') { abrirWa(p.waCli, `Olá ${bt.dataset.nome || p.contato || ''}! Sobre a sua dúvida na proposta nº ${p.numero}:\n`); return; }
     if (a === 'irtask') return irTask(p);
