@@ -736,6 +736,16 @@ body.fb:not(.is-admin):not(.is-gerente) .nftabbtn{display:none!important}
 .nfres.ok{background:var(--ok-soft);color:var(--ok-text)}.nfres.err{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}.nfres.warn{background:var(--warn-soft);color:var(--warn-text)}
 .nfdlgacts{display:flex;gap:8px;align-items:center}
 .nfrvbloco{margin-top:12px}
+.nfcertrev{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;margin:8px 0 12px}
+.nfcertic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:var(--accent);color:var(--accent-fg);flex:none}.nfcertic .nfic{width:20px;height:20px}
+.nfcertinfo{display:flex;flex-direction:column;gap:2px;flex:1;min-width:220px}.nfcertinfo small{color:var(--muted)}
+.nfcertacts{display:flex;gap:8px;flex-wrap:wrap}.nfcertacts button{display:inline-flex;align-items:center;gap:6px}
+.nferrtxt{color:var(--danger)!important;font-weight:600}
+.nfsug{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.nfsugtab td,.nfsugtab th{vertical-align:middle}.nfsugtab th[scope=row]{text-align:left;font-weight:600;white-space:nowrap}
+.nfsugtab input:not([type=checkbox]),.nfsugtab select{width:100%;min-width:200px;text-align:left}.nfsugtab small{display:block;margin-top:2px}
+.nfsugtab input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+@media (max-width:600px){.nfsugtab td:last-child{flex-basis:100%}.nfsugatual::before{content:'No cadastro: ';color:var(--muted)}}
 #nfDlgMsg.erro{color:var(--danger)}
 @media (max-width:760px){.nfgrid{grid-template-columns:1fr}.nfconf{grid-template-columns:1fr}.nftotais{grid-template-columns:1fr 1fr}}
 @media (max-width:600px){.nftab thead{display:none}.nftab,.nftab tbody{display:block}.nftab tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.nftab td{border:0;padding:0}.nftab td:last-child{flex-basis:100%}.nfacts{justify-content:flex-start}.nferros{border-bottom:1px solid var(--line)}.nferros td{flex-basis:100%}}
