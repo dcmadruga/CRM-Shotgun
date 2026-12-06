@@ -56,13 +56,15 @@ const descricaoDe = (n, comp) => {
   const [a, m] = comp.split('-');
   return String(n.descricao || DESCRICAO_PADRAO).replace(/\{mes\}/g, m).replace(/\{mesNome\}/g, MESES[Number(m) - 1]).replace(/\{ano\}/g, a).replace(/\{competencia\}/g, `${m}/${a}`).slice(0, 2000);
 };
-// Versão do leiaute da DPS por ambiente: a Produção Restrita passou para a 1.02 em 01/12/2026 (NT 009) e a Produção segue na 1.01
-// até a nova data. Quando a Produção mudar, basta gravar config/nfse.versaoDps = { producao: '1.02' } (sem novo deploy).
-const VERSAO_PADRAO = { restrita: '1.02', producao: '1.01' };
+// Leiaute da DPS por ambiente (o atributo versao é sempre 1.01; os dois pacotes de XSD só aceitam 1.00 e 1.01).
+//  nt004: leiaute em produção (sem finNFSe, xDescServ antes do cNBS).
+//  nt009: NT 009 com o pacote de 24/11/2026 (finNFSe, cNBS antes do xDescServ, indDest depois do tomador). Na Produção Restrita desde 20/10/2026.
+// Quando a Produção mudar para a NT 009, basta gravar config/nfse.leiauteDps = { producao: 'nt009' } (sem novo deploy).
+const LEIAUTE_PADRAO = { restrita: 'nt009', producao: 'nt004' };
 async function configNfse() {
   let d = {}; try { const s = await db.doc('config/nfse').get(); if (s.exists) d = s.data() || {}; } catch (e) { /* usa o padrão */ }
   const t = d.tomador && dig(d.tomador.cnpj).length === 14 && d.tomador.nome ? { ...TOMADOR_PADRAO, ...d.tomador } : TOMADOR_PADRAO;
-  return { tomador: t, versao: { ...VERSAO_PADRAO, ...(d.versaoDps || {}) } };
+  return { tomador: t, leiaute: { ...LEIAUTE_PADRAO, ...(d.leiauteDps || {}) } };
 }
 async function certDa(rid) {
   const s = await db.doc('nfseCofre/' + rid).get(), env = s.exists && s.data().cert;
@@ -185,7 +187,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
 
   let dps;
   try {
-    dps = montarDps({ ambiente: amb, versao: conf.versao[amb], agora, competencia, serie, nDPS,
+    dps = montarDps({ ambiente: amb, leiaute: conf.leiaute[amb], agora, competencia, serie, nDPS,
       prest: { cnpj: n.cnpj, im: n.im, fone: n.fone, email: n.email, cMun: n.cMun, opSimpNac: n.opSimpNac, regApTribSN: n.regApTribSN, regEspTrib: n.regEspTrib, pTotTribSN: n.pTotTribSN },
       toma, serv, valor, tpRetISSQN: cli ? cli.tpRetISSQN : '1', pisCofins });
     const assinado = assinar(dps.xml, cert);

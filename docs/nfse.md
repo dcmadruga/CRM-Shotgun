@@ -15,8 +15,10 @@ O gerente da revenda (ou o ADM) faz isso na aba **Notas fiscais** do Shotgun: co
   consulta a API antes de deixar emitir de novo (evita nota em dobro).
 - **Ambientes:** cada revenda começa em **Teste (Produção Restrita)**, o ambiente oficial de testes, onde a nota não tem valor fiscal.
   O ADM muda para **Produção** no cadastro da revenda depois que a nota de teste sair autorizada.
-- **Leiaute:** a Produção Restrita usa a DPS 1.02 desde 01/12/2026 (NT 009) e a Produção segue na 1.01. Quando a Produção mudar,
-  grave no Firestore `config/nfse` o campo `versaoDps` = `{ producao: "1.02" }` (sem novo deploy).
+- **Leiaute:** o atributo `versao` da DPS é sempre `1.01` (os XSD só aceitam 1.00 e 1.01). A Produção Restrita usa a NT 009
+  (pacote de 24/11/2026: `finNFSe`, `indDest` logo depois do tomador, `cNBS` antes do `xDescServ`) e a Produção segue no leiaute atual.
+  Quando a Produção mudar, grave no Firestore `config/nfse` o campo `leiauteDps` = `{ producao: "nt009" }` (sem novo deploy).
+  Até 1.12.06.028 a Produção Restrita recebia `versao="1.02"` e sem `indDest`, e o Emissor recusava com E1235.
 - **Tomadora:** Argo Sistemas (CNPJ 24.961.335/0001-34, Caxias do Sul/RS). Para trocar o endereço ou os dados, grave
   `config/nfse.tomador` = `{ cnpj, nome, cMun, cep, xLgr, nro, xCpl, xBairro }`.
 
@@ -55,7 +57,7 @@ Console do Firebase > Uso e faturamento > Detalhes e configurações > Criar ale
 ```
 cd functions && npm ci && npm run teste
 ```
-Gera um certificado de teste, monta a DPS e o pedido de cancelamento, assina e confere a assinatura. Com `XSD_NFSE=<pasta dos esquemas v1.01>`
+Gera um certificado de teste, monta a DPS e o pedido de cancelamento, assina e confere a assinatura. Com `XSD_NFSE=<esquemas de produção>` e `XSD_NFSE_NT009=<esquemas da Produção Restrita>`
 também valida os dois XML contra os XSD oficiais.
 
 ## Referências

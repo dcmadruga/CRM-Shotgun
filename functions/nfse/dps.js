@@ -43,7 +43,7 @@ function idDps({ cMun, cnpj, serie, nDPS }) {
  *  pisCofins: { cst: '00'..'99', tpRet: '0'..'9' } — só vai <tribFed> quando difere do padrão (CST 00 e retenção 0)
  *  serv:  { cTribNac, cTribMun, cNBS, descricao }
  *  valor
- *  versao: versão do leiaute da DPS. Produção: 1.01. Produção Restrita: 1.02 desde 01/12/2026 (NT 009).
+ *  leiaute: 'nt004' (produção atual) ou 'nt009' (NT 009, pacote de 24/11/2026: finNFSe, indDest e cNBS antes do xDescServ). Padrão nt004.
  */
 // Códigos de situação tributária do PIS/COFINS aceitos pelo leiaute (TSTipoCST)
 const CST_PISCOFINS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '49', '50', '51', '52', '53', '54', '55', '56',
@@ -61,8 +61,10 @@ function montarDps(p) {
   const tpRetPc = /^[0-9]$/.test(String((p.pisCofins || {}).tpRet)) ? String(p.pisCofins.tpRet) : '0';
   const tribFed = cst === '00' && tpRetPc === '0' ? '' : `<tribFed><piscofins><CST>${cst}</CST><tpRetPisCofins>${tpRetPc}</tpRetPisCofins></piscofins></tribFed>`;
   const endToma = dig(to.cMun).length === 7 && dig(to.cep).length === 8 && to.xLgr && to.xBairro ? `<end><endNac>${el('cMun', dig(to.cMun))}${el('CEP', dig(to.cep))}</endNac>${el('xLgr', to.xLgr)}${el('nro', to.nro || 'S/N')}${el('xCpl', to.xCpl)}${el('xBairro', to.xBairro)}</end>` : '';
+  const nt009 = p.leiaute === 'nt009';
+  const descServ = el('xDescServ', String(sv.descricao || '').slice(0, 2000)), nbs = el('cNBS', dig(sv.cNBS));
   const xml =
-    `<DPS xmlns="${NS}" versao="${p.versao || '1.01'}"><infDPS Id="${id}">` +
+    `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">` +
     `<tpAmb>${p.ambiente === 'producao' ? 1 : 2}</tpAmb>` +
     `<dhEmi>${dhEmi}</dhEmi>` +
     `<verAplic>${VER_APLIC}</verAplic>` +
@@ -70,13 +72,14 @@ function montarDps(p) {
     `<nDPS>${p.nDPS}</nDPS>` +
     `<dCompet>${dataCompetencia(p.competencia, p.agora)}</dCompet>` +
     `<tpEmit>1</tpEmit>` +
-    `<finNFSe>0</finNFSe>` +
+    (nt009 ? `<finNFSe>0</finNFSe>` : '') +
     `<cLocEmi>${dig(pr.cMun)}</cLocEmi>` +
     `<prest>${el('CNPJ', dig(pr.cnpj))}${im ? el('IM', im) : ''}${el('fone', dig(pr.fone))}${el('email', pr.email)}` +
       `<regTrib><opSimpNac>${op}</opSimpNac>${op === '3' ? el('regApTribSN', pr.regApTribSN || '1') : ''}<regEspTrib>${dig(pr.regEspTrib) || '0'}</regEspTrib></regTrib></prest>` +
     `<toma>${dig(to.cpf).length === 11 ? el('CPF', dig(to.cpf)) : el('CNPJ', dig(to.cnpj))}${dig(to.im) ? el('IM', dig(to.im)) : ''}${el('xNome', to.nome)}${endToma}${el('fone', dig(to.fone))}${el('email', to.email)}</toma>` +
+    (nt009 ? `<indDest>0</indDest>` : '') +
     `<serv><locPrest><cLocPrestacao>${dig(pr.cMun)}</cLocPrestacao></locPrest>` +
-      `<cServ><cTribNac>${dig(sv.cTribNac).padStart(6, '0')}</cTribNac>${el('cTribMun', dig(sv.cTribMun))}${el('cNBS', dig(sv.cNBS))}${el('xDescServ', String(sv.descricao || '').slice(0, 2000))}</cServ></serv>` +
+      `<cServ><cTribNac>${dig(sv.cTribNac).padStart(6, '0')}</cTribNac>${el('cTribMun', dig(sv.cTribMun))}${nt009 ? nbs + descServ : descServ + nbs}</cServ></serv>` +
     `<valores><vServPrest><vServ>${dinheiro(p.valor)}</vServ></vServPrest>` +
       `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${String(p.tpRetISSQN) === '2' ? 2 : 1}</tpRetISSQN></tribMun>${tribFed}<totTrib>${totTrib}</totTrib></trib></valores>` +
     `</infDPS></DPS>`;
