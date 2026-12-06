@@ -45,7 +45,7 @@ function iniciar() {
   docsOk = propsOk = false;
   const col = F.collection(db, 'crm');
   unsubC = F.onSnapshot(admin ? col : F.query(col, F.where('owner', '==', perfil.uid)), qs => {
-    docs = qs.docs.map(d => ({ id: d.id, ...d.data() })); docsOk = true; desenhar(); leadsAutomaticos();
+    docs = qs.docs.map(d => ({ id: d.id, ...d.data() })); docsOk = true; desenhar(); leadsAutomaticos(); completarFantasia();
   }, e => msg('Não foi possível carregar o CRM (' + (e.code || 'erro') + ').' + (e.code === 'permission-denied' ? ' As regras do banco ainda não liberam o CRM.' : '')));
   const pc = F.collection(db, 'propostas');
   unsubP = F.onSnapshot(admin ? F.query(pc, F.orderBy('criado', 'desc'), F.limit(500)) : F.query(pc, F.where('owner', '==', perfil.uid)), qs => {
@@ -72,6 +72,27 @@ function iniciar() {
    O id do lead é fixo pela proposta (auto-<id>), então dois aparelhos abertos ao mesmo tempo não criam dois
    (o lead é da própria pessoa, então já aparece na lista docs se existir). */
 const criandoLead = new Set();
+/* Nome fantasia dos leads antigos: o dono (ou o ADM) completa ao abrir o app, pela consulta do CNPJ (uma por lead, uma de cada vez).
+   Sem nome fantasia na Receita grava vazio, para não consultar de novo. Lead sem CNPJ fica sem (dá para digitar no lead). */
+const fantFeito = new Set(), fantFila = [];
+let fantRodando = false;
+function completarFantasia() {
+  if (!window.cnpjInfo || !perfil) return;
+  docs.forEach(l => {
+    if (l.tipo !== 'lead' || l.fantasia !== undefined || fantFeito.has(l.id) || dig(l.cnpj).length !== 14 || (!admin && l.owner !== perfil.uid)) return;
+    fantFeito.add(l.id); fantFila.push(l);
+  });
+  if (fantRodando) return; fantRodando = true;
+  (async () => {
+    while (fantFila.length) {
+      const l = fantFila.shift();
+      try { const r = await window.cnpjInfo(dig(l.cnpj)); if (r) await F.updateDoc(F.doc(db, 'crm', l.id), { fantasia: r.fantasia || '' }); }
+      catch (e) { console.warn('nome fantasia do lead', l.id, e.code || e); }
+      await new Promise(ok => setTimeout(ok, 700));
+    }
+    fantRodando = false;
+  })();
+}
 async function leadsAutomaticos() {
   if (!docsOk || !propsOk || !perfil) return;
   const chaves = new Set(docs.filter(d => d.tipo === 'lead').map(l => chave(l.cnpj, l.empresa)));
@@ -83,7 +104,7 @@ async function leadsAutomaticos() {
     const k = chave(p.cnpj, p.cliente); if (vistas.has(k)) continue; vistas.add(k); // duas versões da mesma empresa: um lead só
     criandoLead.add(p.id);
     const fone = dig(p.waCli).replace(/^55(?=\d{10,11}$)/, '');
-    const lead = { tipo: 'lead', auto: true, propostaId: p.id, empresa: String(p.cliente || '').trim(), cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '',
+    const lead = { tipo: 'lead', auto: true, propostaId: p.id, empresa: String(p.cliente || '').trim(), ...(p.fantasia ? { fantasia: p.fantasia } : {}), cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '',
       contato: p.contato || '', fone, email: '', contatos: p.contato || fone ? [{ nome: p.contato || '', fone, email: '' }] : [], origem: 'Proposta direta', etapa: 'qualificado', motivo: '',
       notas: [], owner: perfil.uid, vendedor: p.vendedor || quem(), criado: F.serverTimestamp(), criadoPor: 'Automático (proposta nº ' + (p.numero || '') + ')' };
     try {
@@ -101,6 +122,11 @@ const UF_NOMES = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 
 const ufDe = x => { const m = String(x.cidade || '').trim().match(/[-\/,]\s*([A-Za-z]{2})$/); const uf = (m ? m[1] : x.anp?.uf || x.uf || '').toUpperCase(); return UF_NOMES[uf] ? uf : ''; };
 // "Cidade / UF" dos cards: helper global em cidade-uf.js
 const cidadeUf = x => window.sgCidadeUf ? window.sgCidadeUf(x) : '';
+// Nome fantasia (lead: campo fantasia; proposta: campo fantasia, ver auth.js). Igual à razão social conta como sem fantasia
+const normNome = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+const fantasiaDe = (f, razao) => { f = String(f || '').trim(); return f && normNome(f) !== normNome(razao) ? f : ''; };
+// Nome em destaque + razão social embaixo (só quando há nome fantasia)
+const nomeHtml = (fa, razao, cls) => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="${cls}" title="${esc(razao)}">${esc(razao)}</small>` : `<b title="${esc(razao)}">${esc(razao)}</b>`;
 const estadosDe = uid => (uid === perfil.uid && Array.isArray(perfil.estados) ? perfil.estados : usuarios[uid]?.estados) || [];
 const meu = x => (!fUser || x.owner === fUser) && (!fUf || ufDe(x) === fUf);
 const leads = () => docs.filter(d => d.tipo === 'lead' && meu(d));
@@ -114,8 +140,8 @@ function propDoLead(l) {
 }
 function cards() {
   const out = [];
-  leads().forEach(l => { if (!propDoLead(l)) out.push({ tipo: 'lead', id: l.id, etapa: ETAPAS.some(e => e.id === l.etapa) && ['lead', 'qualificado', 'perdido'].includes(l.etapa) ? l.etapa : 'lead', titulo: l.empresa || '(sem nome)', sub: [l.contato, l.origem, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '), prox: l.prox, dono: l.vendedor, ref: l }); });
-  props.filter(meu).forEach(p => out.push({ tipo: 'prop', id: p.id, etapa: etapaProp(p), titulo: p.cliente || '(sem nome)', sub: `Nº ${p.numero || ''}`, valor: Number(p.totMen) || 0, lic: Number(p.totLic) || 0, dono: p.vendedor, ref: p }));
+  leads().forEach(l => { if (!propDoLead(l)) out.push({ tipo: 'lead', id: l.id, etapa: ETAPAS.some(e => e.id === l.etapa) && ['lead', 'qualificado', 'perdido'].includes(l.etapa) ? l.etapa : 'lead', titulo: l.empresa || '(sem nome)', fantasia: fantasiaDe(l.fantasia, l.empresa), sub: [l.contato, l.origem, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '), prox: l.prox, dono: l.vendedor, ref: l }); });
+  props.filter(meu).forEach(p => out.push({ tipo: 'prop', id: p.id, etapa: etapaProp(p), titulo: p.cliente || '(sem nome)', fantasia: fantasiaDe(p.fantasia, p.cliente), sub: `Nº ${p.numero || ''}`, valor: Number(p.totMen) || 0, lic: Number(p.totLic) || 0, dono: p.vendedor, ref: p }));
   return out;
 }
 function clientes() {
@@ -196,7 +222,7 @@ function desenharFunil() {
     return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
       <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
       ${lista.map(c => `<button type="button" class="crmc ${c.tipo}${c.prox && c.prox < h && c.etapa !== 'perdido' ? ' atras' : ''}" draggable="true" data-tipo="${c.tipo}" data-id="${esc(c.id)}">
-        <b title="${esc(c.titulo)}">${esc(c.titulo)}</b>${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small class="crmsub">${esc(c.sub)}</small>
+        ${nomeHtml(c.fantasia, c.titulo, 'crmraz')}${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small class="crmsub">${esc(c.sub)}</small>
         ${c.tipo === 'lead' && c.prox ? `<small class="crmprox">Próximo contato: ${fmtD(c.prox)}</small>` : ''}
         ${c.tipo === 'lead' && window.agendaProxima && window.agendaProxima(c.ref) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(c.ref)))}</small>` : ''}
         ${c.tipo === 'prop' && c.etapa === 'perdido' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
@@ -207,12 +233,12 @@ function desenharFunil() {
 
 function desenharLeads() {
   const q = norm($('crmBusca').value), h = hoje();
-  const ls = leads().filter(l => !q || norm([l.empresa, l.contato, l.cnpj, l.cidade].join(' ')).includes(q))
+  const ls = leads().filter(l => !q || norm([l.empresa, l.fantasia, l.contato, l.cnpj, l.cidade].join(' ')).includes(q))
     .sort((a, b) => (a.prox || '9999') .localeCompare(b.prox || '9999'));
   $('crm-leads').innerHTML = ls.length ? `<div class="crmlist">${ls.map(l => {
     const p = propDoLead(l), et = p ? ETAPAS.find(e => e.id === etapaProp(p)).nome : (ETAPAS.find(e => e.id === l.etapa) || ETAPAS[0]).nome;
     return `<button type="button" class="crmrow${l.prox && l.prox < h && !p && l.etapa !== 'perdido' ? ' atras' : ''}" data-tipo="lead" data-id="${esc(l.id)}">
-      <span><b>${l.anp?.bandeira && window.anpSeloBandeira ? window.anpSeloBandeira(l.anp.bandeira, false, true) : ''}${esc(l.empresa || '(sem nome)')}</b><small>${esc([l.contato, l.fone, cidadeUf(l), l.anp?.bandeira, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '))}</small></span>
+      <span><b>${l.anp?.bandeira && window.anpSeloBandeira ? window.anpSeloBandeira(l.anp.bandeira, false, true) : ''}${esc(fantasiaDe(l.fantasia, l.empresa) || l.empresa || '(sem nome)')}</b>${fantasiaDe(l.fantasia, l.empresa) ? `<small class="crmraz">${esc(l.empresa)}</small>` : ''}<small>${esc([l.contato, l.fone, cidadeUf(l), l.anp?.bandeira, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '))}</small></span>
       <span><small>${esc(l.origem || '')}</small>${admin && l.vendedor ? `<small>${esc(l.vendedor)}</small>` : ''}</span>
       <span><small>${l.prox ? 'Próx.: ' + fmtD(l.prox) : 'Sem próximo contato'}</small>${window.agendaProxima && window.agendaProxima(l) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(l)))}</small>` : ''}<span class="pill">${esc(et)}</span></span>
     </button>`; }).join('')}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
@@ -360,13 +386,14 @@ function marcarPrazos() {
 function formLead(l) {
   l = l || { etapa: 'lead', origem: '' };
   const p = l.id ? propDoLead(l) : null;
-  abrirDlg(l.id ? l.empresa || 'Lead' : 'Novo lead', `
+  abrirDlg(l.id ? fantasiaDe(l.fantasia, l.empresa) || l.empresa || 'Lead' : 'Novo lead', `
     ${p ? `<p class="crmaviso">Este lead já virou a proposta nº ${esc(p.numero)} (${esc(ETAPAS.find(e => e.id === etapaProp(p)).nome)}). <button type="button" class="linkbtn" data-a="verprop" data-id="${esc(p.id)}">Ver proposta</button></p>` : ''}
     <div id="crmForm" class="crmleadf" data-id="${esc(l.id || '')}">
       <section class="crmbloco"><h4>Empresa</h4>
         <div class="tkform">
           <label class="full">CNPJ<span class="tkrow"><input data-f="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(fmtCnpj(l.cnpj))}"><button type="button" data-a="cnpj">Buscar</button></span><span class="anpacao"><button type="button" data-a="anpbusca"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar na ANP</button><small>quando não souber o CNPJ</small></span></label>
-          <label>Empresa *<input data-f="empresa" value="${esc(l.empresa || '')}" required></label>
+          <label>Empresa (razão social) *<input data-f="empresa" value="${esc(l.empresa || '')}" required></label>
+          <label>Nome fantasia<input data-f="fantasia" placeholder="Como o cliente é conhecido" value="${esc(l.fantasia || '')}"></label>
           <label>Cidade<input data-f="cidade" placeholder="Ex.: Cuiabá - MT" value="${esc(l.cidade || '')}"></label>
         </div>
         <div id="crmAnpBusca" hidden></div>
@@ -474,6 +501,7 @@ function gerarProposta(l) {
   const set = (id, v) => { const el = $(id); if (el && v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
   set('cliente', l.empresa); set('contato', l.contato); set('cidade', l.cidade); set('waAprov', l.fone);
   if (dig(l.cnpj).length === 14) set('cnpj', fmtCnpj(l.cnpj));
+  if (l.fantasia && typeof S === 'object' && S) S.fantasia = l.fantasia; // vai junto para a proposta (quadro de Propostas)
   $('tabProp').click();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -684,7 +712,7 @@ function ligar() {
       const put = (f, v) => { const el = $('crmForm').querySelector(`[data-f=${f}]`); if (el && v && !el.value.trim()) el.value = v; };
       if (r && r.socios) { const box = $('crmSoc'); box.dataset.socios = JSON.stringify(r.socios); box.innerHTML = sociosHtml(r.socios, lerContatos().map(c => c.nome)); }
       if (r) {
-        put('empresa', r.razao); put('cidade', r.municipio && r.uf ? r.municipio + ' - ' + r.uf : r.municipio);
+        put('empresa', r.razao); put('fantasia', r.fantasia); put('cidade', r.municipio && r.uf ? r.municipio + ' - ' + r.uf : r.municipio);
         const r0 = document.querySelector('#crmCts .crmct'), pc = (c, v) => { const el = r0 && r0.querySelector(`[data-c=${c}]`); if (el && v && !el.value.trim()) el.value = v; };
         pc('fone', r.telefone); pc('email', r.email);
       }
