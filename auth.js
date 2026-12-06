@@ -892,11 +892,59 @@ async function iniciar() {
       } catch (er) { e.target.disabled = false; msgV('Não foi possível mudar (' + (er.code || er.message) + ').'); }
     });
   }
+  /* Botão direito (ou toque longo no celular) nos cards de Propostas: Editar nome fantasia (dono ou ADM) e Mudar vendedor (só ADM).
+     O menu e a caixa de edição são os mesmos do funil de Leads (crm.js usa window.sgMenuCard e window.sgEditarFantasia). */
+  window.sgMenuCard = (itens, x, y) => {
+    fecharMenuVend(); itens = itens.filter(Boolean); if (!itens.length) return;
+    const m = document.createElement('div'); m.id = 'pVendMenu'; m.className = 'pvendmenu sgmenu'; m.setAttribute('role', 'menu');
+    m.innerHTML = itens.map((it, i) => `<button type="button" role="menuitem" data-mi="${i}">${esc(it.t)}</button>`).join('');
+    document.body.appendChild(m);
+    m.style.left = Math.max(8, Math.min(x, window.innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, window.innerHeight - m.offsetHeight - 8)) + 'px';
+    m.querySelector('button').focus();
+    m.addEventListener('click', e => { const b = e.target.closest('[data-mi]'); if (!b) return; const it = itens[+b.dataset.mi]; fecharMenuVend(); it.f(); });
+  };
+  window.sgEditarFantasia = ({ razao, atual, onde, x, y, salvar }) => {
+    fecharMenuVend();
+    const m = document.createElement('div'); m.id = 'pVendMenu'; m.className = 'pvendmenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Editar nome fantasia');
+    m.innerHTML = `<b>Editar nome fantasia</b><small>${esc(onde || '')}</small><small>Razão social: ${esc(razao || '—')}</small><input type="text" maxlength="80" aria-label="Nome fantasia" placeholder="Como o cliente é conhecido" value="${esc(atual || '')}"><div class="pvbt"><button type="button" class="primary" data-pv="ok">Salvar</button><button type="button" data-pv="canc">Cancelar</button></div><small class="pvmsg" role="status">Vazio: o card mostra só a razão social.</small>`;
+    document.body.appendChild(m);
+    m.style.left = Math.max(8, Math.min(x, window.innerWidth - 300 - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, window.innerHeight - m.offsetHeight - 8)) + 'px';
+    const inp = m.querySelector('input'), msgV = t => { m.querySelector('.pvmsg').textContent = t; };
+    inp.focus(); inp.select();
+    const ok = async () => {
+      const v = inp.value.replace(/\s+/g, ' ').trim(), bt = m.querySelector('[data-pv=ok]');
+      bt.disabled = true; msgV('Salvando…');
+      try { await salvar(v); fecharMenuVend(); } catch (er) { bt.disabled = false; msgV('Não foi possível salvar (' + (er.code || er.message) + ').'); }
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+    m.addEventListener('click', e => { const a = e.target.dataset.pv; if (a === 'canc') fecharMenuVend(); else if (a === 'ok') ok(); });
+  };
+  // Toque longo (celular): abre o mesmo menu do botão direito e evita o clique que viria depois
+  window.sgToqueLongo = (sel, abrir) => {
+    let t = null, ini = null, abriu = false;
+    document.addEventListener('touchstart', e => { const c = e.target.closest(sel); if (!c || e.touches.length !== 1) return; abriu = false; const tc = e.touches[0]; ini = { x: tc.clientX, y: tc.clientY }; clearTimeout(t); t = setTimeout(() => { abriu = true; if (navigator.vibrate) navigator.vibrate(15); abrir(c, ini.x, ini.y); }, 550); }, { passive: true });
+    document.addEventListener('touchmove', e => { if (!t || !ini) return; const tc = e.touches[0]; if (Math.abs(tc.clientX - ini.x) > 10 || Math.abs(tc.clientY - ini.y) > 10) { clearTimeout(t); t = null; } }, { passive: true });
+    document.addEventListener('touchend', e => { clearTimeout(t); t = null; if (abriu && e.target.closest(sel)) { e.preventDefault(); abriu = false; } });
+  };
+  const SEL_PCARD = '#pBoard .pmini[data-foco], #pList .pcard[data-id], #pList .pmini[data-foco]';
+  function menuProposta(c, x, y) {
+    const p = propsTodas.find(q => q.id === (c.dataset.foco || c.dataset.id)); if (!p) return false;
+    const pode = fb.admin || p.owner === perfil?.uid;
+    window.sgMenuCard([
+      pode && { t: 'Editar nome fantasia', f: () => window.sgEditarFantasia({ razao: p.cliente, atual: p.fantasia, onde: `Proposta nº ${p.numero || ''}`, x, y, salvar: async v => {
+        await F.updateDoc(F.doc(db, 'propostas', p.id), { fantasia: v });
+        if (p.leadId) F.updateDoc(F.doc(db, 'crm', p.leadId), { fantasia: v }).catch(er => console.warn('nome fantasia do lead', er.code || er));
+        pMsg(v ? `Nome fantasia salvo: ${v}.` : 'Nome fantasia apagado: o card mostra a razão social.');
+      } }) },
+      fb.admin && { t: 'Mudar vendedor', f: () => menuVendedor(p, x, y) }
+    ], x, y);
+    return pode || fb.admin;
+  }
   document.addEventListener('contextmenu', e => {
-    if (!fb.admin) return; const c = e.target.closest('#pBoard .pmini[data-foco], #pList .pcard[data-id], #pList .pmini[data-foco]'); if (!c) return;
-    const p = propsTodas.find(x => x.id === (c.dataset.foco || c.dataset.id)); if (!p) return;
-    e.preventDefault(); menuVendedor(p, e.clientX, e.clientY);
+    const c = e.target.closest(SEL_PCARD); if (!c) return;
+    if (menuProposta(c, e.clientX, e.clientY)) e.preventDefault();
   });
+  window.sgToqueLongo(SEL_PCARD, (c, x, y) => menuProposta(c, x, y));
   document.addEventListener('mousedown', e => { if ($('pVendMenu') && !e.target.closest('#pVendMenu')) fecharMenuVend(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenuVend(); });
   window.sgAbrirProposta = (id, a) => { const p = propsTodas.find(x => x.id === id); if (p) abrirProposta(p, a); };
