@@ -2354,10 +2354,14 @@ async function iniciar() {
     if (modFiltro && !MOD.secoes.some(s => s.id === modFiltro)) modFiltro = '';
     sel.innerHTML = '<option value="">Todos os módulos</option>' + MOD.secoes.map((s, i) => `<option value="${esc(s.id)}">${esc(modOpcao(s, i))}</option>`).join('');
     sel.value = modFiltro;
+    const mps = $('mpModulo'); if (mps) { mps.innerHTML = sel.innerHTML; mps.value = modFiltro; }
+    const alvo = modFiltro && MOD.secoes.find(s => s.id === modFiltro), dica = $('mpDica');
+    if (dica) dica.textContent = alvo ? `Exportar, importar e o modelo valem só para o módulo ${modNome(alvo)}. Na importação, linhas de outros módulos ficam de fora. Nada vai para a equipe antes de publicar.` : 'Escolha o módulo: exportar, importar e o modelo valem só para ele. Em Todos os módulos, a planilha traz todos. Nada vai para a equipe antes de publicar.';
     $('modSecoes').querySelectorAll('.sec[data-si]').forEach(sec => { sec.hidden = !!modFiltro && MOD.secoes[+sec.dataset.si].id !== modFiltro; });
     $('modFiltroInfo').textContent = modFiltro ? 'Mostrando 1 de ' + MOD.secoes.length + ' módulos.' : MOD.secoes.length + ' módulos.';
   }
   $('modFiltro').addEventListener('change', e => { modFiltro = e.target.value; filtrarMod(); });
+  $('mpModulo').addEventListener('change', e => { modFiltro = e.target.value; filtrarMod(); $('mpStatus').textContent = ''; }); // a planilha segue o mesmo módulo do filtro da tela
   ligarSecoes($('modSecoes'), () => MOD, marcarMod, desenharMod);
   // Nome do módulo alterado: atualiza o texto no filtro sem redesenhar a tela
   $('modSecoes').addEventListener('input', e => { if (!MOD || e.target.dataset.s !== 'titulo') return; const si = +e.target.closest('[data-si]').dataset.si, op = $('modFiltro').querySelector(`option[value="${CSS.escape(MOD.secoes[si].id)}"]`); if (op) op.textContent = modOpcao(MOD.secoes[si], si); });
@@ -3240,6 +3244,8 @@ async function iniciar() {
   const mpStatus = t => { $('mpStatus').textContent = t || ''; };
   const soAdmMp = () => { if (fb.admin) return true; mpStatus('Só o administrador pode exportar ou importar processos.'); return false; };
   const mpPronto = () => { if (MOD) return true; mpStatus('Os módulos ainda não foram lidos do servidor. Toque em "Tentar de novo" e depois use a planilha.'); return false; };
+  const mpAlvo = () => (MOD && modFiltro && MOD.secoes.find(s => s.id === modFiltro)) || null; // módulo escolhido na planilha (null = todos)
+  const arqMod = s => s ? '-' + (normPl(modNome(s)).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'modulo') : '';
   const simPl = v => /^(sim|s|x|true|1|verdadeiro|exigir|yes)$/.test(normPl(v));
   const naoPl = v => !normPl(v) || /^(nao|n|false|0|falso|no|-)$/.test(normPl(v));
   function linhasMp(secoes) {
@@ -3250,11 +3256,12 @@ async function iniciar() {
     });
     return out;
   }
-  function folhaInstrMp() {
-    const ss = MOD ? MOD.secoes : [];
+  function folhaInstrMp(alvo) {
+    const ss = alvo ? [alvo] : MOD ? MOD.secoes : [];
     return { nome: 'Instruções', colunas: [{ titulo: 'Coluna', largura: 30 }, { titulo: 'Como preencher', largura: 110 }], linhas: [
       ...PP_COLS.map(c => [c.t, c.d]), [],
       ['Regras gerais', 'Um processo por linha. Não mude os títulos da 1ª linha da aba Processos. A importação não exclui processos: para tirar um, use o ✕ na tela. Antes de aplicar, o app mostra o que vai ser criado ou alterado e as linhas com erro (que ficam de fora).'],
+      ...(alvo ? [['Só o módulo ' + modNome(alvo), 'Esta planilha é do módulo ' + modNome(alvo) + '. A coluna Módulo pode ficar vazia (vale este módulo). Ao importar com este módulo escolhido, linhas de outros módulos ficam de fora.']] : []),
       ['Nada vai para a equipe', 'A importação muda só os módulos da tela (rascunho). Confira e use "Salvar parcial" para guardar ou "Salvar e publicar módulos" para valer nos cards do TASK.'],
       ...ss.map(s => ['Módulo: ' + (String(s.titulo || '').trim() || 'Sem nome'), ((s.topicos || []).filter(x => x && x.id).length ? 'Tópicos: ' + s.topicos.filter(x => x && x.id).map(x => x.t || 'Tópico').join(', ') : 'Sem tópicos') + ' · ' + (s.processos || []).length + ' processo' + ((s.processos || []).length === 1 ? '' : 's')]),
       ['Exemplo', (ss[0] ? String(ss[0].titulo || '').trim() : 'Implantação') + ' | Infra | Cadastro de produtos | Implantação | 5 | Sim | 1 | (vazio)']
@@ -3262,30 +3269,31 @@ async function iniciar() {
   }
   $('mpExportar').addEventListener('click', async () => {
     if (!soAdmMp() || !mpPronto()) return;
-    const ss = MOD.secoes.filter(s => !modFiltro || s.id === modFiltro), linhas = linhasMp(ss);
-    if (!linhas.length) { mpStatus('Nenhum processo para exportar' + (modFiltro ? ' neste módulo.' : '.')); return; }
+    const alvo = mpAlvo(), ss = alvo ? [alvo] : MOD.secoes, linhas = linhasMp(ss);
+    if (!linhas.length) { mpStatus('Nenhum processo para exportar' + (alvo ? ' no módulo ' + modNome(alvo) + '.' : '.')); return; }
     try {
       const P = await carregarPlanilha();
-      baixarBlob(P.gerar([{ nome: 'Processos', filtro: true, colunas: PP_COLS.map(c => ({ titulo: c.t, largura: c.w })), linhas }, folhaInstrMp()]), `processos-shotgun-${hojePl()}.xlsx`);
-      mpStatus(`${linhas.length} ${linhas.length === 1 ? 'processo exportado' : 'processos exportados'}${modFiltro ? ' (só o módulo do filtro)' : ''}${modSujo || modRasc ? '. A planilha traz o que está na tela, inclusive alterações ainda não publicadas.' : '.'}`);
+      baixarBlob(P.gerar([{ nome: 'Processos', filtro: true, colunas: PP_COLS.map(c => ({ titulo: c.t, largura: c.w })), linhas }, folhaInstrMp(alvo)]), `processos-shotgun${arqMod(alvo)}-${hojePl()}.xlsx`);
+      mpStatus(`${linhas.length} ${linhas.length === 1 ? 'processo exportado' : 'processos exportados'}${alvo ? ' do módulo ' + modNome(alvo) : ' de todos os módulos'}${modSujo || modRasc ? '. A planilha traz o que está na tela, inclusive alterações ainda não publicadas.' : '.'}`);
     } catch (err) { mpStatus('Não foi possível gerar a planilha. Verifique a internet e tente de novo.'); }
   });
   $('mpModelo').addEventListener('click', async () => {
     if (!soAdmMp()) return;
-    try { const P = await carregarPlanilha(); baixarBlob(P.gerar([{ nome: 'Processos', colunas: PP_COLS.map(c => ({ titulo: c.t, largura: c.w })), linhas: [] }, folhaInstrMp()]), 'modelo-processos-shotgun.xlsx'); mpStatus('Modelo baixado. Preencha um processo por linha e use "Importar processos". A aba Instruções explica cada coluna e lista os módulos.'); }
+    const alvo = mpAlvo();
+    try { const P = await carregarPlanilha(); baixarBlob(P.gerar([{ nome: 'Processos', colunas: PP_COLS.map(c => ({ titulo: c.t, largura: c.w })), linhas: [] }, folhaInstrMp(alvo)]), `modelo-processos-shotgun${arqMod(alvo)}.xlsx`); mpStatus(alvo ? `Modelo do módulo ${modNome(alvo)} baixado. Preencha um processo por linha (a coluna Módulo pode ficar vazia) e use "Importar processos" com este módulo escolhido.` : 'Modelo baixado. Preencha um processo por linha e use "Importar processos". A aba Instruções explica cada coluna e lista os módulos.'); }
     catch (err) { mpStatus('Não foi possível gerar o modelo. Verifique a internet e tente de novo.'); }
   });
   $('mpImportar').addEventListener('click', () => { if (soAdmMp() && mpPronto()) { $('mpArq').value = ''; $('mpArq').click(); } });
 
   // Monta o plano: uma entrada por linha { linha, s (módulo), p (processo existente), tipo: 'novo'|'alt'|'igual'|'err', erros, avisos, mudancas, v }
-  function planejarMp(folhas) {
+  function planejarMp(folhas, alvo) {
     const titulos = {}; PP_COLS.forEach(c => { titulos[normPl(c.t)] = c.k; });
     const apelido = h => titulos[h] || (/^modulo|^setor/.test(h) ? 'mod' : /^topico|^grupo/.test(h) ? 'top' : /^processo/.test(h) ? 'proc' : /respons/.test(h) ? 'resp' : /^prazo/.test(h) ? 'prazo' : /foto/.test(h) ? 'foto' : /^ordem|^posicao/.test(h) ? 'ordem' : /^codigo|^id$/.test(h) ? 'cod' : '');
     let folha = null, cab = -1, mapa = null;
     for (const f of folhas) {
       for (let r = 0; r < Math.min(6, f.linhas.length); r++) {
         const m = {}; (f.linhas[r] || []).forEach((h, i) => { const k = apelido(normPl(h)); if (k && !(k in m)) m[k] = i; });
-        if ('mod' in m && 'proc' in m) { folha = f; cab = r; mapa = m; break; }
+        if (('mod' in m || alvo) && 'proc' in m) { folha = f; cab = r; mapa = m; break; }
       }
       if (folha) break;
     }
@@ -3298,8 +3306,9 @@ async function iniciar() {
       const it = { linha: r + 1, erros: [], avisos: [], mudancas: [], v: {} }; plano.push(it);
       const tm = cel('mod'), nome = cel('proc').replace(/\s+/g, ' ');
       it.nomeMod = tm; it.nome = nome;
-      const s = tm && MOD.secoes.find(x => normPl(x.titulo) === normPl(tm));
-      if (!tm) it.erros.push('Falta o módulo.');
+      if (alvo && tm && normPl(tm) !== normPl(alvo.titulo)) { it.tipo = 'fora'; it.avisos.push(`É do módulo "${tm}": fica de fora porque a importação é só do módulo ${modNome(alvo)}.`); continue; }
+      const s = alvo || (tm && MOD.secoes.find(x => normPl(x.titulo) === normPl(tm)));
+      if (!s && !tm) it.erros.push('Falta o módulo.');
       else if (!s) it.erros.push(`Módulo "${tm}" não existe nesta tela. Crie com "+ Novo módulo" ou use um destes: ${MOD.secoes.map(x => String(x.titulo || '').trim()).filter(Boolean).join(', ')}.`);
       if (!nome) it.erros.push('Falta o nome do processo.');
       if (it.erros.length) { it.tipo = 'err'; continue; }
@@ -3325,7 +3334,7 @@ async function iniciar() {
       if (!p) { const kn = s.id + '|' + normPl(nome); if (novosNome.has(kn)) it.erros.push(`Processo repetido na planilha (já está na linha ${novosNome.get(kn)}).`); else if (!it.erros.length) novosNome.set(kn, it.linha); }
       if (it.erros.length) { it.tipo = 'err'; continue; }
       it.v = { t: nome, resp: cel('resp'), prazo, foto, top, topNovo, ordem };
-      if (!p) { it.tipo = 'novo'; it.mudancas.push([topNovo ? 'Tópico novo: ' + topNovo : top ? 'Tópico: ' + window.topicoDe(s, { top }) : 'Sem tópico', it.v.resp && 'Responsável: ' + it.v.resp, prazo && 'Prazo: ' + prazo + ' dias', foto && 'Exige foto', ordem && 'Ordem ' + ordem].filter(Boolean).join(' · ')); continue; }
+      if (!p) { it.tipo = 'novo'; it.mudancas.push([topNovo ? 'Tópico novo: ' + topNovo : top ? 'Tópico: ' + window.topicoDe(s, { top }) : 'Sem tópico', it.v.resp && 'Responsável: ' + it.v.resp, prazo && 'Prazo: ' + prazo + (prazo === '1' ? ' dia' : ' dias'), foto && 'Exige foto', ordem && 'Ordem ' + ordem].filter(Boolean).join(' · ')); continue; }
       usados.set(p, it.linha); it.p = p;
       const mud = it.mudancas, vz = x => x === '' || x == null ? '(vazio)' : x;
       if (nome !== p.t) mud.push(`Nome: ${p.t || '(vazio)'} → ${nome}`);
@@ -3338,31 +3347,32 @@ async function iniciar() {
       if (ordem && ordem !== pos.get(p)) mud.push(`Ordem: ${pos.get(p)} → ${ordem}`);
       it.tipo = mud.length ? 'alt' : 'igual';
     }
-    return { plano, topNovos };
+    return { plano, topNovos, alvo };
   }
 
   let mpPlano = null;
   const mpMsg = t => { $('mpImpMsg').textContent = t || ''; };
   function desenharMp() {
     const pl = mpPlano.plano, n = t => pl.filter(x => x.tipo === t).length, fazer = pl.filter(x => x.tipo === 'novo' || x.tipo === 'alt');
-    const tag = it => ({ novo: '<span class="uimptag novo">Novo</span>', alt: '<span class="uimptag alt">Alterar</span>', igual: '<span class="uimptag">Sem alteração</span>', err: '<span class="uimptag err">Erro</span>' })[it.tipo];
+    const tag = it => ({ fora: '<span class="uimptag">Outro módulo</span>', novo: '<span class="uimptag novo">Novo</span>', alt: '<span class="uimptag alt">Alterar</span>', igual: '<span class="uimptag">Sem alteração</span>', err: '<span class="uimptag err">Erro</span>' })[it.tipo];
     const onde = it => it.s ? String(it.s.titulo || '').trim() : it.nomeMod || '(sem módulo)';
     const row = it => `<div class="uimprow"><span class="uln">Linha ${it.linha}</span><span class="uid">${esc(it.nome || '(sem nome)')}<small>Módulo: ${esc(onde(it))}</small>${it.mudancas.map(m => `<small>${esc(m)}</small>`).join('')}${it.erros.map(m => `<span class="uerr">${esc(m)}</span>`).join('')}${it.avisos.map(m => `<small>${esc(m)}</small>`).join('')}</span>${tag(it)}</div>`;
     const grupo = (tit, xs) => xs.length ? `<p class="uimpgr">${tit} (${xs.length})</p>${xs.map(row).join('')}` : '';
     const iguais = pl.filter(x => x.tipo === 'igual');
-    $('mpImpLista').innerHTML = grupo('Com erro: ficam de fora', pl.filter(x => x.tipo === 'err')) + grupo('Processos novos', pl.filter(x => x.tipo === 'novo')) + grupo('Processos que mudam', pl.filter(x => x.tipo === 'alt')) + grupo('Sem alteração', iguais.filter(x => x.avisos.length)) + (iguais.some(x => !x.avisos.length) ? `<p class="uimpgr">Sem alteração (${iguais.filter(x => !x.avisos.length).length})</p>` : '') || '<p class="uvazio" style="padding:12px">A planilha não tem nenhuma linha preenchida.</p>';
+    $('mpImpTit').textContent = mpPlano.alvo ? 'Importar processos: ' + modNome(mpPlano.alvo) : 'Importar processos: todos os módulos';
+    $('mpImpLista').innerHTML = grupo('Com erro: ficam de fora', pl.filter(x => x.tipo === 'err')) + grupo('Processos novos', pl.filter(x => x.tipo === 'novo')) + grupo('Processos que mudam', pl.filter(x => x.tipo === 'alt')) + grupo('Sem alteração', iguais.filter(x => x.avisos.length)) + (iguais.some(x => !x.avisos.length) ? `<p class="uimpgr">Sem alteração (${iguais.filter(x => !x.avisos.length).length})</p>` : '') + grupo('De outros módulos: ficam de fora', pl.filter(x => x.tipo === 'fora')) || '<p class="uvazio" style="padding:12px">A planilha não tem nenhuma linha preenchida.</p>';
     const tn = [...new Set(fazer.filter(x => x.v.topNovo).map(x => x.s.id + '|' + normPl(x.v.topNovo)))].length;
-    $('mpImpResumo').innerHTML = `<span class="ucnt">${n('novo')}</span> ${n('novo') === 1 ? 'novo' : 'novos'} · <span class="ucnt">${n('alt')}</span> para alterar · <span class="ucnt">${n('igual')}</span> sem alteração · <span class="ucnt">${n('err')}</span> com erro${tn ? ` · <span class="ucnt">${tn}</span> ${tn === 1 ? 'tópico novo' : 'tópicos novos'}` : ''}`;
+    $('mpImpResumo').innerHTML = `<span class="ucnt">${n('novo')}</span> ${n('novo') === 1 ? 'novo' : 'novos'} · <span class="ucnt">${n('alt')}</span> para alterar · <span class="ucnt">${n('igual')}</span> sem alteração · <span class="ucnt">${n('err')}</span> com erro${n('fora') ? ` · <span class="ucnt">${n('fora')}</span> de outros módulos` : ''}${tn ? ` · <span class="ucnt">${tn}</span> ${tn === 1 ? 'tópico novo' : 'tópicos novos'}` : ''}`;
     $('mpImpOk').disabled = !fazer.length;
     $('mpImpOk').textContent = fazer.length ? `Aplicar ${fazer.length} ${fazer.length === 1 ? 'processo' : 'processos'} no rascunho` : 'Nada para aplicar';
-    mpMsg((n('err') ? 'As linhas com erro ficam de fora. ' : '') + 'Nada vai para a equipe agora: depois de aplicar, confira a tela e use "Salvar parcial" ou "Salvar e publicar módulos".');
+    mpMsg((n('err') || n('fora') ? 'As linhas com erro ou de outros módulos ficam de fora. ' : '') + 'Nada vai para a equipe agora: depois de aplicar, confira a tela e use "Salvar parcial" ou "Salvar e publicar módulos".');
   }
   $('mpArq').addEventListener('change', async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !soAdmMp() || !mpPronto()) return;
     mpStatus('Lendo a planilha…');
     try {
       const P = await carregarPlanilha();
-      mpPlano = planejarMp(await P.ler(f)); mpStatus('');
+      mpPlano = planejarMp(await P.ler(f), mpAlvo()); mpStatus('');
       desenharMp(); $('mpImpDlg').showModal();
     } catch (err) {
       const m = err && err.message;
@@ -3378,7 +3388,7 @@ async function iniciar() {
   $('mpImpOk').addEventListener('click', () => {
     if (!mpPlano || !soAdmMp() || !mpPronto()) return;
     const fazer = mpPlano.plano.filter(x => x.tipo === 'novo' || x.tipo === 'alt');
-    if (fazer.some(x => !MOD.secoes.includes(x.s))) { fecharMp(); mpStatus('Os módulos da tela mudaram depois que a planilha foi lida. Importe de novo.'); return; }
+    if (fazer.some(x => !MOD.secoes.includes(x.s)) || (mpPlano.alvo || null) !== mpAlvo()) { fecharMp(); mpStatus('Os módulos da tela mudaram depois que a planilha foi lida. Importe de novo.'); return; }
     let seq = 0; const nid = pre => pre + Date.now().toString(36) + (seq++).toString(36);
     const topId = new Map(); // s.id|nome normalizado -> id do tópico criado
     const tocados = new Set();
@@ -3398,8 +3408,9 @@ async function iniciar() {
         .sort((a, b) => a.k - b.k || a.pl - b.pl || a.i - b.i).map(x => x.p);
     });
     const nn = fazer.filter(x => !x.p).length, na = fazer.length - nn;
+    const alvoAp = mpPlano.alvo;
     fecharMp(); marcarMod(); desenharMod();
-    const txt = `Planilha aplicada na tela: ${nn} ${nn === 1 ? 'processo novo' : 'processos novos'} e ${na} ${na === 1 ? 'alterado' : 'alterados'}. Nada foi publicado: confira e use "Salvar parcial" ou "Salvar e publicar módulos".`;
+    const txt = `Planilha aplicada na tela${alvoAp ? ' (módulo ' + modNome(alvoAp) + ')' : ''}: ${nn} ${nn === 1 ? 'processo novo' : 'processos novos'} e ${na} ${na === 1 ? 'alterado' : 'alterados'}. Nada foi publicado: confira e use "Salvar parcial" ou "Salvar e publicar módulos".`;
     modStatus(txt); mpStatus(txt);
   });
 }
