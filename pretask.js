@@ -386,7 +386,7 @@
         const pfx = box.querySelector('[data-pfx]'); if (pfx && !oculto(pfx, root) && pfx.value.trim()) { valores[key + '__senha'] = pfx.value.trim(); legiveis[lab + ' - Senha do certificado'] = pfx.value.trim(); }
         return;
       }
-      let val = lerCampo(root, c, key); if (val && typeof val === 'string' && /^crc\b/i.test(String(c.label || '').trim())) val = val.toUpperCase();
+      let val = lerCampo(root, c, key); if (val && typeof val === 'string' && /^crc\b/i.test(String(c.label || '').trim()) && !ehContabCentral(val)) val = val.toUpperCase();
       const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`);
       if (el && !oculto(el, root)) { marca(el, c.req && !val); if (c.req && !val) falta = falta || el; }
       if (val) { valores[key] = val; legiveis[lab] = c.tipo === 'data' ? fmtD(val) : val; }
@@ -565,7 +565,7 @@
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
     // CRC do contador: sempre em maiúsculo (ex.: mt-012345/o vira MT-012345/O ao sair do campo)
-    root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !/^crc\b/.test(rotuloDe(el))) return; const up = el.value.toUpperCase(); if (up !== el.value) { el.value = up; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } });
+    root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !/^crc\b/.test(rotuloDe(el)) || ehContabCentral(el.value)) return; const up = el.value.toUpperCase(); if (up !== el.value) { el.value = up; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } });
     // "Posto é bandeirado?" = Não: o "Qual bandeira" da mesma tela (que some) já fica em Branca
     root.addEventListener('click', ev => {
       const b = ev.target.closest('[data-seg] > button'); if (!b || b.dataset.v !== 'Não' || b.getAttribute('aria-pressed') !== 'true') return;
@@ -1001,8 +1001,24 @@
     if (dig(f.cnpj).length === 14) put('cnpj', fmtCnpj(f.cnpj));
     put('razao', f.razao || i.razao); put('fantasia', i.fantasia); put('cidade', f.cidade || i.municipio); put('uf', f.uf || i.uf); put('cep', i.cep);
   }
+  // Filial Nova em Central: a contabilidade é a mesma da Central. Os campos vazios do bloco da empresa contábil e do contador
+  // já vêm com "Contabilidade mesma da Central" (o vendedor não digita nada); voltando para Base Nova, esse texto sai
+  const CONTAB_CENTRAL = 'Contabilidade mesma da Central';
+  const ehContabCentral = v => String(v || '').trim().toUpperCase() === CONTAB_CENTRAL.toUpperCase();
+  const ehSecContabil = s => /cont[aá]bil|contador/i.test((s && s.titulo) || '');
+  const filialEmCentral = () => !!C.pre && C.pre.tipoBase === 'Central' && C.pre.inclusao === 'Filial Nova em Central';
+  function contabilDaCentral() {
+    if (!C.v2) return;
+    const on = filialEmCentral(), tipos = ['texto', 'textolongo', 'email', 'telefone', 'cpf', 'cnpj'];
+    secs2().filter(ehSecContabil).forEach(s => s.campos.forEach(c => {
+      if (!tipos.includes(c.tipo || 'texto')) return;
+      const v = String(C.v2[c.k] || '').trim();
+      if (on && !v) C.v2[c.k] = CONTAB_CENTRAL; else if (!on && ehContabCentral(v)) C.v2[c.k] = '';
+    }));
+  }
+  const notaContabCentral = sc => ehSecContabil(sc) && filialEmCentral() ? `<p class="ptnote full">Filial Nova em Central: preenchido com "${CONTAB_CENTRAL}". Se esta filial tiver outra contabilidade, troque pelos dados dela.</p>` : '';
   function desenhar() {
-    e2DoPosto();
+    e2DoPosto(); contabilDaCentral();
     const body = document.getElementById('ptBody'), M = marcadores(), ps = secoesParam(C.cfg4);
     if (C.valOk == null) C.valOk = new Set(Array.isArray(C.e4.valOk) ? C.e4.valOk : []); // seções da Validação já salvas completas (ordem obrigatória do vendedor)
     const lib = liberadas();
@@ -1330,7 +1346,7 @@
   const capNome = n => /[a-zà-ú]/.test(n) ? n : nomeBonito(n);
   function contatosConhecidos(corpo, fora) {
     const lista = [], add = (nome, fone, email, origem) => {
-      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome) return;
+      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || ehContabCentral(nome)) return; // "Contabilidade mesma da Central" não é um contato
       const k = nome.toLowerCase(), ja = lista.find(x => x.k === k), fd = dig(fone).replace(/^55(?=\d{10,11}$)/, ''), em = String(email || '').trim().toLowerCase();
       if (ja) { if (!ja.fone && fd.length >= 10) ja.fone = fd; if (!ja.email && em) ja.email = em; return; }
       lista.push({ k, nome: capNome(nome), fone: fd.length >= 10 ? fd : '', email: em, origem });
@@ -1527,7 +1543,7 @@
   function blocoComp(sc) {
     const tit = tituloComp(sc.titulo);
     if (!C.e2) return `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"><p class="ptnote full">Libera quando o cliente enviar o Pré-Contrato.</p></div></div>`;
-    return `<div class="ptsec"><h5>${esc(tit)}<small>do Pré-Contrato · não entra no contrato</small></h5><div class="ptgrid" data-e2>${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`;
+    return `<div class="ptsec"><h5>${esc(tit)}<small>do Pré-Contrato · não entra no contrato</small></h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`;
   }
   const compDentro = i => secs2Comp().filter(sc => destinoComp(sc) === i);
   // Blocos que entram dentro de Status e datas ou Implantação: seções do Pré TASK e do Pré-Contrato com esse setor
@@ -1537,7 +1553,7 @@
       if (destinoComp(sc) !== 'proprio') return '';
       const id = 'e2c' + i, tit = tituloComp(sc.titulo);
       if (!C.e2) return painel(id, tit, 'dados complementares', '<p class="ptnote">Libera quando o cliente enviar o Pré-Contrato.</p>');
-      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
+      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
     }).join('');
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));
