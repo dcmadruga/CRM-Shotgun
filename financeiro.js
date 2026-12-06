@@ -53,46 +53,8 @@
   const nomeDe = (uid, p) => usuarios[uid]?.nome || p?.vendedor || 'Sem nome';
   // Logo da revenda (Administração > Revendas): revendas/{id}.base.logoRev, a menos que esteja marcada "sem logo"
   const logoDe = r => { const b = (r && r.base) || {}; return !b.semLogo && /^data:image\/(png|jpeg|webp);base64,/.test(String(b.logoRev || '')) ? b.logoRev : ''; };
-  // Logos chegam de todo jeito: com muita margem transparente, ou claros (letras brancas, feitos para fundo escuro).
-  // Antes de mostrar, o logo é recortado na parte desenhada e ganha fundo escuro quando é claro; senão, fundo branco.
-  const logoPronto = {};
-  function prepararLogo(src) {
-    if (logoPronto[src]) return logoPronto[src].pronto ? logoPronto[src] : null;
-    logoPronto[src] = { pronto: false };
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, 600 / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-        const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, w, h);
-        const d = cx.getImageData(0, 0, w, h).data;
-        let transp = false; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) { transp = true; break; }
-        const c0 = [d[0], d[1], d[2]]; // logo sem transparência: o fundo é a cor do canto
-        const tinta = i => transp ? d[i + 3] > 24 : Math.abs(d[i] - c0[0]) + Math.abs(d[i + 1] - c0[1]) + Math.abs(d[i + 2] - c0[2]) > 40;
-        let x0 = w, y0 = h, x1 = -1, y1 = -1, lum = 0, peso = 0;
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const i = (y * w + x) * 4; if (!tinta(i)) continue;
-          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-          const a = d[i + 3] / 255; lum += a * (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; peso += a;
-        }
-        if (x1 < 0) { logoPronto[src] = { pronto: true, src, escuro: false }; return desenhar(); }
-        const m = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04), cw = x1 - x0 + 1 + 2 * m, ch = y1 - y0 + 1 + 2 * m;
-        const out = document.createElement('canvas'); out.width = cw; out.height = ch;
-        out.getContext('2d').drawImage(cv, x0 - m, y0 - m, cw, ch, 0, 0, cw, ch);
-        // Fundo escuro só para logo transparente e claro (média de luminância alta); logo com fundo próprio fica como veio
-        logoPronto[src] = { pronto: true, src: out.toDataURL('image/png'), escuro: transp && peso > 0 && lum / peso > 0.62 };
-      } catch (e) { logoPronto[src] = { pronto: true, src, escuro: false }; }
-      desenhar();
-    };
-    img.onerror = () => { logoPronto[src] = { pronto: true, src: '', escuro: false }; desenhar(); };
-    img.src = src;
-    return null;
-  }
-  const avatarRev = (rid, nome) => {
-    const lg = revendas[rid]?.logo, p = lg ? prepararLogo(lg) : null;
-    if (lg && !(p && !p.src)) return `<span class="finav rev logo${p && p.escuro ? ' escuro' : ''}" title="${esc(nome)}"><img src="${esc(p ? p.src : lg)}" alt=""></span>`;
-    return `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
-  };
+  // Mesmo quadro do cadastro em Administração > Revendas: fundo chumbo e o logo inteiro (contain), sem recorte
+  const avatarRev = (rid, nome) => revendas[rid]?.logo ? `<span class="finav rev logo" title="${esc(nome)}"><img src="${esc(revendas[rid].logo)}" alt=""></span>` : `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
   const nomeRev = rid => rid ? revendas[rid]?.nome || 'Revenda' : 'Sem revenda';
   const fantasia = p => { const f = String(p.fantasia || '').trim(); return f && f.toUpperCase() !== String(p.cliente || '').trim().toUpperCase() ? f : ''; };
   const visiveis = () => props.filter(p => !fRev || revDe(p.owner) === fRev);

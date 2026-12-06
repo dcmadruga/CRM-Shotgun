@@ -735,10 +735,9 @@ table.users{min-width:640px}
 .finav{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--chip-bg);color:var(--chip-fg);font-weight:700;font-size:13px;overflow:hidden}
 .finav img{width:100%;height:100%;object-fit:cover}
 .finav.rev{border-radius:10px;justify-self:center}
-.finrank.rev li{grid-template-columns:24px 72px minmax(0,2fr) minmax(40px,.6fr) minmax(124px,auto)}
-.finav.rev.logo{width:72px;height:40px;border-radius:8px;background:#fff;border:1px solid var(--line);padding:4px 6px}
-.finav.rev.logo.escuro{background:var(--sg-chumbo);border-color:var(--sg-chumbo)}
-.finav.rev.logo img{object-fit:contain}
+.finrank.rev li{grid-template-columns:24px 80px minmax(0,2fr) minmax(40px,.6fr) minmax(124px,auto)}
+.finav.rev.logo{width:80px;height:40px;border-radius:8px;background:#2E2E2E;border:1px solid var(--line);padding:0;display:flex;align-items:center;justify-content:center}
+.finav.rev.logo img{width:auto;height:auto;max-width:68px;max-height:30px;object-fit:contain}
 .finav.grande{width:60px;height:60px;font-size:19px;border:3px solid var(--surface);box-shadow:0 0 0 2px var(--line)}
 /* pódio */
 .finpodio{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:10px;padding-top:4px}
@@ -806,7 +805,7 @@ table.users{min-width:640px}
   .finkpi{padding:12px}.finkpi>b{font-size:21px}.finkpi.hero>b{font-size:28px}
   .findelta span{display:none}
   .finhead h2{font-size:19px}.finfil{width:100%}.finfil select{flex:1;max-width:none}
-  .finrank li{grid-template-columns:20px 32px minmax(0,1fr) auto;gap:8px}.finrank.rev li{grid-template-columns:20px 64px minmax(0,1fr) auto}.finrank.rev .finav.rev.logo{width:64px;height:36px}.finrank .finbar{grid-column:3/5;grid-row:2;margin-top:-2px}
+  .finrank li{grid-template-columns:20px 32px minmax(0,1fr) auto;gap:8px}.finrank.rev li{grid-template-columns:20px 72px minmax(0,1fr) auto}.finrank.rev .finav.rev.logo{width:72px;height:36px}.finrank.rev .finav.rev.logo img{max-width:60px;max-height:26px}.finrank .finbar{grid-column:3/5;grid-row:2;margin-top:-2px}
   .finrank .finav{width:32px;height:32px;font-size:12px}
   .finfet{grid-template-columns:96px minmax(0,1fr) 36px 36px;gap:8px}
   .fintend{height:180px;padding-left:48px}.fingrade{left:48px}.fincol small{font-size:10px}

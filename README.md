@@ -50,7 +50,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Definições: enviada = saiu para o cliente (`enviadaEm` ou `criado`, fora as pendentes de envio); aceita = `ctAceitoEm`; receita recorrente nova = soma de `totMen` dos contratos aceitos no período; conversão = das enviadas no período, quantas já têm contrato aceito; ticket médio = receita ÷ aceitos. Período em andamento compara com o período anterior até o mesmo dia. A revenda de cada vendedor vem de `usuarios/{uid}.revenda`.
 - O pódio mostra a selfie (`fotos/{uid}`) quando a regra deixa ler; senão, as iniciais.
 - O ranking de revendas mostra o logo da revenda (`revendas/{id}.base.logoRev`, o mesmo da proposta), a menos que ela esteja marcada sem logo (`base.semLogo`); sem logo, as iniciais do nome.
-- Antes de mostrar, o logo é recortado na parte desenhada (sem a margem transparente ou da cor do fundo) e, se for transparente e claro, vai sobre fundo chumbo; senão, sobre branco. Tudo no navegador, sem gravar nada.
+- O logo vai no mesmo quadro do cadastro da revenda (fundo `#2E2E2E`, imagem inteira com `contain`), então aparece igual ao que o ADM vê em Revendas.
 
 ## Revendas
 
