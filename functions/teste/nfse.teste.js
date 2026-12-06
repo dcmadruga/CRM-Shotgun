@@ -78,14 +78,31 @@ console.log('ok  DPS assinada (RSA-SHA256, referência #' + id.slice(0, 12) + '�
 const ev = assinar(montarCancelamento({ ambiente: 'restrita', chave: '51062242211222333000181000000000000126121950521993', cnpj: CNPJ, cMotivo: '1', motivo: 'Erro no valor da nota emitida', agora: ag }).xml, c);
 console.log('ok  evento de cancelamento assinado');
 
+// 4b) Nota para cliente: tomador com CPF, sem endereço, ISS retido, prestador ME/EPP optante
+const cli = assinar(montarDps({
+  ambiente: 'restrita', agora: ag, competencia: '2026-12', serie: '900', nDPS: 2,
+  prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '3', pTotTribSN: 6 },
+  toma: { cpf: '52998224725', nome: 'JOAO DA SILVA', email: 'joao@exemplo.com' },
+  serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Licença e suporte do sistema. Competência 12/2026.' }, valor: 1450.5, tpRetISSQN: '2'
+}).xml, c);
+assert.ok(cli.includes('<toma><CPF>52998224725</CPF><xNome>JOAO DA SILVA</xNome><email>'), 'tomador com CPF');
+assert.ok(!/<toma>[\s\S]*<end>/.test(cli.split('</toma>')[0]), 'sem endereço incompleto');
+assert.ok(cli.includes('<tpRetISSQN>2</tpRetISSQN>') && cli.includes('<pTotTribSN>6.00</pTotTribSN>') && cli.includes('<regApTribSN>1</regApTribSN>'));
+assert.ok(cli.includes('<vServ>1450.50</vServ>'));
+// endereço incompleto (sem bairro) não vai
+const semBairro = montarDps({ ambiente: 'restrita', agora: ag, competencia: '2026-12', serie: '900', nDPS: 3, prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '1' },
+  toma: { cnpj: '45723174000110', nome: 'CLIENTE', cMun: '5107909', cep: '78890000', xLgr: 'Rua A' }, serv: { cTribNac: '010701', descricao: 'Serviço' }, valor: 10 }).xml;
+assert.ok(!semBairro.includes('<end>'));
+console.log('ok  nota para cliente (CPF, ISS retido, Simples ME/EPP)');
+
 // 5) XSD oficiais (opcional)
 const dir = process.env.XSD_NFSE;
 if (dir) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nfse-'));
-  fs.writeFileSync(path.join(tmp, 'dps.xml'), assinado); fs.writeFileSync(path.join(tmp, 'ev.xml'), ev);
-  const py = `import sys\nfrom lxml import etree\nd=sys.argv[1]\nfor x,s in ((sys.argv[2],'DPS_v1.01.xsd'),(sys.argv[3],'pedRegEvento_v1.01.xsd')):\n  sc=etree.XMLSchema(etree.parse(d+'/'+s)); doc=etree.parse(x)\n  if not sc.validate(doc): print(s, sc.error_log); sys.exit(1)\nprint('xsd ok')`;
+  fs.writeFileSync(path.join(tmp, 'dps.xml'), assinado); fs.writeFileSync(path.join(tmp, 'cli.xml'), cli); fs.writeFileSync(path.join(tmp, 'ev.xml'), ev);
+  const py = `import sys\nfrom lxml import etree\nd=sys.argv[1]\nfor x,s in ((sys.argv[2],'DPS_v1.01.xsd'),(sys.argv[3],'pedRegEvento_v1.01.xsd'),(sys.argv[4],'DPS_v1.01.xsd')):\n  sc=etree.XMLSchema(etree.parse(d+'/'+s)); doc=etree.parse(x)\n  if not sc.validate(doc): print(s, sc.error_log); sys.exit(1)\nprint('xsd ok')`;
   fs.writeFileSync(path.join(tmp, 'v.py'), py);
-  execFileSync('python3', ['-I', path.join(tmp, 'v.py'), dir, path.join(tmp, 'dps.xml'), path.join(tmp, 'ev.xml')], { stdio: 'inherit' });
+  execFileSync('python3', ['-I', path.join(tmp, 'v.py'), dir, path.join(tmp, 'dps.xml'), path.join(tmp, 'ev.xml'), path.join(tmp, 'cli.xml')], { stdio: 'inherit' });
   console.log('ok  DPS e evento válidos nos XSD v1.01');
 } else console.log('--  XSD não conferido (defina XSD_NFSE com a pasta dos esquemas v1.01)');
 console.log('\nTudo certo.');

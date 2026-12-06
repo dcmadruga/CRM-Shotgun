@@ -63,3 +63,14 @@ também valida os dois XML contra os XSD oficiais.
 - Documentação técnica do Sistema Nacional NFS-e: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
 - Manual dos contribuintes, Emissor Público e API (v1.2): rotas `POST /nfse`, `GET /dps/{id}`, `GET /nfse/{chave}`, `POST /nfse/{chave}/eventos`
 - Produção: `https://sefin.nfse.gov.br/SefinNacional` · Produção Restrita: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional`
+
+
+## Notas para clientes (1.12.06.027)
+
+Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba Notas fiscais > Nova nota > Para um cliente).
+
+- Tomador: um cliente do CRM com contrato aceito ou outro CNPJ/CPF. O endereço vem da consulta pública do CNPJ e só vai na nota se estiver completo (município, CEP, logradouro e bairro).
+- Valor, descrição, código de tributação (padrão do cadastro), NBS e retenção do ISS são da nota.
+- Várias notas por mês. A chave da conferência (`idem`) impede enviar a mesma nota duas vezes.
+- `notasFiscais/{id}.tipo` = `cliente` ou `argo` (notas antigas sem `tipo` são da Argo).
+- Precisa publicar as funções de novo: `firebase deploy --only functions`.

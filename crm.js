@@ -59,7 +59,7 @@ function iniciar() {
   // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
   if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
     const estRev = {}; if (rs) rs.forEach(d => { estRev[d.id] = window.sgEstadosDaRevenda ? window.sgEstadosDaRevenda(d.data()) : []; });
-    qs.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', estados: (u.revenda && estRev[u.revenda]) || [], papeis: Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel || 'vendedor'], ativo: u.ativo !== false }; });
+    qs.forEach(d => { const u = d.data(); usuarios[d.id] = { revenda: u.revenda || '', nome: u.nome || u.email || '', estados: (u.revenda && estRev[u.revenda]) || [], papeis: Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel || 'vendedor'], ativo: u.ativo !== false }; });
     desenhar();
   }).catch(() => {});
   desenhar();
@@ -160,6 +160,18 @@ function clientes() {
     return c;
   }).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
 }
+
+// Clientes (contrato aceito) para a nota fiscal de cliente (nfse.js), sem os filtros da tela. ADM: só os dos usuários da revenda pedida.
+window.sgClientesNf = rid => {
+  const mapa = new Map();
+  props.filter(p => !rid || (usuarios[p.owner] || {}).revenda === rid).forEach(p => {
+    const k = chave(p.cnpj, p.cliente);
+    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, ativo: false });
+    const c = mapa.get(k);
+    if (p.ctAceitoEm) { c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; c.men += Number(p.totMen) || 0; }
+  });
+  return [...mapa.values()].filter(c => c.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+};
 
 /* ---------- Filtros por usuário e estado ---------- */
 function montarFiltros() {

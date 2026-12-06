@@ -1,5 +1,5 @@
 // Funções do servidor do Shotgun.
-// NFS-e: cada revenda emite todo mês a nota de serviço dela para a Argo (tomadora) pela API do Emissor Nacional.
+// NFS-e: cada revenda emite pela API do Emissor Nacional a nota mensal de serviço para a Argo e as notas dos seus clientes.
 // O app é estático (GitHub Pages) e o navegador não consegue fazer mTLS com o certificado, por isso a emissão passa por aqui.
 // Passo a passo de ativação: docs/nfse.md
 'use strict';
@@ -42,9 +42,9 @@ async function quem(req, rid) {
 }
 
 /* ---------- Dados fiscais da revenda ---------- */
-function conferirCadastro(n) {
+function conferirCadastro(n, tipo) {
   const falta = [];
-  if (!(Number(n.valor) > 0)) falta.push('valor mensal da nota');
+  if (tipo !== 'cliente' && !(Number(n.valor) > 0)) falta.push('valor mensal da nota');
   if (dig(n.cnpj).length !== 14) falta.push('CNPJ');
   if (dig(n.cMun).length !== 7) falta.push('código IBGE do município');
   if (dig(n.cTribNac).length !== 6) falta.push('código de tributação nacional (6 dígitos)');
@@ -83,6 +83,36 @@ function resumoNfse(xml) {
   };
 }
 
+// CNPJ e CPF com dígitos verificadores
+function cnpjOk(c) {
+  c = dig(c); if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false;
+  const dv = n => { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += Number(c[i]) * p--; if (p < 2) p = 9; } const r = s % 11; return r < 2 ? 0 : 11 - r; };
+  return dv(12) === Number(c[12]) && dv(13) === Number(c[13]);
+}
+function cpfOk(c) {
+  c = dig(c); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+  const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
+}
+const txt = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// Tomador e serviço de uma nota para cliente, conferidos aqui (o app manda o que a pessoa conferiu na tela)
+function notaCliente(d, n) {
+  const t = d.tomador || {}, doc = dig(t.doc);
+  if (doc.length === 14 ? !cnpjOk(doc) : doc.length === 11 ? !cpfOk(doc) : true) throw erro('invalid-argument', 'CNPJ ou CPF do cliente inválido.');
+  const nome = txt(t.nome, 150); if (nome.length < 2) throw erro('invalid-argument', 'Informe a razão social ou o nome do cliente.');
+  const email = txt(t.email, 80); if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw erro('invalid-argument', 'E-mail do cliente inválido.');
+  const toma = { [doc.length === 11 ? 'cpf' : 'cnpj']: doc, nome, cMun: dig(t.cMun).length === 7 ? dig(t.cMun) : '', cep: dig(t.cep).length === 8 ? dig(t.cep) : '',
+    xLgr: txt(t.xLgr, 255), nro: txt(t.nro, 60) || 'S/N', xCpl: txt(t.xCpl, 156), xBairro: txt(t.xBairro, 60), email };
+  const valor = Math.round(Number(d.valor) * 100) / 100;
+  if (!(valor > 0) || valor > 10000000) throw erro('invalid-argument', 'Valor do serviço inválido.');
+  if (Number(d.valorConferido) !== valor) throw erro('failed-precondition', 'O valor mudou depois da conferência. Confira de novo.');
+  const descricao = txt(d.descricao, 2000); if (descricao.length < 5) throw erro('invalid-argument', 'Escreva a descrição do serviço.');
+  const cTribNac = dig(d.cTribNac) || dig(n.cTribNac); if (cTribNac.length !== 6) throw erro('invalid-argument', 'O código de tributação nacional tem 6 dígitos.');
+  const cNBS = dig(d.cNBS) || dig(n.cNBS); if (cNBS && cNBS.length !== 9) throw erro('invalid-argument', 'O código NBS tem 9 dígitos.');
+  const idem = String(d.idem || ''); if (!/^[A-Za-z0-9_-]{8,40}$/.test(idem)) throw erro('invalid-argument', 'Abra a conferência de novo.');
+  return { toma, valor, descricao, cTribNac, cNBS, tpRetISSQN: String(d.tpRetISSQN) === '2' ? '2' : '1', aliquota: Number(d.aliquota) || Number(n.aliquota) || null, idem, clienteId: txt(d.clienteId, 80) };
+}
+
 /* ---------- Certificado A1 ---------- */
 exports.nfseCertificado = onCall(OPC, async req => {
   const { rid, pfxB64, senha } = req.data || {};
@@ -102,31 +132,43 @@ exports.nfseCertificado = onCall(OPC, async req => {
 /* ---------- Emissão ---------- */
 exports.nfseEmitir = onCall(OPC, async req => {
   const { rid, competencia, valorConferido } = req.data || {};
+  const tipo = req.data && req.data.tipo === 'cliente' ? 'cliente' : 'argo';
   const q = await quem(req, rid);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(competencia || ''))) throw erro('invalid-argument', 'Competência inválida.');
-  const n = q.rev.nfse || {}, falta = conferirCadastro(n);
+  const n = q.rev.nfse || {}, falta = conferirCadastro(n, tipo);
   if (falta.length) throw erro('failed-precondition', 'Falta no cadastro da revenda: ' + falta.join(', ') + '.');
-  if (Number(valorConferido) !== Number(n.valor)) throw erro('failed-precondition', 'O valor da nota mudou no cadastro. Abra a conferência de novo.');
+  if (tipo === 'argo' && Number(valorConferido) !== Number(n.valor)) throw erro('failed-precondition', 'O valor da nota mudou no cadastro. Abra a conferência de novo.');
+  const cli = tipo === 'cliente' ? notaCliente(req.data, n) : null;
   const amb = ambienteDe(n), chaveComp = amb + '_' + competencia, agora = new Date();
   const cert = await certDa(rid);
   if (cert.cnpj && cert.cnpj.slice(0, 8) !== dig(n.cnpj).slice(0, 8)) throw erro('failed-precondition', 'O certificado enviado não é do CNPJ cadastrado na revenda.');
-  const conf = await configNfse(), toma = conf.tomador;
+  const conf = await configNfse(), toma = cli ? cli.toma : conf.tomador;
   const cofre = db.doc('nfseCofre/' + rid), notaRef = db.collection('notasFiscais').doc();
   const serie = dig(n.serie) || (amb === 'producao' ? '1' : '900');
-  const descricao = descricaoDe(n, competencia);
+  const descricao = cli ? cli.descricao : descricaoDe(n, competencia);
+  const valor = cli ? cli.valor : Number(n.valor);
+  const serv = cli ? { cTribNac: cli.cTribNac, cTribMun: n.cTribMun, cNBS: cli.cNBS, descricao } : { cTribNac: n.cTribNac, cTribMun: n.cTribMun, cNBS: n.cNBS, descricao };
 
-  // Reserva o número da DPS e trava a competência (uma nota por revenda, competência e ambiente)
+  // Reserva o número da DPS. Argo: trava a competência (uma nota por revenda, competência e ambiente).
+  // Cliente: várias por mês; a chave "idem" da conferência impede enviar a mesma nota duas vezes (clique duplo, tela reaberta).
   const nDPS = await db.runTransaction(async t => {
     const s = await t.get(cofre), d = s.exists ? s.data() : {};
-    const st = (d.competencias || {})[chaveComp];
-    if (st && ['autorizada', 'processando', 'verificar'].includes(st.status))
-      throw erro('already-exists', st.status === 'autorizada' ? 'A nota desta competência já foi emitida.' : 'Já existe uma emissão desta competência em andamento. Use "Verificar" no histórico.');
+    if (cli) {
+      if ((d.envios || {})[cli.idem]) throw erro('already-exists', 'Esta nota já foi enviada. Veja no histórico.');
+    } else {
+      const st = (d.competencias || {})[chaveComp];
+      if (st && ['autorizada', 'processando', 'verificar'].includes(st.status))
+        throw erro('already-exists', st.status === 'autorizada' ? 'A nota desta competência já foi emitida.' : 'Já existe uma emissão desta competência em andamento. Use "Verificar" no histórico.');
+    }
     const num = Number(((d.nDPS || {})[amb + '_' + serie]) || 0) + 1;
-    t.set(cofre, { nDPS: { [amb + '_' + serie]: num }, competencias: { [chaveComp]: { status: 'processando', notaId: notaRef.id } } }, { merge: true });
+    t.set(cofre, cli ? { nDPS: { [amb + '_' + serie]: num }, envios: { [cli.idem]: notaRef.id } }
+      : { nDPS: { [amb + '_' + serie]: num }, competencias: { [chaveComp]: { status: 'processando', notaId: notaRef.id } } }, { merge: true });
     t.set(notaRef, {
-      rid, revendaNome: q.rev.nome || '', ambiente: amb, competencia, valor: Number(n.valor), status: 'processando',
-      prestador: { cnpj: dig(n.cnpj), nome: cert.titular, cMun: dig(n.cMun), municipio: n.municipio || '', uf: n.uf || '' },
-      tomador: { cnpj: toma.cnpj, nome: toma.nome }, servico: { cTribNac: dig(n.cTribNac), cNBS: dig(n.cNBS), descricao, aliquota: Number(n.aliquota) || null },
+      rid, revendaNome: q.rev.nome || '', tipo, ambiente: amb, competencia, valor, status: 'processando',
+      prestador: { cnpj: dig(n.cnpj), nome: n.razao || cert.titular, cMun: dig(n.cMun), municipio: n.municipio || '', uf: n.uf || '' },
+      tomador: cli ? { cnpj: toma.cnpj || toma.cpf, doc: toma.cnpj || toma.cpf, nome: toma.nome, cMun: toma.cMun, cep: toma.cep, endereco: [toma.xLgr, toma.nro, toma.xCpl, toma.xBairro].filter(Boolean).join(', '), municipio: String(req.data.tomador.municipio || '').slice(0, 80), email: toma.email, clienteId: cli.clienteId }
+        : { cnpj: toma.cnpj, doc: toma.cnpj, nome: toma.nome },
+      servico: { cTribNac: dig(serv.cTribNac), cNBS: dig(serv.cNBS), descricao, aliquota: cli ? cli.aliquota : Number(n.aliquota) || null, retido: cli ? cli.tpRetISSQN === '2' : false },
       serie, nDPS: num, emitidoPor: { uid: q.uid, nome: q.nome }, criado: FieldValue.serverTimestamp()
     });
     return num;
@@ -134,14 +176,14 @@ exports.nfseEmitir = onCall(OPC, async req => {
 
   const marcar = async (status, extra) => {
     await notaRef.update({ status, ...extra, atualizado: FieldValue.serverTimestamp() });
-    await cofre.set({ competencias: { [chaveComp]: { status, notaId: notaRef.id } } }, { merge: true });
+    if (!cli) await cofre.set({ competencias: { [chaveComp]: { status, notaId: notaRef.id } } }, { merge: true });
   };
 
   let dps;
   try {
     dps = montarDps({ ambiente: amb, versao: conf.versao[amb], agora, competencia, serie, nDPS,
       prest: { cnpj: n.cnpj, im: n.im, fone: n.fone, email: n.email, cMun: n.cMun, opSimpNac: n.opSimpNac, regApTribSN: n.regApTribSN, regEspTrib: n.regEspTrib, pTotTribSN: n.pTotTribSN },
-      toma, serv: { cTribNac: n.cTribNac, cTribMun: n.cTribMun, cNBS: n.cNBS, descricao }, valor: n.valor });
+      toma, serv, valor, tpRetISSQN: cli ? cli.tpRetISSQN : '1' });
     const assinado = assinar(dps.xml, cert);
     await notaRef.update({ idDps: dps.id, dpsXml: assinado });
     const r = await api.enviarDps(amb, gzipB64(assinado), cert);
@@ -181,12 +223,12 @@ exports.nfseVerificar = onCall(OPC, async req => {
     const xml = rn.json && rn.json.nfseXmlGZipB64 ? deGzipB64(rn.json.nfseXmlGZipB64) : '';
     const res = resumoNfse(xml);
     await ns.ref.update({ status: 'autorizada', chave, numero: res.nNFSe, resumo: res, xml, autorizadaEm: FieldValue.serverTimestamp(), erros: FieldValue.delete() });
-    await cofre.set({ competencias: { [chaveComp]: { status: 'autorizada', notaId: ns.id } } }, { merge: true });
+    if (nota.tipo !== 'cliente') await cofre.set({ competencias: { [chaveComp]: { status: 'autorizada', notaId: ns.id } } }, { merge: true });
     return { status: 'autorizada', chave, numero: res.nNFSe };
   }
   if (r.status === 404) {
     await ns.ref.update({ status: 'rejeitada', erros: [{ codigo: '404', descricao: 'A nota não chegou a ser emitida. Pode emitir de novo.' }] });
-    await cofre.set({ competencias: { [chaveComp]: { status: 'rejeitada', notaId: ns.id } } }, { merge: true });
+    if (nota.tipo !== 'cliente') await cofre.set({ competencias: { [chaveComp]: { status: 'rejeitada', notaId: ns.id } } }, { merge: true });
     return { status: 'rejeitada' };
   }
   return { status: 'verificar', erros: api.errosDe(r) };
@@ -205,7 +247,7 @@ exports.nfseCancelar = onCall(OPC, async req => {
   const r = await api.registrarEvento(nota.ambiente, nota.chave, gzipB64(assinar(ev.xml, cert)), cert);
   if (r.status >= 200 && r.status < 300) {
     await ns.ref.update({ status: 'cancelada', cancelamento: { motivo: String(motivo).slice(0, 255), em: FieldValue.serverTimestamp() }, atualizado: FieldValue.serverTimestamp() });
-    await db.doc('nfseCofre/' + nota.rid).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
+    if (nota.tipo !== 'cliente') await db.doc('nfseCofre/' + nota.rid).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
     return { status: 'cancelada' };
   }
   return { status: 'autorizada', erros: api.errosDe(r) };
