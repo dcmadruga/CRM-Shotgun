@@ -39,7 +39,8 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
     { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
     { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true },
     ...PIX_CLIENT(),
-    ...PIX_GPOS()
+    ...PIX_GPOS(),
+    ...PIX_ARGO()
   ] });
   // 1.12.46: credenciais do integrador no Pix TEF Fixo (só com Sim, junto com Integrador, Tipo de chave e Chave)
   // 1.12.89: só aparecem (e só são obrigatórios) quando o integrador escolhido pede (INTEGRADORES_PIX_CLIENT)
@@ -55,6 +56,9 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
     { k: ks.banco || 'pixGposBanco', label: 'Integrador Pix', tipo: 'opcoes', req: true, show: true, opcoes: window.ADQUIRENTES_GPOS_PADRAO.join(', '), outros: true },
     // 1.12.97: o GPOS não pede Tipo de chave nem Chave PIX (só o integrador e o termo de adesão)
   ]; };
+  // 1.12.06.008: Pix Argo (Verde Card), Sim / Não obrigatório, numa linha própria depois do PIX Integrado GPOS. Não abre campos:
+  // "solto" para não ficar dentro do grupo do GPOS (só apareceria com Sim nele) e "abre" para começar numa linha nova
+  const PIX_ARGO = k => [{ k: k || 'pixArgo', label: 'Pix Argo (Verde Card)', tipo: 'simnao', req: true, show: true, abre: true, solto: true }];
   // Contato do cliente para TEF / PIX: terceiro bloco do mesmo item (v274). Marca tefPixContato, uma vez só
   const CONTATO = () => ({ id: 'contatoTefPix', titulo: 'Contato Cliente: TEF / PIX', topo: true, campos: [
     { k: 'tefPixContatoNome', label: 'Nome do contato', tipo: 'texto', req: true, show: true },
@@ -503,6 +507,22 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       }
       cfg.pixGposSemChaveV11297 = true;
     }
+    // 1.12.06.008: Pix Argo (Verde Card) no bloco PIX, logo depois do grupo do PIX Integrado GPOS (antes de outro Sim / Não ou campo
+    // solto que o ADM tenha posto); sem GPOS, no fim do bloco. Uma vez só (marca pixArgoV1120608): se o ADM mudar e publicar, fica
+    if (!cfg.pixArgoV1120608) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = sec && sec.campos;
+      if (cs && !cs.some(c => /pix\s+argo|verde\s*card/i.test(c.label || '') && c.tipo === 'simnao')) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+        let k = 'pixArgo', n = 2; while (chaves.has(k)) k = 'pixArgo' + n++;
+        const i0 = cs.findIndex(c => c.tipo === 'simnao' && /gpos/i.test(c.label || ''));
+        let fim = cs.length;
+        if (i0 >= 0) { for (let j = i0 + 1; j < cs.length; j++) if (cs[j].solto || cs[j].tipo === 'simnao') { fim = j; break; } }
+        cs.splice(fim, 0, ...PIX_ARGO(k));
+        cfg.pixArgoMudou = true;
+      }
+      cfg.pixArgoV1120608 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
@@ -654,4 +674,5 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
   window.ETAPA4_PADRAO.pixColunasV11245 = true;
   window.ETAPA4_PADRAO.pixClientV11246 = true;
   window.ETAPA4_PADRAO.pixGposListaV11247 = true;
+  window.ETAPA4_PADRAO.pixArgoV1120608 = true;
 })();
