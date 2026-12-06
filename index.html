@@ -817,7 +817,9 @@ table.users{min-width:640px}
 /* Itens do grid não podem crescer além da tela (a faixa de períodos rola por dentro no celular) */
 #viewFin>*,#viewLeadP>*{min-width:0}
 .plcol{display:grid;gap:16px;align-content:start;min-width:0}
-.finrank.plrank li{grid-template-columns:24px 36px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}
+@media (min-width:761px){.finrank.plrank li{grid-template-columns:24px 36px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}.finrank.plrank.rev li{grid-template-columns:24px 80px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}}
+/* Ranking de revendas (os dois painéis): logo e iniciais centralizados na mesma coluna, sem invadir a posição nem o nome */
+.finrank.rev .finav{justify-self:center}
 .finkpi.alerta{border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
 .finkpi.alerta>b,.finkpi.alerta .finkpirot{color:var(--danger)}
 .plperd{color:var(--danger);font-weight:600}
