@@ -832,7 +832,7 @@
 
   /* ---------- Diálogo ---------- */
   let C = null; // contexto aberto
-  // 1.12.06.009: fechar o Pré TASK no meio do salvar (enquanto envia um anexo) zerava o contexto: o arquivo subia, mas o
+  // 1.12.06.010: fechar o Pré TASK no meio do salvar (enquanto envia um anexo) zerava o contexto: o arquivo subia, mas o
   // Pré TASK não era gravado e o anexo sumia ao abrir de novo. Agora não fecha enquanto salva e, se fechar, o salvar termina.
   let salvando = false, fecharDepois = false;
   window.addEventListener('beforeunload', e => { if (salvando) { e.preventDefault(); e.returnValue = ''; } });
@@ -983,7 +983,7 @@
   function marcadores() {
     const P = C.pre, sts = { status: [P.status, P.modalidade].filter(Boolean).length + '/2' };
     const nStatus = [P.status, P.modalidade, P.dataBase, P.start].filter(Boolean).length;
-    const base = [P.tipoBase, P.inclusao, P.potencial, P.nome].filter(Boolean).length + (P.filiais.length && P.filiais.every(f => dig(f.cnpj).length === 14 && f.tipo) ? 1 : 0) + (P.tipoBase !== 'Central' || P.f100 ? 1 : 0);
+    const base = [P.tipoBase, P.inclusao, P.potencial, P.nome].filter(Boolean).length + (P.filiais.length && P.filiais.every(f => dig(f.cnpj).length === 14 && f.tipo) ? 1 : 0) + (P.tipoBase !== 'Central' || P.f100 || P.inclusao === 'Filial Nova em Central' ? 1 : 0);
     const rg = (C.e2 || C.direto) && campoRegime();
     const m = { status: marca(nStatus, 4), base: rg ? marca(base + (C.v2[rg.k] && regConfOk() ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
     const conta2 = ss => { let ok = 0, tot = 0, al = 0; ss.forEach(s => { const r = contar(s.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; }); return marca(ok, tot, al); };
@@ -1203,15 +1203,17 @@
   }
   // PDVs com TEF da filial: vêm da proposta (Central); padrão 1
   const pdvDe = f => { const n = parseInt(f && f.pdv, 10); return n > 0 ? Math.min(n, 99) : 1; };
+  // Filial Nova em Central: a F100 é a da Central que recebe a filial, então a coluna F100 some e não é exigida
+  const pedeF100 = () => !!C.pre && C.pre.tipoBase === 'Central' && C.pre.inclusao !== 'Filial Nova em Central';
   function linhaFil(f, i, central) {
-    const on = central && C.pre.f100 === f.cod;
+    const on = central && pedeF100() && C.pre.f100 === f.cod;
     return `<tr data-fi="${i}" class="${on ? 'f100' : ''}"><td class="cod"><input data-ff="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i + 1}"></td>
       <td class="tp"><select data-ff="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto', 'Loja'].map(o => `<option${f.tipo === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td>
       ${central ? `<td class="pdv"><input data-ff="pdv" type="number" inputmode="numeric" min="1" max="99" value="${pdvDe(f)}" aria-label="PDVs com TEF da filial ${i + 1}"></td>` : ''}
       <td class="cn"><input data-ff="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ"></td>
       <td><input data-ff="razao" placeholder="Vem da consulta do CNPJ" value="${esc(f.razao)}" aria-label="Razão social"></td>
       <td><input data-ff="cidade" placeholder="Cidade - UF" value="${esc([f.cidade, f.uf].filter(Boolean).join(' - '))}" aria-label="Cidade"></td>
-      ${central ? `<td class="f1"><input type="radio" name="ptf100" data-ff="f100" ${on ? 'checked' : ''} aria-label="Esta é a F100">${on ? '<span class="tag100">F100</span>' : ''}</td>` : ''}</tr>`;
+      ${central && pedeF100() ? `<td class="f1"><input type="radio" name="ptf100" data-ff="f100" ${on ? 'checked' : ''} aria-label="Esta é a F100">${on ? '<span class="tag100">F100</span>' : ''}</td>` : ''}</tr>`;
   }
   // Regime Tributário: não é pedido ao cliente (sai do link do Pré-Contrato). É exigido aqui, na Implantação.
   // Fica gravado junto com o Pré-Contrato (como os campos "Pré TASK"); vem pronto quando o cliente anexou o
@@ -1512,8 +1514,8 @@
   }
   function painelBase(anexos) {
     const P = C.pre, central = P.tipoBase === 'Central', simples = P.tipoBase === 'Simples';
-    const f100 = central && P.f100 ? P.filiais.find(f => f.cod === P.f100) : null;
-    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo</th>${central ? '<th>PDVs TEF</th>' : ''}<th>CNPJ</th><th>Razão social</th><th>Cidade</th>${central ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
+    const f100 = central && pedeF100() && P.f100 ? P.filiais.find(f => f.cod === P.f100) : null;
+    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo</th>${central ? '<th>PDVs TEF</th>' : ''}<th>CNPJ</th><th>Razão social</th><th>Cidade</th>${central && pedeF100() ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
     return painel('base', 'Implantação', '', `<div class="ptsec"><h5>Base</h5><div class="ptgrid">
       <div class="ptf"><span>Tipo de Base <b>*</b></span>${seg('tipoBase', ['Simples', 'Central'], P.tipoBase)}</div>
       <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao).replace('data-v="Filial Nova em Central"', P.tipoBase === 'Central' ? 'data-v="Filial Nova em Central"' : 'data-v="Filial Nova em Central" disabled title="Só com Tipo de Base Central"')}${P.tipoBase !== 'Central' ? '<small class="ptauto">Filial Nova em Central só com Tipo de Base Central</small>' : ''}</div>
@@ -1527,7 +1529,7 @@
       <label class="ptf"><span>Quantidade de Filiais <b>*</b></span><input type="number" min="1" max="60" data-hk="qtd" value="${P.filiais.length || ''}"></label>` : ''}
       ${C.direto && window.anpPesquisa ? `<div class="ptf full ptanp"><span class="anpacao"><button type="button" data-ptanp><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar Cliente ANP</button><small>${central ? 'preenche a primeira filial sem CNPJ, ou acrescenta uma filial' : 'quando não souber o CNPJ'}</small></span><div id="ptAnpBusca" hidden></div></div>` : ''}
       <div class="ptf full"><span>${central ? 'Filiais' : 'Unidade'}</span>${tabela}
-        <p class="ptnote">${central ? 'A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas. Marque qual filial é a F100: ela aparece no topo e no card do TASK.' : 'A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas.'}</p></div>
+        <p class="ptnote">${central ? 'A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas.' + (pedeF100() ? ' Marque qual filial é a F100: ela aparece no topo e no card do TASK.' : ' Filial Nova em Central: não precisa marcar a F100, ela já é a da Central que recebe a filial.') : 'A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas.'}</p></div>
       ${central ? '' : `<label class="ptf"><span>Nome do Posto <b>*</b></span><input data-hk="nome" value="${esc(P.nome || '')}"></label>`}
     </div></div>` : '<p class="ptnote">Escolha o Tipo de Base para informar o posto ou as filiais.</p>'}
     ${anexos || ''}`);
@@ -1909,7 +1911,7 @@
     if (P.tipoBase) {
       if (!P.nome) { faltas.push(['base', central ? 'Nome da Central' : 'Nome do Posto']); segErro('nome'); }
       corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (dig(f.cnpj).length !== 14) { if (marcar) tr.querySelector('[data-ff="cnpj"]').classList.add('erro'); faltas.push(['base', 'CNPJ da ' + f.cod]); } if (!f.tipo) { if (marcar) tr.querySelector('[data-ff="tipo"]').classList.add('erro'); faltas.push(['base', 'Tipo da ' + f.cod]); } });
-      if (central && !P.f100) faltas.push(['base', 'qual filial é a F100']);
+      if (central && pedeF100() && !P.f100) faltas.push(['base', 'qual filial é a F100']);
       const cods = P.filiais.map(f => f.cod); if (new Set(cods).size !== cods.length) faltas.push(['base', 'códigos de filial repetidos']);
     }
     // 2) Pré-Contrato (só o que mudou é gravado)
@@ -2021,8 +2023,8 @@
       const { F, db, pid, perfil } = C;
       await subirAnexos(F, db, raizC(), fila, msg);
       Object.values(C.anx).forEach(st => { st.novos = []; });
-      const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && f.cod === P.f100 }));
-      const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
+      const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && pedeF100() && f.cod === P.f100 }));
+      const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central && pedeF100() ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
       // Campos legíveis do cabeçalho (o TASK e a mensagem usam este texto)
       const cab = { 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
       cab[central ? 'Nome da Central' : 'Nome do Posto'] = pre.nome; if (central) { cab['Quantidade de Filiais'] = String(filiais.length); cab['F100'] = pre.f100; }
