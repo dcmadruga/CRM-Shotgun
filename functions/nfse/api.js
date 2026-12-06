@@ -33,12 +33,27 @@ function chamar(ambiente, metodo, rota, corpo, { keyPem, certPem, cadeiaPem }) {
   });
 }
 
-// Lista de erros da resposta, em qualquer um dos formatos que a API usa ({erros:[...]}, {erro:[...]}, {erro:{...}})
+// Lista de erros da resposta. A API usa vários formatos ({erros:[...]}, {erro:[...]}, {erro:{...}}, lista solta,
+// ProblemDetails {title, detail, errors}); procura em qualquer nível e, se não achar nada, devolve o status HTTP e o corpo.
 function errosDe(r) {
-  const j = r && r.json; if (!j) return r && r.txt ? [{ codigo: String(r.status), descricao: r.txt.slice(0, 500) }] : [];
-  let l = j.erros || j.erro || j.Erros || [];
-  if (!Array.isArray(l)) l = [l];
-  return l.filter(Boolean).map(e => ({ codigo: String(e.Codigo || e.codigo || ''), descricao: String(e.Descricao || e.descricao || e.mensagem || ''), complemento: String(e.Complemento || e.complemento || '') }));
+  const j = r && r.json, achados = [];
+  const visitar = (v, prof) => {
+    if (!v || typeof v !== 'object' || prof > 5 || achados.length >= 10) return;
+    if (Array.isArray(v)) { v.forEach(x => visitar(x, prof + 1)); return; }
+    const cod = v.Codigo ?? v.codigo ?? v.code, desc = v.Descricao ?? v.descricao ?? v.mensagem ?? v.Mensagem ?? v.message;
+    if (cod != null || desc != null) {
+      achados.push({ codigo: String(cod ?? ''), descricao: String(desc ?? '').slice(0, 500), complemento: String(v.Complemento ?? v.complemento ?? '').slice(0, 500) });
+      return;
+    }
+    Object.values(v).forEach(x => visitar(x, prof + 1));
+  };
+  visitar(j, 0);
+  if (!achados.length && j && (j.title || j.detail)) {
+    const extra = j.errors && typeof j.errors === 'object' ? Object.entries(j.errors).map(([k, v]) => k + ': ' + [].concat(v).join(' ')).join(' · ') : '';
+    achados.push({ codigo: String(j.status || r.status || ''), descricao: String(j.title || j.detail).slice(0, 500), complemento: [j.title ? j.detail : '', extra].filter(Boolean).join(' · ').slice(0, 500) });
+  }
+  if (!achados.length && r) achados.push({ codigo: 'HTTP ' + r.status, descricao: r.txt ? r.txt.slice(0, 500) : 'O Emissor Nacional respondeu sem corpo.', complemento: '' });
+  return achados;
 }
 
 const enviarDps = (amb, dpsXmlGZipB64, cert) => chamar(amb, 'POST', '/nfse', { dpsXmlGZipB64 }, cert);
