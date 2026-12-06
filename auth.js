@@ -755,7 +755,7 @@ async function iniciar() {
     } catch (e) {
       if (janela) janela.close();
       aprovMsg('Não foi possível enviar: ' + (e.code || e.message) + '.');
-    } finally { btn.disabled = false; }
+    } finally { btn.disabled = false; mostrarDireto(); }
   });
   $('btnAprovCopy').addEventListener('click', async () => {
     const v = validarEnvio(true); if (!v) return;
@@ -767,20 +767,56 @@ async function iniciar() {
       try { await navigator.clipboard.writeText(link); aprovMsg(`Proposta nº ${r.meta.numero} salva. Link copiado: cole no WhatsApp, e-mail ou onde preferir.`); }
       catch (_) { $('aprovLink').select(); aprovMsg(`Proposta nº ${r.meta.numero} salva. Toque em Copiar ao lado do link.`); }
     } catch (e) { aprovMsg('Não foi possível salvar: ' + (e.code || e.message) + '.'); }
-    finally { btn.disabled = false; }
+    finally { btn.disabled = false; mostrarDireto(); }
   });
   $('btnAprovSalvar')?.addEventListener('click', async () => { // ?. : se o aparelho ainda tiver o index.html antigo (sem o botão), o resto do app não pode parar
     const v = validarEnvio(); if (!v) return;
     const btn = $('btnAprovSalvar'); btn.disabled = true; aprovMsg('Salvando a proposta…');
     try {
       const r = await salvarProposta(v.n, false);
-      aprovMsg(r.meta.erroPend ? `Proposta nº ${r.meta.numero} salva, mas não consegui marcá-la como pendente de envio (${r.meta.erroPend}). Ela aparece como Aguardando aprovação.` : ehPend(r.meta) ? `Proposta nº ${r.meta.numero} salva como pendente de envio. Ela fica no CRM, no bloco Propostas: envie quando quiser, por aqui ou por lá.` : `A proposta nº ${r.meta.numero} já foi salva e enviada sem mudanças desde então.`);
+      aprovMsg(r.meta.erroPend ? `Proposta nº ${r.meta.numero} salva, mas não consegui marcá-la como pendente de envio (${r.meta.erroPend}). Ela aparece como Aguardando aprovação.` : ehPend(r.meta) ? `Proposta nº ${r.meta.numero} salva como pendente de envio. Ela fica no CRM, no bloco Propostas: envie quando quiser, por aqui ou por lá. O cliente já fechou com você? Use Enviar proposta + Contrato para ir direto ao Pré-Contrato.` : `A proposta nº ${r.meta.numero} já foi salva e enviada sem mudanças desde então.`);
     } catch (e) { aprovMsg('Não foi possível salvar: ' + (e.code || e.message) + '.'); }
-    finally { btn.disabled = false; }
+    finally { btn.disabled = false; mostrarDireto(); }
+  });
+  /* 26.12.06: Enviar proposta + Contrato. Só aparece com a proposta salva como pendente de envio e sem mudanças desde então
+     (depois de Salvar proposta, ou ao abrir uma pendente). Pula a aprovação do cliente pelo link: a proposta passa a "aprovada"
+     com a marca envioDireto (quem liberou e quando) e abre o Passo 2 · Pré-Contrato. Ao enviar o contrato, a mensagem avisa
+     e o contrato.html mostra primeiro o resumo da proposta (itens e valores), já que o cliente não passou pela página de aprovação.
+     As regras do Firestore precisam aceitar a mudança feita pelo dono: docs/envio-direto-firestore.rules */
+  const diretoVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && ehPend(ultimo.meta) && !ultimo.meta.erroPend;
+  function mostrarDireto() {
+    const b = $('btnDireto'), c = $('diretoConf'); if (!b) return; // index.html antigo, sem o botão
+    const ok = diretoVale(); b.hidden = !ok; if (!ok && c) c.hidden = true;
+  }
+  $('btnDireto')?.addEventListener('click', () => {
+    if (!diretoVale()) { mostrarDireto(); return; }
+    const p = ultimo.meta;
+    $('diretoTxt').textContent = `Proposta nº ${p.numero} · ${p.cliente}${p.contato ? ' · A/C ' + p.contato : ''}. Use quando o cliente já fechou com você e não precisa aprovar pelo link.`;
+    $('diretoConf').hidden = false; $('btnDiretoOk').focus();
+  });
+  $('btnDiretoCanc')?.addEventListener('click', () => { $('diretoConf').hidden = true; $('btnDireto').focus(); });
+  $('btnDiretoOk')?.addEventListener('click', async () => {
+    if (!diretoVale()) { mostrarDireto(); aprovMsg('A proposta mudou depois de salva. Toque em Salvar proposta de novo.'); return; }
+    const v = validarEnvio(); if (!v) return;
+    const btn = $('btnDiretoOk'); btn.disabled = true; aprovMsg('Liberando a proposta para o Pré-Contrato…');
+    const r = ultimo;
+    try {
+      if (v.n && v.n !== r.meta.waCli) { r.meta.waCli = v.n; F.updateDoc(F.doc(db, 'propostas', r.id), { waCli: v.n }).catch(() => {}); }
+      const quem = perfil.nome || perfil.email || '';
+      await F.updateDoc(F.doc(db, 'propostas', r.id), { status: 'aprovada', aprovadoEm: F.serverTimestamp(), pendenteEnvio: false, enviadaEm: F.serverTimestamp(), envioDireto: true, envioDiretoPor: quem, envioDiretoUid: perfil.uid });
+      Object.assign(r.meta, { status: 'aprovada', pendenteEnvio: false, envioDireto: true, envioDiretoPor: quem });
+      $('diretoConf').hidden = true; mostrarDireto(); travaSync();
+      aprovMsg(`Proposta nº ${r.meta.numero} liberada para o Pré-Contrato. Ao enviar o contrato, o cliente vê junto o resumo da proposta.`);
+      abrirJornada(r.id, 1);
+      pMsg(`Proposta nº ${r.meta.numero} liberada sem a aprovação pelo link. Próximo passo: Pré-Contrato. Quando o contrato for enviado, o cliente recebe junto o resumo da proposta.`);
+    } catch (e) {
+      aprovMsg(e.code === 'permission-denied' ? 'O servidor ainda não deixa liberar a proposta sem a aprovação do cliente. Peça ao administrador para publicar a regra nova do Firestore (Enviar proposta + Contrato). Enquanto isso, envie pelo WhatsApp ou pelo link.' : 'Não foi possível liberar: ' + (e.code || e.message) + '.');
+    } finally { btn.disabled = false; }
   });
   // O link só vale para a proposta como foi salva e com os obrigatórios preenchidos: se algo mudou depois, some e pede salvar de novo
   const linkVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && !!validarEnvio(true);
-  $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; });
+  $('viewProp').addEventListener('input', e => { if (e.target.id !== 'aprovLink' && !$('aprovLinkRow').hidden && !(ultimo && ultimo.assin === JSON.stringify(S))) $('aprovLinkRow').hidden = true; if (e.target.id !== 'aprovLink') mostrarDireto(); });
+  $('viewProp').addEventListener('change', () => mostrarDireto()); // itens e opções que só disparam change (selects, caixas)
   $('btnAprovLinkCopy').addEventListener('click', async () => {
     if (!linkVale()) { $('aprovLinkRow').hidden = true; if (ultimo && ultimo.assin !== JSON.stringify(S)) aprovMsg('A proposta mudou depois de salva. Toque em "Enviar Link da Proposta" para salvar e gerar o link de novo.'); return; }
     const i = $('aprovLink'); i.select();
@@ -792,14 +828,14 @@ async function iniciar() {
     abrirJornada(ultimo.id, 0);
     pMsg(`Proposta nº ${ultimo.meta.numero} salva. Link copiado: cole no WhatsApp, e-mail ou onde preferir.`);
   });
-  $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; travaSync(); });
+  $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; travaSync(); mostrarDireto(); });
 
   // Abrir / Atualizar-Refazer uma proposta salva (cards do quadro e aviso de CNPJ já com proposta na Nova proposta)
   // a === 'base': usa os itens da proposta como ponto de partida de uma proposta nova (não substitui a anterior)
   function abrirProposta(p, a) {
     if (a === 'base') {
       S = { ...JSON.parse(JSON.stringify(p.dados || {})), data: hojeIso() }; save(); renderProp(); aplicarValidade(); totals();
-      ultimo = null; limparRefazer(); propAberta = p.id; window.crmLeadId = p.leadId || window.crmLeadId || '';
+      ultimo = null; limparRefazer(); mostrarDireto(); propAberta = p.id; window.crmLeadId = p.leadId || window.crmLeadId || '';
       showTab(false); abrirAba('tabProp');
       msg(`Itens da proposta nº ${p.numero} carregados como ponto de partida. Esta será uma proposta nova: a nº ${p.numero} continua como está.`); return;
     }
@@ -811,9 +847,9 @@ async function iniciar() {
     if (a === 'refazer' || ehPend(p)) { refazer = { id: p.id, numero: p.numero, owner: p.owner, vendedor: p.vendedor, vendedorFone: p.vendedorFone, leadId: p.leadId || '', versao: p.versao || 1, pend: a !== 'refazer' }; mostrarRefazer(); }
     else limparRefazer();
     if (ehPend(p)) ultimo = { id: p.id, meta: { ...p }, assin: JSON.stringify(S) };
-    travaSync();
+    travaSync(); mostrarDireto();
     showTab(false); abrirAba('tabProp');
-    if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp ou copie o link no fim da página.`); return; }
+    if (ehPend(p)) { msg(`Proposta nº ${p.numero} (pendente de envio) carregada. Envie pelo WhatsApp, copie o link ou use Enviar proposta + Contrato no fim da página.`); return; }
     msg(a === 'refazer' ? `Proposta nº ${p.numero} aberta para atualizar. Ajuste o que precisar e envie: a nova versão substitui esta.` : `Proposta nº ${p.numero} carregada. Se mudar algo, envie de novo para aprovação.`);
   }
   /* 1.12.78: ADM muda o vendedor da proposta com o botão direito no card (quadro ou detalhe). Troca o dono (owner, vendedor,
@@ -1015,7 +1051,7 @@ async function iniciar() {
     catch (err) { console.warn('Registro do envio não salvo', err); }
   }
   function statusDe(p) {
-    if (p.status === 'aprovada') return { cls: 'ok', txt: 'APROVADA' };
+    if (p.status === 'aprovada') return { cls: 'ok', txt: p.envioDireto && !p.aprovadoNome ? 'APROVADA · ENVIO COM CONTRATO' : 'APROVADA' };
     if (ehPend(p)) return { cls: 'salva', txt: 'Pendente de envio' };
     if (p.validade && p.validade < hojeIso()) return { cls: 'exp', txt: 'Vencida' };
     return { cls: 'wait', txt: 'Aguardando aprovação' };
@@ -1079,7 +1115,7 @@ async function iniciar() {
     if (ehPend(p)) return { t: 'Enviar a proposta ao cliente', d: `Salva em ${fmtTs(p.criado) || fmtD(p.data)} e ainda não enviada.${ven ? ' A validade já passou: revise antes de enviar.' : ''}`, passo: 0, b: 'Enviar proposta' };
     if (p.status !== 'aprovada') return ven ? { t: 'Proposta vencida', d: `Válida até ${fmtD(p.validade)}. Revise e reenvie ao cliente.`, passo: 0, b: 'Abrir proposta' }
       : { t: 'Aguardando o cliente aprovar', d: `Enviada em ${fmtTs(p.criado) || fmtD(p.data)}. Se demorar, reenvie o link.`, passo: 0, b: 'Ver proposta', cli: true };
-    if (!p.e2Em) return { t: 'Enviar o formulário do Pré-Contrato', d: `Aprovada em ${fmtTs(p.aprovadoEm)}. Envie o link ao cliente ou preencha por ele.`, passo: 1, b: 'Enviar dados' };
+    if (!p.e2Em) return { t: 'Enviar o formulário do Pré-Contrato', d: `${p.envioDireto && !p.aprovadoNome ? 'Enviada com o contrato' : 'Aprovada'} em ${fmtTs(p.aprovadoEm)}. Envie o link ao cliente ou preencha por ele.`, passo: 1, b: 'Enviar dados' };
     if (!p.ctEm) return { t: 'Gerar e enviar o contrato', d: `Dados recebidos em ${fmtTs(p.e2Em)}.`, passo: 2, b: 'Gerar contrato' };
     if (!p.ctAceitoEm) return { t: 'Aguardando o aceite do contrato', d: `Contrato gerado em ${fmtTs(p.ctEm)}. Se demorar, reenvie o link.`, passo: 2, b: 'Ver contrato', cli: true };
     if (!p.e4Em && compRespondido(p)) { const c = compDe(p) || {}; return { t: 'Cliente respondeu: preencher o Pré TASK', d: `Informações complementares recebidas${c.respondidoEm || c.compEm ? ' em ' + fmtIso(c.respondidoEm || c.compEm) : ''}. Confira no Pré TASK e salve: o card vai para o TASK.`, passo: 3, b: 'Preencher Pré TASK Vendedor' }; }
@@ -1139,7 +1175,7 @@ async function iniciar() {
         <div class="top"><div><b>${esc(p.cliente)}</b><div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)} · ${p.implantacao === 'Remota' ? 'Implantação remota (sem custo)' : p.implantacao === 'Combustível' ? 'Deslocamento só combustível' + (p.dados && p.dados.km ? ' (' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km)' : '') : 'Deslocamento ' + brl(p.totDes)}</div>
-        <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
+        <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok && p.envioDireto && !p.aprovadoNome ? `<br><b style="color:#1f7a46">Enviada com o contrato por ${esc(p.envioDiretoPor || p.vendedor || 'vendedor')} em ${esc(fmtTs(p.aprovadoEm))}</b> · sem aprovação pelo link; o cliente vê o resumo da proposta junto com o contrato` : ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
         ${passosHtml(p, sel)}
         <div class="etapa" data-passo="0"${oc(0)}><div class="etit">Passo 1 · Proposta</div>
           <div class="acts">
@@ -1656,6 +1692,8 @@ async function iniciar() {
   function msgEtapa3(p, link) {
     let t = String(cfgE3().msgEnvio || window.ETAPA3_PADRAO.msgEnvio);
     if (!t.includes('{link}')) t += '\n{link}';
+    // 26.12.06: proposta enviada com o contrato (sem aprovação pelo link): avisa que o link mostra antes o resumo da proposta
+    if (p.envioDireto && !p.aprovadoNome) t = t.replace('{link}', '{link}\n\nAo abrir o link, você vê primeiro o resumo da proposta nº {numero} (itens e valores) e, em seguida, o contrato para o aceite.');
     const v = { contato: p.contato || '', cliente: p.cliente || '', numero: p.numero || '', link, vendedor: vendAssin(perfil.nome || p.vendedor || '', p) };
     return t.replace(/\{(contato|cliente|numero|link|vendedor)\}/g, (_, k) => v[k]).replace(/ +([,!.?])/g, '$1').replace(/ +\n/g, '\n').replace(/ - Argo(?! Sistemas)\s*$/, ' - Argo Sistemas'); // 1.12.79: assinatura Argo Sistemas (vale também para o texto já salvo nos parâmetros)
   }

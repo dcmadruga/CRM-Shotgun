@@ -188,7 +188,8 @@
       // valores, ex.: uma vez como sócio e outra como gerente), junta num aviso só, com todos que aprovaram. O id muda com a
       // quantidade de aprovações, para o aviso voltar como não lido quando chega uma nova.
       const grupos = new Map();
-      s.docs.map(d => ({ id: d.id, ...d.data() })).map(p => ({ p, t: ms(p.aprovadoEm) })).filter(x => !x.t || x.t >= lim)
+      s.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => !(p.envioDireto && !p.aprovadoNome)) // 26.12.06: enviada com o contrato pelo próprio vendedor não é "aceita pelo cliente"
+        .map(p => ({ p, t: ms(p.aprovadoEm) })).filter(x => !x.t || x.t >= lim)
         .sort((a, b) => (a.t || Date.now()) - (b.t || Date.now())).forEach(x => {
           const cli = String(x.p.cnpj || '').replace(/\D/g, '') || String(x.p.cliente || x.p.numero || x.p.id).trim().toUpperCase();
           const k = [x.p.owner || '', cli, Number(x.p.totLic) || 0, Number(x.p.totMen) || 0].join('|');

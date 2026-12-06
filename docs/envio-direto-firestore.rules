@@ -1,0 +1,21 @@
+// Enviar proposta + Contrato (26.12.06.002): o vendedor libera a própria proposta, salva como pendente de envio,
+// direto para o Pré-Contrato, sem a aprovação do cliente pelo link (aprovar.html).
+//
+// O app grava, com o vendedor logado, numa proposta dele (owner == ele) que ainda está como 'enviada':
+//   status: 'aprovada', aprovadoEm, pendenteEnvio: false, enviadaEm, envioDireto: true, envioDiretoPor, envioDiretoUid
+//
+// Se as regras atuais já deixam o dono mudar a proposta livremente, não precisa mexer em nada.
+// Se o botão responder "O servidor ainda não deixa liberar a proposta...", acrescente a cláusula abaixo no "allow update"
+// de "match /propostas/{id} {" (console do Firebase > Firestore Database > Regras) e clique em Publicar:
+//
+        || (request.auth != null
+            && resource.data.owner == request.auth.uid
+            && resource.data.status == 'enviada'
+            && request.resource.data.status == 'aprovada'
+            && request.resource.data.envioDireto == true
+            && request.resource.data.envioDiretoUid == request.auth.uid
+            && request.resource.data.aprovadoEm == request.time
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'aprovadoEm', 'pendenteEnvio', 'enviadaEm', 'envioDireto', 'envioDiretoPor', 'envioDiretoUid']))
+//
+// O ADM já pode mudar qualquer proposta e não depende desta cláusula.

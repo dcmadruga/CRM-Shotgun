@@ -271,6 +271,39 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 }
 @media (max-width:480px){.passos button:not([aria-current]) span{display:none}.passos button[aria-current]{font-size:11.5px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:1.5s!important}}
+/* 26.12.06: resumo da proposta (Proposta + Contrato) */
+.rtag{display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.rtag .ic{width:14px;height:14px}
+.rtot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rtot div{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:12px 14px;min-width:0}
+.rtot small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.rtot strong{display:block;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rtot div:first-child{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.rtot div:first-child strong{color:var(--accent-text)}
+.ritens{margin-top:16px;display:flex;flex-direction:column;gap:12px}
+.ritens .grp{border:1px solid var(--line);border-radius:var(--raio-sm);overflow:hidden}
+.ritens .grp>header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:var(--ink);color:var(--ink-fg);padding:9px 14px;border-left:3px solid var(--accent)}
+.ritens .grp>header::after{display:none}
+.ritens .grp>header h3{margin:0;font-size:14.5px;font-weight:600}
+.ritens .grp>header span{font-size:12px;opacity:.75;white-space:nowrap}
+.ritens ul{list-style:none;margin:0;padding:0 14px}
+.ritens li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.ritens li:last-child{border-bottom:0}
+.ritens .d{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.ritens .d small,.ritens .d em{display:block;color:var(--muted);font-size:12.5px;white-space:pre-line}
+.ritens .d em{font-style:normal;color:var(--accent-text)}
+.ritens .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.ritens .v small{display:block;color:var(--muted);font-size:12px}
+.ritens .v strong{font-weight:600}
+.ritens .v s{color:var(--muted)}
+.ritens .tot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 14px;background:var(--surface-2);border-top:2px solid var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.ritens .tot b{font-size:17px;color:var(--accent-text)}
+.ritens .obs .txt{padding:10px 14px;display:flex;flex-direction:column;gap:6px}.ritens .obs p{margin:0;font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.rval{margin:14px 0 0;color:var(--muted);font-size:13.5px}
+.rvolta{margin:-8px 0 16px}
+.rvolta .lnk{display:inline-flex;align-items:center;gap:6px}
+.rvolta .lnk .ic{width:16px;height:16px}
+@media (max-width:640px){ .rtot{grid-template-columns:1fr} .rtot div{display:flex;justify-content:space-between;align-items:baseline;gap:10px} .rtot small{flex:1;min-width:0} .rtot strong{font-size:17px;text-align:right;white-space:nowrap;overflow-wrap:normal} .ritens li{flex-direction:column;gap:2px} .ritens .v{text-align:left;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} }
 @media print{header,.passos,.acoes,.duv,.doc .dbar{display:none!important}.texto{max-height:none;overflow:visible}}
 </style>
 </head><body>
@@ -293,10 +326,23 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
     <!-- PROVISÓRIO aceite simples: faixa e painel abaixo. Para tirar, apague tudo o que estiver marcado com "PROVISÓRIO aceite simples" (HTML, CSS e script) -->
     <div class="simples" id="simplesFaixa" hidden><span data-i="filecheck"></span><div>Você escolheu o <b style="text-transform:none;font-size:inherit;letter-spacing:0">aceite completo</b>.</div><button type="button" class="b" id="btnTrocaForma"><span data-i="esq"></span>Trocar forma de aceite</button></div>
 
+    <!-- 26.12.06: resumo da proposta (proposta enviada com o contrato, sem passar pela página de aprovação) -->
+    <section class="painel" data-p="r" aria-labelledby="tR" hidden>
+      <span class="rtag"><span data-i="filetxt"></span>Proposta + Contrato</span>
+      <h2 id="tR"><span data-i="filetxt"></span>Resumo da proposta</h2>
+      <p class="sub" id="rSub">Antes do contrato, confira os itens e valores combinados com o seu consultor.</p>
+      <div class="rtot" id="rTot"></div>
+      <div class="ritens" id="rItens" hidden></div>
+      <p class="rval" id="rVal"></p>
+      <p class="msg" id="mR" role="status"></p>
+      <div class="acoes"><button type="button" class="b" id="rPdf"><span data-i="olho"></span>Ver proposta completa (PDF)</button><div class="dir"><button type="button" class="b pri" id="rIr">Continuar para o contrato<span data-i="dir"></span></button></div></div>
+    </section>
+
     <!-- 1.12.81: escolha da forma de aceite -->
     <section class="painel" data-p="e" aria-labelledby="tE" hidden>
       <h2 id="tE"><span data-i="filecheck"></span>Como você quer aceitar o contrato?</h2>
       <p class="sub">Escolha uma das formas abaixo. As duas registram o aceite com data, hora e IP.</p>
+      <p class="rvolta" id="rVolta" hidden><button type="button" class="lnk" id="btnVerResumo"><span data-i="esq"></span>Rever o resumo da proposta</button></p>
       <div class="opcoes">
         <button type="button" class="opc" id="btnCompleto"><span class="tag">Mais seguro</span><span class="t"><span data-i="shield"></span>Aceite completo</span><small>Seus dados, foto do documento, selfie e assinatura. Gera o certificado de aceite eletrônico com a conferência da sua identidade.</small><span class="ir">Escolher<span data-i="dir"></span></span></button>
         <button type="button" class="opc" id="btnSimples"><span class="tag">Mais rápido</span><span class="t"><span data-i="check"></span>Aceite simples</span><small>Só o seu nome e a confirmação de que leu e concorda com o contrato, sem documento nem selfie.</small><span class="ir">Escolher<span data-i="dir"></span></span></button>
@@ -1246,6 +1292,81 @@ $('dForm').addEventListener('submit',async e=>{
   finally{ b.disabled=false }
 });
 
+/* ---------- 26.12.06: resumo da proposta (Proposta + Contrato) ----------
+   A proposta foi enviada pelo consultor junto com o contrato, sem passar pela página de aprovação (envioDireto).
+   O cliente vê primeiro os itens e valores (a mesma lista da página de aprovação, aprovar.html) e segue para o aceite. */
+const rDireto=()=>!!(P&&P.envioDireto&&!P.aprovadoNome);
+const brl=n=>(Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const fmtD=iso=>{ if(!iso) return ''; const [y,m,d]=String(iso).split('-'); return `${d}/${m}/${y}` };
+const num=v=>{ const n=parseFloat(String(v??'').replace(',','.')); return isNaN(n)?0:n };
+const qtyNum=q=>{ const s=String(q??'').trim(); return s===''||s==='?'?null:num(s) };
+const km1=n=>(Number(n)||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
+const soCidade=t=>{ const m=String(t||'').trim().match(/^(.*?)\s*[-\/,]\s*([A-Za-z]{2})$/); return (m?m[1]:String(t||'')).trim() };
+function rMontarItens(D){
+  if(!D) return;
+  const bloco=(titulo, nota, li, rotTot, total)=>`<div class="grp"><header><h3>${titulo}</h3>${nota?`<span>${nota}</span>`:''}</header><ul>${li}</ul><div class="tot"><span>${rotTot}</span><b>${total}</b></div></div>`;
+  const grupo=(titulo, nota, rows, mensal, total)=>{
+    rows=(rows||[]).filter(r=>r && !r.oculto && String(r.desc||'').trim());
+    if(!rows.length) return '';
+    const li=rows.map(r=>{
+      const q=qtyNum(r.qty), integral=(q===null?1:q)*num(r.price);
+      const dias=mensal&&r.isento?Math.round(num(r.diasIsento)):0;
+      const qtd=q===null?'Quantidade a definir':(q!==1?String(r.qty).trim()+' × '+brl(r.price):'');
+      const b0=q===null?0:q*num(r.price), dv=num(r.descVal), npD=(r.novoPreco!==undefined&&r.novoPreco!==null&&String(r.novoPreco).trim()!=='')?Math.max(0,(num(r.price)-num(r.novoPreco))*(q||0)):null, dsc=npD!==null?((!r.isento||(mensal&&num(r.diasIsento)>0))&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||''))?Math.min(b0,npD):0):((!r.isento||(mensal&&num(r.diasIsento)>0))&&dv>0&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||'')))?Math.min(b0,r.descTipo==='pct'?b0*dv/100:dv):0;
+      const val=dsc>0&&!r.isento?`<s>${brl(integral)}</s> <strong>${brl(integral-dsc)}${mensal?'/mês':''}</strong>`:r.isento?`<s>${brl(integral)}</s> <strong>${dias>0?'Isento '+dias+' dias':'Isento'}</strong>`:q===null?`<strong>${brl(r.price)} cada</strong>`:`<strong>${brl(integral)}${mensal?'/mês':''}</strong>`;
+      const ni=dias>0?`<em>Após ${dias} dia${dias>1?'s':''}: ${brl(integral-dsc)}/mês${dsc>0?' (desconto de '+brl(dsc)+')':''}</em>`:dsc>0?`<em>Desconto de ${brl(dsc)}${mensal?' por mês':''}</em>`:'';
+      return `<li><div class="d">${esc(r.desc)}${r.sub?`<small>${esc(r.sub)}</small>`:''}${ni}</div><div class="v">${qtd?`<small>${esc(qtd)}</small>`:''}${val}</div></li>`;
+    }).join('');
+    return bloco(titulo, nota, li, 'Total '+titulo.toLowerCase(), brl(total)+(mensal?'/mês':''));
+  };
+  // Deslocamento da implantação: rota, km rodados e valor por km (o mesmo cálculo do PDF)
+  const base=esc(soCidade(D.base)), cid=esc(soCidade(D.cidade))||'Cliente', km=num(D.km);
+  const rota=base?`${base} → ${cid} → ${base}`:'';
+  let imp='';
+  if(P.implantacao==='Remota') imp=bloco('Implantação','',`<li><div class="d">Implantação remota<small>Sem deslocamento de técnico</small></div><div class="v"><strong>Sem custo</strong></div></li>`,'Total implantação','Sem custo');
+  else if(km>0 || Number(P.totDes)>0){
+    const vkm=km>0?Number(P.totDes)/km:0;
+    const det=P.implantacao==='Combustível'?'Cobrado apenas o valor do combustível':`${km1(km)} km × ${brl(vkm)} por km`;
+    imp=bloco('Deslocamento da implantação','valor aproximado',
+      `<li><div class="d">KM rodados${rota?`<small>${rota} (ida e volta)</small>`:''}</div><div class="v"><strong>${km1(km)} km</strong></div></li>`+
+      `<li><div class="d">Valor do deslocamento<small>${det}</small></div><div class="v"><strong>${P.implantacao==='Combustível'?'Só combustível':brl(P.totDes)}</strong></div></li>`,
+      'Total deslocamento', P.implantacao==='Combustível'?'Só combustível':brl(P.totDes));
+  }
+  // Observações / Termos: o texto daquela proposta (o mesmo do PDF), logo abaixo do deslocamento
+  const obsT=String(D.obsTermos||'').split('\n').map(t=>t.trim()).filter(Boolean);
+  const obs=obsT.length?`<div class="grp obs"><header><h3>Observações / Termos</h3></header><div class="txt">${obsT.map(t=>`<p>${esc(t)}</p>`).join('')}</div></div>`:'';
+  const h=grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+imp+obs;
+  $('rItens').innerHTML=h; $('rItens').hidden=!h;
+}
+function mostrarResumo(){
+  pararSelfieLocal(); $('passos').hidden=true; $('simplesFaixa').hidden=true;
+  document.querySelectorAll('.painel[data-p]').forEach(s=>s.hidden=s.dataset.p!=='r');
+  const c=$('assistente'); if(c.getBoundingClientRect().top<0) c.scrollIntoView({block:'start'});
+}
+function montarResumo(){
+  const des=P.implantacao==='Remota'?'Remota · sem custo':P.implantacao==='Combustível'?'Só combustível':brl(P.totDes);
+  $('rTot').innerHTML=`<div><small>Licenças (parcela única)</small><strong>${brl(P.totLic)}</strong></div><div><small>Mensalidade</small><strong>${brl(P.totMen)}/mês</strong></div><div><small>${P.implantacao==='Remota'?'Implantação':'Deslocamento da implantação'}</small><strong>${esc(des)}</strong></div>`;
+  try{ rMontarItens(P.dados) }catch(e){ console.warn('resumo da proposta',e) }
+  $('rSub').textContent=`Proposta nº ${P.numero} para ${P.cliente||'a sua empresa'}. Antes do contrato, confira os itens e valores combinados com ${P.vendedor?'o consultor '+P.vendedor:'o seu consultor'}.`;
+  $('rVal').textContent=`Proposta emitida em ${fmtD(P.data)}`+(P.validade?`, condição válida até ${fmtD(P.validade)}.`:'.')+' Ao seguir, você lê o contrato e escolhe a forma de aceite.';
+  $('rVolta').hidden=false;
+}
+let rPdfB64=null;
+$('rPdf').addEventListener('click',async()=>{
+  const b=$('rPdf'); b.disabled=true; $('mR').textContent='';
+  try{
+    if(!rPdfB64){ const s=await F.getDoc(F.doc(db,'propostas',id,'arquivo','pdf')); rPdfB64=s.data().b64 }
+    const bin=atob(rPdfB64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([u8],{type:'application/pdf'}));
+    const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener';
+    if(!/iphone|ipad|android/i.test(navigator.userAgent)) a.download=P.arquivo||'Proposta Argo.pdf';
+    a.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){ $('mR').textContent='Não foi possível abrir o PDF. Tente de novo.' }
+  finally{ b.disabled=false }
+});
+$('rIr').addEventListener('click',mostrarEscolha);
+$('btnVerResumo').addEventListener('click',mostrarResumo);
+
 /* ---------- carga ---------- */
 (async()=>{
   if(!id||!/^[A-Za-z0-9]{10,40}$/.test(id)||(partes[1]==='selfie'&&!/^[A-Za-z0-9]{10,40}$/.test(modoSelfie||''))) return erro('Link inválido. Peça um novo link ao seu consultor Argo.');
@@ -1280,7 +1401,8 @@ $('dForm').addEventListener('submit',async e=>{
     pre('iNome',sg.nome); pre('iCpf',sg.cpf&&cpfOk(sg.cpf)?fmtCpf(sg.cpf):''); pre('iCargo',sg.cargo); pre('iEmail',sg.email); pre('iFone',foneFmt(sg.fone||P.waCli||''));
     if(sg.nome||sg.cpf||sg.cargo) $('iSug').hidden=false;
 
-    $('assistente').hidden=false; desenharLados(); A.passo=1; mostrarEscolha();
+    $('assistente').hidden=false; desenharLados(); A.passo=1;
+    if(rDireto()){ montarResumo(); mostrarResumo() } else mostrarEscolha();
     buscarIp(); prepararContratoSocial().catch(()=>{});
   }catch(e){ console.error(e); erro('Não foi possível carregar o contrato. Verifique a internet e tente de novo.') }
 })();
