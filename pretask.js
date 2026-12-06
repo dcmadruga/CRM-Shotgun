@@ -24,7 +24,7 @@
 .pthead .hint{max-width:420px}
 #ptSalvar.incompleto{opacity:.5;cursor:not-allowed;filter:grayscale(.4)}
 /* Somente leitura (vendedor, depois do Pré TASK lançado): some o que grava ou muda arquivo */
-.ptsoler #ptSalvar,.ptsoler #ptParcial,.ptsoler .ptpfoot,.ptsoler [data-anxrm],.ptsoler .ptanx label.bt,.ptsoler [data-ptladd],.ptsoler [data-ptlrm],.ptsoler [data-ptcopia]{display:none!important}
+.ptsoler #ptSalvar,.ptsoler #ptParcial,.ptsoler .ptpfoot,.ptsoler [data-anxrm],.ptsoler .ptanx label.bt,.ptsoler .ptanx .colarbt,.ptsoler [data-ptladd],.ptsoler [data-ptlrm],.ptsoler [data-ptcopia]{display:none!important}
 .ptsoler #ptCorpo :is(input,select,textarea):disabled{opacity:1;color:var(--fg);-webkit-text-fill-color:var(--fg);cursor:default}
 .ptleitura{display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);font-size:13.5px}
 .ptleitura svg{width:16px;height:16px;flex:none}
@@ -94,7 +94,7 @@
 .ptleg{display:flex;gap:8px;align-items:stretch}.ptleg select{flex:1;min-width:0}
 .ptleg .ptman{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;min-height:36px;padding:0;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent-text);cursor:pointer}
 .ptleg .ptman:hover{background:var(--accent);color:var(--accent-fg)}.ptleg .ptman[hidden]{display:none}.ptleg .ptman svg{width:20px;height:20px;min-width:20px;flex:none}
-.ptanx .bt{align-self:flex-start;cursor:pointer;border:1px dashed var(--line);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--purple)}
+.ptanx .anxbts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ptanx .bt{align-self:flex-start;cursor:pointer;border:1px dashed var(--line);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--purple)}
 .ptanx .cst{font-size:12.5px;font-weight:500}.ptanx .cst.ok{color:#2f8f57}.ptanx .cst.bad{color:var(--danger)}.ptanx .cst:empty{display:none}.ptanx .ccnpj{display:block;margin-top:4px}.ptanx .ccnpj.alerta{background:#fde2e1;color:#9b1c1c;border-left:4px solid #d93025;border-radius:4px;padding:6px 10px;font-weight:600}.ptanx .cst.venc{display:block;background:#fff3c4;color:#6b4e00;border-left:4px solid #e0a800;border-radius:4px;padding:6px 10px;margin-top:4px}
 .ptbtns{display:flex;gap:8px;flex-wrap:wrap}
 .dgnav.pttrava{opacity:.55;cursor:not-allowed}.dgnav.pttrava .pttrv{margin-left:auto;flex:none;width:14px;height:14px;opacity:.8}.dgnav.pttrava .pttrv+.dgm{margin-left:6px}
@@ -187,7 +187,7 @@
     const full = c.tipo === 'textolongo' || c.full ? ' full' : '';
     if (c.tipo === 'anexo' || c.tipo === 'arquivo') {
       const st = anx[key] = anx[key] || { salvos: Array.isArray(val) ? val.slice() : [], novos: [], senha: v[key + '__senha'] || '', label: c.label }; st.accept = c.accept || '';
-      return `<div class="ptf full ptanx" data-anx="${esc(key)}">${lab}<div class="lista"></div><label class="bt">📎 Escolher arquivos<input type="file" multiple hidden data-anxin="${esc(key)}"${c.accept ? ` accept="${esc(c.accept)}"` : ''}></label><label class="ptf ptpfx" hidden><span>Senha do certificado (.pfx)</span>${(window.olhoSenha || (h => h))(`<input type="password" data-pfx="${esc(key)}" value="${esc(st.senha)}" autocomplete="off" style="max-width:260px">`)}<span class="cst"></span><span class="cst ccnpj"></span></label></div>`;
+      return `<div class="ptf full ptanx" data-anx="${esc(key)}">${lab}<div class="lista"></div><div class="anxbts"><label class="bt">📎 Escolher arquivos<input type="file" multiple hidden data-anxin="${esc(key)}"${c.accept ? ` accept="${esc(c.accept)}"` : ''}></label>${window.colarBotao && window.colarAceita(c.accept) ? window.colarBotao('bt') : ''}</div><label class="ptf ptpfx" hidden><span>Senha do certificado (.pfx)</span>${(window.olhoSenha || (h => h))(`<input type="password" data-pfx="${esc(key)}" value="${esc(st.senha)}" autocomplete="off" style="max-width:260px">`)}<span class="cst"></span><span class="cst ccnpj"></span></label></div>`;
     }
     if (c.tipo === 'nota') return `<p class="ptnote full ptbnota">${esc(c.label)}</p>`;
     if (c.tipo === 'titulo') return `<p class="ptbsub full">${esc(c.label)}</p>`; // subtítulo (1.12.38), sem resposta
