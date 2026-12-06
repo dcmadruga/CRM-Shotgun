@@ -832,16 +832,21 @@
 
   /* ---------- Diálogo ---------- */
   let C = null; // contexto aberto
+  // 1.12.06.009: fechar o Pré TASK no meio do salvar (enquanto envia um anexo) zerava o contexto: o arquivo subia, mas o
+  // Pré TASK não era gravado e o anexo sumia ao abrir de novo. Agora não fecha enquanto salva e, se fechar, o salvar termina.
+  let salvando = false, fecharDepois = false;
+  window.addEventListener('beforeunload', e => { if (salvando) { e.preventDefault(); e.returnValue = ''; } });
   function dlg() {
     let d = document.getElementById('ptDlg'); if (d) return d;
     estilos();
     d = document.createElement('dialog'); d.id = 'ptDlg'; d.className = 'tkdlg ptdlg'; d.setAttribute('aria-labelledby', 'ptTit');
     d.innerHTML = `<div class="tkdlghead"><h3 id="ptTit">Pré TASK</h3><div class="pthead"><span class="hint" id="ptMsg" role="status"></span><button type="button" id="ptParcial" hidden style="display:none" title="Guarda o que já foi preenchido, mesmo incompleto">Salvar parcial</button><button type="button" class="primary" id="ptSalvar">Salvar</button><button type="button" id="ptFechar" aria-label="Fechar">✕</button></div></div><div id="ptBody"></div>`;
     document.body.appendChild(d);
-    d.querySelector('#ptFechar').addEventListener('click', () => d.close());
+    d.querySelector('#ptFechar').addEventListener('click', () => { if (salvando) { msg('Aguarde terminar de salvar.'); return; } d.close(); });
     d.querySelector('#ptSalvar').addEventListener('click', () => salvar(false));
     d.querySelector('#ptParcial').addEventListener('click', () => salvar(true));
-    d.addEventListener('close', () => { C = null; d.classList.remove('ptsoler'); if (obsLeitura) { obsLeitura.disconnect(); obsLeitura = null; } });
+    d.addEventListener('cancel', e => { if (salvando) { e.preventDefault(); msg('Aguarde terminar de salvar.'); } });
+    d.addEventListener('close', () => { if (salvando) fecharDepois = true; else C = null; d.classList.remove('ptsoler'); if (obsLeitura) { obsLeitura.disconnect(); obsLeitura = null; } });
     return d;
   }
   const msg = t => { const m = document.getElementById('ptMsg'); if (m) m.textContent = t || ''; document.querySelectorAll('#ptCorpo .ptpfoot .hint').forEach(x => { x.textContent = t || ''; }); };
@@ -2011,6 +2016,7 @@
       msg((C.direto ? 'Salvo parcial (o card já está no TASK como "Em preparação"). ' : 'Salvo parcial. ') + faltaTxt(faltas) + (lib && painelDe(alvo[0]) === primeiraAberta() ? ' Preencha os obrigatórios desta seção e salve para liberar a próxima.' : ' Preencha para usar o salvar final.')); irParaFalta(alvo[1]);
     };
     bt.disabled = true; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = true; }); msg(parcial ? 'Salvando parcial…' : 'Salvando…');
+    salvando = true; fecharDepois = false;
     try {
       const { F, db, pid, perfil } = C;
       await subirAnexos(F, db, raizC(), fila, msg);
@@ -2074,7 +2080,7 @@
       if (parcial && faltas.length) { avisarFaltas(); return; }
       msg(parcial ? 'Salvo parcial. Quando tudo estiver preenchido, use o salvar final.' : txtOk);
     } catch (err) { msg('Não foi possível salvar (' + (err.code || err.message) + ').'); }
-    finally { bt.disabled = false; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = false; }); }
+    finally { salvando = false; if (fecharDepois) { fecharDepois = false; const dd = document.getElementById('ptDlg'); if (!dd || !dd.open) C = null; } bt.disabled = false; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = false; }); }
   }
   // Cadastro direto: grava o Pré TASK dentro do próprio card do TASK (cria o card no primeiro salvar)
   async function salvarDireto(doc, pre, e2Lido, parcial, por) {
