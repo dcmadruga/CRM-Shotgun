@@ -52,9 +52,17 @@
   const revDe = uid => usuarios[uid]?.revenda || '';
   const nomeDe = (uid, p) => usuarios[uid]?.nome || p?.vendedor || 'Sem nome';
   // Logo da revenda (Administração > Revendas): revendas/{id}.base.logoRev, a menos que esteja marcada "sem logo"
-  const logoDe = r => { const b = (r && r.base) || {}; return !b.semLogo && /^data:image\/(png|jpeg|webp);base64,/.test(String(b.logoRev || '')) ? b.logoRev : ''; };
-  // Mesmo quadro do cadastro em Administração > Revendas: fundo chumbo e o logo inteiro (contain), sem recorte
-  const avatarRev = (rid, nome) => revendas[rid]?.logo ? `<span class="finav rev logo" title="${esc(nome)}"><img src="${esc(revendas[rid].logo)}" alt=""></span>` : `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
+  // A revenda pode ter dois: base.logoRev (para fundo escuro) e base.logoRevClaro (para fundo branco)
+  const imgOk = u => /^data:image\/(png|jpeg|webp);base64,/.test(String(u || '')) ? u : '';
+  const logoDe = r => { const b = (r && r.base) || {}; return b.semLogo ? '' : imgOk(b.logoRev); };
+  const logoClaroDe = r => { const b = (r && r.base) || {}; return b.semLogo ? '' : imgOk(b.logoRevClaro); };
+  // Mesmo quadro do cadastro em Administração > Revendas: logo inteiro (contain). No tema claro usa o logo de fundo branco
+  // (sobre branco); no escuro, o de fundo escuro (sobre chumbo). Sem a versão do tema, usa a outra com o fundo dela.
+  const avatarRev = (rid, nome) => {
+    const r = revendas[rid] || {}, claroTema = document.documentElement.getAttribute('data-theme') === 'light';
+    const usaClaro = r.logoClaro && (claroTema || !r.logo), src = usaClaro ? r.logoClaro : r.logo;
+    return src ? `<span class="finav rev logo${usaClaro ? ' claro' : ''}" title="${esc(nome)}"><img src="${esc(src)}" alt=""></span>` : `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
+  };
   const nomeRev = rid => rid ? revendas[rid]?.nome || 'Revenda' : 'Sem revenda';
   const fantasia = p => { const f = String(p.fantasia || '').trim(); return f && f.toUpperCase() !== String(p.cliente || '').trim().toUpperCase() ? f : ''; };
   const visiveis = () => props.filter(p => !fRev || revDe(p.owner) === fRev);
@@ -225,14 +233,14 @@
       if (admin) {
         const [us, rs] = await Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]);
         us.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', revenda: u.revenda || '' }; });
-        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '', logo: logoDe(d.data()) }; });
+        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '', logo: logoDe(d.data()), logoClaro: logoClaroDe(d.data()) }; });
         montarRevendas();
         const desde = new Date(); desde.setMonth(desde.getMonth() - 24, 1); desde.setHours(0, 0, 0, 0);
         unsubs.push(F.onSnapshot(F.query(col, F.where('criado', '>=', desde)), qs => aplicar(qs.docs.map(d => ({ id: d.id, ...d.data() }))), e => erro(e)));
       } else if (gerente) {
         usuarios[perfil.uid] = { nome: perfil.nome || perfil.email || '', revenda: perfil.revenda || '' };
-        let rnome = '', rlogo = ''; try { const s = await F.getDoc(F.doc(db, 'revendas', perfil.revenda)); if (s.exists()) { rnome = s.data().nome || ''; rlogo = logoDe(s.data()); } } catch (e) {}
-        revendas[perfil.revenda] = { nome: rnome, logo: rlogo };
+        let rnome = '', rlogo = '', rclaro = ''; try { const s = await F.getDoc(F.doc(db, 'revendas', perfil.revenda)); if (s.exists()) { rnome = s.data().nome || ''; rlogo = logoDe(s.data()); rclaro = logoClaroDe(s.data()); } } catch (e) {}
+        revendas[perfil.revenda] = { nome: rnome, logo: rlogo, logoClaro: rclaro };
         const qs = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', perfil.revenda)));
         qs.forEach(d => { if (!d.data().excluido) usuarios[d.id] = { nome: d.data().nome || d.data().email || '', revenda: perfil.revenda }; });
         const uids = Object.keys(usuarios), partes = {};
@@ -297,6 +305,7 @@
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; fotos = {}; pedidas.clear(); carregado = false; });
   document.addEventListener('DOMContentLoaded', ligar);
+  new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   document.addEventListener('click', e => { if (e.target.closest('#tabFin')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
 
   // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgFinanceiroDemo({ props, usuarios, revendas, admin, hoje })

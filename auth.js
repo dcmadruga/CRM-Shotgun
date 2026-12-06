@@ -41,7 +41,11 @@ async function iniciar() {
   const BASE_REV = ['vkm', 'validDias', 'portePeq', 'porteMed', 'bases'];
   // Logo da revenda (cabeçalho do PDF): vem só do cadastro da revenda; quem não tem revenda fica sem
   const LOGO_REV = ['logoRev', 'logoRevW', 'logoRevH'];
-  const comBaseRev = c => { fb.geral = BASE_REV.reduce((o, k) => (o[k] = c[k], o), {}); const b = (fb.revenda && fb.revenda.base) || {}; LOGO_REV.forEach(k => { if (b.logoRev && !b.semLogo && b[k] !== undefined) c[k] = b[k]; else delete c[k]; }); fb.tplSemRev = c.templates; fb.refsSemRev = c.refs; if (!fb.revenda) return c; if (Array.isArray(b.templates)) c.templates = JSON.parse(JSON.stringify(b.templates)); if (Array.isArray(b.refs)) c.refs = JSON.parse(JSON.stringify(b.refs)); BASE_REV.forEach(k => { if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') c[k] = b[k]; }); return c; };
+  // A revenda pode ter dois logos: base.logoRev (fundo escuro, o que vai no cabeçalho escuro do PDF) e base.logoRevClaro (fundo branco).
+  // Onde o fundo é escuro usa o de fundo escuro; sem ele, o de fundo branco (e vice-versa). Marcada "sem logo", nenhum.
+  const logoRevEf = b => { if (!b || b.semLogo) return null; if (b.logoRev) return { logoRev: b.logoRev, logoRevW: b.logoRevW, logoRevH: b.logoRevH }; if (b.logoRevClaro) return { logoRev: b.logoRevClaro, logoRevW: b.logoRevClaroW, logoRevH: b.logoRevClaroH }; return null; };
+  const aplicarLogoRev = (c, b) => { const e = logoRevEf(b); LOGO_REV.forEach(k => { if (e && e[k] !== undefined) c[k] = e[k]; else delete c[k]; }); };
+  const comBaseRev = c => { fb.geral = BASE_REV.reduce((o, k) => (o[k] = c[k], o), {}); const b = (fb.revenda && fb.revenda.base) || {}; aplicarLogoRev(c, b); fb.tplSemRev = c.templates; fb.refsSemRev = c.refs; if (!fb.revenda) return c; if (Array.isArray(b.templates)) c.templates = JSON.parse(JSON.stringify(b.templates)); if (Array.isArray(b.refs)) c.refs = JSON.parse(JSON.stringify(b.refs)); BASE_REV.forEach(k => { if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') c[k] = b[k]; }); return c; };
 
   /* ---------- Login ---------- */
   const box = $('loginBox'), lmsg = (t, erro) => { const m = $('loginMsg'); m.textContent = t; m.classList.toggle('erro', !!erro); };
@@ -436,7 +440,7 @@ async function iniciar() {
       teamStatus('Sem conexão: usando os últimos parâmetros baixados neste aparelho.');
     }
   }
-  const semLogoRev = c => { const b = (fb.revenda && fb.revenda.base) || {}; LOGO_REV.forEach(k => { if (b.logoRev && !b.semLogo && b[k] !== undefined) c[k] = b[k]; else delete c[k]; }); return c; };
+  const semLogoRev = c => { const b = (fb.revenda && fb.revenda.base) || {}; aplicarLogoRev(c, b); return c; };
   // Lê uma imagem de logo, reduz para no máximo 256 px e devolve { url, w, h } (mesmo limite do logo principal)
   const lerImagemLogo = f => new Promise((ok, falha) => {
     if (!f || !/^image\/(png|jpeg|webp)$/.test(f.type)) return falha(new Error('Use uma imagem PNG ou JPG.'));
@@ -448,18 +452,26 @@ async function iniciar() {
       ok({ url, w: c.width, h: c.height }); }; img.onerror = () => falha(new Error('Não consegui ler essa imagem. Tente outro arquivo PNG ou JPG.')); img.src = rd.result; };
     rd.readAsDataURL(f);
   });
-  const blocoLogoRev = (b, attr) => `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="rvprevs" title="Como o logo fica em fundo branco e em fundo escuro">${['claro', 'escuro'].map(t => `<figure class="rvprev ${t}"><div class="logoprev">${b.logoRev ? `<img src="${esc(b.logoRev)}" alt="Logo da revenda em fundo ${t === 'claro' ? 'branco' : 'escuro'}">` : '<span>sem logo</span>'}</div><figcaption>${t === 'claro' ? 'Fundo branco' : 'Fundo escuro'}</figcaption></figure>`).join('')}</div>
-    <div><b>Logo da revenda</b> <span class="hint">aparece no cabeçalho do PDF, ao lado do logo principal</span>
-    <div class="tools"><label class="btn up">${b.logoRev ? 'Trocar logo' : 'Carregar logo'}<input type="file" ${attr}="up" accept="image/png,image/jpeg,image/webp" hidden></label>${b.logoRev ? `<button type="button" ${attr}="del">Remover</button>` : ''}</div>
+  // Dois envios, um para cada fundo. Quadro vazio mostra, apagado, o outro logo (que é o que vai aparecer ali) com "usa o outro".
+  const blocoLogoRev = (b, attr) => {
+    const slot = (t, f, up, del) => { const meu = b[f], outro = t === 'claro' ? b.logoRev : b.logoRevClaro, img = meu || outro;
+      return `<figure class="rvprev ${t}"><div class="logoprev${!meu && outro ? ' emprestado' : ''}">${img ? `<img src="${esc(img)}" alt="Logo da revenda para fundo ${t === 'claro' ? 'branco' : 'escuro'}">` : '<span>sem logo</span>'}</div>
+        <figcaption>${t === 'claro' ? 'Fundo branco' : 'Fundo escuro'}${!meu && outro ? ' <small>usa o outro</small>' : ''}</figcaption>
+        <span class="rvprevbt"><label class="btn up">${meu ? 'Trocar' : 'Carregar'}<input type="file" ${attr}="${up}" accept="image/png,image/jpeg,image/webp" hidden></label>${meu ? `<button type="button" ${attr}="${del}" aria-label="Remover logo para fundo ${t === 'claro' ? 'branco' : 'escuro'}">Remover</button>` : ''}</span></figure>`; };
+    return `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="rvprevs">${slot('claro', 'logoRevClaro', 'upc', 'delc')}${slot('escuro', 'logoRev', 'up', 'del')}</div>
+    <div><b>Logo da revenda</b> <span class="hint">um arquivo para fundo branco e outro para fundo escuro. O cabeçalho do PDF é escuro e usa o de fundo escuro; se faltar um, vale o outro.</span>
     <label class="chk rvsemlogo"><input type="checkbox" ${attr}="off"${b.semLogo ? ' checked' : ''}> Não vincular logo da revenda nas propostas</label>${b.semLogo ? '<span class="hint">Os PDFs desta revenda saem só com o logo principal.</span>' : ''}</div></div>`;
+  };
   // Templates de proposta da revenda: base.templates (lista própria). Sem a lista, a equipe usa os templates gerais.
   const blocoTplRev = (b, attr) => `<div class="rvtpl"><b>Templates de proposta</b><span class="hint">${Array.isArray(b.templates) ? `${b.templates.length} template(s) próprio(s) da revenda: ${esc(b.templates.map(t => t.nome).join(', ') || 'nenhum')}` : 'usa os templates gerais'}</span><button type="button" ${attr}="tpl">Editar templates</button></div>
     <div class="rvtpl"><b>Referências</b><span class="hint">${Array.isArray(b.refs) ? `${b.refs.length} referência(s) própria(s) da revenda, na página 2 do PDF` : 'usa as referências gerais'}</span><button type="button" ${attr}="ref">Editar referências</button></div>`;
   const gravarTplRev = (rid, arr) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.templates': arr ? JSON.parse(JSON.stringify(arr)) : F.deleteField(), atualizado: F.serverTimestamp() });
   const gravarRefsRev = (rid, arr) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.refs': arr ? JSON.parse(JSON.stringify(arr)) : F.deleteField(), atualizado: F.serverTimestamp() });
   const gravarSemLogo = (rid, sim) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.semLogo': sim ? true : F.deleteField(), atualizado: F.serverTimestamp() });
-  async function gravarLogoRev(rid, dados) {
-    const up = dados ? { 'base.logoRev': dados.url, 'base.logoRevW': dados.w, 'base.logoRevH': dados.h } : { 'base.logoRev': F.deleteField(), 'base.logoRevW': F.deleteField(), 'base.logoRevH': F.deleteField() };
+  // claro = true grava o logo para fundo branco (base.logoRevClaro...); senão, o de fundo escuro (base.logoRev...)
+  async function gravarLogoRev(rid, dados, claro) {
+    const k = claro ? 'logoRevClaro' : 'logoRev';
+    const up = dados ? { ['base.' + k]: dados.url, ['base.' + k + 'W']: dados.w, ['base.' + k + 'H']: dados.h } : { ['base.' + k]: F.deleteField(), ['base.' + k + 'W']: F.deleteField(), ['base.' + k + 'H']: F.deleteField() };
     await F.updateDoc(F.doc(db, 'revendas', rid), { ...up, atualizado: F.serverTimestamp() });
   }
   // Gerente: edita os Valores de base da própria revenda (gravados no cadastro dela, salvos na hora)
@@ -477,18 +489,18 @@ async function iniciar() {
     <label>Bases de deslocamento (uma por linha)<textarea data-gb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
     <p class="hint" id="baseRevMsg">Estes valores ficam no cadastro da revenda e são salvos na hora, sem precisar publicar.</p>`;
   }
-  async function logoGerente(dados) {
+  async function logoGerente(dados, claro) {
     const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
     try {
-      await gravarLogoRev(fb.revenda.id, dados);
-      const bs = fb.revenda.base = { ...(fb.revenda.base || {}) };
-      if (dados) Object.assign(bs, { logoRev: dados.url, logoRevW: dados.w, logoRevH: dados.h }); else LOGO_REV.forEach(k => delete bs[k]);
+      await gravarLogoRev(fb.revenda.id, dados, claro);
+      const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }, k = claro ? 'logoRevClaro' : 'logoRev';
+      if (dados) Object.assign(bs, { [k]: dados.url, [k + 'W']: dados.w, [k + 'H']: dados.h }); else [k, k + 'W', k + 'H'].forEach(x => delete bs[x]);
       semLogoRev(CFG); lsSet(CFG_KEY, CFG); try { aplicarLogo(); } catch (e) {} mostrarBaseRev();
       msg(dados ? 'Logo da revenda salvo. Já sai nos próximos PDFs da sua equipe.' : 'Logo da revenda removido.');
     } catch (err) { msg('Não foi possível salvar o logo (' + (err.code || err.message || 'erro') + ').'); }
   }
   $('baseRevInfo')?.addEventListener('click', e => {
-    if (e.target.dataset.glogo === 'del' && fb.gerente && fb.revenda) logoGerente(null);
+    if ((e.target.dataset.glogo === 'del' || e.target.dataset.glogo === 'delc') && fb.gerente && fb.revenda) logoGerente(null, e.target.dataset.glogo === 'delc');
     if (e.target.dataset.gtpl === 'ref' && fb.gerente && fb.revenda) {
       const bs = fb.revenda.base || {}, proprio = Array.isArray(bs.refs);
       abrirTplDlg({ modo: 'ref', titulo: 'Referências · ' + (fb.revenda.nome || 'sua revenda'), sub: 'Saem na página 2 do PDF das propostas da sua equipe e são salvas na hora, sem precisar publicar.',
@@ -525,7 +537,7 @@ async function iniciar() {
       } catch (err) { e.target.checked = !sim; if (m) m.textContent = 'Não foi possível salvar (' + (err.code || err.message || 'erro') + ').'; }
       return;
     }
-    if (e.target.dataset.glogo === 'up') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !fb.gerente) return; try { await logoGerente(await lerImagemLogo(f)); } catch (err) { const m = $('baseRevMsg'); if (m) m.textContent = err.message; } return; }
+    if (e.target.dataset.glogo === 'up' || e.target.dataset.glogo === 'upc') { const claro = e.target.dataset.glogo === 'upc', f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !fb.gerente) return; try { await logoGerente(await lerImagemLogo(f), claro); } catch (err) { const m = $('baseRevMsg'); if (m) m.textContent = err.message; } return; }
     const k = e.target.dataset.gb; if (!k || !fb.gerente || !fb.revenda) return;
     const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
     const val = k === 'bases' ? e.target.value.split('\n').map(x => x.trim()).filter(Boolean).join('\n') : e.target.value.trim();
@@ -621,7 +633,7 @@ async function iniciar() {
     if (rf && rf.id) { try { const s = await F.getDoc(F.doc(db, 'propostas', rf.id, 'arquivo', 'marca')); if (s.exists()) { const d = s.data(); const m = ok(d.logo, d.w, d.h); if (m) return m; } } catch (e) {} }
     const u = await F.getDoc(F.doc(db, 'usuarios', owner)), rid = u.exists() ? u.data().revenda : ''; if (!rid) return null;
     const r = await F.getDoc(F.doc(db, 'revendas', rid)), b = r.exists() ? (r.data().base || {}) : {};
-    return b.semLogo ? null : ok(b.logoRev, b.logoRevW, b.logoRevH);
+    { const e = logoRevEf(b); return e ? ok(e.logoRev, e.logoRevW, e.logoRevH) : null; }
   }
   // 1.12.68: quem é só vendedor não mexe nos valores (quantidade, preço, desconto, isenção, itens) de um orçamento depois de criado
   // ou enviado (proposta salva aberta: refazer ou ultimo). Só o ADM e o gerente da revenda. A tela trava e o index.html confere de novo
@@ -2834,9 +2846,9 @@ async function iniciar() {
         const sim = e.target.checked; await gravarSemLogo(r.id, sim);
         rStatus(sim ? 'Propostas de ' + r.nome + ' saem só com o logo principal.' : 'Logo de ' + r.nome + ' volta a sair nas propostas.'); return;
       }
-      if (e.target.dataset.rlogo === 'up') {
-        const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-        try { await gravarLogoRev(r.id, await lerImagemLogo(f)); rStatus('Logo de ' + r.nome + ' salvo. Sai nos próximos PDFs da equipe dela.'); } catch (err) { rStatus(err.message || 'Não foi possível salvar o logo.'); }
+      if (e.target.dataset.rlogo === 'up' || e.target.dataset.rlogo === 'upc') {
+        const claro = e.target.dataset.rlogo === 'upc', f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+        try { await gravarLogoRev(r.id, await lerImagemLogo(f), claro); rStatus('Logo de ' + r.nome + ' para fundo ' + (claro ? 'branco' : 'escuro') + ' salvo.'); } catch (err) { rStatus(err.message || 'Não foi possível salvar o logo.'); }
         return;
       }
       if (e.target.dataset.rb) {
@@ -2874,7 +2886,7 @@ async function iniciar() {
     const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
     try {
       if (b.dataset.ra === 'tirar') { const uid = b.dataset.uid; await vincularRevenda(uid, ''); desenharRevendas(); rStatus(`${nomeU(uid)} saiu de ${r.nome}.`); return; }
-      if (b.dataset.rlogo === 'del') { await gravarLogoRev(r.id, null); rStatus('Logo de ' + r.nome + ' removido.'); return; }
+      if (b.dataset.rlogo === 'del' || b.dataset.rlogo === 'delc') { const claro = b.dataset.rlogo === 'delc'; await gravarLogoRev(r.id, null, claro); rStatus('Logo de ' + r.nome + ' para fundo ' + (claro ? 'branco' : 'escuro') + ' removido.'); return; }
       if (b.dataset.rtpl === 'ref') {
         let pr = null; try { const sn = await F.getDoc(paramRev(r.id)); if (sn.exists()) pr = sn.data(); } catch (er) {}
         const b0 = r.base || {}, proprio = Array.isArray(b0.refs);
