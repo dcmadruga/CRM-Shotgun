@@ -95,6 +95,57 @@
   }
   const notaDaComp = (rid, a, comp) => notas.filter(x => x.rid === rid && tipoDe(x) === 'argo' && x.ambiente === a && x.competencia === comp).sort((x, y) => (dt(y.criado) || 0) - (dt(x.criado) || 0))[0];
 
+  /* ---------- Campo "Código de tributação nacional" com a lista nacional de serviços ---------- */
+  // Botão que mostra o código e a descrição; abre uma lista com busca por código ou por palavras da descrição.
+  // O valor fica num input escondido (o mesmo data-nf / data-fc de antes), que recebe "change" ao escolher.
+  const LISTA_TRIB = () => window.SG_CTRIBNAC || [];
+  const descTrib = c => { const d = dig(c), x = LISTA_TRIB().find(r => r[0] === d); return x ? x[1] : ''; };
+  const normT = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const CHEV = '<svg class="nfic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  function campoTrib(attr, valor) {
+    const d = dig(valor), ds = descTrib(d);
+    return `<span class="nftrib"><input type="hidden" ${attr} value="${esc(fmtTrib(d))}"><button type="button" class="nftribbtn" data-trib-abrir aria-haspopup="listbox" aria-expanded="false">${d ? `<b>${esc(fmtTrib(d))}</b><span>${esc(ds || 'código fora da lista nacional')}</span>` : '<span class="nfmut">Escolha o serviço na lista</span>'}${CHEV}</button></span>`;
+  }
+  function filtrarTrib(q) {
+    const qd = dig(q), pal = normT(q).split(/\s+/).filter(w => w && !/^\d+$/.test(w.replace(/\./g, '')));
+    return LISTA_TRIB().filter(([c, ds]) => (!qd || c.includes(qd) || c.startsWith(qd)) && pal.every(w => normT(ds).includes(w)));
+  }
+  function listaTribHtml(q, atual) {
+    const l = filtrarTrib(q);
+    if (!l.length) return '<li class="nftribvazio">Nenhum serviço encontrado.</li>';
+    return l.slice(0, 120).map(([c, ds], i) => `<li role="option" data-cod="${c}" class="${c === dig(atual) ? 'on' : ''}${i === 0 ? ' foco' : ''}" aria-selected="${c === dig(atual)}"><b>${esc(fmtTrib(c))}</b><span>${esc(ds)}</span></li>`).join('') + (l.length > 120 ? `<li class="nftribvazio">Mais ${l.length - 120}: refine a busca.</li>` : '');
+  }
+  function fecharTrib(exceto) { document.querySelectorAll('.nftribpop').forEach(p => { if (p !== exceto) { p.previousElementSibling?.setAttribute('aria-expanded', 'false'); p.remove(); } }); }
+  function abrirTrib(btn) {
+    const w = btn.closest('.nftrib'), hid = w.querySelector('input[type=hidden]'); if (w.querySelector('.nftribpop')) { fecharTrib(); return; }
+    fecharTrib();
+    const pop = document.createElement('div'); pop.className = 'nftribpop';
+    pop.innerHTML = `<input type="search" class="nftribq" placeholder="Buscar por código ou serviço (ex.: 01.07 ou suporte)" aria-label="Buscar serviço"><ul role="listbox">${listaTribHtml('', hid.value)}</ul><p class="nftribfonte">Lista nacional de serviços da NFS-e</p>`;
+    w.appendChild(pop); btn.setAttribute('aria-expanded', 'true');
+    const q = pop.querySelector('.nftribq'); q.focus();
+    const on = pop.querySelector('li.on'); if (on) on.scrollIntoView({ block: 'center' });
+  }
+  function escolherTrib(li) {
+    const w = li.closest('.nftrib'), hid = w.querySelector('input[type=hidden]'), btn = w.querySelector('.nftribbtn'), c = li.dataset.cod;
+    hid.value = fmtTrib(c);
+    btn.innerHTML = `<b>${esc(fmtTrib(c))}</b><span>${esc(descTrib(c))}</span>${CHEV}`;
+    fecharTrib(); btn.focus();
+    hid.dispatchEvent(new Event('input', { bubbles: true })); hid.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-trib-abrir]'); if (b) { abrirTrib(b); return; }
+    const li = e.target.closest('.nftribpop li[data-cod]'); if (li) { escolherTrib(li); return; }
+    if (!e.target.closest('.nftribpop')) fecharTrib();
+  });
+  document.addEventListener('input', e => { if (!e.target.matches('.nftribq')) return; const pop = e.target.closest('.nftribpop'), hid = pop.parentElement.querySelector('input[type=hidden]'); pop.querySelector('ul').innerHTML = listaTribHtml(e.target.value, hid.value); });
+  document.addEventListener('keydown', e => {
+    if (!e.target.matches('.nftribq')) return;
+    const pop = e.target.closest('.nftribpop'), lis = [...pop.querySelectorAll('li[data-cod]')], i = lis.findIndex(l => l.classList.contains('foco'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = Math.max(0, Math.min(lis.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))); lis.forEach(l => l.classList.remove('foco')); if (lis[n]) { lis[n].classList.add('foco'); lis[n].scrollIntoView({ block: 'nearest' }); } }
+    else if (e.key === 'Enter') { e.preventDefault(); if (lis[i]) escolherTrib(lis[i]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const btn = pop.parentElement.querySelector('.nftribbtn'); fecharTrib(); btn.focus(); }
+  });
+
   /* ---------- Aba Notas fiscais ---------- */
   function desenhar() {
     const v = $('viewNf'); if (!v || !perfil) return;
@@ -215,7 +266,7 @@
         <div><span class="nfrot">Prestador (revenda)</span><b>${esc(n.razao || titularLimpo(cert.titular) || r.nome)}</b><small>${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}${sn ? ' · ' + esc(sn) : ''}</small></div>
         <div><span class="nfrot">Tomador</span><b>${esc(TOMADOR.nome)}</b><small>${esc(fmtCnpj(TOMADOR.cnpj))} · ${esc(TOMADOR.cidade)}</small></div>
         <div><span class="nfrot">Competência</span><b>${esc(compLongo(comp))}</b></div>
-        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(n.cTribNac))}</b><small>${n.cNBS ? 'NBS ' + esc(fmtNbs(n.cNBS)) : ''}</small></div>
+        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(n.cTribNac))}</b>${descTrib(n.cTribNac) ? `<small>${esc(descTrib(n.cTribNac))}</small>` : ''}<small>${n.cNBS ? 'NBS ' + esc(fmtNbs(n.cNBS)) : ''}</small></div>
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(descricaoDe(n, comp))}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(n.valor)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(n.valor * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>Não retido</b></div></div>
@@ -242,7 +293,7 @@
   function abrirCliente(r) {
     const n = r.nfse || {};
     FC = { rid: r.id, modo: 'crm', busca: '', cli: null, t: { doc: '', nome: '', municipio: '', cMun: '', cep: '', xLgr: '', nro: '', xCpl: '', xBairro: '', email: '' },
-      comp: competencias()[0], valor: '', cTribNac: fmtTrib(n.cTribNac), cNBS: fmtNbs(n.cNBS), descricao: '', ret: '1', aliquota: n.aliquota || '' };
+      comp: competencias()[0], valor: '', cTribNac: fmtTrib(n.cTribNac), cNBS: fmtNbs(n.cNBS), descricao: '', ret: String(n.retPadrao) === '2' ? '2' : '1', aliquota: n.aliquota || '' };
     desenharCliente();
   }
   function listaClientes() {
@@ -267,9 +318,9 @@
         <p class="hint">O endereço só vai na nota se estiver completo (município, CEP, logradouro e bairro).</p></div>
       <div class="nnsec"><span class="nfrot">${ic('nota')} Serviço</span><div class="nngrid">
         <label class="ulab">Competência<select data-fc="comp">${cs.map(x => `<option value="${x}"${x === FC.comp ? ' selected' : ''}>${esc(compLongo(x))}</option>`).join('')}</select></label>
-        ${inp('valor', 'Valor do serviço (R$)', { ph: '0,00', mode: 'decimal' })}${inp('cTribNac', 'Código de tributação nacional', { ph: '01.07.01', mode: 'numeric' })}${inp('cNBS', 'Código NBS <small>(opcional)</small>', { ph: '1.1501.10.00', mode: 'numeric' })}
+        ${inp('valor', 'Valor do serviço (R$)', { ph: '0,00', mode: 'decimal' })}<div class="ulab nftriblab">Código de tributação nacional${campoTrib('data-fc="cTribNac"', FC.cTribNac)}</div>${inp('cNBS', 'Código NBS <small>(opcional)</small>', { ph: '1.1501.10.00', mode: 'numeric' })}
         <label class="ulab largo">Descrição na nota<textarea data-fc="descricao" rows="2" maxlength="2000">${esc(FC.descricao)}</textarea></label>
-        <label class="ulab">Retenção do ISS<select data-fc="ret"><option value="1"${FC.ret === '1' ? ' selected' : ''}>Não retido</option><option value="2"${FC.ret === '2' ? ' selected' : ''}>Retido pelo tomador</option></select></label>
+        <label class="ulab">Retenção do ISSQN pelo tomador<select data-fc="ret"><option value="1"${FC.ret === '1' ? ' selected' : ''}>Não</option><option value="2"${FC.ret === '2' ? ' selected' : ''}>Sim, retido pelo tomador</option></select></label>
         ${inp('aliquota', 'Alíquota do ISS (%) <small>(conferência)</small>', { mode: 'decimal' })}</div>
         <p class="hint">${FC.cli ? 'Valor e descrição vieram do contrato do cliente. ' : ''}O código do serviço vem do cadastro da revenda; dá para trocar só nesta nota.</p></div>
       <p class="hint" id="nfDlgMsg" role="status"></p>
@@ -307,7 +358,7 @@
         <div><span class="nfrot">Prestador (revenda)</span><b>${esc(n.razao || titularLimpo((r.nfseCert || {}).titular) || r.nome)}</b><small>${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}</small></div>
         <div><span class="nfrot">Tomador (cliente)</span><b>${esc(String(t.nome).toUpperCase())}</b><small>${esc(fmtDoc(t.doc))}${t.municipio ? ' · ' + esc(t.municipio) : ''}</small>${end ? `<small>${esc(end)}${t.cep ? ' · ' + esc(fmtCep(t.cep)) : ''}</small>` : ''}</div>
         <div><span class="nfrot">Competência</span><b>${esc(compLongo(FC.comp))}</b></div>
-        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(FC.cTribNac))}</b><small>${FC.cNBS ? 'NBS ' + esc(fmtNbs(FC.cNBS)) : ''}</small></div>
+        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(FC.cTribNac))}</b>${descTrib(FC.cTribNac) ? `<small>${esc(descTrib(FC.cTribNac))}</small>` : ''}<small>${FC.cNBS ? 'NBS ' + esc(fmtNbs(FC.cNBS)) : ''}</small></div>
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(FC.descricao)}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(v)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(v * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>${FC.ret === '2' ? 'Retido pelo tomador' : 'Não retido'}</b></div></div>
@@ -513,9 +564,10 @@
         ${op === '3' ? `<label class="ulab">Alíquota do Simples (%)<input data-nf="pTotTribSN" type="number" step="0.01" min="0" value="${v('pTotTribSN')}" placeholder="6,00"></label>` : ''}
         <label class="ulab">Inscrição municipal <small>(se tiver)</small><input data-nf="im" maxlength="15" value="${v('im')}"></label>
         <label class="ulab">Valor mensal da nota (R$)<input data-nf="valor" type="number" step="0.01" min="0" value="${v('valor')}" placeholder="20000,00"></label>
-        <label class="ulab">Código de tributação nacional<input data-nf="cTribNac" inputmode="numeric" maxlength="8" value="${esc(fmtTrib(n.cTribNac) || '')}" placeholder="01.07.01"></label>
+        <div class="ulab nftriblab">Código de tributação nacional${campoTrib('data-nf="cTribNac"', n.cTribNac)}</div>
         <label class="ulab">Código NBS<input data-nf="cNBS" inputmode="numeric" maxlength="12" value="${esc(fmtNbs(n.cNBS) || '')}" placeholder="1.1501.10.00"></label>
         <label class="ulab">Alíquota do ISS (%) <small>(só para conferência)</small><input data-nf="aliquota" type="number" step="0.01" min="0" value="${v('aliquota')}" placeholder="2,00"></label>
+        <label class="ulab">Retenção do ISSQN pelo tomador <small>(padrão)</small><select data-nf="retPadrao"><option value="1"${String(n.retPadrao || '1') === '1' ? ' selected' : ''}>Não</option><option value="2"${String(n.retPadrao) === '2' ? ' selected' : ''}>Sim, retido pelo tomador</option></select></label>
         <label class="ulab">Ambiente<select data-nf="ambiente"><option value="restrita"${amb(n) === 'restrita' ? ' selected' : ''}>Teste (Produção Restrita)</option><option value="producao"${amb(n) === 'producao' ? ' selected' : ''}>Produção (nota com valor fiscal)</option></select></label>
       </div>
       <label class="ulab">Descrição na nota <small>({mes}, {mesNome} e {ano} viram o mês e o ano da competência)</small><textarea data-nf="descricao" rows="2" maxlength="2000" placeholder="${esc(DESCRICAO_PADRAO)}">${v('descricao')}</textarea></label>
