@@ -60,6 +60,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Precisa das regras de `docs/revendas-firestore.rules` publicadas no Firestore.
 - A tela Hoje do vendedor também mostra as propostas de outros vendedores com cliente nos Estados de atuação da revenda (só leitura, pelo campo `propostas/{id}.uf`). Precisa das regras de `docs/estados-firestore.rules`.
 
+## Notas fiscais (NFS-e das revendas para a Argo)
+
+- Aba Notas fiscais (`nfse.js`), para o ADM e o gerente de revenda: cada revenda emite todo mês a NFS-e dela para a Argo pelo Emissor Nacional, com conferência antes, histórico, PDF, XML, verificação e cancelamento.
+- O valor mensal e os dados fiscais ficam no cadastro da revenda (`revendas/{rid}.nfse`, Administração > Revendas). O certificado A1 vai cifrado para `nfseCofre/{rid}`; o histórico fica em `notasFiscais/{id}`.
+- A emissão roda em funções do Firebase (`functions/`), porque a API exige mTLS com o certificado. Ativação (plano Blaze, chave mestra, deploy e regras): `docs/nfse.md`.
+
 ## Exclusão total de propostas
 
 - Administração > Excluir propostas (só ADM, `excluir.js`): lista todas as propostas, inclusive versões substituídas e vias iguais aprovadas, com busca por número, cliente, CNPJ ou vendedor e filtros de situação e vendedor. Marca uma ou mais e confirma digitando EXCLUIR.

@@ -1,0 +1,65 @@
+# NFS-e: nota mensal das revendas para a Argo
+
+Cada revenda emite todo mês a nota de serviço dela (prestadora) para a Argo Sistemas (tomadora), pelo Emissor Nacional.
+O gerente da revenda (ou o ADM) faz isso na aba **Notas fiscais** do Shotgun: confere os dados e emite. O ADM vê todas as revendas.
+
+## Como funciona
+
+- O app é estático (GitHub Pages) e o navegador não consegue fazer a conexão mTLS que a API exige, por isso a emissão roda em
+  funções do Firebase (`functions/`): `nfseCertificado`, `nfseEmitir`, `nfseVerificar` e `nfseCancelar`.
+- A função monta a DPS, assina com o certificado A1 da revenda (XMLDSig RSA-SHA256), compacta e envia para a API
+  da Sefin Nacional. A resposta (NFS-e autorizada ou motivo da recusa) vai para `notasFiscais/{id}`.
+- O certificado A1 de cada revenda é cifrado com AES-256-GCM e guardado em `nfseCofre/{rid}`. A chave fica num único segredo
+  do Secret Manager (`NFSE_CHAVE_MESTRA`). Ninguém consegue baixar o certificado de volta pelo app.
+- Uma nota por revenda, competência e ambiente. Se a API não responder, a nota fica "Sem resposta" e o botão **Verificar**
+  consulta a API antes de deixar emitir de novo (evita nota em dobro).
+- **Ambientes:** cada revenda começa em **Teste (Produção Restrita)**, o ambiente oficial de testes, onde a nota não tem valor fiscal.
+  O ADM muda para **Produção** no cadastro da revenda depois que a nota de teste sair autorizada.
+- **Leiaute:** a Produção Restrita usa a DPS 1.02 desde 01/12/2026 (NT 009) e a Produção segue na 1.01. Quando a Produção mudar,
+  grave no Firestore `config/nfse` o campo `versaoDps` = `{ producao: "1.02" }` (sem novo deploy).
+- **Tomadora:** Argo Sistemas (CNPJ 24.961.335/0001-34, Caxias do Sul/RS). Para trocar o endereço ou os dados, grave
+  `config/nfse.tomador` = `{ cnpj, nome, cMun, cep, xLgr, nro, xCpl, xBairro }`.
+
+## Custo
+
+R$ 0 por mês: tudo cabe na cota gratuita do plano Blaze (4 funções, um segredo, poucas leituras e gravações por nota).
+O plano Blaze pede um cartão na conta de faturamento. Crie um alerta de orçamento (ex.: R$ 10/mês) em
+Console do Firebase > Uso e faturamento > Detalhes e configurações > Criar alerta de orçamento.
+
+## Ativação (uma vez, no computador do administrador)
+
+1. **Plano Blaze.** Console do Firebase > projeto *propostas-argo* > Uso e faturamento > Modificar plano > Blaze. Crie o alerta de orçamento.
+2. **Firebase CLI.** Com o Node 22 instalado: `npm install -g firebase-tools` e depois `firebase login`.
+3. **Chave mestra** (na raiz do repositório):
+   ```
+   openssl rand -base64 32 > chave.txt
+   firebase functions:secrets:set NFSE_CHAVE_MESTRA --data-file chave.txt
+   rm chave.txt
+   ```
+   Não guarde a chave em outro lugar. Se um dia ela for trocada, cada revenda só precisa enviar o certificado de novo.
+4. **Publicar as funções:**
+   ```
+   cd functions && npm ci && cd ..
+   firebase deploy --only functions
+   ```
+   Se o deploy perguntar sobre a política de limpeza das imagens (Artifact Registry), aceite com 1 dia: mantém o armazenamento dentro da cota grátis.
+5. **Regras do banco:** cole o conteúdo de `docs/nfse-firestore.rules` nas regras do Firestore e publique.
+6. **Cadastro de cada revenda** (Administração > Revendas > "Nota fiscal mensal para a Argo"): valor mensal, CNPJ, município e código IBGE,
+   Simples Nacional, código de tributação nacional (ex.: 01.07.01), NBS (ex.: 1.1501.10.00) e a descrição. Deixe o ambiente em Teste.
+7. **Certificado:** o gerente da revenda (ou o ADM) envia o e-CNPJ A1 (.pfx/.p12 + senha) na aba Notas fiscais.
+8. **Nota de teste:** emita a nota do mês em Teste. Saiu "Autorizada"? Mude a revenda para Produção. Saiu "Rejeitada"? O motivo aparece
+   no histórico (código e descrição da API), corrija o cadastro e tente de novo.
+
+## Teste local (sem rede)
+
+```
+cd functions && npm ci && npm run teste
+```
+Gera um certificado de teste, monta a DPS e o pedido de cancelamento, assina e confere a assinatura. Com `XSD_NFSE=<pasta dos esquemas v1.01>`
+também valida os dois XML contra os XSD oficiais.
+
+## Referências
+
+- Documentação técnica do Sistema Nacional NFS-e: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
+- Manual dos contribuintes, Emissor Público e API (v1.2): rotas `POST /nfse`, `GET /dps/{id}`, `GET /nfse/{chave}`, `POST /nfse/{chave}/eventos`
+- Produção: `https://sefin.nfse.gov.br/SefinNacional` · Produção Restrita: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional`
