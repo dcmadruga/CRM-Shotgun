@@ -74,3 +74,11 @@ Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba No
 - Várias notas por mês. A chave da conferência (`idem`) impede enviar a mesma nota duas vezes.
 - `notasFiscais/{id}.tipo` = `cliente` ou `argo` (notas antigas sem `tipo` são da Argo).
 - Precisa publicar as funções de novo: `firebase deploy --only functions`.
+
+## Padrões de tributação da revenda (1.12.06.028)
+
+- `nfse.cTribNac` é escolhido numa lista com busca (`lib/ctribnac.js`, lista nacional de serviços).
+- `nfse.retPadrao`: retenção do ISSQN pelo tomador nas notas para clientes (`1` Não, padrão; `2` Sim).
+- `nfse.pisCofinsCst` (padrão `00` Nenhum) e `nfse.tpRetPisCofins` (padrão `0` PIS/COFINS/CSLL Não Retidos). Valem para a nota da Argo e são o padrão das notas para clientes, que podem trocar.
+- No padrão (00 e 0) a DPS não leva `<tribFed>`. Fora dele vai `<tribFed><piscofins><CST/><tpRetPisCofins/></piscofins></tribFed>` (sem valores de base e alíquota).
+- Precisa publicar as funções de novo.

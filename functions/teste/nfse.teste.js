@@ -83,12 +83,15 @@ const cli = assinar(montarDps({
   ambiente: 'restrita', agora: ag, competencia: '2026-12', serie: '900', nDPS: 2,
   prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '3', pTotTribSN: 6 },
   toma: { cpf: '52998224725', nome: 'JOAO DA SILVA', email: 'joao@exemplo.com' },
-  serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Licença e suporte do sistema. Competência 12/2026.' }, valor: 1450.5, tpRetISSQN: '2'
+  serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Licença e suporte do sistema. Competência 12/2026.' }, valor: 1450.5, tpRetISSQN: '2',
+  pisCofins: { cst: '01', tpRet: '2' }
 }).xml, c);
 assert.ok(cli.includes('<toma><CPF>52998224725</CPF><xNome>JOAO DA SILVA</xNome><email>'), 'tomador com CPF');
 assert.ok(!/<toma>[\s\S]*<end>/.test(cli.split('</toma>')[0]), 'sem endereço incompleto');
 assert.ok(cli.includes('<tpRetISSQN>2</tpRetISSQN>') && cli.includes('<pTotTribSN>6.00</pTotTribSN>') && cli.includes('<regApTribSN>1</regApTribSN>'));
 assert.ok(cli.includes('<vServ>1450.50</vServ>'));
+assert.ok(cli.includes('</tribMun><tribFed><piscofins><CST>01</CST><tpRetPisCofins>2</tpRetPisCofins></piscofins></tribFed><totTrib>'), 'PIS/COFINS fora do padrão vai em tribFed');
+assert.ok(!assinado.includes('<tribFed>'), 'PIS/COFINS no padrão (00 e 0) não manda tribFed');
 // endereço incompleto (sem bairro) não vai
 const semBairro = montarDps({ ambiente: 'restrita', agora: ag, competencia: '2026-12', serie: '900', nDPS: 3, prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '1' },
   toma: { cnpj: '45723174000110', nome: 'CLIENTE', cMun: '5107909', cep: '78890000', xLgr: 'Rua A' }, serv: { cTribNac: '010701', descricao: 'Serviço' }, valor: 10 }).xml;

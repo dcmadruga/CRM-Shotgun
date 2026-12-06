@@ -23,6 +23,18 @@
   const fmtNbs = v => dig(v).replace(/^(\d)(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3.$4');
   // Tomadora: a mesma das funções do servidor (TOMADOR_PADRAO). Só para mostrar na conferência.
   const TOMADOR = { cnpj: '24961335000134', nome: 'ARGO SISTEMAS LTDA', cidade: 'Caxias do Sul/RS' };
+  // PIS/COFINS (leiaute da DPS): situação tributária e tipo de retenção. Padrão: 00 e 0.
+  const CST_PC = [['00', 'Nenhum'], ['01', 'Operação tributável com alíquota básica'], ['02', 'Operação tributável com alíquota diferenciada'],
+    ['03', 'Operação tributável com alíquota por unidade de medida de produto'], ['04', 'Operação tributável monofásica, revenda a alíquota zero'],
+    ['05', 'Operação tributável por substituição tributária'], ['06', 'Operação tributável a alíquota zero'], ['07', 'Operação isenta da contribuição'],
+    ['08', 'Operação sem incidência da contribuição'], ['09', 'Operação com suspensão da contribuição'], ['49', 'Outras operações de saída'], ['99', 'Outras operações']];
+  const RET_PC = [['0', 'PIS/COFINS/CSLL Não Retidos'], ['1', 'PIS/COFINS Retidos'], ['2', 'PIS/COFINS Não Retidos'], ['3', 'PIS/COFINS/CSLL Retidos'],
+    ['4', 'PIS/COFINS Retidos, CSLL Não Retido'], ['5', 'PIS Retido, COFINS/CSLL Não Retido'], ['6', 'COFINS Retido, PIS/CSLL Não Retido'],
+    ['7', 'PIS Não Retido, COFINS/CSLL Retidos'], ['8', 'PIS/COFINS Não Retidos, CSLL Retido'], ['9', 'COFINS Não Retido, PIS/CSLL Retidos']];
+  const cstDe = v => CST_PC.some(x => x[0] === String(v)) ? String(v) : '00';
+  const retPcDe = v => RET_PC.some(x => x[0] === String(v)) ? String(v) : '0';
+  const opcoes = (lista, sel) => lista.map(([c, t]) => `<option value="${c}"${c === sel ? ' selected' : ''}>${c} - ${esc(t)}</option>`).join('');
+  const nomePc = (lista, c) => { const x = lista.find(y => y[0] === c); return x ? c + ' - ' + x[1] : c; };
   const DESCRICAO_PADRAO = 'Suporte técnico em informática, inclusive instalação, configuração e manutenção de programas de computação e bancos de dados. Competência {mes}/{ano}.';
   const IC = {
     nota: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
@@ -270,6 +282,7 @@
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(descricaoDe(n, comp))}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(n.valor)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(n.valor * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>Não retido</b></div></div>
+      <div class="nfconf nfpc"><div><span class="nfrot">Situação tributária do PIS/COFINS</span><b>${esc(nomePc(CST_PC, cstDe(n.pisCofinsCst)))}</b></div><div><span class="nfrot">Retenção do PIS/COFINS/CSLL</span><b>${esc(nomePc(RET_PC, retPcDe(n.tpRetPisCofins)))}</b></div></div>
       ${a === 'producao'
         ? `<div class="nfaviso forte">${ic('alerta')}<span><b>Nota real.</b> Ao confirmar, a NFS-e é emitida no Emissor Nacional e vale para a Receita e a prefeitura. Para corrigir depois, só cancelando.</span></div>`
         : `<div class="nfaviso">${ic('alerta')}<span><b>Teste (Produção Restrita).</b> A nota é emitida no ambiente de testes do Emissor Nacional e não tem valor fiscal.</span></div>`}
@@ -293,7 +306,7 @@
   function abrirCliente(r) {
     const n = r.nfse || {};
     FC = { rid: r.id, modo: 'crm', busca: '', cli: null, t: { doc: '', nome: '', municipio: '', cMun: '', cep: '', xLgr: '', nro: '', xCpl: '', xBairro: '', email: '' },
-      comp: competencias()[0], valor: '', cTribNac: fmtTrib(n.cTribNac), cNBS: fmtNbs(n.cNBS), descricao: '', ret: String(n.retPadrao) === '2' ? '2' : '1', aliquota: n.aliquota || '' };
+      comp: competencias()[0], valor: '', cTribNac: fmtTrib(n.cTribNac), cNBS: fmtNbs(n.cNBS), descricao: '', ret: String(n.retPadrao) === '2' ? '2' : '1', cst: cstDe(n.pisCofinsCst), retPc: retPcDe(n.tpRetPisCofins), aliquota: n.aliquota || '' };
     desenharCliente();
   }
   function listaClientes() {
@@ -321,8 +334,10 @@
         ${inp('valor', 'Valor do serviço (R$)', { ph: '0,00', mode: 'decimal' })}<div class="ulab nftriblab">Código de tributação nacional${campoTrib('data-fc="cTribNac"', FC.cTribNac)}</div>${inp('cNBS', 'Código NBS <small>(opcional)</small>', { ph: '1.1501.10.00', mode: 'numeric' })}
         <label class="ulab largo">Descrição na nota<textarea data-fc="descricao" rows="2" maxlength="2000">${esc(FC.descricao)}</textarea></label>
         <label class="ulab">Retenção do ISSQN pelo tomador<select data-fc="ret"><option value="1"${FC.ret === '1' ? ' selected' : ''}>Não</option><option value="2"${FC.ret === '2' ? ' selected' : ''}>Sim, retido pelo tomador</option></select></label>
-        ${inp('aliquota', 'Alíquota do ISS (%) <small>(conferência)</small>', { mode: 'decimal' })}</div>
-        <p class="hint">${FC.cli ? 'Valor e descrição vieram do contrato do cliente. ' : ''}O código do serviço vem do cadastro da revenda; dá para trocar só nesta nota.</p></div>
+        ${inp('aliquota', 'Alíquota do ISS (%) <small>(conferência)</small>', { mode: 'decimal' })}
+        <label class="ulab">Situação tributária do PIS/COFINS<select data-fc="cst">${opcoes(CST_PC, FC.cst)}</select></label>
+        <label class="ulab">Tipo de retenção do PIS/COFINS/CSLL<select data-fc="retPc">${opcoes(RET_PC, FC.retPc)}</select></label></div>
+        <p class="hint">${FC.cli ? 'Valor e descrição vieram do contrato do cliente. ' : ''}Código do serviço, retenções e PIS/COFINS vêm das configurações da revenda; dá para trocar só nesta nota.</p></div>
       <p class="hint" id="nfDlgMsg" role="status"></p>
       <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="fechar">Cancelar</button><button type="button" class="primary" data-nf-dlg="conferirCli">Conferir a nota</button></div>`, true);
     if (foco) { const f = $('nfDlgBody').querySelector(foco); if (f) { f.focus(); if (f.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); } }
@@ -362,6 +377,7 @@
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(FC.descricao)}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(v)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(v * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>${FC.ret === '2' ? 'Retido pelo tomador' : 'Não retido'}</b></div></div>
+      <div class="nfconf nfpc"><div><span class="nfrot">Situação tributária do PIS/COFINS</span><b>${esc(nomePc(CST_PC, FC.cst))}</b></div><div><span class="nfrot">Retenção do PIS/COFINS/CSLL</span><b>${esc(nomePc(RET_PC, FC.retPc))}</b></div></div>
       ${a === 'producao'
         ? `<div class="nfaviso forte">${ic('alerta')}<span><b>Nota real.</b> Ao confirmar, a NFS-e é emitida no Emissor Nacional e vale para a Receita e a prefeitura. Para corrigir depois, só cancelando.</span></div>`
         : `<div class="nfaviso">${ic('alerta')}<span><b>Teste (Produção Restrita).</b> A nota é emitida no ambiente de testes do Emissor Nacional e não tem valor fiscal.</span></div>`}
@@ -472,7 +488,7 @@
         b.closest('.nfdlgacts').querySelectorAll('button').forEach(x => { x.disabled = true; });
         const t = FC.t, v = valorFC();
         const r = await chamar('nfseEmitir', { rid: FC.rid, tipo: 'cliente', competencia: FC.comp, valor: v, valorConferido: v, descricao: String(FC.descricao).trim(),
-          cTribNac: dig(FC.cTribNac), cNBS: dig(FC.cNBS), tpRetISSQN: FC.ret, aliquota: Number(String(FC.aliquota).replace(',', '.')) || null, idem: FC.idem, clienteId: FC.cli ? FC.cli.k : '',
+          cTribNac: dig(FC.cTribNac), cNBS: dig(FC.cNBS), tpRetISSQN: FC.ret, pisCofinsCst: FC.cst, tpRetPisCofins: FC.retPc, aliquota: Number(String(FC.aliquota).replace(',', '.')) || null, idem: FC.idem, clienteId: FC.cli ? FC.cli.k : '',
           tomador: { doc: dig(t.doc), nome: String(t.nome).trim(), municipio: t.municipio, cMun: dig(t.cMun), cep: dig(t.cep), xLgr: t.xLgr, nro: t.nro, xCpl: t.xCpl, xBairro: t.xBairro, email: String(t.email).trim() } });
         $('nfDlgBody').innerHTML = resultadoEmissao(r);
         return;
@@ -568,6 +584,8 @@
         <label class="ulab">Código NBS<input data-nf="cNBS" inputmode="numeric" maxlength="12" value="${esc(fmtNbs(n.cNBS) || '')}" placeholder="1.1501.10.00"></label>
         <label class="ulab">Alíquota do ISS (%) <small>(só para conferência)</small><input data-nf="aliquota" type="number" step="0.01" min="0" value="${v('aliquota')}" placeholder="2,00"></label>
         <label class="ulab">Retenção do ISSQN pelo tomador <small>(padrão)</small><select data-nf="retPadrao"><option value="1"${String(n.retPadrao || '1') === '1' ? ' selected' : ''}>Não</option><option value="2"${String(n.retPadrao) === '2' ? ' selected' : ''}>Sim, retido pelo tomador</option></select></label>
+        <label class="ulab">Situação tributária do PIS/COFINS <small>(padrão)</small><select data-nf="pisCofinsCst">${opcoes(CST_PC, cstDe(n.pisCofinsCst))}</select></label>
+        <label class="ulab">Tipo de retenção do PIS/COFINS/CSLL <small>(padrão)</small><select data-nf="tpRetPisCofins">${opcoes(RET_PC, retPcDe(n.tpRetPisCofins))}</select></label>
         <label class="ulab">Ambiente<select data-nf="ambiente"><option value="restrita"${amb(n) === 'restrita' ? ' selected' : ''}>Teste (Produção Restrita)</option><option value="producao"${amb(n) === 'producao' ? ' selected' : ''}>Produção (nota com valor fiscal)</option></select></label>
       </div>
       <label class="ulab">Descrição na nota <small>({mes}, {mesNome} e {ano} viram o mês e o ano da competência)</small><textarea data-nf="descricao" rows="2" maxlength="2000" placeholder="${esc(DESCRICAO_PADRAO)}">${v('descricao')}</textarea></label>
