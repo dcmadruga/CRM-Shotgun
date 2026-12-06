@@ -8,6 +8,7 @@
 //     direto, origem "Proposta direta") conta na data da proposta, não na data em que o app criou o lead.
 //   Etapa do lead: a da proposta ligada a ele (mesma regra do funil do CRM), ou a do próprio lead (Lead, Qualificado, Perdido).
 //   Virou proposta: dos novos leads do período, os que já têm proposta enviada ao cliente (ou aprovada, ou contrato).
+//   Contrato enviado: dos novos leads do período, os que já têm contrato gerado e enviado ao cliente (ou aceito).
 //   Virou contrato: dos novos leads do período, os que já têm contrato aceito.
 //   Trabalhado: lead com alguma ação no período: criado, anotação no histórico ou demonstração realizada.
 //   Atrasado: lead ainda aberto (sem proposta e não perdido) com próximo contato antes de hoje. Não depende do período.
@@ -25,7 +26,7 @@
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const PERIODOS = [{ id: 'mes', nome: 'Este mês' }, { id: 'ant', nome: 'Mês passado' }, { id: 'tri', nome: 'Trimestre' }, { id: 'ano', nome: 'Este ano' }, { id: '12m', nome: '12 meses' }];
-  const METRICAS = [{ id: 'trab', nome: 'Trabalhados' }, { id: 'novos', nome: 'Novos' }, { id: 'prop', nome: 'Propostas' }, { id: 'contr', nome: 'Contratos' }, { id: 'conv', nome: 'Conversão' }];
+  const METRICAS = [{ id: 'trab', nome: 'Trabalhados' }, { id: 'novos', nome: 'Novos' }, { id: 'prop', nome: 'Propostas' }, { id: 'ctenv', nome: 'Contratos enviados' }, { id: 'contr', nome: 'Contratos aceitos' }, { id: 'conv', nome: '% Conversão' }];
   const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
   let F = null, db = null, perfil = null, admin = false, gerente = false;
@@ -93,10 +94,11 @@
     const novos = lista.filter(x => dentro(x.criado, iv));
     const qual = novos.filter(x => ORDEM[x.etapa] >= ORDEM.qualificado || (x.etapa === 'perdido' && x.prop)).length;
     const prop = novos.filter(x => x.enviada).length, aprov = novos.filter(x => ['aprovada', 'contrato'].includes(x.etapa)).length;
+    const ctenv = novos.filter(x => x.etapa === 'contrato' || !!x.prop?.ctEm).length;
     const contr = novos.filter(x => x.etapa === 'contrato').length, perd = novos.filter(x => x.etapa === 'perdido').length;
     const demosReal = lista.reduce((s, x) => s + x.demos.filter(d => d.status === 'realizada' && dentro(dIso(d.data), iv)).length, 0);
     const trab = lista.filter(x => trabalhado(x, iv)).length;
-    return { novos: novos.length, qual, prop, aprov, contr, perd, demosReal, trab, lista: novos,
+    return { novos: novos.length, qual, prop, aprov, ctenv, contr, perd, demosReal, trab, lista: novos,
       convProp: novos.length ? prop / novos.length : 0, conv: novos.length ? contr / novos.length : 0 };
   }
   function porVendedor(lista, iv) {
@@ -107,8 +109,8 @@
   function porRevenda(vends) {
     const g = new Map();
     vends.forEach(v => {
-      if (!g.has(v.rev)) g.set(v.rev, { rid: v.rev, nome: nomeRev(v.rev), novos: 0, prop: 0, contr: 0, trab: 0, vendedores: 0 });
-      const r = g.get(v.rev); r.novos += v.novos; r.prop += v.prop; r.contr += v.contr; r.trab += v.trab; r.vendedores++;
+      if (!g.has(v.rev)) g.set(v.rev, { rid: v.rev, nome: nomeRev(v.rev), novos: 0, prop: 0, ctenv: 0, contr: 0, trab: 0, vendedores: 0 });
+      const r = g.get(v.rev); r.novos += v.novos; r.prop += v.prop; r.ctenv += v.ctenv; r.contr += v.contr; r.trab += v.trab; r.vendedores++;
     });
     return [...g.values()].map(r => ({ ...r, conv: r.novos ? r.contr / r.novos : 0 }));
   }
