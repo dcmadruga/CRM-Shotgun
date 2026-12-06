@@ -808,7 +808,8 @@ body.fb #tabProp{display:none!important}
 .crmc .crmcid{color:var(--fg);font-weight:500}
 /* Card compacto do funil: nome do cliente e vendedor em uma linha (reticências); a cidade / UF aparece inteira */
 .crmc{grid-template-columns:minmax(0,1fr);min-width:0;padding:6px 8px}
-.crmc b,.crmc .crmdono{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.crmc b,.crmc .crmdono,.crmc .crmraz{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.crmc .crmraz,.crmrow .crmraz{font-size:10.5px;text-transform:uppercase;letter-spacing:.02em;display:block}
 .crmlist{display:flex;flex-direction:column;gap:8px}
 .crmrow{font:inherit;text-align:left;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--field);color:var(--fg);font-weight:400}
 .crmrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}
