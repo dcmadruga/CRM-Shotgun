@@ -663,6 +663,25 @@ function ligar() {
   };
   $('crmProp').addEventListener('click', () => { $('btnNova').click(); $('tabProp').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   $('btnNova').addEventListener('click', () => { window.crmLeadId = ''; });
+  // Botão direito (ou toque longo no celular) nos cards do funil e na lista de Leads: Editar nome fantasia (menu e caixa de auth.js)
+  const SEL_CARD = '#crm-funil .crmc[data-id], #crm-leads .crmrow[data-id]';
+  const menuCard = (c, x, y) => {
+    if (!window.sgMenuCard || !window.sgEditarFantasia) return false;
+    const lead = c.dataset.tipo === 'lead', ref = lead ? docs.find(d => d.id === c.dataset.id) : props.find(p => p.id === c.dataset.id);
+    if (!ref || (!admin && ref.owner !== perfil.uid)) return false;
+    const razao = lead ? ref.empresa : ref.cliente;
+    window.sgMenuCard([{ t: 'Editar nome fantasia', f: () => window.sgEditarFantasia({ razao, atual: ref.fantasia, onde: lead ? 'Lead' : `Proposta nº ${ref.numero || ''}`, x, y, salvar: async v => {
+      await F.updateDoc(F.doc(db, lead ? 'crm' : 'propostas', ref.id), lead ? { fantasia: v, alterado: F.serverTimestamp(), alteradoPor: quem() } : { fantasia: v });
+      // proposta que nasceu do lead (e o lead da proposta): mesmo nome nos dois
+      const par = lead ? propDoLead(ref) : (ref.leadId && docs.find(d => d.id === ref.leadId));
+      if (par && (admin || par.owner === perfil.uid)) F.updateDoc(F.doc(db, lead ? 'propostas' : 'crm', par.id), { fantasia: v }).catch(er => console.warn('nome fantasia', er.code || er));
+      msg(v ? `Nome fantasia salvo: ${v}.` : 'Nome fantasia apagado: o card mostra a razão social.');
+    } }) }], x, y);
+    return true;
+  };
+  document.addEventListener('contextmenu', e => { const c = e.target.closest(SEL_CARD); if (c && menuCard(c, e.clientX, e.clientY)) e.preventDefault(); });
+  const ligarToque = () => window.sgToqueLongo ? window.sgToqueLongo(SEL_CARD, menuCard) : setTimeout(ligarToque, 500);
+  ligarToque();
   $('viewCrm').addEventListener('click', e => {
     const b = e.target.closest('[data-tipo][data-id]'); if (!b || b.closest('dialog')) return;
     if (b.dataset.tipo === 'lead') { const l = docs.find(d => d.id === b.dataset.id); if (l) formLead(l); }
