@@ -736,6 +736,28 @@ body.fb:not(.is-admin):not(.is-gerente) .nftabbtn{display:none!important}
 .nfres.ok{background:var(--ok-soft);color:var(--ok-text)}.nfres.err{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}.nfres.warn{background:var(--warn-soft);color:var(--warn-text)}
 .nfdlgacts{display:flex;gap:8px;align-items:center}
 .nfrvbloco{margin-top:12px}
+.nfnova{display:inline-flex;align-items:center;gap:6px}
+.nnseg{display:inline-flex;border:1px solid var(--line);border-radius:var(--raio-pill,999px);padding:3px;gap:2px;background:var(--surface)}
+.nnseg button{border:0;background:transparent;border-radius:var(--raio-pill,999px);padding:6px 14px;font:inherit;font-weight:600;font-size:13px;color:var(--muted);cursor:pointer;min-height:32px}
+.nnseg button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg)}
+.nnfil{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px}.nnfil select{width:auto;flex:none;min-width:190px}.nnfil input{flex:1;min-width:200px;width:auto}
+.nntipo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.nntipo button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border-radius:var(--raio);border:1px solid var(--line);background:var(--surface-2);color:var(--fg);font:inherit;cursor:pointer}
+.nntipo button:hover,.nntipo button:focus-visible{border-color:var(--accent)}
+.nntipo b{font-size:15px}.nntipo small{color:var(--muted)}
+.nnic{display:inline-flex;width:36px;height:36px;border-radius:10px;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-fg)}
+.nnsec{display:grid;gap:10px;border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;background:var(--surface-2)}
+.nngrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nngrid .largo{grid-column:1/-1}
+.nngrid input,.nnbusca input{text-align:left}
+.nnbusca{display:flex;gap:8px}.nnbusca input{flex:1}.nnbusca button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.nnlista{display:grid;gap:6px}
+.nncli{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.nncli.on{border-color:var(--accent)}.nncli small{color:var(--muted);display:block}
+.nntag{font-size:11px;font-weight:700;border-radius:var(--raio-pill,999px);padding:2px 8px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.nntag.argo{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.nfdlg.largo{width:min(820px,calc(100vw - 24px))}
+.nfrev .nfemitir{margin-top:4px;align-items:flex-end}.nfrev .nfemitir .ulab{min-width:150px}
+@media (max-width:700px){.nntipo,.nngrid{grid-template-columns:1fr}.nnfil select,.nnfil input{flex:1 1 100%}.nnbusca{flex-wrap:wrap}}
 .nfcertrev{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;margin:8px 0 12px}
 .nfcertic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:var(--accent);color:var(--accent-fg);flex:none}.nfcertic .nfic{width:20px;height:20px}
 .nfcertinfo{display:flex;flex-direction:column;gap:2px;flex:1;min-width:220px}.nfcertinfo small{color:var(--muted)}
@@ -1981,10 +2003,14 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewNf" hidden>
   <div class="finhead">
     <div><h2>Notas fiscais</h2><p id="nfSub"></p></div>
-    <div class="finfil"><select id="nfRevSel" aria-label="Revenda" hidden></select></div>
+    <div class="finfil"><select id="nfRevSel" aria-label="Revenda" hidden></select><button type="button" class="primary nfnova" id="nfNova" hidden><svg class="nfic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg> Nova nota</button></div>
   </div>
   <div id="nfPainel"></div>
-  <section class="fincard"><h3>Histórico <small id="nfHistSub"></small></h3><p class="hint" id="nfHistMsg" role="status"></p><div id="nfHist"></div></section>
+  <section class="fincard"><h3>Histórico <small id="nfHistSub"></small></h3>
+    <div class="nnfil" role="search" aria-label="Filtrar notas"><div class="nnseg" id="nfTipoSeg"><button type="button" data-nftipo="" aria-pressed="true">Todas</button><button type="button" data-nftipo="argo" aria-pressed="false">Argo</button><button type="button" data-nftipo="cliente" aria-pressed="false">Clientes</button></div>
+      <select id="nfFTom" aria-label="Tomador"><option value="">Todos os tomadores</option></select><input id="nfFBusca" type="search" placeholder="Buscar número, CNPJ ou nome" aria-label="Buscar nota">
+      <select id="nfFPer" aria-label="Período"><option value="3">Últimos 3 meses</option><option value="12">Últimos 12 meses</option><option value="0">Tudo</option></select></div>
+    <p class="hint" id="nfHistMsg" role="status"></p><div id="nfHist"></div></section>
 </main>
 <dialog id="nfDlg" class="tkdlg novdlg nfdlg" aria-labelledby="nfDlgTit">
   <div class="tkdlghead"><h3 id="nfDlgTit">Nota fiscal</h3><button type="button" id="nfDlgFechar" aria-label="Fechar">✕</button></div>

@@ -1,6 +1,6 @@
 // Montagem da DPS (Declaração de Prestação de Serviço) e do pedido de cancelamento, no leiaute do Sistema Nacional NFS-e.
 // Referências: manual dos contribuintes (Emissor Público e API, v1.2) e esquemas XSD v1.01 (gov.br/nfse > Documentação técnica).
-// Só o que a nota mensal da revenda para a Argo usa: prestador = revenda (CNPJ), tomador = Argo, um serviço, ISS não retido.
+// Nota de serviço da revenda (prestador, CNPJ) para a Argo (nota mensal) ou para um cliente (CNPJ ou CPF), com um serviço.
 'use strict';
 
 const NS = 'http://www.sped.fazenda.gov.br/nfse';
@@ -38,7 +38,8 @@ function idDps({ cMun, cnpj, serie, nDPS }) {
  *  competencia: 'AAAA-MM'
  *  serie, nDPS
  *  prest: { cnpj, im, fone, email, cMun, opSimpNac ('1' não optante, '2' MEI, '3' ME/EPP), regApTribSN, regEspTrib, pTotTribSN }
- *  toma:  { cnpj, nome, im, cMun, cep, xLgr, nro, xCpl, xBairro, fone, email }
+ *  toma:  { cnpj | cpf, nome, im, cMun, cep, xLgr, nro, xCpl, xBairro, fone, email } (endereço só vai completo: cMun, CEP, logradouro e bairro)
+ *  tpRetISSQN: '1' não retido (padrão), '2' retido pelo tomador
  *  serv:  { cTribNac, cTribMun, cNBS, descricao }
  *  valor
  *  versao: versão do leiaute da DPS. Produção: 1.01. Produção Restrita: 1.02 desde 01/12/2026 (NT 009).
@@ -52,7 +53,7 @@ function montarDps(p) {
   const totTrib = op === '3'
     ? `<pTotTribSN>${dinheiro(pr.pTotTribSN || 0)}</pTotTribSN>`
     : '<indTotTrib>0</indTotTrib>';
-  const endToma = to.cMun ? `<end><endNac>${el('cMun', dig(to.cMun))}${el('CEP', dig(to.cep))}</endNac>${el('xLgr', to.xLgr)}${el('nro', to.nro || 'S/N')}${el('xCpl', to.xCpl)}${el('xBairro', to.xBairro)}</end>` : '';
+  const endToma = dig(to.cMun).length === 7 && dig(to.cep).length === 8 && to.xLgr && to.xBairro ? `<end><endNac>${el('cMun', dig(to.cMun))}${el('CEP', dig(to.cep))}</endNac>${el('xLgr', to.xLgr)}${el('nro', to.nro || 'S/N')}${el('xCpl', to.xCpl)}${el('xBairro', to.xBairro)}</end>` : '';
   const xml =
     `<DPS xmlns="${NS}" versao="${p.versao || '1.01'}"><infDPS Id="${id}">` +
     `<tpAmb>${p.ambiente === 'producao' ? 1 : 2}</tpAmb>` +
@@ -66,11 +67,11 @@ function montarDps(p) {
     `<cLocEmi>${dig(pr.cMun)}</cLocEmi>` +
     `<prest>${el('CNPJ', dig(pr.cnpj))}${im ? el('IM', im) : ''}${el('fone', dig(pr.fone))}${el('email', pr.email)}` +
       `<regTrib><opSimpNac>${op}</opSimpNac>${op === '3' ? el('regApTribSN', pr.regApTribSN || '1') : ''}<regEspTrib>${dig(pr.regEspTrib) || '0'}</regEspTrib></regTrib></prest>` +
-    `<toma>${el('CNPJ', dig(to.cnpj))}${dig(to.im) ? el('IM', dig(to.im)) : ''}${el('xNome', to.nome)}${endToma}${el('fone', dig(to.fone))}${el('email', to.email)}</toma>` +
+    `<toma>${dig(to.cpf).length === 11 ? el('CPF', dig(to.cpf)) : el('CNPJ', dig(to.cnpj))}${dig(to.im) ? el('IM', dig(to.im)) : ''}${el('xNome', to.nome)}${endToma}${el('fone', dig(to.fone))}${el('email', to.email)}</toma>` +
     `<serv><locPrest><cLocPrestacao>${dig(pr.cMun)}</cLocPrestacao></locPrest>` +
       `<cServ><cTribNac>${dig(sv.cTribNac).padStart(6, '0')}</cTribNac>${el('cTribMun', dig(sv.cTribMun))}${el('cNBS', dig(sv.cNBS))}${el('xDescServ', String(sv.descricao || '').slice(0, 2000))}</cServ></serv>` +
     `<valores><vServPrest><vServ>${dinheiro(p.valor)}</vServ></vServPrest>` +
-      `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib>${totTrib}</totTrib></trib></valores>` +
+      `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${String(p.tpRetISSQN) === '2' ? 2 : 1}</tpRetISSQN></tribMun><totTrib>${totTrib}</totTrib></trib></valores>` +
     `</infDPS></DPS>`;
   return { xml, id, dhEmi };
 }
