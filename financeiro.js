@@ -148,7 +148,7 @@
     return `<ol class="finrank ${tipo}">${l.map((x, i) => `<li class="${i < 3 ? 'top' : ''}">
       <span class="finpos-n">${i + 1}</span>
       ${tipo === 'vend' ? avatar(x.uid, x.nome) : avatarRev(x.rid, x.nome)}
-      <span class="finrnome"><b title="${esc(x.nome)}">${esc(x.nome)}</b><small>${tipo === 'vend' ? (admin && !fRev ? esc(nomeRev(x.rev)) + ' · ' : '') : `${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · `}${num(x.enviadas)} env · ${num(x.aceitas)} aceit · ${pct(x.conv)}</small></span>
+      <span class="finrnome"><b title="${esc(x.nome)}">${tipo === 'rev' && window.sgBandeirasHtml ? window.sgBandeirasHtml(revendas[x.rid]?.estados, 3) : ''}${esc(x.nome)}</b><small>${tipo === 'vend' ? (admin && !fRev ? esc(nomeRev(x.rev)) + ' · ' : '') : `${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · `}${num(x.enviadas)} env · ${num(x.aceitas)} aceit · ${pct(x.conv)}</small></span>
       <span class="finbar" aria-hidden="true"><i style="width:${Math.max(2, valor(x, m) / max * 100).toFixed(1)}%"></i></span>
       <b class="finrval">${fmtMetrica(x, m)}</b>
     </li>`).join('')}</ol>`;
@@ -233,7 +233,7 @@
       if (admin) {
         const [us, rs] = await Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]);
         us.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', revenda: u.revenda || '' }; });
-        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '', logo: logoDe(d.data()), logoClaro: logoClaroDe(d.data()) }; });
+        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '', logo: logoDe(d.data()), logoClaro: logoClaroDe(d.data()), estados: window.sgEstadosDaRevenda ? window.sgEstadosDaRevenda(d.data()) : [] }; });
         montarRevendas();
         const desde = new Date(); desde.setMonth(desde.getMonth() - 24, 1); desde.setHours(0, 0, 0, 0);
         unsubs.push(F.onSnapshot(F.query(col, F.where('criado', '>=', desde)), qs => aplicar(qs.docs.map(d => ({ id: d.id, ...d.data() }))), e => erro(e)));
@@ -266,8 +266,9 @@
     const sel = $('finRevSel'); if (!sel) return;
     sel.hidden = !admin;
     const l = Object.entries(revendas).sort((a, b) => a[1].nome.localeCompare(b[1].nome, 'pt-BR'));
-    sel.innerHTML = '<option value="">Todas as revendas</option>' + l.map(([id, r]) => `<option value="${esc(id)}">${esc(r.nome || id)}</option>`).join('');
+    sel.innerHTML = '<option value="">Todas as revendas</option>' + l.map(([id, r]) => `<option value="${esc(id)}" data-ufs="${esc((r.estados || []).join(','))}">${esc(r.nome || id)}</option>`).join('');
     sel.value = fRev;
+    if (window.sgSelBandeiras) window.sgSelBandeiras(sel); // bandeirinhas dos estados de cada revenda (sel-bandeiras.js)
   }
 
   /* ---------- Interação ---------- */

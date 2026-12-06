@@ -1,0 +1,62 @@
+// Lista com bandeirinhas dos estados (filtro de revenda do Painel Financeiro e do Painel de Leads).
+// Um <select> comum não mostra imagem, então este módulo põe um botão + lista por cima dele e esconde o select.
+// O select continua sendo a fonte da verdade: as opções vêm dele (data-ufs="MT,MS" em cada <option>) e a escolha
+// dispara o 'change' dele, então o código de cada painel não muda.
+// Uso: window.sgSelBandeiras(select) depois de montar as opções (pode chamar de novo sempre que elas mudarem).
+// Também exporta window.sgBandeirasHtml(['MT','MS'], max) para mostrar as bandeiras em outros lugares (rankings).
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+  const ufsDe = s => String(s || '').split(',').map(u => u.trim().toUpperCase()).filter(u => UFS.includes(u));
+  // Até max bandeiras; o resto vira "+N" (o título mostra todas)
+  const bandeiras = (ufs, max = 3) => {
+    ufs = (ufs || []).filter(u => UFS.includes(u)); if (!ufs.length) return '';
+    const vis = ufs.slice(0, max), resto = ufs.length - vis.length;
+    return `<span class="sgbands" title="${esc(ufs.join(', '))}">${vis.map(u => `<img src="icons/uf/${u.toLowerCase()}.png" alt="${u}" width="20" height="14" loading="lazy">`).join('')}${resto > 0 ? `<small>+${resto}</small>` : ''}</span>`;
+  };
+  window.sgBandeirasHtml = bandeiras;
+  let seq = 0;
+
+  window.sgSelBandeiras = sel => {
+    if (!sel) return;
+    let w = sel._sgBand;
+    if (!w) {
+      const id = 'sgsb' + (++seq);
+      w = document.createElement('div'); w.className = 'sgselb';
+      w.innerHTML = `<button type="button" class="sgselbtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}"></button><ul class="sgsellista" role="listbox" id="${id}" tabindex="-1" hidden></ul>`;
+      if (sel.getAttribute('aria-label')) { w.querySelector('button').setAttribute('aria-label', sel.getAttribute('aria-label')); w.querySelector('ul').setAttribute('aria-label', sel.getAttribute('aria-label')); }
+      sel.after(w); sel.classList.add('sgselnativo'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+      sel._sgBand = w;
+      const btn = w.querySelector('button'), lista = w.querySelector('ul');
+      let ativo = 0;
+      const itens = () => [...lista.querySelectorAll('[role=option]')];
+      const marca = i => { const l = itens(); ativo = Math.max(0, Math.min(l.length - 1, i)); l.forEach((li, k) => li.classList.toggle('foco', k === ativo)); if (l[ativo]) { lista.setAttribute('aria-activedescendant', l[ativo].id); const li = l[ativo]; if (li.offsetTop < lista.scrollTop) lista.scrollTop = li.offsetTop - 4; else if (li.offsetTop + li.offsetHeight > lista.scrollTop + lista.clientHeight) lista.scrollTop = li.offsetTop + li.offsetHeight - lista.clientHeight + 4; } };
+      const abrir = () => { lista.hidden = false; btn.setAttribute('aria-expanded', 'true'); marca(Math.max(0, sel.selectedIndex)); lista.focus({ preventScroll: true }); };
+      const fechar = foca => { lista.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (foca) btn.focus(); };
+      const escolhe = i => { const op = itens()[i]; if (!op) return; if (sel.value !== op.dataset.v) { sel.value = op.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } desenha(); fechar(true); };
+      btn.addEventListener('click', () => lista.hidden ? abrir() : fechar(false));
+      btn.addEventListener('keydown', e => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); abrir(); } });
+      lista.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) escolhe(itens().indexOf(li)); });
+      lista.addEventListener('pointermove', e => { const li = e.target.closest('[role=option]'); if (li) marca(itens().indexOf(li)); });
+      lista.addEventListener('keydown', e => {
+        const k = e.key;
+        if (k === 'ArrowDown') marca(ativo + 1); else if (k === 'ArrowUp') marca(ativo - 1); else if (k === 'Home') marca(0); else if (k === 'End') marca(itens().length - 1);
+        else if (k === 'Enter' || k === ' ') escolhe(ativo); else if (k === 'Escape') fechar(true); else if (k === 'Tab') fechar(false);
+        else if (k.length === 1) { const i = itens().findIndex((li, n) => n > ativo && li.textContent.trim().toLowerCase().startsWith(k.toLowerCase())); const j = i >= 0 ? i : itens().findIndex(li => li.textContent.trim().toLowerCase().startsWith(k.toLowerCase())); if (j >= 0) marca(j); return; }
+        else return;
+        e.preventDefault();
+      });
+      document.addEventListener('pointerdown', e => { if (!lista.hidden && !w.contains(e.target)) fechar(false); });
+      const desenha = () => {
+        const op = sel.options[sel.selectedIndex];
+        btn.innerHTML = `${op ? bandeiras(ufsDe(op.dataset.ufs), 2) : ''}<span class="sgselt">${esc(op ? op.textContent : '')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+      };
+      w._desenha = desenha;
+      new MutationObserver(() => { w.hidden = sel.hidden; }).observe(sel, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    const lista = w.querySelector('ul');
+    lista.innerHTML = [...sel.options].map((o, i) => `<li role="option" id="${lista.id}-${i}" data-v="${esc(o.value)}" aria-selected="${o.selected}">${bandeiras(ufsDe(o.dataset.ufs), 3) || (o.value ? '<span class="sgbands vazio" aria-hidden="true"></span>' : '<span class="sgbands vazio todas" aria-hidden="true"></span>')}<span>${esc(o.textContent)}</span></li>`).join('');
+    w.hidden = sel.hidden;
+    w._desenha();
+  };
+})();

@@ -814,6 +814,8 @@ table.users{min-width:640px}
 @media (prefers-reduced-motion:reduce){.finbar i,.finfbar i,.fincolbar,.finseg button{transition:none}}
 /* Painel de Leads (painel-leads.js): usa o visual do Painel Financeiro e acrescenta estas peças */
 #viewLeadP{position:relative;display:grid;gap:16px}#viewLeadP[hidden]{display:none}
+/* Itens do grid não podem crescer além da tela (a faixa de períodos rola por dentro no celular) */
+#viewFin>*,#viewLeadP>*{min-width:0}
 .plcol{display:grid;gap:16px;align-content:start;min-width:0}
 .finrank.plrank li{grid-template-columns:24px 36px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}
 .finkpi.alerta{border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
@@ -859,6 +861,26 @@ table.users{min-width:640px}
 .pltag.demo{background:var(--accent-soft);color:var(--accent-text)}
 .plmais{font-size:12px;color:var(--muted);padding:8px 4px}
 @media (max-width:760px){.plcol{display:contents}.plo1{order:1}.plo2{order:2}.plo3{order:3}.plo4{order:4}.plo5{order:5}.plo6{order:6}.plo7{order:7}.plo8{order:8}.platen{grid-template-columns:minmax(0,1fr)}.plfunil .finfet{grid-template-columns:110px minmax(0,1fr) 36px 36px}}
+/* Lista com bandeirinhas dos estados (sel-bandeiras.js): filtro de revenda dos painéis */
+.sgselnativo{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;overflow:hidden}
+.sgselb{position:relative;min-width:0}.sgselb[hidden]{display:none}
+.sgselbtn{display:flex;align-items:center;gap:8px;min-height:36px;max-width:280px;padding:0 10px 0 12px;border:1px solid var(--line);border-radius:8px;background:var(--field,var(--surface));color:var(--fg);font:inherit;font-size:14px;cursor:pointer;width:100%}
+.sgselbtn:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.sgselbtn[aria-expanded="true"],.sgselbtn:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent);outline:none}
+.sgselt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.sgselbtn svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}
+.sgsellista{position:absolute;z-index:30;right:0;top:calc(100% + 4px);min-width:100%;width:max-content;max-width:min(92vw,360px);max-height:min(60vh,380px);overflow:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sombra);outline:none}
+.sgsellista[hidden]{display:none}
+.sgsellista li{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px;white-space:nowrap}
+.sgsellista li.foco{background:var(--surface-2)}
+.sgsellista li[aria-selected="true"]{font-weight:600;color:var(--accent-text)}
+.sgsellista li[aria-selected="true"]::after{content:"";margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.sgbands{display:inline-flex;align-items:center;gap:3px;flex:none}
+.sgsellista .sgbands{width:72px}
+.sgbands img{width:20px;height:14px;object-fit:cover;border-radius:2px;box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 15%,transparent)}
+.sgbands small{font-size:11px;font-weight:600;color:var(--muted);margin-left:1px}
+.finrnome b .sgbands{margin-right:6px;vertical-align:-2px}.finrnome b .sgbands img{width:18px;height:12px}
+@media (max-width:760px){.finfil .sgselb{flex:1}.sgselbtn{max-width:none}.sgsellista{left:0;right:auto;width:100%;max-width:none}}
 /* Telemetria */
 .telefiltro{max-width:280px}.telefiltro[hidden]{display:none}#teleCid{min-width:220px}
 .teleembreve{border:1px dashed var(--line);border-radius:10px;padding:18px;background:var(--field);display:grid;gap:6px;justify-items:start}
@@ -2250,6 +2272,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script type="module" src="crm.js"></script>
 <script src="agenda.js"></script>
 <script src="telemetria.js"></script>
+<script src="sel-bandeiras.js"></script>
 <script src="financeiro.js"></script>
 <script src="painel-leads.js"></script>
 <script type="module" src="radar.js"></script>

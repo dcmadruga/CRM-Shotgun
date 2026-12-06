@@ -197,7 +197,7 @@
     return `<ol class="finrank plrank ${tipo}">${l.map((x, i) => `<li class="${i < 3 ? 'top' : ''}">
       <span class="finpos-n">${i + 1}</span>
       ${tipo === 'vend' ? avatar(x.nome) : avatarRev(x.rid, x.nome)}
-      <span class="finrnome"><b title="${esc(x.nome)}">${esc(x.nome)}</b><small>${tipo === 'vend' ? (admin && !fRev ? esc(nomeRev(x.rev)) + ' · ' : '') : `${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · `}${num(x.novos)} novo${x.novos === 1 ? '' : 's'} · ${num(x.prop)} prop · ${num(x.contr)} contr${tipo === 'vend' && x.atras ? ` · <em class="platras">${num(x.atras)} atrasado${x.atras === 1 ? '' : 's'}</em>` : ''}</small></span>
+      <span class="finrnome"><b title="${esc(x.nome)}">${tipo === 'rev' && window.sgBandeirasHtml ? window.sgBandeirasHtml(revendas[x.rid]?.estados, 3) : ''}${esc(x.nome)}</b><small>${tipo === 'vend' ? (admin && !fRev ? esc(nomeRev(x.rev)) + ' · ' : '') : `${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · `}${num(x.novos)} novo${x.novos === 1 ? '' : 's'} · ${num(x.prop)} prop · ${num(x.contr)} contr${tipo === 'vend' && x.atras ? ` · <em class="platras">${num(x.atras)} atrasado${x.atras === 1 ? '' : 's'}</em>` : ''}</small></span>
       <span class="finbar" aria-hidden="true"><i style="width:${Math.max(2, valor(x, m) / max * 100).toFixed(1)}%"></i></span>
       <b class="finrval">${fmtMetrica(x, m)}</b>
     </li>`).join('')}</ol>`;
@@ -292,7 +292,7 @@
       if (admin) {
         const [us, rs] = await Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]);
         us.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', revenda: u.revenda || '' }; });
-        if (rs) rs.forEach(d => { const b = d.data().base || {}, img = u => /^data:image\/(png|jpeg|webp);base64,/.test(String(u || '')) ? u : ''; revendas[d.id] = { nome: d.data().nome || '', logo: b.semLogo ? '' : img(b.logoRev), logoClaro: b.semLogo ? '' : img(b.logoRevClaro) }; });
+        if (rs) rs.forEach(d => { const b = d.data().base || {}, img = u => /^data:image\/(png|jpeg|webp);base64,/.test(String(u || '')) ? u : ''; revendas[d.id] = { nome: d.data().nome || '', logo: b.semLogo ? '' : img(b.logoRev), logoClaro: b.semLogo ? '' : img(b.logoRevClaro), estados: window.sgEstadosDaRevenda ? window.sgEstadosDaRevenda(d.data()) : [] }; });
         montarRevendas();
         const desde = new Date(); desde.setMonth(desde.getMonth() - 24, 1); desde.setHours(0, 0, 0, 0);
         ouvir(cc, l => { crm = l; okC = true; aplicar(); });
@@ -322,8 +322,9 @@
     const sel = $('plRevSel'); if (!sel) return;
     sel.hidden = !admin;
     const l = Object.entries(revendas).sort((a, b) => a[1].nome.localeCompare(b[1].nome, 'pt-BR'));
-    sel.innerHTML = '<option value="">Todas as revendas</option>' + l.map(([id, r]) => `<option value="${esc(id)}">${esc(r.nome || id)}</option>`).join('');
+    sel.innerHTML = '<option value="">Todas as revendas</option>' + l.map(([id, r]) => `<option value="${esc(id)}" data-ufs="${esc((r.estados || []).join(','))}">${esc(r.nome || id)}</option>`).join('');
     sel.value = fRev;
+    if (window.sgSelBandeiras) window.sgSelBandeiras(sel); // bandeirinhas dos estados de cada revenda (sel-bandeiras.js)
   }
 
   /* ---------- Interação ---------- */
