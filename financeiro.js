@@ -51,6 +51,9 @@
   const dentro = (d, [a, b]) => !!d && d >= a && d < b;
   const revDe = uid => usuarios[uid]?.revenda || '';
   const nomeDe = (uid, p) => usuarios[uid]?.nome || p?.vendedor || 'Sem nome';
+  // Logo da revenda (Administração > Revendas): revendas/{id}.base.logoRev, a menos que esteja marcada "sem logo"
+  const logoDe = r => { const b = (r && r.base) || {}; return !b.semLogo && /^data:image\/(png|jpeg|webp);base64,/.test(String(b.logoRev || '')) ? b.logoRev : ''; };
+  const avatarRev = (rid, nome) => revendas[rid]?.logo ? `<span class="finav rev logo"><img src="${esc(revendas[rid].logo)}" alt=""></span>` : `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
   const nomeRev = rid => rid ? revendas[rid]?.nome || 'Revenda' : 'Sem revenda';
   const fantasia = p => { const f = String(p.fantasia || '').trim(); return f && f.toUpperCase() !== String(p.cliente || '').trim().toUpperCase() ? f : ''; };
   const visiveis = () => props.filter(p => !fRev || revDe(p.owner) === fRev);
@@ -133,9 +136,9 @@
     const l = ordenar(lista, m);
     if (!l.length) return `<p class="finvazio">${m === 'conv' ? 'Ninguém enviou proposta no período.' : 'Sem movimento no período.'}</p>`;
     const max = Math.max(...l.map(x => valor(x, m)), m === 'conv' ? 1 : 0) || 1;
-    return `<ol class="finrank">${l.map((x, i) => `<li class="${i < 3 ? 'top' : ''}">
+    return `<ol class="finrank ${tipo}">${l.map((x, i) => `<li class="${i < 3 ? 'top' : ''}">
       <span class="finpos-n">${i + 1}</span>
-      ${tipo === 'vend' ? avatar(x.uid, x.nome) : `<span class="finav rev" aria-hidden="true">${ic('<path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/><path d="M2 7h20l-2-5H4z"/>')}</span>`}
+      ${tipo === 'vend' ? avatar(x.uid, x.nome) : avatarRev(x.rid, x.nome)}
       <span class="finrnome"><b title="${esc(x.nome)}">${esc(x.nome)}</b><small>${tipo === 'vend' ? (admin && !fRev ? esc(nomeRev(x.rev)) + ' · ' : '') : `${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · `}${num(x.enviadas)} env · ${num(x.aceitas)} aceit · ${pct(x.conv)}</small></span>
       <span class="finbar" aria-hidden="true"><i style="width:${Math.max(2, valor(x, m) / max * 100).toFixed(1)}%"></i></span>
       <b class="finrval">${fmtMetrica(x, m)}</b>
@@ -221,14 +224,14 @@
       if (admin) {
         const [us, rs] = await Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]);
         us.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', revenda: u.revenda || '' }; });
-        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '' }; });
+        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '', logo: logoDe(d.data()) }; });
         montarRevendas();
         const desde = new Date(); desde.setMonth(desde.getMonth() - 24, 1); desde.setHours(0, 0, 0, 0);
         unsubs.push(F.onSnapshot(F.query(col, F.where('criado', '>=', desde)), qs => aplicar(qs.docs.map(d => ({ id: d.id, ...d.data() }))), e => erro(e)));
       } else if (gerente) {
         usuarios[perfil.uid] = { nome: perfil.nome || perfil.email || '', revenda: perfil.revenda || '' };
-        let rnome = ''; try { const s = await F.getDoc(F.doc(db, 'revendas', perfil.revenda)); rnome = s.exists() ? s.data().nome || '' : ''; } catch (e) {}
-        revendas[perfil.revenda] = { nome: rnome };
+        let rnome = '', rlogo = ''; try { const s = await F.getDoc(F.doc(db, 'revendas', perfil.revenda)); if (s.exists()) { rnome = s.data().nome || ''; rlogo = logoDe(s.data()); } } catch (e) {}
+        revendas[perfil.revenda] = { nome: rnome, logo: rlogo };
         const qs = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', perfil.revenda)));
         qs.forEach(d => { if (!d.data().excluido) usuarios[d.id] = { nome: d.data().nome || d.data().email || '', revenda: perfil.revenda }; });
         const uids = Object.keys(usuarios), partes = {};
