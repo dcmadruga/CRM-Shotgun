@@ -1,13 +1,13 @@
 // Regras da NFS-e (aba Notas fiscais). Cole estes blocos DENTRO do "match /databases/{database}/documents { ... }" das regras atuais
 // do Firestore (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem.
-// Usam as funções rvAdm() e rvGerente(rid) de docs/revendas-firestore.rules (que já precisam estar publicadas).
+// Usam a função rvAdm() de docs/revendas-firestore.rules (que já precisam estar publicadas).
 //
-// notasFiscais/{id}: histórico das notas. Só as funções do servidor gravam. O ADM lê todas; o gerente lê as da revenda dele.
+// notasFiscais/{id}: histórico das notas. Só as funções do servidor gravam. Só o ADM lê.
 // nfseCofre/{rid}: certificado A1 cifrado e numeração das DPS. Ninguém lê nem grava pelo app (só as funções do servidor).
 // revendas/{rid}.nfse (valor e dados fiscais) já é gravado pelo ADM com a regra de revendas; nfseCert é gravado pelo servidor.
 
     match /notasFiscais/{id} {
-      allow read: if rvAdm() || rvGerente(resource.data.rid);
+      allow read: if rvAdm();
       allow write: if false;
     }
     match /nfseCofre/{rid} {
