@@ -1017,8 +1017,28 @@
     }));
   }
   const notaContabCentral = sc => ehSecContabil(sc) && filialEmCentral() ? `<p class="ptnote full">Filial Nova em Central: preenchido com "${CONTAB_CENTRAL}". Se esta filial tiver outra contabilidade, troque pelos dados dela.</p>` : '';
+  // Filial Nova em Central: o Nome da Central acompanha a "Central que recebe a filial" enquanto não foi trocado à mão
+  // (vazio, a sugestão "Central " + nome fantasia, ou o nome da Central escolhida antes). Voltando para Base Nova, volta a sugestão
+  const nomeSegueCentral = (nome, centralAntes) => { const n = String(nome || '').trim(); return !n || n === nomeSugerido('Central') || nomeEhSugestao(n) || (!!centralAntes && n === String(centralAntes).trim()); };
+  function nomeDaCentral() {
+    const P = C.pre; if (!P || P.tipoBase !== 'Central') return;
+    const ce = String(P.centralExistente || '').trim();
+    if (filialEmCentral() && ce) { if (nomeSegueCentral(P.nome, C.centralAntes)) P.nome = ce; }
+    else if (C.centralAntes && String(P.nome || '').trim() === String(C.centralAntes).trim()) P.nome = nomeSugerido('Central');
+    C.centralAntes = filialEmCentral() ? ce : '';
+  }
+  function ligarNomeCentral(corpo) {
+    if (corpo._nomeCen) return; corpo._nomeCen = true;
+    const sync = ev => {
+      const ce = ev.target.closest && ev.target.closest('[data-hk="centralExistente"]'); if (!ce) return;
+      const nome = corpo.querySelector('[data-hk="nome"]'), v = ce.value.trim(); if (!nome || !v) return;
+      if (nomeSegueCentral(nome.value, C.centralAntes)) { nome.value = v; nome.classList.remove('erro', 'falta'); C.pre.nome = v; }
+      C.centralAntes = v;
+    };
+    corpo.addEventListener('input', sync); corpo.addEventListener('change', sync);
+  }
   function desenhar() {
-    e2DoPosto(); contabilDaCentral();
+    e2DoPosto(); contabilDaCentral(); nomeDaCentral();
     const body = document.getElementById('ptBody'), M = marcadores(), ps = secoesParam(C.cfg4);
     if (C.valOk == null) C.valOk = new Set(Array.isArray(C.e4.valOk) ? C.e4.valOk : []); // seções da Validação já salvas completas (ordem obrigatória do vendedor)
     const lib = liberadas();
@@ -1035,7 +1055,7 @@
     // Salvar parcial também no fim de cada tela de Validação
     corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
-    ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo);
+    ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo); ligarNomeCentral(corpo);
     corpo.addEventListener('pt-mudou', ev => { cabecalhoMudou(ev); conferirFinal(); });
     corpo.addEventListener('input', () => conferirFinal()); corpo.addEventListener('change', () => conferirFinal());
     conferirFinal(true);
