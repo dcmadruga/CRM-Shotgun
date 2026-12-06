@@ -1,5 +1,5 @@
 // Notas fiscais (NFS-e) da revenda pelo Emissor Nacional: a nota mensal de serviço para a Argo e as notas para os clientes dela.
-// - Aba "Notas fiscais" (ADM e gerente de revenda): certificado A1, conferência, emissão, histórico, PDF, XML, cancelamento.
+// - Aba "Notas fiscais" (só ADM): certificado A1, conferência, emissão, histórico, PDF, XML, cancelamento.
 // - Administração > Revendas (só ADM): bloco "Nota fiscal mensal" em cada revenda, com o valor e os dados fiscais.
 // A emissão roda nas funções do servidor (functions/index.js), porque o navegador não faz mTLS com o certificado.
 // Dados: revendas/{rid}.nfse (cadastro, o ADM grava), revendas/{rid}.nfseCert (resumo do certificado, o servidor grava),
@@ -589,7 +589,7 @@
         <label class="ulab">Ambiente<select data-nf="ambiente"><option value="restrita"${amb(n) === 'restrita' ? ' selected' : ''}>Teste (Produção Restrita)</option><option value="producao"${amb(n) === 'producao' ? ' selected' : ''}>Produção (nota com valor fiscal)</option></select></label>
       </div>
       <label class="ulab">Descrição na nota <small>({mes}, {mesNome} e {ano} viram o mês e o ano da competência)</small><textarea data-nf="descricao" rows="2" maxlength="2000" placeholder="${esc(DESCRICAO_PADRAO)}">${v('descricao')}</textarea></label>
-      <p class="rvaviso">O gerente da revenda emite a nota na aba Notas fiscais. Use o ambiente de Teste até a primeira nota de teste sair autorizada; depois mude para Produção.</p></div>`;
+      <p class="rvaviso">O administrador emite a nota na aba Notas fiscais. Use o ambiente de Teste até a primeira nota de teste sair autorizada; depois mude para Produção.</p></div>`;
   };
   const LIMPA = { cnpj: dig, cMun: dig, cTribNac: dig, cNBS: dig, im: v => String(v).trim() };
 
@@ -714,13 +714,13 @@
 
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil } = e.detail || {}); admin = !!(e.detail && e.detail.admin);
-    gerente = !admin && document.body.classList.contains('is-gerente') && !!(perfil && perfil.revenda);
+    gerente = false; // a aba Notas fiscais é só do ADM
     sel = admin ? '' : (perfil && perfil.revenda) || ''; ligar(); assinar();
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; revendas = []; notas = []; });
   document.addEventListener('DOMContentLoaded', ligar);
 
   // Prévia com dados de exemplo (capturas, sem Firebase): window.sgNfseDemo({ admin, revendas, notas, sel })
-  window.sgNfseDemo = o => { ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: o.sel || '' }; admin = o.admin !== false; gerente = !admin; revendas = o.revendas || []; notas = o.notas || []; sel = o.sel || ''; desenhar(); };
+  window.sgNfseDemo = o => { ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: o.sel || '' }; admin = o.admin !== false; gerente = false; revendas = o.revendas || []; notas = o.notas || []; sel = o.sel || ''; desenhar(); };
   window.sgNfseDemoDlg = (tipo, rid, comp) => { const r = revendas.find(x => x.id === rid); if (tipo === 'nova') abrirNova(r); else if (tipo === 'cliente') abrirCliente(r); else if (tipo === 'conferir') abrirConferencia(r, comp); else if (tipo === 'cert') abrirCert(r); else if (tipo === 'sug') abrirSugestoes(r); else if (tipo === 'certok') { dlg('Certificado A1 · ' + r.nome, ''); mostrarSugestoes(r.id, r.nfseCert, `<div class="nfres ok">${ic('chave')}<div><b>Certificado guardado.</b><p>${esc(titularLimpo(r.nfseCert.titular))} · ${esc(fmtCnpj(r.nfseCert.cnpj))}<br>Válido até ${esc(dataBr(new Date(r.nfseCert.validoAte)))}.</p></div></div>`); } };
 })();

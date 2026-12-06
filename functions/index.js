@@ -37,7 +37,7 @@ async function quem(req, rid) {
   if (!rid || typeof rid !== 'string' || rid.includes('/')) throw erro('invalid-argument', 'Revenda não informada.');
   const rs = await db.doc('revendas/' + rid).get(); if (!rs.exists) throw erro('not-found', 'Revenda não encontrada.');
   const rev = rs.data(), gerente = u.revenda === rid && rev.gerente === uid;
-  if (!adm && !gerente) throw erro('permission-denied', 'Só o gerente da revenda ou o administrador emite a nota da revenda.');
+  if (!adm) throw erro('permission-denied', 'Só o administrador emite e gerencia as notas fiscais.');
   return { uid, nome: u.nome || u.email || '', adm, gerente, rev, rid };
 }
 
