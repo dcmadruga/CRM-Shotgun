@@ -681,6 +681,8 @@ async function iniciar() {
     // UF do cliente num campo próprio (leitura por Estado de atuação na tela Hoje). Gravado à parte, como o pendenteEnvio:
     // se as regras ainda não aceitarem o campo, a proposta fica salva do mesmo jeito e o ADM completa depois.
     { const uf = window.sgUfDe ? window.sgUfDe({ cidade: S.cidade }) : ''; if (uf) F.updateDoc(ref, { uf }).catch(e => console.warn('uf da proposta', e.code || e)); }
+    // Nome fantasia (quadro de Propostas): o da consulta do CNPJ feita na proposta. Sem ele, o app completa depois pelo CNPJ
+    { const fa = String(S.fantasia || '').trim(); if (fa) F.updateDoc(ref, { fantasia: fa }).then(() => { meta.fantasia = fa; }).catch(e => console.warn('nome fantasia da proposta', e.code || e)); }
     if (!enviar) {
       try { await F.updateDoc(ref, { pendenteEnvio: true }); meta.pendenteEnvio = true; }
       catch (e) { meta.erroPend = e.code || 'erro'; }
@@ -914,7 +916,7 @@ async function iniciar() {
       propsTodas = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status !== 'substituida') // versões antigas ficam guardadas, mas saem do quadro
         .sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
       props = window.sgViaUnica ? window.sgViaUnica(propsTodas) : propsTodas; // vias iguais aprovadas viram um card só (vias.js)
-      completarUf(qs.docs);
+      completarUf(qs.docs); completarFantasia(qs.docs);
       desenharPropostas();
       ouvirComp();
     }, e => pMsg('Não foi possível carregar as propostas (' + (e.code || 'erro') + ').'));
@@ -931,6 +933,31 @@ async function iniciar() {
       const uf = window.sgUfDe(p); if (!uf) return;
       ufFeito.add(d.id); F.updateDoc(d.ref, { uf }).catch(e => console.warn('uf da proposta', d.id, e.code || e));
     });
+  }
+  /* Nome fantasia do cliente (campo propostas/{id}.fantasia), mostrado no quadro e na lista de Propostas acima da razão social.
+     As propostas novas já saem com ele (consulta do CNPJ). As antigas o dono ou o ADM completam ao abrir o app: uma consulta
+     do CNPJ por proposta, uma de cada vez. Sem nome fantasia na Receita grava vazio, para não consultar de novo. */
+  const normNome = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const fantasiaDe = p => { const f = String(p.fantasia || '').trim(); return f && normNome(f) !== normNome(p.cliente) ? f : ''; };
+  const fantFeito = new Set(), fantFila = [];
+  let fantRodando = false;
+  function completarFantasia(docs) {
+    if (!window.cnpjInfo || !perfil) return;
+    docs.forEach(d => {
+      const p = d.data(); if (p.fantasia !== undefined || fantFeito.has(d.id) || dig(p.cnpj).length !== 14) return;
+      if (!fb.admin && p.owner !== perfil.uid) return;
+      fantFeito.add(d.id); fantFila.push(d);
+    });
+    if (fantRodando) return; fantRodando = true;
+    (async () => {
+      while (fantFila.length) {
+        const d = fantFila.shift();
+        try { const r = await window.cnpjInfo(dig(d.data().cnpj)); if (r) await F.updateDoc(d.ref, { fantasia: r.fantasia || '' }); }
+        catch (e) { console.warn('nome fantasia da proposta', d.id, e.code || e); }
+        await new Promise(ok => setTimeout(ok, 700));
+      }
+      fantRodando = false;
+    })();
   }
   /* Informações complementares: andamento do cliente no formulário (complementar.html), lido de etapa2/resposta.valores.compStatus.
      Só para as propostas do próprio vendedor (ou todas, no ADM) com o formulário já enviado e o Pré TASK ainda não salvo. */
@@ -1096,7 +1123,7 @@ async function iniciar() {
   function desenharQuadro(vis) {
     $('pBoard').innerHTML = COLS.map((t, ci) => {
       const cs = vis.filter(p => passoAtual(p) === ci);
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}"><b title="${esc(p.cliente)}">${esc(p.cliente)}</b><small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
     }).join('');
   }
   function aplicarModo2() { $('pModoQuadro').setAttribute('aria-pressed', String(modoQuadro)); $('pModoLista').setAttribute('aria-pressed', String(!modoQuadro)); $('pBoard').hidden = !modoQuadro; }
@@ -1161,7 +1188,7 @@ async function iniciar() {
     const busca = $('pBusca').value.trim().toLowerCase(), filtro = $('pFiltro').value;
     const passa = p => !filtro || (filtro === 'ctok' ? !!p.ctAceitoEm : filtro === 'ctenv' ? (!!p.ctEm && !p.ctAceitoEm) : filtro === 'pendente' ? ehPend(p) : filtro === 'enviada' ? p.status === 'enviada' && !ehPend(p) : p.status === filtro);
     const vis = props.filter(p => passa(p) &&
-      (!busca || [p.cliente, p.cnpj, p.numero, p.cidade, p.vendedor].join(' ').toLowerCase().includes(busca)));
+      (!busca || [p.cliente, p.fantasia, p.cnpj, p.numero, p.cidade, p.vendedor].join(' ').toLowerCase().includes(busca)));
     const ap = props.filter(p => p.status === 'aprovada').length, pe = props.filter(p => ehPend(p)).length;
     $('pCount').textContent = `${props.length} no total · ${ap} aprovada${ap === 1 ? '' : 's'}${pe ? ` · ${pe} pendente${pe === 1 ? '' : 's'} de envio` : ''}`;
     desenharHoje(); aplicarModo2();
@@ -1180,7 +1207,7 @@ async function iniciar() {
       atualVisto[p.id] = at;
       const sel = passoSel[p.id] != null ? passoSel[p.id] : at, oc = i => i === sel ? '' : ' hidden';
       return `<div class="pcard" data-id="${esc(p.id)}">
-        <div class="top"><div><b>${esc(p.cliente)}</b><div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
+        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)} · ${p.implantacao === 'Remota' ? 'Implantação remota (sem custo)' : p.implantacao === 'Combustível' ? 'Deslocamento só combustível' + (p.dados && p.dados.km ? ' (' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km)' : '') : 'Deslocamento ' + brl(p.totDes)}</div>
         <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok && p.envioDireto && !p.aprovadoNome ? `<br><b style="color:#1f7a46">Enviada com o contrato por ${esc(p.envioDiretoPor || p.vendedor || 'vendedor')} em ${esc(fmtTs(p.aprovadoEm))}</b> · sem aprovação pelo link; o cliente vê o resumo da proposta junto com o contrato` : ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
