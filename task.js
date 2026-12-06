@@ -62,50 +62,66 @@ function ouvirTasks() {
 // Agora: guarda no aparelho a última versão publicada que chegou, usa essa cópia enquanto o servidor não responde,
 // ignora a leitura do cache local que vem sem os módulos e tenta de novo sozinho, como os outros ouvintes.
 const MODS_LS = 'sg-modulos-publicados';
-let religMod = null, modsErro = false, modsFonte = 'padrao', modsEspera = null; // padrao | fabrica | aparelho | servidor
-// 26.12.05.011: a espera pelos módulos publicados tem limite. Sem resposta do servidor em 6 s (e sem cópia no aparelho),
-// tenta uma leitura direta no servidor; se também não vier, abre com os processos de fábrica e um aviso bem visível
-// (antes de 26.12.05.011 a tela de Módulos ficava presa em "Carregando…"). O status automático não grava nesse estado.
-function esperarMods() {
+// 26.12.05.012: além dos módulos padrão, o TASK podia ficar preso numa cópia VELHA dos módulos guardada no cache do
+// Firestore do aparelho (de uma publicação antiga) quando o servidor não respondia, sem aviso nenhum. Agora:
+// - o ouvinte pede includeMetadataChanges, para saber quando a cópia foi confirmada pelo servidor;
+// - enquanto não estiver confirmada, em 6 s faz uma leitura direta no servidor, e repete a cada 1 minuto;
+// - se o servidor não responder, a tela de Módulos mostra um aviso vermelho dizendo de quando é a versão na tela e o erro.
+let religMod = null, modsErro = false, modsFonte = 'padrao', modsEspera = null, modsVer = '', modsFalha = ''; // fonte: padrao | fabrica | aparelho | servidor
+const modsPadrao = () => JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] }));
+const modsDoAparelho = () => { try { const j = localStorage.getItem(MODS_LS); return j ? { obj: JSON.parse(j), em: localStorage.getItem(MODS_LS + '-em') || '' } : null; } catch (e) { return null; } };
+const guardarMods = (j, em) => { try { localStorage.setItem(MODS_LS, j); localStorage.setItem(MODS_LS + '-em', em || ''); } catch (e) {} };
+function conferirMods(ms) {
   clearTimeout(modsEspera);
   modsEspera = setTimeout(async () => {
-    if (modsFonte !== 'padrao') return;
+    if (modsFonte === 'servidor' || !perfil) return;
     try {
       const d = await (F.getDocFromServer || F.getDoc)(F.doc(db, 'config', 'modulos'));
-      if (modsFonte !== 'padrao' && modsFonte !== 'fabrica') return;
+      if (modsFonte === 'servidor') return;
       const j = d && d.exists && d.exists() && d.data().json;
-      if (j) { try { localStorage.setItem(MODS_LS, j); } catch (e) {} aplicarMods(JSON.parse(j), 'servidor'); return; }
-      if (d && d.exists && !d.exists()) { aplicarMods(JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })), 'servidor'); return; }
-    } catch (e) { console.warn('TASK: leitura direta dos módulos', e); }
-    if (modsFonte === 'padrao') aplicarMods(JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })), 'fabrica');
-  }, 6000);
+      modsFalha = '';
+      if (j) { guardarMods(j, d.data().em); aplicarMods(JSON.parse(j), 'servidor', d.data().em || ''); return; }
+      if (d && d.exists && !d.exists()) { aplicarMods(modsPadrao(), 'servidor', ''); return; }
+    } catch (e) { console.warn('TASK: leitura direta dos módulos', e); modsFalha = (e && e.code) || 'sem resposta'; }
+    if (modsFonte === 'padrao') aplicarMods(modsPadrao(), 'fabrica', ''); else redesenharMods();
+    conferirMods(60000);
+  }, ms == null ? 6000 : ms);
 }
-const avisoFabrica = () => modsFonte === 'fabrica' ? '<p class="tkatr" role="alert" style="grid-column:1/-1;margin:0">Atenção: não foi possível ler os processos publicados em Parâmetros Módulos TASK (sem resposta do servidor). Mostrando os processos de fábrica. Recarregue o app; se continuar, verifique a internet.</p>' : '';
-const modsDoAparelho = () => { try { const j = localStorage.getItem(MODS_LS); return j ? JSON.parse(j) : null; } catch (e) { return null; } };
-function aplicarMods(obj, fonte) {
-  MODS = obj; modsFonte = fonte; if (fonte !== 'fabrica') clearTimeout(modsEspera);
+const fmtVer = em => { const d = em ? new Date(em) : null; return d && !isNaN(d) ? d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
+const avisoFabrica = () => {
+  if (modsFonte === 'servidor' || (modsFonte !== 'fabrica' && !modsFalha)) return '';
+  const qual = modsFonte === 'fabrica' ? 'os processos de fábrica (não são os cadastrados)' : 'uma cópia guardada neste aparelho' + (modsVer ? ', publicada em ' + fmtVer(modsVer) : '') + ', que pode estar desatualizada';
+  return `<p class="tkatr" role="alert" style="grid-column:1/-1;margin:0">Atenção: o servidor não respondeu à leitura dos processos publicados em Parâmetros Módulos TASK${modsFalha ? ' (' + esc(modsFalha) + ')' : ''}. Mostrando ${qual}. Tentando de novo a cada minuto; recarregue o app ou verifique a internet.</p>`;
+};
+const redesenharMods = () => { desenhar(); if ($('tkDlg').open && $('tkDlg').dataset.modo === 'mods' && $('tkMods')) formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); };
+function aplicarMods(obj, fonte, em) {
+  MODS = obj; modsFonte = fonte; modsVer = em || '';
+  if (fonte === 'servidor') { clearTimeout(modsEspera); modsFalha = ''; } else if (perfil) conferirMods(modsFalha ? 60000 : 6000);
   try { if (window.modulosCompletar) window.modulosCompletar(MODS); if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); } catch (e) { console.warn('TASK: completar módulos', e); }
   window.TK_MODS = MODS;
   // O status automático só grava com os módulos confirmados pelo servidor (nunca com os padrão nem com a cópia do aparelho)
   modsOk = fonte === 'servidor'; acertarStatus();
-  window.dispatchEvent(new Event('tk-modulos')); desenhar();
-  if ($('tkDlg').open && $('tkDlg').dataset.modo === 'mods' && $('tkMods')) formMods($('tkMods').dataset.id, $('tkMods').dataset.mid);
+  window.dispatchEvent(new Event('tk-modulos')); redesenharMods();
 }
+let modsAssin = '';
 function ouvirMods() {
   if (unsubMod) unsubMod(); clearTimeout(religMod);
-  if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc, 'aparelho'); }
-  if (modsFonte === 'padrao' || modsFonte === 'fabrica') esperarMods();
-  unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), d => {
-    const j = d && d.exists && d.exists() && d.data().json, cache = !!(d && d.metadata && d.metadata.fromCache);
-    if (!j && cache) return; // o cache local veio sem os módulos: espera a resposta do servidor em vez de usar os padrão
-    let obj; try { obj = j ? JSON.parse(j) : JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })); } catch (e) { console.warn('TASK: módulos ilegíveis', e); return; }
-    if (j) { try { localStorage.setItem(MODS_LS, j); } catch (e) {} }
+  if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc.obj, 'aparelho', loc.em); else conferirMods(6000); }
+  unsubMod = F.onSnapshot(F.doc(db, 'config', 'modulos'), { includeMetadataChanges: true }, d => {
+    const j = d && d.exists && d.exists() && d.data().json, cache = !!(d && d.metadata && d.metadata.fromCache), em = j ? d.data().em || '' : '';
+    if (!j && cache) return; // o cache local veio sem os módulos: a leitura direta (conferirMods) resolve
+    const fonte = cache ? 'aparelho' : 'servidor', assin = fonte + '|' + em + '|' + (j ? j.length : 0);
+    if (assin === modsAssin && modsFonte === fonte) return; // só mudou metadado sem efeito
+    let obj; try { obj = j ? JSON.parse(j) : modsPadrao(); } catch (e) { console.warn('TASK: módulos ilegíveis', e); return; }
+    // cópia do cache mais velha que a guardada no aparelho: fica com a guardada
+    let ver = em; if (cache) { const loc = modsDoAparelho(); if (loc && loc.em && em && loc.em > em) { obj = loc.obj; ver = loc.em; } }
+    if (j && !cache) guardarMods(j, em);
     if (modsErro) { modsErro = false; msg(''); }
-    aplicarMods(obj, cache ? 'aparelho' : 'servidor');
+    modsAssin = assin; aplicarMods(obj, fonte, ver);
   }, e => {
-    console.warn('TASK: módulos', e); unsubMod = null; modsErro = true;
-    if (modsFonte === 'padrao') { const loc = modsDoAparelho(); aplicarMods(loc || JSON.parse(JSON.stringify(window.MODULOS_PADRAO || { secoes: [] })), loc ? 'aparelho' : 'fabrica'); }
-    msg('Não foi possível carregar os processos dos módulos (' + (e && e.code || 'erro') + ').' + (modsFonte === 'fabrica' ? ' Mostrando os processos de fábrica até a conexão voltar.' : ' Mostrando a última versão salva neste aparelho.') + ' Tentando de novo em 1 minuto…');
+    console.warn('TASK: módulos', e); unsubMod = null; modsErro = true; modsFalha = (e && e.code) || 'erro';
+    if (modsFonte === 'padrao') { const loc = modsDoAparelho(); if (loc) aplicarMods(loc.obj, 'aparelho', loc.em); else aplicarMods(modsPadrao(), 'fabrica', ''); } else redesenharMods();
+    msg('Não foi possível carregar os processos dos módulos (' + modsFalha + ').' + (modsFonte === 'fabrica' ? ' Mostrando os processos de fábrica até a conexão voltar.' : ' Mostrando a última versão salva neste aparelho.') + ' Tentando de novo em 1 minuto…');
     if (perfil) religMod = setTimeout(() => { if (perfil && !unsubMod) ouvirMods(); }, 60000);
   });
 }
