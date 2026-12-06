@@ -1,0 +1,91 @@
+// Teste local (sem rede): certificado de teste, DPS, assinatura, cifra. Rode com: npm run teste
+// Valida a DPS e o evento contra os XSD oficiais se a pasta XSD_NFSE (esquemas v1.01) for informada e o python3 com lxml existir.
+'use strict';
+const assert = require('assert');
+const forge = require('node-forge');
+const crypto = require('crypto');
+const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
+const { SignedXml } = require('xml-crypto');
+const { DOMParser } = require('@xmldom/xmldom');
+const { lerPfx } = require('../nfse/certificado');
+const { cifrar, decifrar } = require('../nfse/cripto');
+const { montarDps, montarCancelamento, dataCompetencia, idDps } = require('../nfse/dps');
+const { assinar, gzipB64, deGzipB64 } = require('../nfse/assinatura');
+
+// 1) Certificado A1 de teste, no formato ICP-Brasil (CN "NOME:CNPJ" e otherName 2.16.76.1.3.3 com o CNPJ)
+const CNPJ = '11222333000181';
+const keys = forge.pki.rsa.generateKeyPair(2048);
+const cert = forge.pki.createCertificate();
+cert.publicKey = keys.publicKey; cert.serialNumber = '01';
+cert.validity.notBefore = new Date(Date.now() - 864e5); cert.validity.notAfter = new Date(Date.now() + 365 * 864e5);
+const nome = [{ name: 'commonName', value: 'REVENDA TESTE LTDA:' + CNPJ }];
+cert.setSubject(nome); cert.setIssuer([{ name: 'commonName', value: 'AC TESTE' }]);
+const A = forge.asn1;
+const otherName = A.create(A.Class.CONTEXT_SPECIFIC, 0, true, [
+  A.create(A.Class.UNIVERSAL, A.Type.OID, false, A.oidToDer('2.16.76.1.3.3').getBytes()),
+  A.create(A.Class.CONTEXT_SPECIFIC, 0, true, [A.create(A.Class.UNIVERSAL, A.Type.OCTETSTRING, false, CNPJ)])
+]);
+cert.setExtensions([{ name: 'subjectAltName', altNames: [] }]);
+cert.extensions[0].value = A.toDer(A.create(A.Class.UNIVERSAL, A.Type.SEQUENCE, true, [otherName])).getBytes();
+cert.extensions[0].critical = false;
+cert.sign(keys.privateKey, forge.md.sha256.create());
+const p12 = forge.pkcs12.toPkcs12Asn1(keys.privateKey, [cert], 'senha123', { algorithm: '3des' });
+const pfxB64 = forge.util.encode64(A.toDer(p12).getBytes());
+
+const c = lerPfx(pfxB64, 'senha123');
+assert.strictEqual(c.cnpj, CNPJ, 'CNPJ do certificado');
+assert.strictEqual(c.titular, 'REVENDA TESTE LTDA');
+assert.throws(() => lerPfx(pfxB64, 'errada'), /senha/);
+console.log('ok  certificado: titular, CNPJ e senha errada');
+
+// 2) Cifra do cofre
+const k = crypto.randomBytes(32).toString('base64');
+const env = cifrar({ pfxB64, senha: 'senha123' }, k);
+assert.deepStrictEqual(decifrar(env, k), { pfxB64, senha: 'senha123' });
+assert.throws(() => decifrar(env, crypto.randomBytes(32).toString('base64')));
+console.log('ok  cifra AES-256-GCM (e chave errada não abre)');
+
+// 3) Competência
+const ag = new Date('2026-12-06T15:00:00Z');
+assert.strictEqual(dataCompetencia('2026-12', ag), '2026-12-06');
+assert.strictEqual(dataCompetencia('2026-11', ag), '2026-11-30');
+assert.strictEqual(dataCompetencia('2026-02', ag), '2026-02-28');
+assert.throws(() => dataCompetencia('2027-01', ag));
+assert.strictEqual(idDps({ cMun: '5106224', cnpj: CNPJ, serie: '900', nDPS: 7 }).length, 45);
+console.log('ok  competência e Id da DPS');
+
+// 4) DPS da nota mensal (dados da NFS-e de referência de Nova Mutum/MT)
+const { xml, id } = montarDps({
+  ambiente: 'restrita', agora: ag, competencia: '2026-12', serie: '900', nDPS: 1,
+  prest: { cnpj: CNPJ, im: '', fone: '54981475191', email: 'revenda@exemplo.com', cMun: '5106224', opSimpNac: '1', regEspTrib: '0' },
+  toma: { cnpj: '24961335000134', nome: 'ARGO SISTEMAS LTDA', cMun: '4305108', cep: '95012320', xLgr: 'DOMINGOS OLIVA DOS SANTOS', nro: '90', xCpl: 'ANDAR OITAVO', xBairro: 'SANVITTO' },
+  serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Suporte técnico em informática & bancos de dados <dez/2026>' }, valor: 20000
+});
+const assinado = assinar(xml, c);
+assert.ok(assinado.includes(`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">`), 'Signature sem prefixo');
+assert.ok(/<\/infDPS><Signature/.test(assinado), 'Signature logo depois de infDPS');
+assert.ok(assinado.includes('&amp;') && assinado.includes('&lt;dez/2026&gt;'), 'texto escapado');
+assert.strictEqual(deGzipB64(gzipB64(assinado)), assinado);
+
+// confere a assinatura com a chave pública
+const doc = new DOMParser().parseFromString(assinado, 'text/xml');
+const sigNode = doc.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'Signature')[0];
+const v = new SignedXml({ publicCert: c.certPem }); v.loadSignature(sigNode);
+assert.ok(v.checkSignature(assinado), 'assinatura válida');
+assert.ok(assinado.includes(`URI="#${id}"`));
+console.log('ok  DPS assinada (RSA-SHA256, referência #' + id.slice(0, 12) + '…) e conferida');
+
+const ev = assinar(montarCancelamento({ ambiente: 'restrita', chave: '51062242211222333000181000000000000126121950521993', cnpj: CNPJ, cMotivo: '1', motivo: 'Erro no valor da nota emitida', agora: ag }).xml, c);
+console.log('ok  evento de cancelamento assinado');
+
+// 5) XSD oficiais (opcional)
+const dir = process.env.XSD_NFSE;
+if (dir) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nfse-'));
+  fs.writeFileSync(path.join(tmp, 'dps.xml'), assinado); fs.writeFileSync(path.join(tmp, 'ev.xml'), ev);
+  const py = `import sys\nfrom lxml import etree\nd=sys.argv[1]\nfor x,s in ((sys.argv[2],'DPS_v1.01.xsd'),(sys.argv[3],'pedRegEvento_v1.01.xsd')):\n  sc=etree.XMLSchema(etree.parse(d+'/'+s)); doc=etree.parse(x)\n  if not sc.validate(doc): print(s, sc.error_log); sys.exit(1)\nprint('xsd ok')`;
+  fs.writeFileSync(path.join(tmp, 'v.py'), py);
+  execFileSync('python3', ['-I', path.join(tmp, 'v.py'), dir, path.join(tmp, 'dps.xml'), path.join(tmp, 'ev.xml')], { stdio: 'inherit' });
+  console.log('ok  DPS e evento válidos nos XSD v1.01');
+} else console.log('--  XSD não conferido (defina XSD_NFSE com a pasta dos esquemas v1.01)');
+console.log('\nTudo certo.');

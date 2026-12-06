@@ -694,6 +694,51 @@ table.users{min-width:640px}
 .pmini .pcomp{font-weight:600;color:var(--purple);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pmini .pcomp.ok{color:var(--ok-text)}
 .pmini .pcomp span{font-size:8px;vertical-align:2px}
+/* Notas fiscais (nfse.js) */
+body.fb:not(.is-admin):not(.is-gerente) .nftabbtn{display:none!important}
+#viewNf{display:grid;gap:16px}#viewNf[hidden]{display:none}
+.nfic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-4px}
+.nfpill{display:inline-flex;align-items:center;gap:4px;border-radius:var(--raio-pill);padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.nfpill.mini{font-size:10px;padding:1px 7px}
+.nfpill.ok{background:var(--ok-soft);color:var(--ok-text)}.nfpill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.nfpill.err{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger);white-space:normal}.nfpill.neu{background:var(--chip-bg);color:var(--chip-fg)}
+.nfmut{color:var(--muted)}.nfvazio{color:var(--muted);margin:4px 0}
+.nfnum{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nfrevtopo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.nfrevtopo h3{margin:0}
+.nfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.nfbloco{display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:14px;min-width:0}
+.nfbloco small{color:var(--muted);font-size:12px}.nfbloco button{margin-top:auto}
+.nfrot{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
+.nfvalor{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.nfemitir{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:14px}
+.nfemitir .ulab{min-width:200px}.nfemitir .hint{flex-basis:100%;margin:0}
+.nfemitir button.primary{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.nftabwrap{overflow-x:auto}
+.nftab{width:100%;border-collapse:collapse;font-size:14px}
+.nftab th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.nftab td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.nftab tr[data-nfabrir]{cursor:pointer}.nftab tr[data-nfabrir]:hover td{background:var(--surface-2)}
+.nftab small{color:var(--muted)}
+.nferros td{padding-top:0;border-bottom:1px solid var(--line)}.nferros ul{margin:0;padding-left:18px;color:var(--danger);font-size:13px}
+.nfacts{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
+.nfacts button,.nfacts .nfbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.nfacts button:hover,.nfacts .nfbtn:hover{border-color:var(--accent);color:var(--accent-text)}
+.nfdlg .body{display:grid;gap:12px}
+.nfconf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nfconf>div{display:flex;flex-direction:column;gap:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:10px 12px}
+.nfconf .largo{grid-column:1/-1}.nfconf small{color:var(--muted)}.nfconf p{margin:2px 0 0;font-size:14px}
+.nftotais{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--totalbg);border-radius:var(--raio);padding:12px 16px}
+.nftotais small{display:block;color:var(--muted);font-size:12px}.nftotais b{font-weight:700;font-variant-numeric:tabular-nums;font-size:16px}
+.nfaviso{display:flex;gap:10px;align-items:flex-start;background:var(--surface-2);border:1px solid var(--line);color:var(--fg);padding:10px 12px;border-radius:var(--raio-sm);font-size:13px}
+.nfaviso.forte{background:var(--warn-soft);border-color:transparent;color:var(--warn-text)}
+.nfres{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:var(--raio)}
+.nfres p{margin:4px 0 0}.nfres ul{margin:6px 0 0;padding-left:18px}.nfres code{word-break:break-all;font-size:12px}
+.nfres.ok{background:var(--ok-soft);color:var(--ok-text)}.nfres.err{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}.nfres.warn{background:var(--warn-soft);color:var(--warn-text)}
+.nfdlgacts{display:flex;gap:8px;align-items:center}
+.nfrvbloco{margin-top:12px}
+#nfDlgMsg.erro{color:var(--danger)}
+@media (max-width:760px){.nfgrid{grid-template-columns:1fr}.nfconf{grid-template-columns:1fr}.nftotais{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.nftab thead{display:none}.nftab,.nftab tbody{display:block}.nftab tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.nftab td{border:0;padding:0}.nftab td:last-child{flex-basis:100%}.nfacts{justify-content:flex-start}.nferros{border-bottom:1px solid var(--line)}.nferros td{flex-basis:100%}}
 /* Painel Financeiro (financeiro.js) */
 #viewFin{position:relative;display:grid;gap:16px}#viewFin[hidden]{display:none}
 .finhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 16px;flex-wrap:wrap}
@@ -1541,6 +1586,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabTask" aria-selected="false" class="fbonly tasktab">TASK</button>
   <button type="button" role="tab" id="tabTele" aria-selected="false" class="fbonly">Telemetria</button>
   <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel Financeiro</button>
+  <button type="button" role="tab" id="tabNf" aria-selected="false" class="fbonly nftabbtn">Notas fiscais</button>
   <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly">Painel de Leads</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
   <span class="tabuser fbonly" id="tabUser"></span><button type="button" class="linkbtn fbonly" id="btnSair">Sair</button>
@@ -1916,6 +1962,19 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
   </dialog>
 
+<main id="viewNf" hidden>
+  <div class="finhead">
+    <div><h2>Notas fiscais</h2><p id="nfSub"></p></div>
+    <div class="finfil"><select id="nfRevSel" aria-label="Revenda" hidden></select></div>
+  </div>
+  <div id="nfPainel"></div>
+  <section class="fincard"><h3>Histórico <small id="nfHistSub"></small></h3><p class="hint" id="nfHistMsg" role="status"></p><div id="nfHist"></div></section>
+</main>
+<dialog id="nfDlg" class="tkdlg novdlg nfdlg" aria-labelledby="nfDlgTit">
+  <div class="tkdlghead"><h3 id="nfDlgTit">Nota fiscal</h3><button type="button" id="nfDlgFechar" aria-label="Fechar">✕</button></div>
+  <div class="body" id="nfDlgBody"></div>
+</dialog>
+
 <!-- Propostas agora fica dentro do CRM, no bloco abaixo do funil. A aba antiga continua aqui vazia para o app não quebrar num aparelho com arquivos de versões diferentes. -->
 <main id="viewList" hidden></main>
 
@@ -2276,6 +2335,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="telemetria.js"></script>
 <script src="sel-bandeiras.js"></script>
 <script src="financeiro.js"></script>
+<script src="nfse.js"></script>
 <script src="painel-leads.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
@@ -3689,6 +3749,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabAgenda:'<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/>',
     tabCrm:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     tabTele:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    tabNf:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
     tabFin:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     tabLeadP:'<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
     tabTask:'<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
