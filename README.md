@@ -50,12 +50,14 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Definições: enviada = saiu para o cliente (`enviadaEm` ou `criado`, fora as pendentes de envio); aceita = `ctAceitoEm`; receita recorrente nova = soma de `totMen` dos contratos aceitos no período; conversão = das enviadas no período, quantas já têm contrato aceito; ticket médio = receita ÷ aceitos. Período em andamento compara com o período anterior até o mesmo dia. A revenda de cada vendedor vem de `usuarios/{uid}.revenda`.
 - O pódio mostra a selfie (`fotos/{uid}`) quando a regra deixa ler; senão, as iniciais.
 - O ranking de revendas mostra o logo da revenda (`revendas/{id}.base.logoRev`, o mesmo da proposta), a menos que ela esteja marcada sem logo (`base.semLogo`); sem logo, as iniciais do nome.
+- O logo vai no mesmo quadro do cadastro da revenda (fundo `#2E2E2E`, imagem inteira com `contain`), então aparece igual ao que o ADM vê em Revendas.
 
 ## Revendas
 
 - Administração > Revendas (só ADM): `revendas/{id}` guarda `nome`, `estados` (UFs de atuação) e `gerente` (uid). O vínculo de cada pessoa fica no cadastro dela (`usuarios/{uid}.revenda`), então cada usuário pertence a uma revenda só. Os Estados de atuação de cada usuário são os da revenda dele (sem revenda, nenhum; o ADM vê todos). O antigo `usuarios/{uid}.estados` continua no Firestore, mas não é mais lido nem mostrado. A tela Usuários também troca a revenda.
 - O gerente da revenda vê Parâmetros Proposta e publica em `revendas/{id}/parametros/proposta` (cópia completa dos parâmetros). Os usuários da revenda carregam esse documento; se ele não existir, usam `config/parametros`. O ADM sempre edita os gerais e pode apagar os da revenda ("Voltar aos parâmetros gerais").
 - Logo da revenda (`base.logoRev`, com `logoRevW`/`logoRevH`) e valores de base (R$ por km, validade, portes por tancagem e bases de deslocamento) ficam no cadastro da revenda (`revendas/{id}.base`), editados pelo ADM em Revendas e pelo gerente em Parâmetros Proposta. Campo vazio segue o valor geral (`config/parametros`). O app aplica esses valores por cima dos parâmetros carregados.
+- No cadastro (Revendas e Parâmetros Proposta do gerente), o logo da revenda aparece em duas prévias lado a lado, fundo branco e fundo escuro, para mostrar logo que some em algum dos dois.
 - Precisa das regras de `docs/revendas-firestore.rules` publicadas no Firestore.
 - A tela Hoje do vendedor também mostra as propostas de outros vendedores com cliente nos Estados de atuação da revenda (só leitura, pelo campo `propostas/{id}.uf`). Precisa das regras de `docs/estados-firestore.rules`.
 

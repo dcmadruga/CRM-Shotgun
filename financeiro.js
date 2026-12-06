@@ -53,7 +53,8 @@
   const nomeDe = (uid, p) => usuarios[uid]?.nome || p?.vendedor || 'Sem nome';
   // Logo da revenda (Administração > Revendas): revendas/{id}.base.logoRev, a menos que esteja marcada "sem logo"
   const logoDe = r => { const b = (r && r.base) || {}; return !b.semLogo && /^data:image\/(png|jpeg|webp);base64,/.test(String(b.logoRev || '')) ? b.logoRev : ''; };
-  const avatarRev = (rid, nome) => revendas[rid]?.logo ? `<span class="finav rev logo"><img src="${esc(revendas[rid].logo)}" alt=""></span>` : `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
+  // Mesmo quadro do cadastro em Administração > Revendas: fundo chumbo e o logo inteiro (contain), sem recorte
+  const avatarRev = (rid, nome) => revendas[rid]?.logo ? `<span class="finav rev logo" title="${esc(nome)}"><img src="${esc(revendas[rid].logo)}" alt=""></span>` : `<span class="finav rev" aria-hidden="true">${esc(iniciais(nome))}</span>`;
   const nomeRev = rid => rid ? revendas[rid]?.nome || 'Revenda' : 'Sem revenda';
   const fantasia = p => { const f = String(p.fantasia || '').trim(); return f && f.toUpperCase() !== String(p.cliente || '').trim().toUpperCase() ? f : ''; };
   const visiveis = () => props.filter(p => !fRev || revDe(p.owner) === fRev);

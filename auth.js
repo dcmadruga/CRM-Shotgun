@@ -448,7 +448,7 @@ async function iniciar() {
       ok({ url, w: c.width, h: c.height }); }; img.onerror = () => falha(new Error('Não consegui ler essa imagem. Tente outro arquivo PNG ou JPG.')); img.src = rd.result; };
     rd.readAsDataURL(f);
   });
-  const blocoLogoRev = (b, attr) => `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="logoprev">${b.logoRev ? `<img src="${esc(b.logoRev)}" alt="Logo da revenda">` : '<span>sem logo</span>'}</div>
+  const blocoLogoRev = (b, attr) => `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="rvprevs" title="Como o logo fica em fundo branco e em fundo escuro">${['claro', 'escuro'].map(t => `<figure class="rvprev ${t}"><div class="logoprev">${b.logoRev ? `<img src="${esc(b.logoRev)}" alt="Logo da revenda em fundo ${t === 'claro' ? 'branco' : 'escuro'}">` : '<span>sem logo</span>'}</div><figcaption>${t === 'claro' ? 'Fundo branco' : 'Fundo escuro'}</figcaption></figure>`).join('')}</div>
     <div><b>Logo da revenda</b> <span class="hint">aparece no cabeçalho do PDF, ao lado do logo principal</span>
     <div class="tools"><label class="btn up">${b.logoRev ? 'Trocar logo' : 'Carregar logo'}<input type="file" ${attr}="up" accept="image/png,image/jpeg,image/webp" hidden></label>${b.logoRev ? `<button type="button" ${attr}="del">Remover</button>` : ''}</div>
     <label class="chk rvsemlogo"><input type="checkbox" ${attr}="off"${b.semLogo ? ' checked' : ''}> Não vincular logo da revenda nas propostas</label>${b.semLogo ? '<span class="hint">Os PDFs desta revenda saem só com o logo principal.</span>' : ''}</div></div>`;
