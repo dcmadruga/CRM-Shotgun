@@ -609,7 +609,7 @@ button.mdfotobt{background:var(--field);color:var(--fg);font:inherit;font-size:1
 .tkimp li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .tkimp small{display:block;color:var(--muted);font-size:12px}
 /* Perfil TASK: só o módulo TASK */
-body.is-task .tabs [role=tab]:not(#tabTask),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewTele,body.is-task #viewFin,body.is-task .bar{display:none!important}
+body.is-task .tabs [role=tab]:not(#tabTask),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
 header.top .wrap>div{flex:1;min-width:0}
 #btnInstall{background:var(--accent);color:var(--accent-fg);border:0;border-radius:4px;padding:8px 12px;font-weight:600;white-space:nowrap}
 .team{border-left:4px solid var(--purple)}
@@ -812,6 +812,53 @@ table.users{min-width:640px}
   .fintend{height:180px;padding-left:48px}.fingrade{left:48px}.fincol small{font-size:10px}
 }
 @media (prefers-reduced-motion:reduce){.finbar i,.finfbar i,.fincolbar,.finseg button{transition:none}}
+/* Painel de Leads (painel-leads.js): usa o visual do Painel Financeiro e acrescenta estas peças */
+#viewLeadP{position:relative;display:grid;gap:16px}#viewLeadP[hidden]{display:none}
+.plcol{display:grid;gap:16px;align-content:start;min-width:0}
+.finrank.plrank li{grid-template-columns:24px 36px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}
+.finkpi.alerta{border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+.finkpi.alerta>b,.finkpi.alerta .finkpirot{color:var(--danger)}
+.plperd{color:var(--danger);font-weight:600}
+.platras{font-style:normal;color:var(--danger);font-weight:600}
+.pltend .fincolbar{position:relative;display:flex;align-items:flex-end;overflow:hidden}
+.pltend .fincolbar i{display:block;width:100%;background:color-mix(in srgb,var(--accent) 70%,var(--chip-bg))}
+.pltend .fincol.sel .fincolbar{background:color-mix(in srgb,var(--accent) 55%,var(--chip-bg))}
+.pltend .fincol.sel .fincolbar i{background:var(--accent)}
+.plleg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.plq{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px}.plq:first-child{margin-left:0}
+.plq.a{background:color-mix(in srgb,var(--accent) 38%,var(--chip-bg))}.plq.b{background:color-mix(in srgb,var(--accent) 70%,var(--chip-bg))}
+.plbar{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.plbar li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 32px auto;align-items:center;gap:10px;font-size:13px}
+.plbar li:not(:has(.plbc)){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 32px}
+.plbn{min-width:0;display:grid;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plbn small{font-weight:400;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plbar .finbar{height:10px;border-radius:5px}.plbar .finbar i{border-radius:5px}
+.plbar li:not(:first-child) .finbar i{background:color-mix(in srgb,var(--accent) 55%,var(--chip-bg))}
+.plbar b{font-family:var(--display);font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.plbc{min-width:36px;text-align:right;font-size:12px;font-weight:600;color:var(--ok-text);font-variant-numeric:tabular-nums}
+.pltit{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:600;margin-bottom:6px}
+.pltit b{font-family:var(--display);color:var(--fg);font-size:13px}
+.plporte{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.plstack{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden}
+.plstack i,.plstleg i{background:var(--accent)}
+.plstack .c1,.plstleg .c1{background:color-mix(in srgb,var(--accent) 60%,var(--chip-bg))}
+.plstack .c2,.plstleg .c2{background:color-mix(in srgb,var(--accent) 32%,var(--chip-bg))}
+.plstack .c3,.plstleg .c3{background:var(--muted)}
+.plstleg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;color:var(--muted)}
+.plstleg span{display:inline-flex;align-items:center;gap:5px}.plstleg i{width:10px;height:10px;border-radius:3px}.plstleg b{color:var(--fg);font-variant-numeric:tabular-nums}
+.platen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pllista{list-style:none;margin:0;padding:0;display:grid}
+.pllista li{border-top:1px solid var(--line)}.pllista li:first-child{border-top:0}
+.plitem{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer;border-radius:8px;min-height:44px}
+.plitem:hover{background:var(--surface-2)}
+.plitem>span:first-child{min-width:0;display:grid}
+.plitem b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plitem small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pltag{flex:none;font-size:11px;font-weight:600;padding:3px 8px;border-radius:var(--raio-pill);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pltag.atr{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
+.pltag.demo{background:var(--accent-soft);color:var(--accent-text)}
+.plmais{font-size:12px;color:var(--muted);padding:8px 4px}
+@media (max-width:760px){.plcol{display:contents}.plo1{order:1}.plo2{order:2}.plo3{order:3}.plo4{order:4}.plo5{order:5}.plo6{order:6}.plo7{order:7}.plo8{order:8}.platen{grid-template-columns:minmax(0,1fr)}.plfunil .finfet{grid-template-columns:110px minmax(0,1fr) 36px 36px}}
 /* Telemetria */
 .telefiltro{max-width:280px}.telefiltro[hidden]{display:none}#teleCid{min-width:220px}
 .teleembreve{border:1px dashed var(--line);border-radius:10px;padding:18px;background:var(--field);display:grid;gap:6px;justify-items:start}
@@ -1470,6 +1517,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabTask" aria-selected="false" class="fbonly tasktab">TASK</button>
   <button type="button" role="tab" id="tabTele" aria-selected="false" class="fbonly">Telemetria</button>
   <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel Financeiro</button>
+  <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly">Painel de Leads</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
   <span class="tabuser fbonly" id="tabUser"></span><button type="button" class="linkbtn fbonly" id="btnSair">Sair</button>
 </div>
@@ -1750,6 +1798,29 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <section class="fincard"><h3>Maiores contratos <small>aceitos no período</small></h3><div id="finMaiores"></div></section>
   </div>
   <div id="finTip" class="fintip" role="tooltip" hidden></div>
+</main>
+
+<main id="viewLeadP" hidden>
+  <div class="finhead">
+    <div><h2>Painel de Leads</h2><p id="plSub"></p></div>
+    <div class="finfil"><span class="finseg" id="plPer" role="group" aria-label="Período"></span><select id="plRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select></div>
+  </div>
+  <div id="plKpis" class="finkpis"></div>
+  <div class="fingrid plgrid">
+    <div class="plcol">
+      <section class="fincard plo1"><h3>Funil dos leads novos <small>onde está cada lead que entrou no período</small></h3><div id="plFunil"></div></section>
+      <section class="fincard plo4" id="plCardRank" hidden><h3>Ranking de vendedores <span class="finseg mini" id="plMet" role="group" aria-label="Ordenar o ranking por"></span></h3><div id="plRank"></div></section>
+      <section class="fincard plo6"><h3>De onde vêm <small>origem dos leads novos</small></h3><div id="plOrigem"></div></section>
+      <section class="fincard plo8"><h3>Por que perdemos <small>motivos, entre os leads novos</small></h3><div id="plPerda"></div></section>
+    </div>
+    <div class="plcol">
+      <section class="fincard plo3"><h3>Entrada de leads <small>novos leads por mês, últimos 12 meses</small></h3><div id="plTend"></div></section>
+      <section class="fincard plo2"><h3>Atenção agora <small>não depende do período</small></h3><div id="plAtencao"></div></section>
+      <section class="fincard plo5" id="plCardRev" hidden><h3>Ranking de revendas <small>ordenado como o ranking de vendedores</small></h3><div id="plRev"></div></section>
+      <section class="fincard plo7"><h3>Onde estão <small>estado e porte dos leads novos</small></h3><div id="plUf"></div></section>
+    </div>
+  </div>
+  <div id="plTip" class="fintip" role="tooltip" hidden></div>
 </main>
 
 <main id="viewCrm" hidden>
@@ -2180,6 +2251,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="agenda.js"></script>
 <script src="telemetria.js"></script>
 <script src="financeiro.js"></script>
+<script src="painel-leads.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
 <script src="notificacoes.js"></script>
@@ -3593,6 +3665,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabCrm:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     tabTele:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
     tabFin:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    tabLeadP:'<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
     tabTask:'<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
     tabParam:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     tabUsers:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
