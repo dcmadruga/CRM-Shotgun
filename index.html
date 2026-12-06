@@ -681,13 +681,13 @@ table.users{min-width:640px}
 .pcol{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:170px}
 .pcol h4{margin:0;font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
 .pmini{font:inherit;text-align:left;border:1px solid var(--line);background:var(--field);border-radius:6px;padding:8px;display:grid;gap:3px;cursor:pointer;color:var(--fg)}
-.pmini b{font-size:13px;overflow-wrap:anywhere}.pmini small{font-size:11.5px;color:var(--muted)}
+.pmini b{font-size:13px;overflow-wrap:anywhere}.pmini .prazao{font-size:10.5px;text-transform:uppercase;letter-spacing:.02em}.pmini small{font-size:11.5px;color:var(--muted)}
 .pmini[aria-pressed="true"]{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
 .pmini .pill{justify-self:start;font-size:10px}
 .pcol .vazio{font-size:12px;color:var(--muted);padding:4px}
 /* Card compacto do quadro: nome em uma linha, nº e Posto/Central, vendedor em linha própria; o status aparece só no card tocado (selecionado) */
 .pmini{grid-template-columns:minmax(0,1fr);min-width:0;padding:6px 8px}
-.pmini b,.pmini .pvend{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.pmini b,.pmini .pvend,.pmini .prazao{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .pmini .pvend{font-style:italic}
 .pmini:not([aria-pressed="true"]) .pill{display:none}
 /* 1.13.3: andamento do cliente no formulário de informações complementares, sempre visível no card da coluna Pré TASK */
@@ -2247,7 +2247,7 @@ function renderPickers(){
 /* ---------- Campos simples ---------- */
 const PROP=['cnpj','cliente','contato','data','validade','base','km','cidade'];
 ['contato','waAprov'].forEach(id=>$(id).addEventListener('input',e=>{ if(e.target.value.trim()) e.target.classList.remove('erro') }));
-PROP.forEach(id=>$(id).addEventListener('input',e=>{ S[id]=e.target.value; if(id==='data') aplicarValidade(); save(); totals() }));
+PROP.forEach(id=>$(id).addEventListener('input',e=>{ S[id]=e.target.value; if(id==='cnpj') S.fantasia=''; if(id==='data') aplicarValidade(); save(); totals() }));
 // Observações / Termos: cada nova proposta já vem com o texto padrão dos Parâmetros e pode ser editada só nela
 const obsPadrao = () => String(CFG.obsTermos ?? OBS_TERMOS);
 const OBS_DICA=$('obsMsg').textContent;
@@ -2947,7 +2947,7 @@ function mostrarSocios(lista){
 $('contatoSug').addEventListener('click',e=>{ const b=e.target.closest('[data-nome]'); if(!b) return; S.contato=b.dataset.nome; $('contato').value=S.contato; save(); $('contato').focus() });
 function aplicarConsulta(j){
   if(j.status==='ERROR' || !j.nome){ cnpjMsg('A Receita não retornou dados para este CNPJ'+(j.message?': '+esc(j.message):'.')); return false }
-  S.cliente=j.nome; $('cliente').value=j.nome; cenSugerirNome();
+  S.cliente=j.nome; S.fantasia=String(j.fantasia||'').trim(); $('cliente').value=j.nome; cenSugerirNome();
   mostrarSocios(j.socios || (j.qsa||[]).map(x=>({nome:x.nome||x.nome_socio, qual:x.qual||x.qualificacao_socio})));
   if(j.municipio){ S.cidade=`${j.municipio}${j.uf?' - '+j.uf:''}`; $('cidade').value=S.cidade; setTimeout(()=>calcularKm(),0) }
   save();
