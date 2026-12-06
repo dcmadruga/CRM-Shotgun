@@ -9,6 +9,16 @@
 //   Convertidos em Negócio efetivo (conversão): das propostas enviadas no período, quantas já viraram contrato aceito.
 // Os dados só são lidos quando a tela abre pela primeira vez. ADM lê as propostas criadas nos últimos 24 meses.
 (function () {
+  // Foto do perfil de cada usuário (fotos/{uid}, a selfie do cadastro), lida uma vez só e usada pelos dois painéis.
+  // Devolve a imagem em data URL, ou '' quando não tem foto ou a regra do banco não deixa ler.
+  if (!window.sgFotoVendedor) {
+    const cache = new Map();
+    window.sgFotoVendedor = (F, db, uid) => {
+      if (!cache.has(uid)) cache.set(uid, F.getDoc(F.doc(db, 'fotos', uid)).then(s => { const b = s.exists() ? String(s.data().b64 || '') : ''; return b ? (/^data:/.test(b) ? b : 'data:image/jpeg;base64,' + b) : ''; }).catch(() => ''));
+      return cache.get(uid);
+    };
+    window.addEventListener('argo-sair', () => cache.clear());
+  }
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -255,11 +265,11 @@
     } catch (e) { erro(e); }
     carregando = false;
   }
-  // Fotos (selfies) dos três primeiros do pódio, quando a regra do banco deixa ler
+  // Fotos (selfie do cadastro) dos vendedores do pódio e do ranking, quando a regra do banco deixa ler. Sem foto, ficam as iniciais.
   const pedidas = new Set();
   function carregarFotos(uids) {
     if (!F) return;
-    uids.filter(u => !pedidas.has(u)).forEach(u => { pedidas.add(u); F.getDoc(F.doc(db, 'fotos', u)).then(s => { const b = s.exists() ? s.data().b64 : ''; if (b) { fotos[u] = /^data:/.test(b) ? b : 'data:image/jpeg;base64,' + b; desenhar(); } }).catch(() => {}); });
+    uids.filter(u => u && !pedidas.has(u)).forEach(u => { pedidas.add(u); window.sgFotoVendedor(F, db, u).then(b => { if (b) { fotos[u] = b; desenhar(); } }); });
   }
   function erro(e) { carregando = false; const el = $('finKpis'); if (el) el.innerHTML = `<p class="finvazio">Não foi possível carregar os números (${esc(e && e.code || 'erro')}).</p>`; }
   function montarRevendas() {
@@ -291,11 +301,11 @@
     $('finTend').addEventListener('pointerleave', () => { tip.hidden = true; });
     $('finTend').addEventListener('focusout', () => { tip.hidden = true; });
   }
-  // Pódio: carrega as fotos dos três primeiros depois de desenhar
+  // Pódio e ranking: carrega as fotos dos vendedores depois de desenhar
   const desenharBase = desenhar;
   desenhar = function () {
     desenharBase();
-    if ((admin || gerente) && carregado) { const ref = agora(); carregarFotos(ordenar(porVendedor(visiveis(), intervalo(periodo, ref)), 'mrr').filter(v => v.mrr > 0).slice(0, 3).map(v => v.uid)); }
+    if ((admin || gerente) && carregado) carregarFotos(porVendedor(visiveis(), intervalo(periodo, agora())).map(v => v.uid));
   };
 
   window.addEventListener('shotgun-crm', e => {

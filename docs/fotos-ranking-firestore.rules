@@ -1,0 +1,6 @@
+// Fotos dos vendedores no ranking (Painel de Leads e Painel Financeiro), para o gerente da revenda.
+// O ADM já lê as fotos. O gerente lê só a foto de perfil dos vendedores da própria equipe (só leitura).
+// Usa rvDaEquipe, das regras do gerente (v225). Sem esta regra, o ranking do gerente mostra as iniciais.
+    match /fotos/{uid} {
+      allow get: if rvDaEquipe(uid);
+    }

@@ -29,7 +29,7 @@
   const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
   let F = null, db = null, perfil = null, admin = false, gerente = false;
-  let crm = [], props = [], usuarios = {}, revendas = {}, unsubs = [], carregado = false, carregando = false, okC = false, okP = false;
+  let crm = [], props = [], usuarios = {}, revendas = {}, fotos = {}, unsubs = [], carregado = false, carregando = false, okC = false, okP = false;
   let leads = [], periodo = 'mes', metrica = 'trab', fRev = '', agora = () => new Date();
 
   /* ---------- Períodos (iguais aos do Painel Financeiro) ---------- */
@@ -120,7 +120,7 @@
 
   /* ---------- Desenho ---------- */
   const iniciais = n => String(n || '?').trim().split(/\s+/).filter(Boolean).map(s => s[0]).slice(0, 2).join('').toUpperCase() || '?';
-  const avatar = (nome, cls = '') => `<span class="finav ${cls}" aria-hidden="true">${esc(iniciais(nome))}</span>`;
+  const avatar = (uid, nome, cls = '') => fotos[uid] ? `<span class="finav ${cls}"><img src="${esc(fotos[uid])}" alt=""></span>` : `<span class="finav ${cls}" aria-hidden="true">${esc(iniciais(nome))}</span>`;
   const avatarRev = (rid, nome) => {
     const r = revendas[rid] || {}, claroTema = document.documentElement.getAttribute('data-theme') === 'light';
     const usaClaro = r.logoClaro && (claroTema || !r.logo), src = usaClaro ? r.logoClaro : r.logo;
@@ -196,7 +196,7 @@
     const max = Math.max(...l.map(x => valor(x, m)), m === 'conv' ? 1 : 0) || 1;
     return `<ol class="finrank plrank ${tipo}">${l.map((x, i) => `<li class="${i < 3 ? 'top' : ''}">
       <span class="finpos-n">${i + 1}</span>
-      ${tipo === 'vend' ? avatar(x.nome) : avatarRev(x.rid, x.nome)}
+      ${tipo === 'vend' ? avatar(x.uid, x.nome) : avatarRev(x.rid, x.nome)}
       <span class="finrnome"><b title="${esc(x.nome)}">${tipo === 'rev' && window.sgBandeirasHtml ? window.sgBandeirasHtml(revendas[x.rid]?.estados, 3) : ''}${esc(x.nome)}</b><small>${tipo === 'vend' ? (admin && !fRev ? esc(nomeRev(x.rev)) + ' · ' : '') : `${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · `}${num(x.novos)} novo${x.novos === 1 ? '' : 's'} · ${num(x.prop)} prop · ${num(x.contr)} contr${tipo === 'vend' && x.atras ? ` · <em class="platras">${num(x.atras)} atrasado${x.atras === 1 ? '' : 's'}</em>` : ''}</small></span>
       <span class="finbar" aria-hidden="true"><i style="width:${Math.max(2, valor(x, m) / max * 100).toFixed(1)}%"></i></span>
       <b class="finrval">${fmtMetrica(x, m)}</b>
@@ -265,6 +265,7 @@
       const vends = porVendedor(lista, iv);
       document.querySelectorAll('#plMet button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.met === metrica)));
       $('plRank').innerHTML = ranking(vends, metrica, 'vend');
+      carregarFotos(vends.map(v => v.uid));
       if (admin && !fRev) $('plRev').innerHTML = ranking(porRevenda(vends), metrica, 'rev');
     }
     $('plFunil').innerHTML = funil(r);
@@ -317,6 +318,12 @@
     } catch (e) { erro(e); }
     carregando = false;
   }
+  // Fotos (selfie do cadastro) dos vendedores do ranking, quando a regra do banco deixa ler. Sem foto, ficam as iniciais.
+  const pedidas = new Set();
+  function carregarFotos(uids) {
+    if (!F || !window.sgFotoVendedor) return;
+    uids.filter(u => u && !pedidas.has(u)).forEach(u => { pedidas.add(u); window.sgFotoVendedor(F, db, u).then(b => { if (b) { fotos[u] = b; desenhar(); } }); });
+  }
   function erro(e) { carregando = false; const el = $('plKpis'); if (el) el.innerHTML = `<p class="finvazio">Não foi possível carregar os leads (${esc(e && e.code || 'erro')}).</p>`; }
   function montarRevendas() {
     const sel = $('plRevSel'); if (!sel) return;
@@ -355,15 +362,15 @@
     carregado = carregando = okC = okP = false; crm = []; props = []; leads = []; usuarios = {}; revendas = {}; fRev = ''; parar(); ligar();
     if ($('viewLeadP') && !$('viewLeadP').hidden) carregar();
   });
-  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; crm = []; props = []; leads = []; usuarios = {}; revendas = {}; carregado = okC = okP = false; });
+  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; crm = []; props = []; leads = []; usuarios = {}; revendas = {}; fotos = {}; pedidas.clear(); carregado = okC = okP = false; });
   document.addEventListener('DOMContentLoaded', ligar);
   new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   document.addEventListener('click', e => { if (e.target.closest('#tabLeadP')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
 
-  // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgLeadsDemo({ crm, props, usuarios, revendas, admin, gerente, hoje })
+  // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgLeadsDemo({ crm, props, usuarios, revendas, fotos, admin, gerente, hoje })
   window.sgLeadsDemo = o => {
     ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo' }; admin = o.admin !== false; gerente = !!o.gerente;
-    usuarios = o.usuarios || {}; revendas = o.revendas || {}; F = null;
+    usuarios = o.usuarios || {}; revendas = o.revendas || {}; fotos = o.fotos || {}; F = null;
     if (o.hoje) agora = () => new Date(o.hoje);
     crm = o.crm || []; props = o.props || []; okC = okP = true;
     montarRevendas(); aplicar();
