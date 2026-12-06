@@ -49,6 +49,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Quem vê: ADM vê tudo (lê as propostas criadas nos últimos 24 meses); o gerente da revenda vê a equipe (mesma leitura do Hoje, regra de `docs/revendas-firestore.rules`); o vendedor vê só as próprias propostas, sem rankings. Os dados só são lidos quando a tela abre.
 - Definições: enviada = saiu para o cliente (`enviadaEm` ou `criado`, fora as pendentes de envio); aceita = `ctAceitoEm`; receita recorrente nova = soma de `totMen` dos contratos aceitos no período; conversão = das enviadas no período, quantas já têm contrato aceito; ticket médio = receita ÷ aceitos. Período em andamento compara com o período anterior até o mesmo dia. A revenda de cada vendedor vem de `usuarios/{uid}.revenda`.
 - O pódio mostra a selfie (`fotos/{uid}`) quando a regra deixa ler; senão, as iniciais.
+- O ranking de revendas mostra o logo da revenda (`revendas/{id}.base.logoRev`, o mesmo da proposta), a menos que ela esteja marcada sem logo (`base.semLogo`); sem logo, as iniciais do nome.
 
 ## Revendas
 
