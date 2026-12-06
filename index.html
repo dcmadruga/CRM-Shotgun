@@ -905,6 +905,110 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
   .fintend{height:180px;padding-left:48px}.fingrade{left:48px}.fincol small{font-size:10px}
 }
 @media (prefers-reduced-motion:reduce){.finbar i,.finfbar i,.fincolbar,.finseg button{transition:none}}
+/* Aba Metas do Painel Financeiro (financeiro.js, "Metas por revenda") */
+.fintabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.fintabs[hidden]{display:none}
+.fintabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:10px 14px;margin-bottom:-1px;min-height:44px;cursor:pointer;white-space:nowrap}
+.fintabs button:hover{color:var(--fg);border-color:transparent;border-bottom-color:var(--line)}
+.fintabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.finmetas{display:none;gap:16px;min-width:0}
+#viewFin.fin-metas .finmetas{display:grid}
+#viewFin.fin-metas #finKpis,#viewFin.fin-metas .finres{display:none}
+#viewFin.fin-definindo #finPer,#viewFin.fin-definindo #finRevSel,#viewFin.fin-definindo .sgselb{display:none}
+.findefbtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:13px;cursor:pointer}
+.findefbtn[hidden]{display:none}
+.findefbtn .finic{width:16px;height:16px}
+.mtritmo,.mtaviso{margin:0;font-size:12px;color:var(--muted)}
+.mtaviso{display:flex;align-items:center;gap:6px;color:var(--warn-text)}.mtaviso .finic{width:14px;height:14px}
+.mtkpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mtkpi{gap:8px}
+.mtkpi>b{font-size:24px}.mtkpi.hero>b{font-size:28px}
+.mtde{margin-top:-4px;font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.mtlin{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mtbar{position:relative;display:block;height:10px;border-radius:5px;background:var(--chip-bg)}
+.mtbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--accent);transition:width var(--mov-lento) var(--ease)}
+.mtbar i.proj{background:repeating-linear-gradient(115deg,color-mix(in srgb,var(--accent) 50%,transparent) 0 4px,transparent 4px 8px)}
+.mtbar.ok i:not(.proj){background:var(--sg-sucesso)}
+.mtbar.ruim i:not(.proj){background:var(--danger)}
+.mtbar b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:1px;background:var(--fg);opacity:.7}
+.mtpill{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;border-radius:var(--raio-pill);padding:3px 10px;font-size:11px;font-weight:600;white-space:nowrap}
+.mtpill .finic{width:12px;height:12px}
+.mtpill.ok{background:var(--ok-soft);color:var(--ok-text)}
+.mtpill.ritmo{background:var(--accent-soft);color:var(--accent-text)}
+.mtpill.aten{background:var(--warn-soft);color:var(--warn-text)}
+.mtpill.ruim{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.mtpill.neutro{background:var(--chip-bg);color:var(--chip-fg)}
+.fincard.mtlargo{grid-column:1/-1}
+.mtrank{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.mtrev{width:100%;display:grid;grid-template-columns:24px 80px minmax(0,1.1fr) minmax(0,1.4fr) 52px 136px;align-items:center;gap:12px;padding:10px 8px;border:1px solid transparent;border-radius:10px;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer;min-height:56px}
+.mtrank li:nth-child(2n) .mtrev{background:var(--surface-2)}
+.mtrev:hover{border-color:var(--line)}
+.mtrev .finpos-n{font-weight:700;color:var(--muted);text-align:center}
+.mtrev .mtpill{justify-self:end;align-self:center}
+.mtbarbox{display:grid;gap:4px;min-width:0}
+.mtbarbox small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtpct{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;text-align:right}
+.mtalertas{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.mtalertas li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:13px;background:var(--surface-2)}
+.mtalertas li .finic{width:16px;height:16px;margin-top:2px}
+.mtalertas li.ruim{background:color-mix(in srgb,var(--danger) 10%,transparent)}.mtalertas li.ruim .finic{color:var(--danger)}
+.mtalertas li.aten{background:var(--warn-soft)}.mtalertas li.aten .finic{color:var(--warn-text)}
+.mtalertas li.ok{background:var(--ok-soft)}.mtalertas li.ok .finic{color:var(--ok-text)}
+.mtalertas li.ritmo .finic{color:var(--accent-text)}
+.mtvend .finrval{display:grid;justify-items:end}
+.mtpart{font-size:11px;font-weight:400;color:var(--muted)}
+.mthist{display:grid;gap:6px}
+.mthistarea{position:relative;height:150px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;margin-top:18px}
+.mthistarea>div{height:100%;display:flex;align-items:flex-end;justify-content:center}
+.mthistarea>div>span{position:relative;width:min(60%,40px);border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 38%,var(--chip-bg))}
+.mthistarea>div>span.ok{background:var(--sg-sucesso)}.mthistarea>div>span.cur{background:var(--accent)}
+.mthistarea>div>span b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:3px;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mthistarea .mthist100{position:absolute;left:0;right:0;border-top:1px dashed var(--muted);opacity:.7;pointer-events:none}
+.mthist100 small{position:absolute;right:0;bottom:2px;font-size:10px;color:var(--muted)}
+.mthistrot{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;text-align:center}
+.mthistrot small{font-size:11px;color:var(--muted)}
+.mtdef{display:grid;gap:14px}.mtdef>*,.finmetas>*{min-width:0}
+.mtdefhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.mtdefhead h3{margin:0 0 4px;justify-content:flex-start}.mtdefhead>div{min-width:0}.mtdefhead .finnota{margin:0}
+.mttabwrap{overflow-x:auto}
+.mttab{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
+.mttab th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+.mttab td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.mttab .r{text-align:right}
+.mttab tfoot td{background:var(--totalbg);font-weight:700;font-variant-numeric:tabular-nums;border-bottom:0}
+.mtdefrev{display:flex;align-items:center;gap:10px}.mtdefrev>span:last-child{display:grid}.mtdefrev small{font-size:11px;color:var(--muted)}
+.mtcampo{display:inline-flex;flex-direction:row;align-items:center;gap:4px;border:1px solid var(--line);background:var(--field);border-radius:var(--raio-sm);padding:0 10px;min-height:40px;width:132px;color:var(--muted);font-size:12px;font-weight:600}
+.mtcampo:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.mtcampo>span{flex:none}
+.mtcampo input{flex:1;width:auto;min-width:0;border:0;background:none;outline:0;padding:0;min-height:38px;text-align:right;color:var(--fg);font:inherit;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.mtcampo input:focus-visible{outline:0}
+.mtsug{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.mtmsg{margin:0;font-size:13px;color:var(--ok-text)}
+.mtdefbot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mtdefacoes{display:flex;gap:8px;flex-wrap:wrap}
+.mtdefbot button{min-height:44px;padding:0 18px}
+@media (max-width:1100px){.mtkpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){
+  .mtkpis{gap:8px}.mtkpi{padding:12px}.mtkpi>b{font-size:20px}.mtkpi.hero{grid-column:span 2}.mtkpi.hero>b{font-size:24px}
+  .mtrev{grid-template-columns:20px 56px minmax(0,1fr) auto;gap:8px}
+  .mtrev .finav.rev.logo{width:56px;height:32px}
+  .mtrev .mtbarbox{grid-column:2/5;grid-row:2}
+  .mtrev .mtpct{grid-column:4;grid-row:1}
+  .mtrev .mtpill{grid-column:2/5;grid-row:3;justify-self:start}
+  .mthistarea{height:120px}
+  .mtlin{flex-direction:column;gap:0}
+  .mtdefhead>.finseg{width:100%}
+  .mttab{min-width:0}.mttab thead{display:none}
+  .mttab,.mttab tbody,.mttab tfoot{display:block}
+  .mttab tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .mttab td,.mttab .r{display:block;padding:0;border:0;text-align:left;min-width:0}
+  .mttab td:first-child{grid-column:1/-1;margin-bottom:6px}
+  .mttab td[data-rot]::before{content:attr(data-rot);display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px}
+  .mttab .mtcampo{width:100%}.mttab .mtsug{text-align:left}
+  .mttab tfoot tr{padding:12px;border-radius:10px;background:var(--totalbg)}
+  .mtdefbot{flex-direction:column-reverse}.mtdefacoes{display:grid;grid-template-columns:1fr 1fr}.mtdefacoes .primary{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){.mtbar i{transition:none}}
 /* Painel de Leads (painel-leads.js): usa o visual do Painel Financeiro e acrescenta estas peças */
 #viewLeadP{position:relative;display:grid;gap:16px}#viewLeadP[hidden]{display:none}
 /* Itens do grid não podem crescer além da tela (a faixa de períodos rola por dentro no celular) */
@@ -1911,10 +2015,12 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewFin" hidden>
   <div class="finhead">
     <div><h2>Painel Financeiro</h2><p id="finSub"></p></div>
-    <div class="finfil"><span class="finseg" id="finPer" role="group" aria-label="Período"></span><select id="finRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select></div>
+    <div class="finfil"><span class="finseg" id="finPer" role="group" aria-label="Período"></span><select id="finRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select><button type="button" id="finDefMetas" class="findefbtn" hidden><svg class="finic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Definir metas</button></div>
   </div>
+  <div class="fintabs" id="finAbas" role="tablist" aria-label="Visão do painel" hidden><button type="button" role="tab" data-aba="res" aria-selected="true">Resultados</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button></div>
   <div id="finKpis" class="finkpis"></div>
-  <div class="fingrid">
+  <div id="finMetas" class="finmetas"></div>
+  <div class="fingrid finres">
     <section class="fincard" id="finCardPodio" hidden><h3>Pódio do período <small>receita recorrente nova</small></h3><div id="finPodio"></div></section>
     <section class="fincard"><h3>Tendência <small>receita recorrente nova por mês, últimos 12 meses</small></h3><div id="finTend"></div></section>
     <section class="fincard largo" id="finCardRank" hidden><h3>Ranking de vendedores <span class="finseg mini" id="finMet" role="group" aria-label="Ordenar o ranking por"></span></h3><div id="finRank"></div></section>

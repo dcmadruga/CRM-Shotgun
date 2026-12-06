@@ -8,6 +8,7 @@
 //   Aceita: contrato aceito (ctAceitoEm). Receita recorrente nova = soma da mensalidade (totMen) dos contratos aceitos no período.
 //   Convertidos em Negócio efetivo (conversão): das propostas enviadas no período, quantas já viraram contrato aceito.
 // Os dados só são lidos quando a tela abre pela primeira vez. ADM lê as propostas criadas nos últimos 24 meses.
+// Aba Metas (ADM e gerente): realizado x meta de cada revenda, com ritmo e projeção. Só o ADM define as metas (veja "Metas por revenda").
 (function () {
   // Foto do perfil de cada usuário (fotos/{uid}, a selfie do cadastro), lida uma vez só e usada pelos dois painéis.
   // Devolve a imagem em data URL, ou '' quando não tem foto ou a regra do banco não deixa ler.
@@ -58,7 +59,8 @@
   const enviadaEm = p => p.pendenteEnvio === true && p.status !== 'aprovada' ? null : dt(p.enviadaEm) || dt(p.criado);
   const aprovadaEm = p => p.status === 'aprovada' || p.ctAceitoEm ? dt(p.aprovadoEm) || dt(p.ctAceitoEm) || enviadaEm(p) : null;
   const aceitaEm = p => dt(p.ctAceitoEm);
-  const dentro = (d, [a, b]) => !!d && d >= a && d < b;
+  // iv é [início, fim) ou uma lista de intervalos (aba Metas, quando só alguns meses do período têm meta)
+  const dentro = (d, iv) => !!d && (Array.isArray(iv[0]) ? iv.some(([a, b]) => d >= a && d < b) : d >= iv[0] && d < iv[1]);
   const revDe = uid => usuarios[uid]?.revenda || '';
   const nomeDe = (uid, p) => usuarios[uid]?.nome || p?.vendedor || 'Sem nome';
   // Logo da revenda (Administração > Revendas): revendas/{id}.base.logoRev, a menos que esteja marcada "sem logo"
@@ -213,6 +215,14 @@
     const mesTxt = d => `${MESES[d.getMonth()]}/${d.getFullYear()}`;
     const fimIv = new Date(iv[1] - 1);
     $('finSub').textContent = `${admin ? (fRev ? nomeRev(fRev) : 'Todas as revendas') : gerente ? 'Equipe ' + (nomeRev(perfil.revenda) || '') : 'Seus números'} · ${mesTxt(iv[0]) === mesTxt(fimIv) ? mesTxt(iv[0]) : mesTxt(iv[0]) + ' a ' + mesTxt(fimIv)}`;
+    // Abas Resultados e Metas (ADM e gerente). O vendedor fica só com os resultados.
+    const podeMetas = admin || gerente;
+    if (!podeMetas) { aba = 'res'; definindo = false; }
+    $('finAbas').hidden = !podeMetas;
+    document.querySelectorAll('#finAbas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
+    v.classList.toggle('fin-metas', aba === 'metas'); v.classList.toggle('fin-definindo', aba === 'metas' && definindo && admin);
+    $('finDefMetas').hidden = !(admin && aba === 'metas' && !definindo);
+    if (aba === 'metas') { desenharMetas(); return; }
     $('finKpis').innerHTML = carregado ? kpis(r, a) : '<p class="finvazio">Carregando os números…</p>';
     if (!carregado) return;
     $('finCardPodio').hidden = $('finCardRank').hidden = !(admin || gerente);
@@ -228,6 +238,251 @@
     $('finMaiores').innerHTML = maiores(r.ace);
   }
 
+  /* ---------- Metas por revenda (aba Metas) ----------
+     metas/{AAAA-MM}_{rid}: { mes, revenda, mrr, aceitas, enviadas, conv (em %), atualizado, por }. Só o ADM grava;
+     o ADM lê todas, cada pessoa lê as da própria revenda (docs/metas-firestore.rules).
+     Meta de um período com vários meses = soma das metas mensais (conversão: média). Campo vazio = sem meta.
+     Ritmo: fração dos dias úteis (seg. a sex., sem os feriados nacionais fixos) já passados no período, contando hoje.
+     Projeção = realizado ÷ ritmo. Sugestão de meta = média dos 3 meses fechados anteriores + 10% (conversão: média). */
+  const CAMPOS_META = [
+    { id: 'mrr', nome: 'Receita recorrente nova', curto: 'Receita/mês', ic: 'mrr' },
+    { id: 'aceitas', nome: 'Contratos aceitos', curto: 'Aceitos', ic: 'ace' },
+    { id: 'enviadas', nome: 'Propostas enviadas', curto: 'Enviadas', ic: 'env' },
+    { id: 'conv', nome: 'Convertidos em Negócio efetivo', curto: 'Conversão mínima', ic: 'conv' }
+  ];
+  let aba = 'res', metas = {}, metasOk = false, definindo = false, mesDef = '', rascunho = {}, salvandoMetas = false, msgMetas = '';
+  const mesId = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const mesDe = id => { const [y, m] = String(id).split('-').map(Number); return new Date(y, m - 1, 1); };
+  const mesNome = id => { const d = mesDe(id); return `${MESES[d.getMonth()]}/${d.getFullYear()}`; };
+  const mesesDo = iv => { if (Array.isArray(iv[0])) return iv.flatMap(mesesDo); const [a, b] = iv, l = []; for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d < b; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) l.push(mesId(d)); return l; };
+  const FERIADOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+  const util = d => d.getDay() > 0 && d.getDay() < 6 && !FERIADOS.includes(`${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  const uteis = (a, b) => { let n = 0; for (let d = new Date(a); d < b; d.setDate(d.getDate() + 1)) if (util(d)) n++; return n; };
+  // [fração do período já passada (0 a 1), dias úteis passados, dias úteis do período]
+  function ritmo(iv, ref) {
+    if (Array.isArray(iv[0])) { const l = iv.map(x => ritmo(x, ref)), f = l.reduce((s, x) => s + x[1], 0), t = l.reduce((s, x) => s + x[2], 0) || 1; return [ref >= iv[iv.length - 1][1] ? 1 : Math.min(1, Math.max(f, 0.5) / t), f, t]; }
+    const [a, b] = iv, tot = uteis(a, b) || 1;
+    if (ref < a) return [0, 0, tot];
+    if (ref >= b) return [1, tot, tot];
+    const ate = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + 1), feitos = uteis(a, ate);
+    return [Math.max(feitos, 0.5) / tot, feitos, tot];
+  }
+  const numMeta = v => v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v);
+  // Meta de uma revenda (ou de várias somadas) no período. Devolve { mrr, aceitas, enviadas, conv } com null onde não há meta, e quantos meses têm meta.
+  function metaDe(rids, iv) {
+    const r = { mrr: null, aceitas: null, enviadas: null, conv: null, meses: 0, total: mesesDo(iv).length, lista: [] }, convs = [];
+    mesesDo(iv).forEach(m => {
+      let tem = false;
+      rids.forEach(rid => {
+        const x = metas[`${m}_${rid}`]; if (!x) return;
+        ['mrr', 'aceitas', 'enviadas'].forEach(k => { const v = numMeta(x[k]); if (v !== null) { r[k] = (r[k] || 0) + v; tem = true; } });
+        const c = numMeta(x.conv); if (c !== null) { convs.push(c / 100); tem = true; }
+      });
+      if (tem) { r.meses++; r.lista.push(m); }
+    });
+    if (convs.length) r.conv = convs.reduce((s, v) => s + v, 0) / convs.length;
+    return r;
+  }
+  const temMeta = m => m && (m.mrr || m.aceitas || m.enviadas || m.conv) ? true : false;
+  // Situação de um indicador: cls (ok, ritmo, aten, ruim, neutro) e texto
+  function situacao(real, meta, fr, conv) {
+    if (!meta) return { cls: 'neutro', txt: 'Sem meta' };
+    if (conv) return real >= meta ? { cls: 'ok', txt: 'Na meta' } : { cls: 'ruim', txt: 'Abaixo da meta' };
+    const p = real / meta;
+    if (fr >= 1) return p >= 1 ? { cls: 'ok', txt: 'Bateu a meta' } : p >= .8 ? { cls: 'aten', txt: 'Quase: ' + pct(p) } : { cls: 'ruim', txt: 'Não bateu' };
+    if (p >= 1) return { cls: 'ok', txt: 'Meta batida' };
+    const proj = real / fr / meta;
+    return proj >= 1.1 ? { cls: 'ok', txt: 'Acima do ritmo' } : proj >= 1 ? { cls: 'ritmo', txt: 'No ritmo' } : proj >= .8 ? { cls: 'aten', txt: 'Atenção ao ritmo' } : { cls: 'ruim', txt: 'Abaixo do ritmo' };
+  }
+  const IC_SIT = { ok: '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>', aten: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>', ruim: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>' };
+  const pill = s => `<span class="mtpill ${s.cls}">${IC_SIT[s.cls] ? ic(IC_SIT[s.cls]) : ''}${esc(s.txt)}</span>`;
+  // Barra de progresso: realizado, projeção (listrada) e o traço de onde deveria estar hoje
+  function barra(real, meta, fr, s, proj = true) {
+    if (!meta) return '<span class="mtbar vazia" aria-hidden="true"></span>';
+    const p = Math.min(1, real / meta), pj = fr > 0 && fr < 1 && proj ? Math.min(1, real / fr / meta) : 0;
+    return `<span class="mtbar ${s.cls}" aria-hidden="true">${pj > p ? `<i class="proj" style="width:${(pj * 100).toFixed(1)}%"></i>` : ''}<i style="width:${Math.max(real > 0 ? 2 : 0, p * 100).toFixed(1)}%"></i>${fr > 0 && fr < 1 ? `<b style="left:${(fr * 100).toFixed(1)}%"></b>` : ''}</span>`;
+  }
+  const fmtCampo = (k, v) => k === 'mrr' ? brl(v) : k === 'conv' ? pct(v) : num(v);
+  function kpisMeta(r, m, fr) {
+    return CAMPOS_META.map(c => {
+      const real = c.id === 'conv' ? r.conv : r[c.id], meta = m[c.id], s = situacao(real, meta, fr, c.id === 'conv');
+      const proj = c.id !== 'conv' && meta && fr > 0 && fr < 1 ? real / fr : null;
+      const val = c.id === 'mrr' ? brl(real) : c.id === 'conv' ? pct(real) : num(real);
+      const de = meta ? (c.id === 'conv' ? `meta ${pct(meta)}` : `de ${fmtCampo(c.id, meta)}${c.id === 'mrr' ? '/mês' : ''}`) : 'sem meta';
+      const lin = !meta ? '' : c.id === 'conv' ? `<span>${num(r.envContr)} de ${num(r.enviadas)} enviadas</span>` : `<span>${pct(real / meta)} da meta</span>${proj !== null ? `<span>projeção ${c.id === 'mrr' ? brl(proj) : num(Math.round(proj))}</span>` : ''}`;
+      return `<div class="finkpi mtkpi${c.id === 'mrr' ? ' hero' : ''}"><span class="finkpirot">${ic(IC[c.ic])}${c.nome}</span><b>${val}</b><small class="mtde">${de}</small>${c.id === 'conv' ? barra(real, meta, 1, s, false) : barra(real, meta, fr, s)}${lin ? `<small class="mtlin">${lin}</small>` : ''}${pill(s)}</div>`;
+    }).join('');
+  }
+  function rankingMeta(vends, iv, fr) {
+    const revs = porRevenda(vends), vistos = new Set(revs.map(x => x.rid));
+    Object.keys(revendas).forEach(rid => { if (!vistos.has(rid)) revs.push({ rid, nome: nomeRev(rid), enviadas: 0, aceitas: 0, mrr: 0, envContr: 0, vendedores: 0, conv: 0 }); });
+    const l = revs.filter(x => x.rid).map(x => { const m = metaDe([x.rid], iv); return { ...x, meta: m, p: m.mrr ? x.mrr / m.mrr : -1, s: situacao(x.mrr, m.mrr, fr) }; })
+      .sort((a, b) => b.p - a.p || b.mrr - a.mrr || a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (!l.length) return '<p class="finvazio">Nenhuma revenda cadastrada.</p>';
+    return `<ol class="mtrank">${l.map((x, i) => `<li><button type="button" class="mtrev" data-rev="${esc(x.rid)}" title="Ver a revenda ${esc(x.nome)}">
+      <span class="finpos-n">${x.meta.mrr ? i + 1 : '–'}</span>${avatarRev(x.rid, x.nome)}
+      <span class="finrnome"><b>${window.sgBandeirasHtml ? window.sgBandeirasHtml(revendas[x.rid]?.estados, 3) : ''}${esc(x.nome)}</b><small>${num(x.vendedores)} vendedor${x.vendedores === 1 ? '' : 'es'} · ${num(x.aceitas)} contrato${x.aceitas === 1 ? '' : 's'} · ${num(x.enviadas)} env</small></span>
+      <span class="mtbarbox">${barra(x.mrr, x.meta.mrr, fr, x.s)}<small>${x.meta.mrr ? `${brl(x.mrr)} de ${brl(x.meta.mrr)}/mês` : `${brl(x.mrr)}/mês · sem meta no período`}</small></span>
+      <b class="mtpct">${x.meta.mrr ? pct(x.p) : ''}</b>${pill(x.s)}</button></li>`).join('')}</ol>`;
+  }
+  function alertasMeta(vends, iv, fr, dias) {
+    const l = [], restam = Math.max(0, dias[2] - dias[1]);
+    if (admin && !fRev) {
+      const revs = porRevenda(vends), rids = Object.keys(revendas);
+      rids.forEach(rid => {
+        const m = metaDe([rid], iv), x = revs.find(r => r.rid === rid) || { mrr: 0, aceitas: 0 };
+        if (!m.mrr) { l.push({ cls: 'aten', txt: `<b>${esc(nomeRev(rid))}</b> está sem meta de receita neste período.` }); return; }
+        const s = situacao(x.mrr, m.mrr, fr);
+        if (s.cls === 'ruim' && fr < 1) l.push({ cls: 'ruim', txt: `<b>${esc(nomeRev(rid))}</b> está abaixo do ritmo: faltam ${brl(m.mrr - x.mrr)}/mês${restam ? ` em ${num(restam)} dia${restam === 1 ? '' : 's'} út${restam === 1 ? 'il' : 'eis'}` : ''}.` });
+        if (s.cls === 'ok' && x.mrr >= m.mrr) l.push({ cls: 'ok', txt: `<b>${esc(nomeRev(rid))}</b> já bateu a meta de receita (${pct(x.mrr / m.mrr)}).` });
+      });
+    } else {
+      const rid = fRev || perfil?.revenda, m = metaDe([rid], iv), r = resumo(visiveis(), iv);
+      if (!temMeta(m)) l.push({ cls: 'aten', txt: admin ? 'Esta revenda está sem meta neste período. Use Definir metas.' : 'A revenda ainda não tem meta neste período. Quem define é o administrador.' });
+      else {
+        if (m.mrr && r.mrr < m.mrr && fr < 1) l.push({ cls: situacao(r.mrr, m.mrr, fr).cls === 'ruim' ? 'ruim' : 'aten', txt: `Faltam <b>${brl(m.mrr - r.mrr)}/mês</b> de receita${m.aceitas && r.aceitas < m.aceitas ? ` e <b>${num(m.aceitas - r.aceitas)} contrato${m.aceitas - r.aceitas === 1 ? '' : 's'}</b>` : ''}${restam ? ` em ${num(restam)} dia${restam === 1 ? '' : 's'} út${restam === 1 ? 'il' : 'eis'}` : ''}.` });
+        if (m.mrr && r.mrr >= m.mrr) l.push({ cls: 'ok', txt: `Meta de receita batida: ${pct(r.mrr / m.mrr)}.` });
+        // Em aberto: enviada ou aprovada nos últimos 90 dias, sem contrato aceito e não marcada como perdida (mesma etapa do funil do CRM)
+        const desde = new Date(agora() - 90 * 864e5), rua = visiveis().filter(p => { const d = enviadaEm(p); return d && d >= desde && !aceitaEm(p) && !p.crmPerdida; });
+        if (rua.length && m.mrr && r.mrr < m.mrr) l.push({ cls: 'ritmo', txt: `${num(rua.length)} proposta${rua.length === 1 ? '' : 's'} em aberto (enviadas nos últimos 90 dias, sem contrato), somando ${brl(rua.reduce((s, p) => s + (Number(p.totMen) || 0), 0))}/mês.` });
+      }
+    }
+    if (!l.length) return '<p class="finvazio">Nada fora do esperado.</p>';
+    const ord = { ruim: 0, aten: 1, ritmo: 2, ok: 3 };
+    return `<ul class="mtalertas">${l.sort((a, b) => ord[a.cls] - ord[b.cls]).slice(0, 8).map(a => `<li class="${a.cls}">${ic(IC_SIT[a.cls] || IC_SIT.ok)}<span>${a.txt}</span></li>`).join('')}</ul>`;
+  }
+  // % da meta de receita atingido nos últimos 6 meses (o atual incluído)
+  function historicoMeta(rids, lista) {
+    const ref = agora(), meses = [];
+    for (let i = 5; i >= 0; i--) { const a = new Date(ref.getFullYear(), ref.getMonth() - i, 1); meses.push([a, new Date(a.getFullYear(), a.getMonth() + 1, 1)]); }
+    const d = meses.map(iv => { const m = metaDe(rids, iv), r = resumo(lista, iv); return { iv, meta: m.mrr, real: r.mrr, p: m.mrr ? r.mrr / m.mrr : null, atual: ref >= iv[0] && ref < iv[1] }; });
+    if (!d.some(x => x.meta)) return '<p class="finvazio">Ainda não há metas de receita nos últimos 6 meses.</p>';
+    const topo = Math.max(1.2, ...d.map(x => x.p || 0));
+    const fech = d.filter(x => x.meta && !x.atual), bateu = fech.filter(x => x.p >= 1).length;
+    const linha = (1 / topo * 100).toFixed(1);
+    return `<div class="mthist" role="img" aria-label="Porcentagem da meta de receita atingida por mês">
+      <div class="mthistarea"><span class="mthist100" style="bottom:${linha}%"><small>100%</small></span>
+      ${d.map(x => `<div title="${esc(`${MESES[x.iv[0].getMonth()]}/${x.iv[0].getFullYear()}: ${brl(x.real)} de ${x.meta ? brl(x.meta) + '/mês' : 'sem meta'}`)}"><span class="${x.atual ? 'cur' : x.p >= 1 ? 'ok' : ''}" style="height:${x.p === null ? 0 : Math.max(1, x.p / topo * 100).toFixed(1)}%"><b>${x.p === null ? '–' : pct(x.p)}</b></span></div>`).join('')}</div>
+      <div class="mthistrot">${d.map(x => `<small>${MESES[x.iv[0].getMonth()]}</small>`).join('')}</div>
+    </div><p class="finnota">${fech.length ? `Bateu a meta em ${num(bateu)} de ${num(fech.length)} ${fech.length === 1 ? 'mês fechado' : 'meses fechados'}. Média: ${pct(fech.reduce((s, x) => s + x.p, 0) / fech.length)}.` : 'Primeiro mês com meta.'}</p>`;
+  }
+  // Vendedores da revenda: quanto cada um trouxe e quanto isso representa da meta da revenda
+  function vendedoresMeta(vends, m) {
+    const l = ordenar(vends, 'mrr');
+    if (!l.length) return '<p class="finvazio">Sem movimento no período.</p>';
+    return `<ol class="finrank vend mtvend">${l.map((x, i) => `<li class="${i < 3 && x.mrr > 0 ? 'top' : ''}">
+      <span class="finpos-n">${i + 1}</span>${avatar(x.uid, x.nome)}
+      <span class="finrnome"><b title="${esc(x.nome)}">${esc(x.nome)}</b><small>${num(x.enviadas)} env · ${num(x.aceitas)} aceit · ${pct(x.conv)}</small></span>
+      <span class="finbar" aria-hidden="true"><i style="width:${m.mrr ? Math.max(x.mrr ? 2 : 0, Math.min(1, x.mrr / m.mrr) * 100).toFixed(1) : 0}%"></i></span>
+      <b class="finrval"><span>${brl(x.mrr)}<em>/mês</em></span>${m.mrr ? `<small class="mtpart">${pct(x.mrr / m.mrr)} da meta</small>` : ''}</b>
+    </li>`).join('')}</ol><p class="finnota">A barra mostra quanto cada vendedor já trouxe da meta de receita da revenda. Metas individuais chegam na próxima versão.</p>`;
+  }
+  function desenharMetas() {
+    const box = $('finMetas'); if (!box) return;
+    if (definindo && admin) { box.innerHTML = telaDefinir(); return; }
+    if (!carregado || !metasOk) { box.innerHTML = '<p class="finvazio">Carregando as metas…</p>'; return; }
+    if (metasErro) { box.innerHTML = `<p class="finvazio">Não foi possível ler as metas (${esc(metasErro)}). ${admin ? 'Confira se as regras de docs/metas-firestore.rules estão publicadas no Firestore.' : 'Avise o administrador.'}</p>`; return; }
+    const ref = agora(), ivP = intervalo(periodo, ref), lista = visiveis();
+    const rids = admin ? (fRev ? [fRev] : Object.keys(revendas)) : [perfil.revenda];
+    const m = metaDe(rids, ivP);
+    // Período com meta só em alguns meses: o realizado e o ritmo contam só esses meses, para comparar o mesmo pedaço
+    const iv = m.meses && m.meses < m.total ? m.lista.map(id => { const a = mesDe(id); return [a, new Date(a.getFullYear(), a.getMonth() + 1, 1)]; }) : ivP;
+    const r = resumo(lista, iv), rt = ritmo(iv, ref), fr = rt[0], vends = porVendedor(lista, iv);
+    const visao = admin && !fRev ? 'todas' : 'revenda';
+    const aviso = m.meses && m.meses < m.total ? `<p class="mtaviso">${ic(IC_SIT.aten)}Só ${num(m.meses)} de ${num(m.total)} meses do período têm meta. Meta e realizado mostrados somam apenas esses meses.</p>` : '';
+    box.innerHTML = `${fr > 0 && fr < 1 ? `<p class="mtritmo">Dia útil ${num(rt[1])} de ${num(rt[2])} · o traço nas barras marca onde a meta deveria estar hoje e a parte listrada é a projeção no ritmo atual.</p>` : ''}${aviso}
+      <div class="finkpis mtkpis">${kpisMeta(r, m, fr)}</div>
+      <div class="fingrid">
+        ${visao === 'todas'
+          ? `<section class="fincard mtlargo"><h3>Revendas: realizado x meta <small>receita recorrente nova · ordenado por % da meta · toque para ver a revenda</small></h3>${rankingMeta(vends, iv, fr)}</section>`
+          : `<section class="fincard"><h3>Vendedores da revenda <small>receita recorrente nova no período</small></h3>${vendedoresMeta(vends, m)}</section>
+             <section class="fincard"><h3>Histórico da meta <small>% da meta de receita atingido por mês</small></h3>${historicoMeta(rids, lista)}</section>`}
+        <section class="fincard mtlargo"><h3>Alertas da meta</h3>${alertasMeta(vends, iv, fr, rt)}</section>
+      </div>`;
+    if (visao === 'revenda') carregarFotos(vends.map(v => v.uid));
+  }
+
+  /* Definir metas (só ADM): tabela de revendas x indicadores do mês escolhido */
+  function sugestao(rid, mes) {
+    const ini = mesDe(mes), lista = props.filter(p => revDe(p.owner) === rid), ms = [];
+    for (let i = 3; i >= 1; i--) { const a = new Date(ini.getFullYear(), ini.getMonth() - i, 1); ms.push(resumo(lista, [a, new Date(a.getFullYear(), a.getMonth() + 1, 1)])); }
+    const med = k => ms.reduce((s, x) => s + x[k], 0) / ms.length;
+    const env = ms.reduce((s, x) => s + x.enviadas, 0), contr = ms.reduce((s, x) => s + x.envContr, 0);
+    return { mrr: Math.ceil(med('mrr') * 1.1 / 10) * 10, aceitas: Math.ceil(med('aceitas') * 1.1), enviadas: Math.ceil(med('enviadas') * 1.1), conv: env ? Math.round(contr / env * 100) : 0 };
+  }
+  const mesesDef = () => { const r = agora(); return [-1, 0, 1, 2].map(i => mesId(new Date(r.getFullYear(), r.getMonth() + i, 1))); };
+  function carregarRascunho() {
+    rascunho = {};
+    Object.keys(revendas).forEach(rid => { const x = metas[`${mesDef}_${rid}`] || {}; rascunho[rid] = {}; CAMPOS_META.forEach(c => { const v = numMeta(x[c.id]); rascunho[rid][c.id] = v === null ? '' : String(v); }); });
+  }
+  const valCampo = v => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return String(v).trim() === '' || !isFinite(n) || n < 0 ? null : n; };
+  function telaDefinir() {
+    const rids = Object.keys(revendas).sort((a, b) => nomeRev(a).localeCompare(nomeRev(b), 'pt-BR'));
+    const nVend = rid => Object.values(usuarios).filter(u => u.revenda === rid).length;
+    const tot = k => rids.reduce((s, rid) => s + (valCampo(rascunho[rid]?.[k]) || 0), 0);
+    const convs = rids.map(rid => valCampo(rascunho[rid]?.conv)).filter(v => v !== null);
+    const ant = mesId(new Date(mesDe(mesDef).getFullYear(), mesDe(mesDef).getMonth() - 1, 1));
+    const temAnt = rids.some(rid => metas[`${ant}_${rid}`]);
+    return `<section class="fincard mtdef">
+      <div class="mtdefhead"><div><h3>Definir metas <small>valores do mês, por revenda</small></h3><p class="finnota">Sugestão: média dos 3 meses anteriores + 10%. Campo vazio fica sem meta.</p></div>
+        <span class="finseg" id="mtMeses" role="group" aria-label="Mês das metas">${mesesDef().map(m => `<button type="button" data-mes="${m}" aria-pressed="${m === mesDef}">${mesNome(m)}</button>`).join('')}</span></div>
+      ${rids.length ? `<div class="mttabwrap"><table class="mttab">
+        <thead><tr><th>Revenda</th>${CAMPOS_META.map(c => `<th class="r">${c.id === 'conv' ? 'Conversão mínima' : c.nome}</th>`).join('')}</tr></thead>
+        <tbody>${rids.map(rid => { const s = sugestao(rid, mesDef); return `<tr><td><span class="mtdefrev">${avatarRev(rid, nomeRev(rid))}<span><b>${esc(nomeRev(rid))}</b><small>${num(nVend(rid))} pessoa${nVend(rid) === 1 ? '' : 's'}</small></span></span></td>
+          ${CAMPOS_META.map(c => `<td class="r" data-rot="${esc(c.id === 'conv' ? 'Conversão mínima' : c.nome)}"><label class="mtcampo"><span>${c.id === 'mrr' ? 'R$' : ''}</span><input type="text" inputmode="numeric" data-rid="${esc(rid)}" data-k="${c.id}" value="${esc(rascunho[rid]?.[c.id] ?? '')}" aria-label="${esc(c.nome)} de ${esc(nomeRev(rid))}" placeholder="—"><span>${c.id === 'conv' ? '%' : ''}</span></label><small class="mtsug">${s[c.id] ? `sugestão ${c.id === 'mrr' ? brl(s[c.id]) : c.id === 'conv' ? s[c.id] + '%' : num(s[c.id])}` : 'sem histórico'}</small></td>`).join('')}</tr>`; }).join('')}</tbody>
+        <tfoot><tr><td>Total</td><td class="r" data-rot="Receita">${brl(tot('mrr'))}</td><td class="r" data-rot="Contratos">${num(tot('aceitas'))}</td><td class="r" data-rot="Propostas">${num(tot('enviadas'))}</td><td class="r" data-rot="Conversão">${convs.length ? Math.round(convs.reduce((s, v) => s + v, 0) / convs.length) + '%' : '—'}</td></tr></tfoot>
+      </table></div>` : '<p class="finvazio">Cadastre as revendas em Administração > Revendas.</p>'}
+      ${msgMetas ? `<p class="mtmsg" role="status">${esc(msgMetas)}</p>` : ''}
+      <div class="mtdefbot">
+        <button type="button" id="mtVoltar">Voltar</button>
+        <span class="mtdefacoes"><button type="button" id="mtCopiar"${temAnt ? '' : ' disabled title="O mês anterior não tem metas"'}>Copiar ${mesNome(ant)}</button><button type="button" id="mtSugerir">Aplicar sugestões</button><button type="button" class="primary" id="mtSalvar"${salvandoMetas ? ' disabled' : ''}>${salvandoMetas ? 'Salvando…' : 'Salvar metas'}</button></span>
+      </div></section>`;
+  }
+  async function salvarMetas() {
+    if (salvandoMetas) return;
+    if (!F) { msgMetas = 'Prévia: as metas não são gravadas.'; desenharMetas(); return; }
+    salvandoMetas = true; msgMetas = ''; desenharMetas();
+    try {
+      const b = F.writeBatch(db);
+      Object.keys(revendas).forEach(rid => {
+        const ref = F.doc(db, 'metas', `${mesDef}_${rid}`), vals = {};
+        CAMPOS_META.forEach(c => { vals[c.id] = valCampo(rascunho[rid]?.[c.id]); });
+        if (Object.values(vals).every(v => v === null)) { if (metas[`${mesDef}_${rid}`]) b.delete(ref); return; }
+        const d = { mes: mesDef, revenda: rid, atualizado: F.serverTimestamp(), por: perfil.uid };
+        CAMPOS_META.forEach(c => { d[c.id] = vals[c.id] === null ? F.deleteField() : vals[c.id]; });
+        b.set(ref, d, { merge: true });
+      });
+      await b.commit();
+      msgMetas = `Metas de ${mesNome(mesDef)} salvas.`;
+    } catch (e) { msgMetas = `Não foi possível salvar (${e && e.code || 'erro'}). Confira se as regras de docs/metas-firestore.rules estão publicadas.`; }
+    salvandoMetas = false; desenharMetas();
+  }
+  function ligarMetas() {
+    const box = $('finMetas'); if (!box || box.dataset.ok) return; box.dataset.ok = '1';
+    box.addEventListener('click', e => {
+      const rv = e.target.closest('button[data-rev]'); if (rv) { fRev = rv.dataset.rev; montarRevendas(); desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      const ms = e.target.closest('#mtMeses button[data-mes]'); if (ms) { mesDef = ms.dataset.mes; msgMetas = ''; carregarRascunho(); desenharMetas(); return; }
+      if (e.target.closest('#mtVoltar')) { definindo = false; msgMetas = ''; desenhar(); return; }
+      if (e.target.closest('#mtSalvar')) { salvarMetas(); return; }
+      if (e.target.closest('#mtSugerir')) { Object.keys(revendas).forEach(rid => { const s = sugestao(rid, mesDef); CAMPOS_META.forEach(c => { if (s[c.id]) rascunho[rid][c.id] = String(s[c.id]); }); }); msgMetas = 'Sugestões aplicadas. Ajuste o que quiser e toque em Salvar metas.'; desenharMetas(); return; }
+      if (e.target.closest('#mtCopiar')) {
+        const a = mesDe(mesDef), ant = mesId(new Date(a.getFullYear(), a.getMonth() - 1, 1));
+        Object.keys(revendas).forEach(rid => { const x = metas[`${ant}_${rid}`] || {}; CAMPOS_META.forEach(c => { const v = numMeta(x[c.id]); rascunho[rid][c.id] = v === null ? '' : String(v); }); });
+        msgMetas = `Metas de ${mesNome(ant)} copiadas. Toque em Salvar metas para gravar.`; desenharMetas();
+      }
+    });
+    box.addEventListener('input', e => { const i = e.target.closest('input[data-rid]'); if (!i) return; (rascunho[i.dataset.rid] ||= {})[i.dataset.k] = i.value; totaisDefinir(); });
+  }
+  // Atualiza só a linha de total (sem redesenhar a tabela, para não perder o foco do campo)
+  function totaisDefinir() {
+    const tf = document.querySelector('#finMetas .mttab tfoot'); if (!tf) return;
+    const rids = Object.keys(revendas), tot = k => rids.reduce((s, rid) => s + (valCampo(rascunho[rid]?.[k]) || 0), 0);
+    const convs = rids.map(rid => valCampo(rascunho[rid]?.conv)).filter(v => v !== null), td = tf.querySelectorAll('td');
+    td[1].textContent = brl(tot('mrr')); td[2].textContent = num(tot('aceitas')); td[3].textContent = num(tot('enviadas'));
+    td[4].textContent = convs.length ? Math.round(convs.reduce((s, v) => s + v, 0) / convs.length) + '%' : '—';
+  }
+  function abrirDefinir() { definindo = true; msgMetas = ''; if (!mesDef) mesDef = mesId(agora()); carregarRascunho(); aba = 'metas'; desenhar(); }
+
   /* ---------- Dados ---------- */
   const parar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
   function aplicar(lista) {
@@ -235,9 +490,18 @@
     if (window.sgViaUnica) props = window.sgViaUnica(props);
     carregado = true; desenhar();
   }
+  // Metas: o ADM lê as dos últimos 14 meses (e as futuras); o gerente, as da própria revenda
+  let metasErro = '';
+  function carregarMetas() {
+    if (!F || !(admin || gerente)) return;
+    const col = F.collection(db, 'metas'), r = agora();
+    const q = admin ? F.query(col, F.where('mes', '>=', mesId(new Date(r.getFullYear(), r.getMonth() - 14, 1)))) : F.query(col, F.where('revenda', '==', perfil.revenda));
+    unsubs.push(F.onSnapshot(q, qs => { metas = {}; qs.forEach(d => { metas[d.id] = d.data(); }); metasOk = true; metasErro = ''; if (aba === 'metas' && !definindo) desenhar(); },
+      e => { metasOk = true; metasErro = e && e.code || 'erro'; if (aba === 'metas') desenhar(); }));
+  }
   async function carregar() {
     if (carregado || carregando || !F || !perfil) return;
-    carregando = true; parar();
+    carregando = true; parar(); carregarMetas();
     const col = F.collection(db, 'propostas');
     try {
       if (admin) {
@@ -289,6 +553,10 @@
     per.addEventListener('click', e => { const b = e.target.closest('button[data-per]'); if (b) { periodo = b.dataset.per; desenhar(); } });
     $('finMet').addEventListener('click', e => { const b = e.target.closest('button[data-met]'); if (b) { metrica = b.dataset.met; desenhar(); } });
     $('finRevSel').addEventListener('change', e => { fRev = e.target.value; desenhar(); });
+    $('finAbas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b) { aba = b.dataset.aba; if (aba === 'res') definindo = false; desenhar(); } });
+    $('finAbas').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { aba = aba === 'res' ? 'metas' : 'res'; desenhar(); $('finAbas').querySelector(`[data-aba="${aba}"]`).focus(); } });
+    $('finDefMetas').addEventListener('click', abrirDefinir);
+    ligarMetas();
     // Dica do gráfico de tendência
     const tip = $('finTip'), mostra = el => {
       const [t, v, s] = el.dataset.tip.split('|'); tip.innerHTML = `<small>${esc(t)}</small><b>${esc(v)}</b><small>${esc(s)}</small>`; tip.hidden = false;
@@ -311,19 +579,22 @@
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    carregado = carregando = false; props = []; usuarios = {}; revendas = {}; fRev = ''; parar(); ligar();
+    carregado = carregando = false; props = []; usuarios = {}; revendas = {}; fRev = ''; metas = {}; metasOk = false; aba = 'res'; definindo = false; parar(); ligar();
     if ($('viewFin') && !$('viewFin').hidden) carregar();
   });
-  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; fotos = {}; pedidas.clear(); carregado = false; });
+  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; fotos = {}; metas = {}; metasOk = false; aba = 'res'; definindo = false; pedidas.clear(); carregado = false; });
   document.addEventListener('DOMContentLoaded', ligar);
   new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   document.addEventListener('click', e => { if (e.target.closest('#tabFin')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
 
-  // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgFinanceiroDemo({ props, usuarios, revendas, admin, hoje })
+  // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgFinanceiroDemo({ props, usuarios, revendas, admin, hoje, metas, aba, rev, definir })
   window.sgFinanceiroDemo = o => {
     ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo' }; admin = o.admin !== false; gerente = !!o.gerente;
     usuarios = o.usuarios || {}; revendas = o.revendas || {}; fotos = o.fotos || {}; F = null;
     if (o.hoje) agora = () => new Date(o.hoje);
+    metas = {}; (o.metas || []).forEach(m => { metas[`${m.mes}_${m.revenda}`] = m; }); metasOk = true; metasErro = '';
+    aba = o.aba || 'res'; fRev = o.rev || ''; definindo = false;
     montarRevendas(); aplicar(o.props || []);
+    if (o.definir) { if (o.mesDef) mesDef = o.mesDef; abrirDefinir(); }
   };
 })();
