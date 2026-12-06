@@ -1360,6 +1360,12 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .ufband .uuf img{height:16px;width:auto;max-width:28px;object-fit:contain;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
 .ufband .uuf input:not(:checked)+span img{opacity:.75}
 .rvaviso{margin:0;font-size:12.5px;color:var(--muted)}
+.rvsalvar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px;margin-top:2px;position:sticky;bottom:0;background:var(--surface);padding-bottom:4px;z-index:2}
+.rvsinfo{display:flex;flex-direction:column;gap:2px;min-width:0}.rvsinfo small{color:var(--muted);font-size:12.5px}
+.rvsst{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13.5px;color:var(--muted)}.rvsst.ok{color:var(--ok-text,var(--ok))}.rvsst.pend{color:var(--warn-text,var(--warn))}.rvsst.err{color:var(--danger)}
+.rvsic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.rvsalvar .primary{min-width:180px}
+@media (max-width:600px){.rvsalvar .primary{width:100%}}
 .rvaviso b{color:var(--accent-text);font-weight:600}
 .urev select{width:100%;max-width:280px}
 @media (max-width:760px){.rvcard{grid-template-columns:minmax(0,1fr);padding:14px}.rvtopo .danger{margin-left:0}}

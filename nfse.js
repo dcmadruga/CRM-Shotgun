@@ -403,13 +403,17 @@
     const k = inp.dataset.nf; let val = String(inp.value || '').trim();
     if (LIMPA[k]) val = LIMPA[k](val);
     if (['valor', 'aliquota', 'pTotTribSN'].includes(k)) val = val === '' ? '' : Number(String(val).replace(',', '.'));
-    if (k === 'cnpj' && val && val.length !== 14) { msgRev('O CNPJ precisa ter 14 dígitos.'); return; }
-    if (k === 'cMun' && val && val.length !== 7) { msgRev('O código IBGE do município tem 7 dígitos (ex.: 5106224).'); return; }
-    if (k === 'cTribNac' && val && val.length !== 6) { msgRev('O código de tributação nacional tem 6 dígitos (ex.: 01.07.01).'); return; }
+    const marca = (f, t) => { if (window.sgRevMarca) window.sgRevMarca(card.dataset.rid, f, t); };
+    const recusa = t => { msgRev(t); marca('erro', t); };
+    if (k === 'cnpj' && val && val.length !== 14) { recusa('O CNPJ precisa ter 14 dígitos.'); return; }
+    if (k === 'cMun' && val && val.length !== 7) { recusa('O código IBGE do município tem 7 dígitos (ex.: 5106224).'); return; }
+    if (k === 'cTribNac' && val && val.length !== 6) { recusa('O código de tributação nacional tem 6 dígitos (ex.: 01.07.01).'); return; }
+    marca('salvando');
     try {
       await F.updateDoc(F.doc(db, 'revendas', card.dataset.rid), { ['nfse.' + k]: val === '' ? F.deleteField() : val, atualizado: F.serverTimestamp() });
-      msgRev(k === 'ambiente' ? (val === 'producao' ? `${r.nome || 'A revenda'} agora emite notas reais (Produção).` : `${r.nome || 'A revenda'} voltou para o ambiente de Teste.`) : 'Dado da nota fiscal salvo.');
-    } catch (err) { msgRev('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
+      const t = k === 'ambiente' ? (val === 'producao' ? `${r.nome || 'A revenda'} agora emite notas reais (Produção).` : `${r.nome || 'A revenda'} voltou para o ambiente de Teste.`) : 'Dado da nota fiscal salvo.';
+      msgRev(t); marca('ok', t);
+    } catch (err) { recusa('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
   }
   const msgRev = t => { const s = $('rStatus'); if (s) s.textContent = t; };
 

@@ -2735,7 +2735,31 @@ async function iniciar() {
      então cada usuário pertence a uma revenda só. O gerente tem acesso aos Parâmetros Proposta. */
   let unsubR = null, revendas = [], excluirRevArm = {}, geraisArm = {};
   const revPar = {}; // parâmetros próprios publicados por revenda (null = usa os gerais)
-  const rStatus = t => { $('rStatus').textContent = t };
+  const rStatus = t => { $('rStatus').textContent = t; if (rvAtual && rvEstado[rvAtual]) { rvEstado[rvAtual].msg = t; pintarRodapeRev(rvAtual); } };
+  // Rodapé "Salvar revenda" de cada cartão: os campos continuam salvando ao sair deles; o botão confirma o que ainda está sendo digitado
+  // e o rodapé mostra se há alteração não salva e quando foi o último salvamento.
+  const rvEstado = {}; let rvAtual = '';
+  const horaCurta = d => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const CAMPO_REV = '[data-rf],[data-rb],[data-nf]';
+  function rodapeRev(rid) {
+    const st = rvEstado[rid] || {}, ok = '<svg class="rvsic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>', pend = '<svg class="rvsic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
+    const txt = st.salvando ? '<span class="rvsst">Salvando…</span>'
+      : st.erro ? `<span class="rvsst err">${pend} ${esc(st.msg || 'Não foi possível salvar.')}</span>`
+        : st.sujo ? `<span class="rvsst pend">${pend} Alterações não salvas</span>`
+          : st.quando ? `<span class="rvsst ok">${ok} Tudo salvo às ${horaCurta(st.quando)}</span>${st.msg ? `<small>${esc(st.msg)}</small>` : ''}`
+            : `<span class="rvsst">${ok} Tudo salvo</span>`;
+    return `<div class="rvsalvar" data-rvrodape><div class="rvsinfo" role="status">${txt}</div><button type="button" class="primary" data-ra="salvar">Salvar revenda</button></div>`;
+  }
+  // Troca só o texto (o botão fica no lugar: o clique que tirou o foco do campo ainda precisa chegar nele)
+  function pintarRodapeRev(rid) { const c = document.querySelector(`#revBody .rvcard[data-rid="${CSS.escape(rid)}"] [data-rvrodape] .rvsinfo`); if (c) c.innerHTML = rodapeRev(rid).match(/<div class="rvsinfo" role="status">([\s\S]*)<\/div><button/)[1]; }
+  window.sgRevMarca = (rid, fase, msg) => { // fase: 'salvando' | 'ok' | 'erro'
+    const st = rvEstado[rid] = rvEstado[rid] || {};
+    st.salvando = fase === 'salvando'; st.erro = fase === 'erro';
+    if (fase === 'ok') { st.sujo = false; st.quando = new Date(); }
+    if (msg !== undefined) st.msg = msg;
+    if (fase !== 'salvando' && st.pedido) { st.pedido = false; if (fase === 'ok') st.msg = 'Revenda salva.'; }
+    pintarRodapeRev(rid);
+  };
   const ativos = () => lista.filter(u => u.ativo === true);
   const nomeU = uid => (lista.find(u => u.uid === uid) || {}).nome || 'Usuário';
   function ouvirRevendas() {
@@ -2820,6 +2844,7 @@ async function iniciar() {
           <label class="ulab">Bases de deslocamento (uma por linha)<textarea data-rb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
           <p class="rvaviso">Campo vazio usa o valor geral (o cinza dentro do campo). O porte do posto vem da tancagem total registrada na ANP; acima do limite do Médio, o posto é Grande.</p></div>`; })()}
         ${window.sgNfseBlocoRev ? window.sgNfseBlocoRev(r) : ''}
+        ${rodapeRev(r.id)}
       </div>`;
     }).join('');
   }
@@ -2833,8 +2858,19 @@ async function iniciar() {
     finally { btn.disabled = false; }
   });
   $('r-nome').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAddRev').click(); });
+  $('revBody').addEventListener('input', e => {
+    const f = e.target.closest(CAMPO_REV), card = e.target.closest('[data-rid]'); if (!f || !card || f.tagName === 'SELECT') return;
+    const st = rvEstado[card.dataset.rid] = rvEstado[card.dataset.rid] || {}; if (!st.sujo) { st.sujo = true; st.erro = false; pintarRodapeRev(card.dataset.rid); }
+  });
   $('revBody').addEventListener('change', async e => {
-    const card = e.target.closest('[data-rid]'); if (!card) return;
+    const card = e.target.closest('[data-rid]'); if (!card || e.target.closest('[data-nf]')) return; // os campos da nota fiscal salvam pelo nfse.js
+    if (!(e.target.dataset.ruf || e.target.dataset.rlogo || e.target.dataset.rb || e.target.dataset.rf || (e.target.dataset.ra === 'add' && e.target.value))) return;
+    rvAtual = card.dataset.rid; window.sgRevMarca(rvAtual, 'salvando');
+    rvErroSalvar = false; await trocaRev(e, card);
+    window.sgRevMarca(card.dataset.rid, rvErroSalvar ? 'erro' : 'ok');
+  });
+  let rvErroSalvar = false;
+  async function trocaRev(e, card) {
     const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
     const ref = F.doc(db, 'revendas', r.id);
     try {
@@ -2880,10 +2916,19 @@ async function iniciar() {
         const uid = e.target.value; await vincularRevenda(uid, r.id); desenharRevendas();
         rStatus(`${nomeU(uid)} agora faz parte de ${r.nome}.`); return;
       }
-    } catch (err) { rStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); desenharRevendas(); }
-  });
+    } catch (err) { rvErroSalvar = true; rStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); desenharRevendas(); }
+  }
   $('revBody').addEventListener('click', async e => {
     const b = e.target.closest('button[data-ra],button[data-rlogo],button[data-rtpl]'), card = e.target.closest('[data-rid]'); if (!b || !card) return;
+    if (b.dataset.ra === 'salvar') {
+      // Confirma o campo que ainda está sendo digitado (o "change" dele grava) e mostra o resultado no rodapé
+      const rid = card.dataset.rid, st = rvEstado[rid] = rvEstado[rid] || {}, foco = document.activeElement;
+      st.pedido = true;
+      if (foco && card.contains(foco) && foco.matches(CAMPO_REV)) { foco.dispatchEvent(new Event('change', { bubbles: true })); return; }
+      if (st.salvando) return; // o campo que perdeu o foco com este clique já está gravando; o rodapé avisa quando terminar
+      { st.pedido = false; st.sujo = false; st.quando = st.quando || new Date(); st.msg = 'Revenda salva. Nada ficou pendente.'; pintarRodapeRev(rid); }
+      return;
+    }
     const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
     try {
       if (b.dataset.ra === 'tirar') { const uid = b.dataset.uid; await vincularRevenda(uid, ''); desenharRevendas(); rStatus(`${nomeU(uid)} saiu de ${r.nome}.`); return; }
