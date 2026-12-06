@@ -29,6 +29,7 @@
     ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
     busca: '<path d="M21 12a9 9 0 1 1-6.2-8.6"/><path d="M21 3v6h-6"/>',
     link: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    varinha: '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
     alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
   };
   const ic = k => `<svg class="nfic" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
@@ -127,7 +128,7 @@
       <div class="nfgrid">
         <div class="nfbloco"><span class="nfrot">Valor mensal da nota</span><b class="nfvalor">${n.valor ? brl(n.valor) : '—'}</b><small>Definido no cadastro da revenda${admin ? '' : ' pelo administrador'}.</small></div>
         <div class="nfbloco"><span class="nfrot">${ic('chave')} Certificado A1</span><span class="nfpill ${c.cls}">${esc(c.txt)}</span>
-          ${cert.titular ? `<small>${esc(cert.titular)}${cert.cnpj ? ' · ' + esc(fmtCnpj(cert.cnpj)) : ''}</small>` : '<small>O arquivo .pfx ou .p12 do e-CNPJ da revenda.</small>'}
+          ${cert.titular ? `<small>${esc(titularLimpo(cert.titular))}${cert.cnpj ? ' · ' + esc(fmtCnpj(cert.cnpj)) : ''}</small>` : '<small>O arquivo .pfx ou .p12 do e-CNPJ da revenda.</small>'}
           <button type="button" data-nf-acao="cert">${cert.titular ? 'Trocar certificado' : 'Enviar certificado'}</button></div>
         <div class="nfbloco"><span class="nfrot">Cadastro fiscal</span>${f.length ? `<span class="nfpill err">Falta: ${esc(f.join(', '))}</span><small>${admin ? 'Complete em Administração > Revendas.' : 'O administrador completa em Administração > Revendas.'}</small>`
           : `<small>CNPJ ${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}</small><small>Serviço ${esc(fmtTrib(n.cTribNac))}${n.aliquota ? ' · ISS ' + esc(String(n.aliquota).replace('.', ',')) + '%' : ''}</small>`}</div>
@@ -180,7 +181,7 @@
     const sn = { 1: 'Não optante do Simples Nacional', 2: 'MEI', 3: 'Simples Nacional (ME/EPP)' }[String(n.opSimpNac)] || '';
     dlg('Conferir e emitir NFS-e', `
       <div class="nfconf">
-        <div><span class="nfrot">Prestador (revenda)</span><b>${esc(cert.titular || r.nome)}</b><small>${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}${sn ? ' · ' + esc(sn) : ''}</small></div>
+        <div><span class="nfrot">Prestador (revenda)</span><b>${esc(n.razao || titularLimpo(cert.titular) || r.nome)}</b><small>${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}${sn ? ' · ' + esc(sn) : ''}</small></div>
         <div><span class="nfrot">Tomador</span><b>${esc(TOMADOR.nome)}</b><small>${esc(fmtCnpj(TOMADOR.cnpj))} · ${esc(TOMADOR.cidade)}</small></div>
         <div><span class="nfrot">Competência</span><b>${esc(compLongo(comp))}</b></div>
         <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(n.cTribNac))}</b><small>${n.cNBS ? 'NBS ' + esc(fmtNbs(n.cNBS)) : ''}</small></div>
@@ -218,7 +219,26 @@
         if (f.size > 100000) { dlgMsg('Esse arquivo é grande demais para um certificado A1.', 'erro'); return; }
         dlgMsg('Conferindo o certificado…');
         const r = await chamar('nfseCertificado', { rid: b.dataset.rid, pfxB64: await lerArquivoB64(f), senha: $('nfSenha').value });
-        $('nfDlgBody').innerHTML = `<div class="nfres ok">${ic('chave')}<div><b>Certificado guardado.</b><p>${esc(r.titular)}${r.cnpj ? ' · ' + esc(fmtCnpj(r.cnpj)) : ''}<br>Válido até ${esc(dataBr(new Date(r.validoAte)))}.</p></div></div><div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" class="primary" data-nf-dlg="fechar">Fechar</button></div>`;
+        const ok = `<div class="nfres ok">${ic('chave')}<div><b>Certificado guardado.</b><p>${esc(titularLimpo(r.titular))}${r.cnpj ? ' · ' + esc(fmtCnpj(r.cnpj)) : ''}<br>Válido até ${esc(dataBr(new Date(r.validoAte)))}.</p></div></div>`;
+        if (admin && r.cnpj) { await mostrarSugestoes(b.dataset.rid, r, ok); return; }
+        $('nfDlgBody').innerHTML = ok + `<div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" class="primary" data-nf-dlg="fechar">Fechar</button></div>`;
+        return;
+      }
+      if (k === 'aplicarSug') {
+        const rid = b.dataset.rid, upd = {}; let msg = '';
+        $('nfDlgBody').querySelectorAll('tr[data-sug]').forEach(tr => {
+          if (!tr.querySelector('input[type=checkbox]').checked) return;
+          const kk = tr.dataset.sug, el = tr.querySelector('[data-sugval]'); let v = String(el.value || '').trim();
+          if (LIMPA[kk]) v = LIMPA[kk](v);
+          if (kk === 'cnpj' && v.length !== 14) msg = 'O CNPJ precisa ter 14 dígitos.';
+          if (kk === 'cMun' && v && v.length !== 7) msg = 'O código IBGE do município tem 7 dígitos.';
+          if (v !== '') upd['nfse.' + kk] = v;
+        });
+        if (msg) { dlgMsg(msg, 'erro'); return; }
+        if (!Object.keys(upd).length) { fechar(); return; }
+        upd.atualizado = F.serverTimestamp();
+        await F.updateDoc(F.doc(db, 'revendas', rid), upd);
+        $('nfDlgBody').innerHTML = `<div class="nfres ok">${ic('varinha')}<div><b>Cadastro atualizado.</b><p>${Object.keys(upd).length - 1} ${Object.keys(upd).length === 2 ? 'campo preenchido' : 'campos preenchidos'} com os dados do certificado. Falta conferir o valor mensal e o código do serviço, que não vêm do certificado.</p></div></div><div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" class="primary" data-nf-dlg="fechar">Fechar</button></div>`;
         return;
       }
       if (k === 'emitir') {
@@ -300,25 +320,82 @@
   /* ---------- Administração > Revendas: bloco da nota fiscal (só ADM) ---------- */
   window.sgNfseBlocoRev = function (r) {
     const n = r.nfse || {}, v = k => n[k] === undefined || n[k] === null ? '' : esc(n[k]), c = certInfo(r.nfseCert), f = faltas(n), op = String(n.opSimpNac || '');
+    const ce = r.nfseCert || {}, tem = !!ce.titular, difere = tem && ce.cnpj && dig(n.cnpj) && ce.cnpj.slice(0, 8) !== dig(n.cnpj).slice(0, 8);
     return `<div class="rvbase nfrvbloco"><span class="ulabt">Nota fiscal mensal para a Argo <small class="uufn">${f.length ? 'falta: ' + esc(f.join(', ')) : 'cadastro completo'}</small></span>
+      <div class="nfcertrev">
+        <span class="nfcertic">${ic('chave')}</span>
+        <div class="nfcertinfo"><span class="nfrot">Certificado digital A1 da revenda <span class="nfpill ${c.cls}">${esc(c.txt)}</span></span>
+          ${tem ? `<b>${esc(titularLimpo(ce.titular))}</b><small>${ce.cnpj ? 'CNPJ ' + esc(fmtCnpj(ce.cnpj)) + ' · ' : ''}${ce.emissor ? esc(ce.emissor) + ' · ' : ''}enviado por ${esc(ce.enviadoPor || '—')}</small>`
+            : '<b>Nenhum certificado enviado</b><small>Envie o e-CNPJ A1 (.pfx ou .p12). O CNPJ, a razão social, o município e o Simples são sugeridos a partir dele.</small>'}
+          ${difere ? `<small class="nferrtxt">${ic('alerta')} O certificado é de outro CNPJ. A nota não sai assim.</small>` : ''}</div>
+        <div class="nfcertacts">${tem && ce.cnpj ? `<button type="button" data-nf-sug="${esc(r.id)}">${ic('varinha')} Preencher pelo certificado</button>` : ''}<button type="button" class="${tem ? '' : 'primary'}" data-nf-cert="${esc(r.id)}">${ic('chave')} ${tem ? 'Trocar certificado' : 'Enviar certificado'}</button></div>
+      </div>
       <div class="rvbasegrid">
-        <label class="ulab">Valor mensal da nota (R$)<input data-nf="valor" type="number" step="0.01" min="0" value="${v('valor')}" placeholder="20000,00"></label>
         <label class="ulab">CNPJ da revenda<input data-nf="cnpj" inputmode="numeric" maxlength="18" value="${esc(fmtCnpj(n.cnpj) || '')}" placeholder="00.000.000/0000-00"></label>
-        <label class="ulab">Município<input data-nf="municipio" maxlength="60" value="${v('municipio')}" placeholder="Nova Mutum/MT"></label>
-        <label class="ulab">Código IBGE do município<input data-nf="cMun" inputmode="numeric" maxlength="7" value="${v('cMun')}" placeholder="5106224"></label>
-        <label class="ulab">Inscrição municipal <small>(se tiver)</small><input data-nf="im" maxlength="15" value="${v('im')}"></label>
+        <label class="ulab">Razão social<input data-nf="razao" maxlength="150" value="${v('razao')}" placeholder="${esc(tem ? titularLimpo(ce.titular) : 'Vem do certificado')}"></label>
+        <label class="ulab">Município<input data-nf="municipio" maxlength="60" value="${v('municipio')}" placeholder="Cidade/UF"></label>
+        <label class="ulab">Código IBGE do município<input data-nf="cMun" inputmode="numeric" maxlength="7" value="${v('cMun')}" placeholder="7 dígitos"></label>
         <label class="ulab">Simples Nacional<select data-nf="opSimpNac"><option value="">Escolha…</option><option value="1"${op === '1' ? ' selected' : ''}>Não optante</option><option value="2"${op === '2' ? ' selected' : ''}>MEI</option><option value="3"${op === '3' ? ' selected' : ''}>ME/EPP optante</option></select></label>
         ${op === '3' ? `<label class="ulab">Alíquota do Simples (%)<input data-nf="pTotTribSN" type="number" step="0.01" min="0" value="${v('pTotTribSN')}" placeholder="6,00"></label>` : ''}
+        <label class="ulab">Inscrição municipal <small>(se tiver)</small><input data-nf="im" maxlength="15" value="${v('im')}"></label>
+        <label class="ulab">Valor mensal da nota (R$)<input data-nf="valor" type="number" step="0.01" min="0" value="${v('valor')}" placeholder="20000,00"></label>
         <label class="ulab">Código de tributação nacional<input data-nf="cTribNac" inputmode="numeric" maxlength="8" value="${esc(fmtTrib(n.cTribNac) || '')}" placeholder="01.07.01"></label>
         <label class="ulab">Código NBS<input data-nf="cNBS" inputmode="numeric" maxlength="12" value="${esc(fmtNbs(n.cNBS) || '')}" placeholder="1.1501.10.00"></label>
         <label class="ulab">Alíquota do ISS (%) <small>(só para conferência)</small><input data-nf="aliquota" type="number" step="0.01" min="0" value="${v('aliquota')}" placeholder="2,00"></label>
         <label class="ulab">Ambiente<select data-nf="ambiente"><option value="restrita"${amb(n) === 'restrita' ? ' selected' : ''}>Teste (Produção Restrita)</option><option value="producao"${amb(n) === 'producao' ? ' selected' : ''}>Produção (nota com valor fiscal)</option></select></label>
       </div>
       <label class="ulab">Descrição na nota <small>({mes}, {mesNome} e {ano} viram o mês e o ano da competência)</small><textarea data-nf="descricao" rows="2" maxlength="2000" placeholder="${esc(DESCRICAO_PADRAO)}">${v('descricao')}</textarea></label>
-      <p class="rvaviso">Certificado A1: <span class="nfpill ${c.cls}">${esc(c.txt)}</span>${r.nfseCert && r.nfseCert.titular ? ' ' + esc(r.nfseCert.titular) : ''} <button type="button" class="lnk" data-nf-cert="${esc(r.id)}">${r.nfseCert && r.nfseCert.titular ? 'Trocar certificado' : 'Enviar certificado'}</button></p>
       <p class="rvaviso">O gerente da revenda emite a nota na aba Notas fiscais. Use o ambiente de Teste até a primeira nota de teste sair autorizada; depois mude para Produção.</p></div>`;
   };
   const LIMPA = { cnpj: dig, cMun: dig, cTribNac: dig, cNBS: dig, im: v => String(v).trim() };
+
+  /* ---------- Sugestões a partir do certificado (CNPJ do e-CNPJ + consulta pública do CNPJ) ---------- */
+  // O titular do e-CNPJ vem como "RAZAO SOCIAL LTDA:12345678000199"
+  function titularLimpo(t) { return String(t || '').replace(/:\d{11,14}\s*$/, '').trim(); }
+  const MINUSC = ['de', 'da', 'do', 'das', 'dos', 'e', "d'"];
+  const cidadeBonita = c => String(c || '').toLowerCase().split(/\s+/).filter(Boolean).map((w, i) => i && MINUSC.includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  async function ibgeDe(cidade, uf) {
+    try {
+      const r = await fetch('https://servicodados.ibge.gov.br/api/v1/localidades/estados/' + encodeURIComponent(uf) + '/municipios');
+      if (!r.ok) return ''; const m = (await r.json()).find(x => semAcento(x.nome) === semAcento(cidade)); return m ? String(m.id) : '';
+    } catch (_) { return ''; }
+  }
+  async function sugestoesDe(cert) {
+    const cnpj = dig(cert.cnpj), info = window.cnpjInfo ? await window.cnpjInfo(cnpj).catch(() => null) : null;
+    const s = { cnpj, razao: titularLimpo(cert.titular), fonte: info ? 'certificado e Receita' : 'certificado' };
+    if (info) {
+      if (info.razao) s.razao = info.razao;
+      if (info.municipio && info.uf) s.municipio = cidadeBonita(info.municipio) + '/' + String(info.uf).toUpperCase();
+      s.cMun = dig(info.ibge).length === 7 ? dig(info.ibge) : (info.municipio && info.uf ? await ibgeDe(info.municipio, info.uf) : '');
+      s.opSimpNac = info.mei ? '2' : info.simples ? '3' : '1';
+      if (info.situacao && !/ativa/i.test(info.situacao)) s.alerta = 'Situação na Receita: ' + info.situacao + '.';
+    }
+    return s;
+  }
+  const SUG_CAMPOS = [['cnpj', 'CNPJ', v => fmtCnpj(v)], ['razao', 'Razão social', v => v], ['municipio', 'Município', v => v], ['cMun', 'Código IBGE', v => v], ['opSimpNac', 'Simples Nacional', v => ({ 1: 'Não optante', 2: 'MEI', 3: 'ME/EPP optante' }[v] || '')]];
+  async function mostrarSugestoes(rid, cert, topo) {
+    const r = revendas.find(x => x.id === rid) || { nfse: {} }, n = r.nfse || {};
+    $('nfDlgBody').innerHTML = (topo || '') + `<p class="hint">${ic('varinha')} Buscando os dados do CNPJ ${esc(fmtCnpj(cert.cnpj))}…</p>`;
+    const s = await sugestoesDe(cert);
+    const linhas = SUG_CAMPOS.filter(([k]) => s[k]).map(([k, rot, fmt]) => {
+      const atual = n[k] === undefined || n[k] === null ? '' : String(n[k]), norm = v => k === 'cnpj' || k === 'cMun' ? dig(v) : semAcento(v), igual = !!atual && norm(atual) === norm(s[k]);
+      const campo = k === 'opSimpNac'
+        ? `<select data-sugval>${[['1', 'Não optante'], ['2', 'MEI'], ['3', 'ME/EPP optante']].map(([v, t]) => `<option value="${v}"${v === s[k] ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+        : `<input data-sugval value="${esc(fmt(s[k]))}"${k === 'cnpj' ? ' readonly' : ''}>`;
+      return `<tr data-sug="${k}"><td><input type="checkbox" aria-label="Usar ${esc(rot)}"${igual ? '' : ' checked'}></td><th scope="row">${esc(rot)}</th><td class="nfsugatual">${atual ? esc(fmt(atual)) : '<span class="nfmut">vazio</span>'}</td><td>${campo}${igual ? '<small class="nfmut">igual ao cadastro</small>' : ''}</td></tr>`;
+    }).join('');
+    $('nfDlgBody').innerHTML = (topo || '') + `
+      <div class="nfsug"><span class="nfrot">${ic('varinha')} Dados sugeridos pelo ${esc(s.fonte)}</span>
+      <p class="hint">Marque o que vai para o cadastro da revenda. Dá para ajustar antes de aplicar.</p>
+      <div class="nftabwrap"><table class="nftab nfsugtab"><thead><tr><th></th><th>Campo</th><th>No cadastro</th><th>Sugestão</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      ${s.alerta ? `<div class="nfaviso forte">${ic('alerta')}<span>${esc(s.alerta)}</span></div>` : ''}
+      ${s.fonte === 'certificado' ? `<div class="nfaviso">${ic('alerta')}<span>A consulta do CNPJ não respondeu agora. Município, código IBGE e Simples ficam para preencher à mão.</span></div>` : ''}
+      <p class="hint">Valor mensal, código de tributação, NBS e alíquota do ISS não vêm do certificado.</p></div>
+      <p class="hint" id="nfDlgMsg" role="status"></p>
+      <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="fechar">Agora não</button><button type="button" class="primary" data-nf-dlg="aplicarSug" data-rid="${esc(rid)}">${ic('varinha')} Aplicar no cadastro</button></div>`;
+  }
+  function abrirSugestoes(r) { dlg('Preencher pelo certificado · ' + r.nome, ''); mostrarSugestoes(r.id, r.nfseCert || {}).catch(e => dlgMsg(esc(e.message), 'erro')); }
   async function salvarCampoRev(e) {
     const inp = e.target.closest('[data-nf]'); if (!inp || !admin || !F) return;
     const card = inp.closest('[data-rid]'); if (!card) return;
@@ -365,7 +442,10 @@
     const rb = $('revBody');
     if (rb) {
       rb.addEventListener('change', salvarCampoRev);
-      rb.addEventListener('click', e => { const b = e.target.closest('[data-nf-cert]'); if (!b) return; const r = revendas.find(x => x.id === b.dataset.nfCert); if (r) abrirCert(r); });
+      rb.addEventListener('click', e => {
+        const s = e.target.closest('[data-nf-sug]'); if (s) { const r = revendas.find(x => x.id === s.dataset.nfSug); if (r) abrirSugestoes(r); return; }
+        const b = e.target.closest('[data-nf-cert]'); if (!b) return; const r = revendas.find(x => x.id === b.dataset.nfCert); if (r) abrirCert(r);
+      });
     }
   }
 
@@ -379,5 +459,5 @@
 
   // Prévia com dados de exemplo (capturas, sem Firebase): window.sgNfseDemo({ admin, revendas, notas, sel })
   window.sgNfseDemo = o => { ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: o.sel || '' }; admin = o.admin !== false; gerente = !admin; revendas = o.revendas || []; notas = o.notas || []; sel = o.sel || ''; desenhar(); };
-  window.sgNfseDemoDlg = (tipo, rid, comp) => { const r = revendas.find(x => x.id === rid); if (tipo === 'conferir') abrirConferencia(r, comp); else if (tipo === 'cert') abrirCert(r); };
+  window.sgNfseDemoDlg = (tipo, rid, comp) => { const r = revendas.find(x => x.id === rid); if (tipo === 'conferir') abrirConferencia(r, comp); else if (tipo === 'cert') abrirCert(r); else if (tipo === 'sug') abrirSugestoes(r); else if (tipo === 'certok') { dlg('Certificado A1 · ' + r.nome, ''); mostrarSugestoes(r.id, r.nfseCert, `<div class="nfres ok">${ic('chave')}<div><b>Certificado guardado.</b><p>${esc(titularLimpo(r.nfseCert.titular))} · ${esc(fmtCnpj(r.nfseCert.cnpj))}<br>Válido até ${esc(dataBr(new Date(r.nfseCert.validoAte)))}.</p></div></div>`); } };
 })();
