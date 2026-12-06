@@ -40,10 +40,14 @@ function idDps({ cMun, cnpj, serie, nDPS }) {
  *  prest: { cnpj, im, fone, email, cMun, opSimpNac ('1' não optante, '2' MEI, '3' ME/EPP), regApTribSN, regEspTrib, pTotTribSN }
  *  toma:  { cnpj | cpf, nome, im, cMun, cep, xLgr, nro, xCpl, xBairro, fone, email } (endereço só vai completo: cMun, CEP, logradouro e bairro)
  *  tpRetISSQN: '1' não retido (padrão), '2' retido pelo tomador
+ *  pisCofins: { cst: '00'..'99', tpRet: '0'..'9' } — só vai <tribFed> quando difere do padrão (CST 00 e retenção 0)
  *  serv:  { cTribNac, cTribMun, cNBS, descricao }
  *  valor
  *  versao: versão do leiaute da DPS. Produção: 1.01. Produção Restrita: 1.02 desde 01/12/2026 (NT 009).
  */
+// Códigos de situação tributária do PIS/COFINS aceitos pelo leiaute (TSTipoCST)
+const CST_PISCOFINS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '49', '50', '51', '52', '53', '54', '55', '56',
+  '60', '61', '62', '63', '64', '65', '66', '67', '70', '71', '72', '73', '74', '75', '98', '99'];
 function montarDps(p) {
   const pr = p.prest, to = p.toma, sv = p.serv;
   const id = idDps({ cMun: pr.cMun, cnpj: pr.cnpj, serie: p.serie, nDPS: p.nDPS });
@@ -53,6 +57,9 @@ function montarDps(p) {
   const totTrib = op === '3'
     ? `<pTotTribSN>${dinheiro(pr.pTotTribSN || 0)}</pTotTribSN>`
     : '<indTotTrib>0</indTotTrib>';
+  const cst = CST_PISCOFINS.includes(String((p.pisCofins || {}).cst)) ? String(p.pisCofins.cst) : '00';
+  const tpRetPc = /^[0-9]$/.test(String((p.pisCofins || {}).tpRet)) ? String(p.pisCofins.tpRet) : '0';
+  const tribFed = cst === '00' && tpRetPc === '0' ? '' : `<tribFed><piscofins><CST>${cst}</CST><tpRetPisCofins>${tpRetPc}</tpRetPisCofins></piscofins></tribFed>`;
   const endToma = dig(to.cMun).length === 7 && dig(to.cep).length === 8 && to.xLgr && to.xBairro ? `<end><endNac>${el('cMun', dig(to.cMun))}${el('CEP', dig(to.cep))}</endNac>${el('xLgr', to.xLgr)}${el('nro', to.nro || 'S/N')}${el('xCpl', to.xCpl)}${el('xBairro', to.xBairro)}</end>` : '';
   const xml =
     `<DPS xmlns="${NS}" versao="${p.versao || '1.01'}"><infDPS Id="${id}">` +
@@ -71,7 +78,7 @@ function montarDps(p) {
     `<serv><locPrest><cLocPrestacao>${dig(pr.cMun)}</cLocPrestacao></locPrest>` +
       `<cServ><cTribNac>${dig(sv.cTribNac).padStart(6, '0')}</cTribNac>${el('cTribMun', dig(sv.cTribMun))}${el('cNBS', dig(sv.cNBS))}${el('xDescServ', String(sv.descricao || '').slice(0, 2000))}</cServ></serv>` +
     `<valores><vServPrest><vServ>${dinheiro(p.valor)}</vServ></vServPrest>` +
-      `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${String(p.tpRetISSQN) === '2' ? 2 : 1}</tpRetISSQN></tribMun><totTrib>${totTrib}</totTrib></trib></valores>` +
+      `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${String(p.tpRetISSQN) === '2' ? 2 : 1}</tpRetISSQN></tribMun>${tribFed}<totTrib>${totTrib}</totTrib></trib></valores>` +
     `</infDPS></DPS>`;
   return { xml, id, dhEmi };
 }

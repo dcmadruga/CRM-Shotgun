@@ -95,6 +95,8 @@ function cpfOk(c) {
   return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
 }
 const txt = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// PIS/COFINS da nota: padrão CST 00 (nenhum) e retenção 0 (PIS/COFINS/CSLL não retidos)
+const pisCofinsDe = (cst, tpRet) => ({ cst: /^\d{2}$/.test(String(cst || '')) ? String(cst) : '00', tpRet: /^\d$/.test(String(tpRet ?? '')) ? String(tpRet) : '0' });
 // Tomador e serviço de uma nota para cliente, conferidos aqui (o app manda o que a pessoa conferiu na tela)
 function notaCliente(d, n) {
   const t = d.tomador || {}, doc = dig(t.doc);
@@ -110,7 +112,8 @@ function notaCliente(d, n) {
   const cTribNac = dig(d.cTribNac) || dig(n.cTribNac); if (cTribNac.length !== 6) throw erro('invalid-argument', 'O código de tributação nacional tem 6 dígitos.');
   const cNBS = dig(d.cNBS) || dig(n.cNBS); if (cNBS && cNBS.length !== 9) throw erro('invalid-argument', 'O código NBS tem 9 dígitos.');
   const idem = String(d.idem || ''); if (!/^[A-Za-z0-9_-]{8,40}$/.test(idem)) throw erro('invalid-argument', 'Abra a conferência de novo.');
-  return { toma, valor, descricao, cTribNac, cNBS, tpRetISSQN: String(d.tpRetISSQN) === '2' ? '2' : '1', aliquota: Number(d.aliquota) || Number(n.aliquota) || null, idem, clienteId: txt(d.clienteId, 80) };
+  return { toma, valor, descricao, cTribNac, cNBS, tpRetISSQN: String(d.tpRetISSQN) === '2' ? '2' : '1',
+    pisCofins: pisCofinsDe(d.pisCofinsCst || n.pisCofinsCst, d.tpRetPisCofins ?? n.tpRetPisCofins), aliquota: Number(d.aliquota) || Number(n.aliquota) || null, idem, clienteId: txt(d.clienteId, 80) };
 }
 
 /* ---------- Certificado A1 ---------- */
@@ -147,6 +150,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
   const serie = dig(n.serie) || (amb === 'producao' ? '1' : '900');
   const descricao = cli ? cli.descricao : descricaoDe(n, competencia);
   const valor = cli ? cli.valor : Number(n.valor);
+  const pisCofins = cli ? cli.pisCofins : pisCofinsDe(n.pisCofinsCst, n.tpRetPisCofins);
   const serv = cli ? { cTribNac: cli.cTribNac, cTribMun: n.cTribMun, cNBS: cli.cNBS, descricao } : { cTribNac: n.cTribNac, cTribMun: n.cTribMun, cNBS: n.cNBS, descricao };
 
   // Reserva o número da DPS. Argo: trava a competência (uma nota por revenda, competência e ambiente).
@@ -168,7 +172,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
       prestador: { cnpj: dig(n.cnpj), nome: n.razao || cert.titular, cMun: dig(n.cMun), municipio: n.municipio || '', uf: n.uf || '' },
       tomador: cli ? { cnpj: toma.cnpj || toma.cpf, doc: toma.cnpj || toma.cpf, nome: toma.nome, cMun: toma.cMun, cep: toma.cep, endereco: [toma.xLgr, toma.nro, toma.xCpl, toma.xBairro].filter(Boolean).join(', '), municipio: String(req.data.tomador.municipio || '').slice(0, 80), email: toma.email, clienteId: cli.clienteId }
         : { cnpj: toma.cnpj, doc: toma.cnpj, nome: toma.nome },
-      servico: { cTribNac: dig(serv.cTribNac), cNBS: dig(serv.cNBS), descricao, aliquota: cli ? cli.aliquota : Number(n.aliquota) || null, retido: cli ? cli.tpRetISSQN === '2' : false },
+      servico: { cTribNac: dig(serv.cTribNac), cNBS: dig(serv.cNBS), descricao, aliquota: cli ? cli.aliquota : Number(n.aliquota) || null, retido: cli ? cli.tpRetISSQN === '2' : false, pisCofins: pisCofins },
       serie, nDPS: num, emitidoPor: { uid: q.uid, nome: q.nome }, criado: FieldValue.serverTimestamp()
     });
     return num;
@@ -183,7 +187,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
   try {
     dps = montarDps({ ambiente: amb, versao: conf.versao[amb], agora, competencia, serie, nDPS,
       prest: { cnpj: n.cnpj, im: n.im, fone: n.fone, email: n.email, cMun: n.cMun, opSimpNac: n.opSimpNac, regApTribSN: n.regApTribSN, regEspTrib: n.regEspTrib, pTotTribSN: n.pTotTribSN },
-      toma, serv, valor, tpRetISSQN: cli ? cli.tpRetISSQN : '1' });
+      toma, serv, valor, tpRetISSQN: cli ? cli.tpRetISSQN : '1', pisCofins });
     const assinado = assinar(dps.xml, cert);
     await notaRef.update({ idDps: dps.id, dpsXml: assinado });
     const r = await api.enviarDps(amb, gzipB64(assinado), cert);

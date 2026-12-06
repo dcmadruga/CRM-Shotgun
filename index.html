@@ -726,6 +726,7 @@ body.fb:not(.is-admin):not(.is-gerente) .nftabbtn{display:none!important}
 .nfdlg .body{display:grid;gap:12px}
 .nfconf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .nfconf>div{display:flex;flex-direction:column;gap:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:10px 12px}
+.nfpc{margin-top:10px}
 .nfconf .largo{grid-column:1/-1}.nfconf small{color:var(--muted)}.nfconf p{margin:2px 0 0;font-size:14px}
 .nftotais{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--totalbg);border-radius:var(--raio);padding:12px 16px}
 .nftotais small{display:block;color:var(--muted);font-size:12px}.nftotais b{font-weight:700;font-variant-numeric:tabular-nums;font-size:16px}
@@ -737,6 +738,21 @@ body.fb:not(.is-admin):not(.is-gerente) .nftabbtn{display:none!important}
 .nfdlgacts{display:flex;gap:8px;align-items:center}
 .nfrvbloco{margin-top:12px}
 .nfnova{display:inline-flex;align-items:center;gap:6px}
+.nftrib{position:relative;display:block}
+.nftribbtn{width:100%;display:flex;align-items:center;gap:8px;text-align:left;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--raio-sm,8px);background:var(--field,var(--surface));color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
+.nftribbtn:hover,.nftribbtn[aria-expanded=true]{border-color:var(--accent)}
+.nftribbtn b{flex:none;font-variant-numeric:tabular-nums}.nftribbtn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-weight:500}
+.nftribpop{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);min-width:min(520px,90vw);background:var(--surface);border:1px solid var(--accent);border-radius:var(--raio-sm,8px);box-shadow:0 12px 32px rgba(0,0,0,.35);padding:8px;display:grid;gap:6px}
+.nftribpop .nftribq{width:100%;text-align:left}
+.nftribpop ul{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
+.nftribpop li{display:flex;gap:10px;align-items:baseline;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13.5px;line-height:1.35}
+.nftribpop li b{flex:none;font-variant-numeric:tabular-nums}.nftribpop li span{color:var(--fg)}
+.nftribpop li:hover,.nftribpop li.foco{background:var(--surface-2)}
+.nftribpop li.on{box-shadow:inset 3px 0 0 var(--accent)}
+.nftribpop .nftribvazio{color:var(--muted);cursor:default}
+.nftribfonte{margin:0;font-size:11.5px;color:var(--muted);text-align:right}
+.nftriblab{grid-column:span 2}.nngrid .nftriblab{grid-column:1/-1}
+@media (max-width:760px){.nftriblab{grid-column:auto}.nftribpop{min-width:0}}
 .nnseg{display:inline-flex;border:1px solid var(--line);border-radius:var(--raio-pill,999px);padding:3px;gap:2px;background:var(--surface)}
 .nnseg button{border:0;background:transparent;border-radius:var(--raio-pill,999px);padding:6px 14px;font:inherit;font-weight:600;font-size:13px;color:var(--muted);cursor:pointer;min-height:32px}
 .nnseg button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg)}
@@ -2377,6 +2393,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="telemetria.js"></script>
 <script src="sel-bandeiras.js"></script>
 <script src="financeiro.js"></script>
+<script src="lib/ctribnac.js"></script>
 <script src="nfse.js"></script>
 <script src="painel-leads.js"></script>
 <script type="module" src="radar.js"></script>
