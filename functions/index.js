@@ -256,7 +256,10 @@ exports.nfseCancelar = onCall(OPC, async req => {
     if (nota.tipo !== 'cliente') await db.doc('nfseCofre/' + nota.rid).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
     return { status: 'cancelada' };
   }
-  const erros = api.errosDe(r);
+  const vazio = !(r.json && [].concat(r.json.erro || r.json.erros || []).length);
+  const erros = r.status >= 500 && vazio
+    ? [{ codigo: 'HTTP ' + r.status, descricao: 'O Emissor Nacional teve um erro interno e não informou o motivo. A nota continua autorizada. Tente cancelar de novo mais tarde.', complemento: '' }]
+    : api.errosDe(r);
   // guarda a resposta crua para diagnóstico (sem dados do certificado)
   await ns.ref.update({ cancelamentoFalha: { http: r.status, erros, resposta: String(r.txt || '').slice(0, 2000), em: FieldValue.serverTimestamp() } });
   console.warn('nfseCancelar recusado', ns.id, r.status, String(r.txt || '').slice(0, 1000));

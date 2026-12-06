@@ -82,7 +82,12 @@ assert.ok(assinado.includes(`URI="#${id}"`));
 console.log('ok  DPS assinada (RSA-SHA256, referência #' + id.slice(0, 12) + '…) e conferida');
 
 const ev = assinar(montarCancelamento({ ambiente: 'restrita', chave: '51062242211222333000181000000000000126121950521993', cnpj: CNPJ, cMotivo: '1', motivo: 'Erro no valor da nota emitida', agora: ag }).xml, c);
-console.log('ok  evento de cancelamento assinado');
+{ const d = new DOMParser().parseFromString(ev, 'text/xml'); const sn = d.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'Signature')[0];
+  const ve = new SignedXml({ publicCert: c.certPem }); ve.loadSignature(sn);
+  assert.ok(ve.checkSignature(ev), 'assinatura do evento válida');
+  assert.ok(ev.includes('REC-xml-c14n-20010315') && !ev.includes('xml-exc-c14n'), 'evento com C14N inclusiva');
+  assert.ok(/<\/infPedReg><Signature/.test(ev), 'Signature logo depois de infPedReg'); }
+console.log('ok  evento de cancelamento assinado (C14N inclusiva) e conferido');
 
 // 4b) Nota para cliente: tomador com CPF, sem endereço, ISS retido, prestador ME/EPP optante
 const cli = assinar(montarDps({
