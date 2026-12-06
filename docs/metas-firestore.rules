@@ -3,13 +3,18 @@
 // (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem.
 // Usa rvAdm e rvMembro, das regras de docs/revendas-firestore.rules (que já precisam estar publicadas).
 //
-// metas/{AAAA-MM}_{rid}: { mes: 'AAAA-MM', revenda: rid, mrr, aceitas, enviadas, conv (em %), atualizado, por }
-//   O ADM lê todas e é o único que grava (tela Definir metas).
+// metas/{AAAA-MM}_{rid}: { mes: 'AAAA-MM', revenda: rid, mrr, aceitas, enviadas, conv (em %), atualizado, por,
+//                         vendedores: { uid: { mrr, aceitas, enviadas } }, atualizadoVend, porVend }
+//   O ADM lê todas e grava tudo (Definir metas e Distribuir meta).
+//   O gerente da revenda só altera a distribuição entre os vendedores (vendedores, atualizadoVend, porVend), numa meta que já existe.
 //   Quem é da revenda (gerente e vendedores) lê só as metas da própria revenda. O app consulta com where('revenda', '==', ...).
+//   Usa também rvGerente, das regras de docs/revendas-firestore.rules.
     match /metas/{id} {
       allow read: if rvAdm() || rvMembro(resource.data.get('revenda', ''));
       allow create, update: if rvAdm()
         && request.resource.data.mes is string && request.resource.data.mes.matches('^[0-9]{4}-[0-9]{2}$')
         && request.resource.data.revenda is string && id == request.resource.data.mes + '_' + request.resource.data.revenda;
+      allow update: if rvGerente(resource.data.get('revenda', ''))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vendedores', 'atualizadoVend', 'porVend']);
       allow delete: if rvAdm();
     }

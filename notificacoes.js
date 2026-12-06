@@ -30,7 +30,7 @@
 
   // Setores = módulos principais do TASK (mesma lista da tela Usuários)
   const setoresTop = () => ((MODS || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai);
-  const nomeSetor = id => id === 'todos' ? 'Todos' : id === 'agenda' ? 'Agenda' : id === 'anp' ? 'Telemetria ANP' : id === 'pessoal' ? 'Para você' : id === 'usuarios' ? 'Usuários' : id === 'propostas' ? 'Propostas' : (setoresTop().find(m => m.id === id) || {}).titulo || id;
+  const nomeSetor = id => id === 'todos' ? 'Todos' : id === 'agenda' ? 'Agenda' : id === 'anp' ? 'Telemetria ANP' : id === 'pessoal' ? 'Para você' : id === 'usuarios' ? 'Usuários' : id === 'propostas' ? 'Propostas' : id === 'metas' ? 'Metas' : (setoresTop().find(m => m.id === id) || {}).titulo || id;
   const meusSetores = () => (perfil && Array.isArray(perfil.setores)) ? perfil.setores : [];
   // Quem pode ver (o Firestore aplica a mesma regra no servidor)
   // ADM não recebe avisos da Telemetria (postos novos da ANP) no sino
