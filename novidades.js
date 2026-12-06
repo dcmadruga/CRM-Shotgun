@@ -19,6 +19,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.06.019', data: '2026-12-06', titulo: 'Entendi já atualiza o app', itens: ['Na janela de Novidades, tocar em Entendi fecha a janela e atualiza o app na hora, como o Forçar atualização do app. Assim você já fica com a versão mais nova.'] },
   { v: '1.12.06.018', data: '2026-12-06', titulo: 'Dois logos da revenda: fundo branco e fundo escuro', itens: ['Em Administração > Revendas (e nos Parâmetros Proposta do gerente), dá para carregar dois arquivos de logo: um para fundo branco e outro para fundo escuro, cada um com seus botões Carregar, Trocar e Remover.', 'O cabeçalho do PDF, que é escuro, usa o logo de fundo escuro. No Painel Financeiro, o tema claro mostra o de fundo branco e o tema escuro, o de fundo escuro.', 'Se só um dos dois foi carregado, ele vale para os dois fundos. O quadro vazio mostra, apagado, o logo que vai aparecer ali.'] },
   { v: '1.12.06.017', data: '2026-12-06', titulo: 'Logo da revenda: prévia em fundo branco e escuro', itens: ['Em Administração > Revendas (e nos Parâmetros Proposta do gerente), o logo da revenda aparece duas vezes, lado a lado: em fundo branco e em fundo escuro. Assim dá para ver na hora se o logo some em algum dos fundos.', 'No Ranking de revendas do Painel Financeiro, o logo aparece igual ao do cadastro, inteiro e sobre o mesmo fundo cinza-escuro. Antes, logos com letras brancas sumiam no fundo branco.'] },
   { v: '1.12.06.016', data: '2026-12-06', titulo: 'Painel Financeiro: logo da revenda', itens: ['No Ranking de revendas do Painel Financeiro, cada revenda aparece com o logo cadastrado em Administração > Revendas.', 'Revenda sem logo (ou marcada como sem logo) mostra as iniciais do nome.'] },
@@ -784,7 +785,8 @@ window.SHOTGUN_NOVIDADES = [
   document.addEventListener('DOMContentLoaded', () => {
     const dlg = document.getElementById('novDlg'); if (!dlg) return;
     document.getElementById('novFechar').addEventListener('click', () => dlg.close());
-    document.getElementById('novOk').addEventListener('click', () => dlg.close());
+    // Entendi: fecha e atualiza o app (o mesmo que "Forçar atualização do app"), para a pessoa já ficar com a versão mais nova
+    document.getElementById('novOk').addEventListener('click', e => { dlg.close(); e.currentTarget.textContent = 'Atualizando…'; if (typeof window.atualizarApp === 'function') window.atualizarApp(document.getElementById('versaoApp')); });
     dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     document.getElementById('novAtualizar').addEventListener('click', () => { if (typeof window.atualizarApp === 'function') window.atualizarApp(document.getElementById('versaoApp')); });
   });
