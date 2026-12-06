@@ -62,6 +62,12 @@ const { xml, id } = montarDps({
   serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Suporte técnico em informática & bancos de dados <dez/2026>' }, valor: 20000
 });
 const assinado = assinar(xml, c);
+// leiaute: versao sempre 1.01; nt004 sem finNFSe/indDest e xDescServ antes do cNBS; nt009 com finNFSe, indDest e cNBS antes
+assert.ok(assinado.includes('versao="1.01"') && !assinado.includes('<finNFSe>') && !assinado.includes('<indDest>') && /<xDescServ>.*<\/xDescServ><cNBS>/.test(assinado), 'leiaute nt004');
+const dps009 = assinar(montarDps({ ambiente: 'restrita', leiaute: 'nt009', agora: ag, competencia: '2026-12', serie: '900', nDPS: 1,
+  prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '1' }, toma: { cnpj: '24961335000134', nome: 'ARGO SISTEMAS LTDA' },
+  serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Suporte' }, valor: 20000 }).xml, c);
+assert.ok(dps009.includes('versao="1.01"') && dps009.includes('<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>') && dps009.includes('</toma><indDest>0</indDest><serv>') && dps009.includes('</cNBS><xDescServ>'), 'leiaute nt009');
 assert.ok(assinado.includes(`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">`), 'Signature sem prefixo');
 assert.ok(/<\/infDPS><Signature/.test(assinado), 'Signature logo depois de infDPS');
 assert.ok(assinado.includes('&amp;') && assinado.includes('&lt;dez/2026&gt;'), 'texto escapado');
@@ -80,7 +86,7 @@ console.log('ok  evento de cancelamento assinado');
 
 // 4b) Nota para cliente: tomador com CPF, sem endereço, ISS retido, prestador ME/EPP optante
 const cli = assinar(montarDps({
-  ambiente: 'restrita', agora: ag, competencia: '2026-12', serie: '900', nDPS: 2,
+  ambiente: 'restrita', leiaute: 'nt009', agora: ag, competencia: '2026-12', serie: '900', nDPS: 2,
   prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '3', pTotTribSN: 6 },
   toma: { cpf: '52998224725', nome: 'JOAO DA SILVA', email: 'joao@exemplo.com' },
   serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Licença e suporte do sistema. Competência 12/2026.' }, valor: 1450.5, tpRetISSQN: '2',
@@ -98,14 +104,17 @@ const semBairro = montarDps({ ambiente: 'restrita', agora: ag, competencia: '202
 assert.ok(!semBairro.includes('<end>'));
 console.log('ok  nota para cliente (CPF, ISS retido, Simples ME/EPP)');
 
-// 5) XSD oficiais (opcional)
-const dir = process.env.XSD_NFSE;
-if (dir) {
+// 5) XSD oficiais (opcional): XSD_NFSE = pacote em produção (nt004), XSD_NFSE_NT009 = pacote da Produção Restrita (NT 009)
+const dir = process.env.XSD_NFSE, dir9 = process.env.XSD_NFSE_NT009;
+if (dir || dir9) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nfse-'));
-  fs.writeFileSync(path.join(tmp, 'dps.xml'), assinado); fs.writeFileSync(path.join(tmp, 'cli.xml'), cli); fs.writeFileSync(path.join(tmp, 'ev.xml'), ev);
-  const py = `import sys\nfrom lxml import etree\nd=sys.argv[1]\nfor x,s in ((sys.argv[2],'DPS_v1.01.xsd'),(sys.argv[3],'pedRegEvento_v1.01.xsd'),(sys.argv[4],'DPS_v1.01.xsd')):\n  sc=etree.XMLSchema(etree.parse(d+'/'+s)); doc=etree.parse(x)\n  if not sc.validate(doc): print(s, sc.error_log); sys.exit(1)\nprint('xsd ok')`;
+  const casos = [];
+  const add = (d, nome, xmlStr, xsd) => { if (!d) return; const f = path.join(tmp, nome); fs.writeFileSync(f, xmlStr); casos.push(d, f, xsd); };
+  add(dir, 'dps.xml', assinado, 'DPS_v1.01.xsd'); add(dir, 'ev.xml', ev, 'pedRegEvento_v1.01.xsd');
+  add(dir9, 'dps9.xml', dps009, 'DPS_v1.01.xsd'); add(dir9, 'cli9.xml', cli, 'DPS_v1.01.xsd'); add(dir9, 'ev9.xml', ev, 'pedRegEvento_v1.01.xsd');
+  const py = `import sys\nfrom lxml import etree\na=sys.argv[1:]\nfor i in range(0,len(a),3):\n  d,x,s=a[i],a[i+1],a[i+2]\n  sc=etree.XMLSchema(etree.parse(d+'/'+s)); doc=etree.parse(x)\n  if not sc.validate(doc): print(x, s, sc.error_log); sys.exit(1)\nprint('xsd ok')`;
   fs.writeFileSync(path.join(tmp, 'v.py'), py);
-  execFileSync('python3', ['-I', path.join(tmp, 'v.py'), dir, path.join(tmp, 'dps.xml'), path.join(tmp, 'ev.xml'), path.join(tmp, 'cli.xml')], { stdio: 'inherit' });
-  console.log('ok  DPS e evento válidos nos XSD v1.01');
+  execFileSync('python3', ['-I', path.join(tmp, 'v.py'), ...casos], { stdio: 'inherit' });
+  console.log('ok  DPS e evento válidos nos XSD' + (dir ? ' de produção' : '') + (dir9 ? ' e da Produção Restrita (NT 009)' : ''));
 } else console.log('--  XSD não conferido (defina XSD_NFSE com a pasta dos esquemas v1.01)');
 console.log('\nTudo certo.');
