@@ -609,7 +609,7 @@ button.mdfotobt{background:var(--field);color:var(--fg);font:inherit;font-size:1
 .tkimp li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .tkimp small{display:block;color:var(--muted);font-size:12px}
 /* Perfil TASK: só o módulo TASK */
-body.is-task .tabs [role=tab]:not(#tabTask),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewTele,body.is-task .bar{display:none!important}
+body.is-task .tabs [role=tab]:not(#tabTask),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewTele,body.is-task #viewFin,body.is-task .bar{display:none!important}
 header.top .wrap>div{flex:1;min-width:0}
 #btnInstall{background:var(--accent);color:var(--accent-fg);border:0;border-radius:4px;padding:8px 12px;font-weight:600;white-space:nowrap}
 .team{border-left:4px solid var(--purple)}
@@ -694,6 +694,120 @@ table.users{min-width:640px}
 .pmini .pcomp{font-weight:600;color:var(--purple);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pmini .pcomp.ok{color:var(--ok-text)}
 .pmini .pcomp span{font-size:8px;vertical-align:2px}
+/* Painel Financeiro (financeiro.js) */
+#viewFin{position:relative;display:grid;gap:16px}#viewFin[hidden]{display:none}
+.finhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 16px;flex-wrap:wrap}
+.finhead h2{margin:0;font-family:var(--display);font-weight:600;font-size:22px;letter-spacing:-.01em}
+.finhead p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.finfil{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.finfil select{min-height:36px;width:auto;max-width:220px}
+.finseg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:var(--raio-pill);background:var(--surface);overflow-x:auto;max-width:100%;scrollbar-width:none}
+.finseg::-webkit-scrollbar{display:none}
+.finseg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:var(--raio-pill);cursor:pointer;white-space:nowrap;min-height:32px;transition:background var(--mov) var(--ease),color var(--mov) var(--ease)}
+.finseg button:hover{color:var(--fg)}
+.finseg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.finseg.mini button{font-size:12px;padding:5px 11px;min-height:28px}
+.finkpis{display:grid;grid-template-columns:1.5fr repeat(4,1fr);gap:12px}
+.finkpi{position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);padding:16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.finkpirot{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
+.finkpi .finic{width:16px;height:16px;flex:none}
+.finkpi>b{font-family:var(--display);font-weight:700;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finkpi>b em,.finposval em,.finrval em{font-style:normal;font-size:.55em;font-weight:600;color:var(--muted);margin-left:2px}
+.finkpisub{color:var(--muted);font-size:12px}
+.finkpi.hero{background:linear-gradient(135deg,var(--accent-soft),transparent 70%),var(--surface);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.finkpi.hero::after{content:"";position:absolute;right:-30px;top:-20px;width:140px;height:140px;background:repeating-linear-gradient(115deg,transparent 0 14px,color-mix(in srgb,var(--accent) 28%,transparent) 14px 16px);mask:linear-gradient(225deg,#000 20%,transparent 70%);-webkit-mask:linear-gradient(225deg,#000 20%,transparent 70%);pointer-events:none}
+.finkpi.hero .finkpirot{color:var(--accent-text)}
+.finkpi.hero>b{font-size:32px}
+.findelta{display:block;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.4}
+.findelta span{font-weight:400;color:var(--muted)}
+.findelta svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
+.findelta.sobe{color:var(--ok-text)}.findelta.desce{color:var(--danger)}.findelta.neutro{color:var(--muted)}
+.fingrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fincard{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);padding:16px;min-width:0}
+.fincard[hidden]{display:none}
+.fincard.largo{grid-row:span 3}
+.fingrid{align-items:start}
+.fincard h3{margin:0 0 14px;font-family:var(--display);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fincard h3 small{font-weight:400;font-size:12px;color:var(--muted)}
+.finvazio{color:var(--muted);font-size:13px;margin:8px 0}
+.finic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+/* avatar */
+.finav{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--chip-bg);color:var(--chip-fg);font-weight:700;font-size:13px;overflow:hidden}
+.finav img{width:100%;height:100%;object-fit:cover}
+.finav.rev .finic{width:18px;height:18px}
+.finav.grande{width:60px;height:60px;font-size:19px;border:3px solid var(--surface);box-shadow:0 0 0 2px var(--line)}
+/* pódio */
+.finpodio{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:10px;padding-top:4px}
+.finpos{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;min-width:0}
+.finposnome{font-size:13px;font-weight:600;margin-top:6px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finposrev,.finposmeta{font-size:11px;color:var(--muted);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finposval{font-family:var(--display);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.finbloco{width:100%;margin-top:8px;border-radius:10px 10px 4px 4px;display:grid;place-items:start center;padding-top:10px;background:var(--surface-2);border:1px solid var(--line);border-bottom-width:3px}
+.finbloco span{font-family:var(--display);font-weight:700;font-size:22px;color:var(--muted)}
+.finpos.p1 .finbloco{height:120px;background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 70%,var(--surface)));border-color:var(--accent)}
+.finpos.p1 .finbloco span{color:var(--accent-fg);font-size:28px}
+.finpos.p1 .finav.grande{width:72px;height:72px;font-size:22px;box-shadow:0 0 0 3px var(--accent)}
+.finpos.p2 .finbloco{height:84px}.finpos.p3 .finbloco{height:60px}
+/* ranking */
+.finrank{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.finrank li{display:grid;grid-template-columns:24px 36px minmax(0,1.7fr) minmax(48px,.8fr) auto;align-items:center;gap:10px;padding:8px 6px;border-radius:10px}
+.finrank li:hover{background:var(--surface-2)}
+.finpos-n{font-family:var(--display);font-weight:700;font-size:14px;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.finrank li.top .finpos-n{color:var(--accent-text)}
+.finrnome{min-width:0;display:grid}
+.finrnome b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finrnome small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finbar,.finfbar{height:8px;border-radius:4px;background:var(--chip-bg);overflow:hidden}
+.finbar i,.finfbar i{display:block;height:100%;border-radius:4px;background:var(--accent);transition:width var(--mov-lento) var(--ease)}
+.finrank li:not(.top) .finbar i{background:color-mix(in srgb,var(--accent) 55%,var(--chip-bg))}
+.finrval{font-family:var(--display);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+/* tendência */
+.fintend{position:relative;height:296px;padding-left:56px}
+.fingrade{position:absolute;inset:0 0 22px 56px}
+.fingrade span{position:absolute;left:0;right:0;border-top:1px dashed var(--line)}
+.fingrade small{position:absolute;right:calc(100% + 8px);top:-8px;font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fincols{position:relative;height:100%;display:grid;grid-template-columns:repeat(12,1fr);gap:2px}
+.fincol{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:default;outline:none;border-radius:6px;padding-bottom:22px;position:relative}
+.fincol:hover,.fincol:focus-visible{background:var(--surface-2)}
+.fincol:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.fincolbar{width:min(70%,28px);min-height:2px;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 38%,var(--chip-bg));transition:height var(--mov-lento) var(--ease)}
+.fincol.sel .fincolbar{background:var(--accent)}
+.fincol small{position:absolute;bottom:2px;font-size:11px;color:var(--muted)}
+.fincol.sel small{color:var(--fg);font-weight:600}
+.fintip{position:absolute;z-index:5;pointer-events:none;background:var(--ink);color:var(--ink-fg);border-radius:8px;padding:8px 10px;display:grid;gap:1px;box-shadow:var(--sombra);font-size:12px;white-space:nowrap}
+.fintip b{font-size:14px;font-variant-numeric:tabular-nums}.fintip small{opacity:.75}
+.fintip[hidden]{display:none}
+/* funil */
+.finfunil{display:grid;gap:10px}
+.finfet{display:grid;grid-template-columns:120px minmax(0,1fr) 44px 40px;align-items:center;gap:10px;font-size:13px}
+.finfnome{color:var(--muted);font-weight:600}
+.finfbar{height:24px;border-radius:6px}
+.finfbar i{border-radius:6px}
+.finfet:nth-child(2) .finfbar i{background:color-mix(in srgb,var(--accent) 75%,var(--chip-bg))}
+.finfet:nth-child(1) .finfbar i{background:color-mix(in srgb,var(--accent) 50%,var(--chip-bg))}
+.finfet b{font-family:var(--display);font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.finfet small{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.finnota{margin:12px 0 0;font-size:12px;color:var(--muted)}
+/* maiores contratos */
+.finmaior{list-style:none;margin:0;padding:0;display:grid}
+.finmaior li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.finmaior li:first-child{border-top:0}
+.finmaior li>span{min-width:0;display:grid}
+.finmaior li>span b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finmaior li>span small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1100px){.finkpis{grid-template-columns:repeat(3,1fr)}.finkpi.hero{grid-column:span 3}}
+@media (max-width:760px){
+  .fingrid{grid-template-columns:minmax(0,1fr)}.fincard.largo{grid-row:auto}
+  .finkpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.finkpi.hero{grid-column:span 2}
+  .finkpi{padding:12px}.finkpi>b{font-size:21px}.finkpi.hero>b{font-size:28px}
+  .findelta span{display:none}
+  .finhead h2{font-size:19px}.finfil{width:100%}.finfil select{flex:1;max-width:none}
+  .finrank li{grid-template-columns:20px 32px minmax(0,1fr) auto;gap:8px}.finrank .finbar{grid-column:3/5;grid-row:2;margin-top:-2px}
+  .finrank .finav{width:32px;height:32px;font-size:12px}
+  .finfet{grid-template-columns:96px minmax(0,1fr) 36px 36px;gap:8px}
+  .fintend{height:180px;padding-left:48px}.fingrade{left:48px}.fincol small{font-size:10px}
+}
+@media (prefers-reduced-motion:reduce){.finbar i,.finfbar i,.fincolbar,.finseg button{transition:none}}
 /* Telemetria */
 .telefiltro{max-width:280px}.telefiltro[hidden]{display:none}#teleCid{min-width:220px}
 .teleembreve{border:1px dashed var(--line);border-radius:10px;padding:18px;background:var(--field);display:grid;gap:6px;justify-items:start}
@@ -1342,6 +1456,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabList" aria-selected="false" class="fbonly" hidden style="display:none">Propostas</button>
   <button type="button" role="tab" id="tabTask" aria-selected="false" class="fbonly tasktab">TASK</button>
   <button type="button" role="tab" id="tabTele" aria-selected="false" class="fbonly">Telemetria</button>
+  <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel Financeiro</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
   <span class="tabuser fbonly" id="tabUser"></span><button type="button" class="linkbtn fbonly" id="btnSair">Sair</button>
 </div>
@@ -1605,6 +1720,23 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="tools"><label class="telefiltro">Estado<select id="teleUf"><option value="">Escolha o Estado…</option></select></label><label class="telefiltro" id="teleCidWrap" hidden>Cidade<select id="teleCid"><option value="">Todas as cidades</option></select></label></div>
     <div id="teleArea" class="teleembreve"><span class="pill">Em construção</span><b>Escolha um Estado</b><small>Já monitorados: Mato Grosso (MT), Rio Grande do Sul (RS), Santa Catarina (SC), Paraná (PR), São Paulo (SP), Sergipe (SE), Pará (PA), Tocantins (TO), Rondônia (RO), Goiás (GO) e Mato Grosso do Sul (MS). Os outros Estados entram depois.</small></div>
   </div></section>
+</main>
+
+<main id="viewFin" hidden>
+  <div class="finhead">
+    <div><h2>Painel Financeiro</h2><p id="finSub"></p></div>
+    <div class="finfil"><span class="finseg" id="finPer" role="group" aria-label="Período"></span><select id="finRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select></div>
+  </div>
+  <div id="finKpis" class="finkpis"></div>
+  <div class="fingrid">
+    <section class="fincard" id="finCardPodio" hidden><h3>Pódio do período <small>receita recorrente nova</small></h3><div id="finPodio"></div></section>
+    <section class="fincard"><h3>Tendência <small>receita recorrente nova por mês, últimos 12 meses</small></h3><div id="finTend"></div></section>
+    <section class="fincard largo" id="finCardRank" hidden><h3>Ranking de vendedores <span class="finseg mini" id="finMet" role="group" aria-label="Ordenar o ranking por"></span></h3><div id="finRank"></div></section>
+    <section class="fincard" id="finCardRev" hidden><h3>Ranking de revendas <small>ordenado como o ranking de vendedores</small></h3><div id="finRev"></div></section>
+    <section class="fincard"><h3>Funil do período <small>das propostas enviadas</small></h3><div id="finFunil"></div></section>
+    <section class="fincard"><h3>Maiores contratos <small>aceitos no período</small></h3><div id="finMaiores"></div></section>
+  </div>
+  <div id="finTip" class="fintip" role="tooltip" hidden></div>
 </main>
 
 <main id="viewCrm" hidden>
@@ -2034,6 +2166,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script type="module" src="crm.js"></script>
 <script src="agenda.js"></script>
 <script src="telemetria.js"></script>
+<script src="financeiro.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
 <script src="notificacoes.js"></script>
@@ -3446,6 +3579,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabAgenda:'<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/>',
     tabCrm:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     tabTele:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    tabFin:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     tabTask:'<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
     tabParam:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     tabUsers:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
