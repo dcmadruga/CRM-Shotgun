@@ -6,7 +6,7 @@
 // Definições (as mesmas do funil do CRM):
 //   Enviada: proposta que saiu para o cliente (não está pendente de envio), na data enviadaEm ou, sem ela, criado.
 //   Aceita: contrato aceito (ctAceitoEm). Receita recorrente nova = soma da mensalidade (totMen) dos contratos aceitos no período.
-//   Conversão: das propostas enviadas no período, quantas já viraram contrato aceito.
+//   Convertidos em Negócio efetivo (conversão): das propostas enviadas no período, quantas já viraram contrato aceito.
 // Os dados só são lidos quando a tela abre pela primeira vez. ADM lê as propostas criadas nos últimos 24 meses.
 (function () {
   const $ = id => document.getElementById(id);
@@ -18,7 +18,7 @@
   const dt = ts => ts && ts.toDate ? ts.toDate() : ts && ts.seconds ? new Date(ts.seconds * 1000) : ts instanceof Date ? ts : typeof ts === 'string' && ts ? new Date(ts) : null;
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const PERIODOS = [{ id: 'mes', nome: 'Este mês' }, { id: 'ant', nome: 'Mês passado' }, { id: 'tri', nome: 'Trimestre' }, { id: 'ano', nome: 'Este ano' }, { id: '12m', nome: '12 meses' }];
-  const METRICAS = [{ id: 'mrr', nome: 'Receita/mês' }, { id: 'aceitas', nome: 'Aceitas' }, { id: 'enviadas', nome: 'Enviadas' }, { id: 'conv', nome: 'Conversão' }];
+  const METRICAS = [{ id: 'mrr', nome: 'Receita/mês' }, { id: 'aceitas', nome: 'Aceitas' }, { id: 'enviadas', nome: 'Enviadas' }, { id: 'conv', nome: 'Convertidos em Negócio efetivo' }];
 
   let F = null, db = null, perfil = null, admin = false, gerente = false;
   let props = [], usuarios = {}, revendas = {}, fotos = {}, unsubs = [], carregado = false, carregando = false;
@@ -119,7 +119,7 @@
     return tile('hero', IC.mrr, 'Receita recorrente nova', brl(r.mrr) + '<em>/mês</em>', `+ ${brl(r.lic)} em licenças`, delta(r.mrr, a.mrr), 'Soma das mensalidades dos contratos aceitos no período')
       + tile('', IC.env, 'Propostas enviadas', num(r.enviadas), '', delta(r.enviadas, a.enviadas), 'Propostas que saíram para o cliente no período')
       + tile('', IC.ace, 'Contratos aceitos', num(r.aceitas), '', delta(r.aceitas, a.aceitas), 'Contratos aceitos pelo cliente no período')
-      + tile('', IC.conv, 'Conversão', pct(r.conv), `${num(r.envContr)} de ${num(r.enviadas)} enviadas`, delta(r.conv, a.conv, 'pp'), 'Das propostas enviadas no período, quantas já viraram contrato aceito')
+      + tile('', IC.conv, 'Convertidos em Negócio efetivo', pct(r.conv), `${num(r.envContr)} de ${num(r.enviadas)} enviadas`, delta(r.conv, a.conv, 'pp'), 'Das propostas enviadas no período, quantas já viraram contrato aceito')
       + tile('', IC.ticket, 'Ticket médio', brl(r.ticket) + '<em>/mês</em>', 'por contrato aceito', delta(r.ticket, a.ticket), 'Receita recorrente nova ÷ contratos aceitos');
   }
 
