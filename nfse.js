@@ -499,7 +499,7 @@
         dlgMsg('Registrando o cancelamento no Emissor Nacional…');
         const r = await chamar('nfseCancelar', { notaId: b.dataset.nota, cMotivo: $('nfCMot').value, motivo });
         if (r.status === 'cancelada') { $('nfDlgBody').innerHTML = `<div class="nfres ok">${ic('ban')}<div><b>Nota cancelada.</b><p>A competência fica livre para emitir de novo.</p></div></div><div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" class="primary" data-nf-dlg="fechar">Fechar</button></div>`; return; }
-        dlgMsg('O Emissor Nacional não aceitou o cancelamento: ' + esc((r.erros || []).map(e => (e.codigo ? e.codigo + ' ' : '') + e.descricao).join('; ') || 'sem detalhes') + '.', 'erro');
+        dlgMsg('O Emissor Nacional não aceitou o cancelamento: ' + esc((r.erros || []).map(e => (e.codigo ? e.codigo + ' ' : '') + e.descricao + (e.complemento ? ' (' + e.complemento + ')' : '')).join('; ') || 'sem detalhes') + '.', 'erro');
       }
     } catch (e) { dlgMsg(esc(e.message || 'Não foi possível concluir.'), 'erro'); b.closest('.nfdlgacts')?.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
     finally { b.disabled = false; }

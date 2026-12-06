@@ -256,6 +256,10 @@ exports.nfseCancelar = onCall(OPC, async req => {
     if (nota.tipo !== 'cliente') await db.doc('nfseCofre/' + nota.rid).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
     return { status: 'cancelada' };
   }
-  return { status: 'autorizada', erros: api.errosDe(r) };
+  const erros = api.errosDe(r);
+  // guarda a resposta crua para diagnóstico (sem dados do certificado)
+  await ns.ref.update({ cancelamentoFalha: { http: r.status, erros, resposta: String(r.txt || '').slice(0, 2000), em: FieldValue.serverTimestamp() } });
+  console.warn('nfseCancelar recusado', ns.id, r.status, String(r.txt || '').slice(0, 1000));
+  return { status: 'autorizada', erros };
 });
 
