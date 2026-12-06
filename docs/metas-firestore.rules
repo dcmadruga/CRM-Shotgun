@@ -1,0 +1,15 @@
+// Metas por revenda (Painel Financeiro > aba Metas).
+// Cole este bloco DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
+// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem.
+// Usa rvAdm e rvMembro, das regras de docs/revendas-firestore.rules (que já precisam estar publicadas).
+//
+// metas/{AAAA-MM}_{rid}: { mes: 'AAAA-MM', revenda: rid, mrr, aceitas, enviadas, conv (em %), atualizado, por }
+//   O ADM lê todas e é o único que grava (tela Definir metas).
+//   Quem é da revenda (gerente e vendedores) lê só as metas da própria revenda. O app consulta com where('revenda', '==', ...).
+    match /metas/{id} {
+      allow read: if rvAdm() || rvMembro(resource.data.get('revenda', ''));
+      allow create, update: if rvAdm()
+        && request.resource.data.mes is string && request.resource.data.mes.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.revenda is string && id == request.resource.data.mes + '_' + request.resource.data.revenda;
+      allow delete: if rvAdm();
+    }
