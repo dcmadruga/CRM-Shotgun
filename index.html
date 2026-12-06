@@ -3363,8 +3363,10 @@ async function atualizarApp(el){
   location.reload();
 }
 (async()=>{ const el=document.getElementById('versaoApp'); if(!el) return;
-  // Versão AA.MM.DD.NNN (shotgun-26.12.05.001). Numerações antigas, sempre mais velhas: A.M.R (shotgun-1.13.11) e vNNN (shotgun-v301 / argo-v301)
-  const ver=t=>{ t=String(t||''); let m=t.match(/shotgun-(\d{2})\.(\d{2})\.(\d{2})\.(\d{3})/); if(m) return {k:1e12+(m[1]+m[2]+m[3])*1e3+ +m[4], txt:m.slice(1,5).join('.')};
+  // Versão A.MM.DD.NNN (shotgun-1.12.06.007; A = ano do app, 1 = 2026). A mesma data com ano de 2 dígitos (shotgun-26.12.06.006, usada em 05 e 06/12/2026) vale igual.
+  // Numerações antigas, sempre mais velhas: A.M.R (shotgun-1.13.11) e vNNN (shotgun-v301 / argo-v301). No sw.js só vale a linha const VERSAO
+  const ver=t=>{ t=String(t||''); const l=t.match(/const VERSAO = '[^']+'/); if(l) t=l[0];
+    let m=t.match(/shotgun-(\d{1,2})\.(\d{2})\.(\d{2})\.(\d{3})/); if(m){ const a=+m[1]<26?+m[1]:m[1]-25; return {k:1e12+((a+25)*1e4+m[2]*100+ +m[3])*1e3+ +m[4], txt:a+'.'+m[2]+'.'+m[3]+'.'+m[4]} }
     m=t.match(/shotgun-(\d+)\.(\d+)\.(\d+)/); if(m) return {k:m[1]*1e8+m[2]*1e6+ +m[3], txt:m[1]+'.'+m[2]+'.'+m[3]};
     m=t.match(/(?:argo|shotgun)-v(\d+)/); return m?{k:+m[1], txt:m[1]}:{k:0, txt:''} };
   let atual={k:0}; try{ for(const c of await caches.keys()){ const x=ver(c); if(x.k>atual.k) atual=x } }catch(_){}
