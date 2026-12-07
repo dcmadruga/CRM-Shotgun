@@ -64,24 +64,59 @@ function limpar(j) {
 }
 
 // cliente: instância do SDK (os testes passam um falso)
+// 1ª tentativa: beta com fallback no servidor e esforço baixo. Se a conta não aceitar algum desses recursos (400/404),
+// tenta o pedido simples no mesmo modelo e, se o modelo não existir para a conta, no modelo reserva.
+const RESERVA = 'claude-sonnet-5-5';
 async function lerComprovante(cliente, { b64, midia }) {
   if (!MIDIAS.includes(midia)) throw new Error('formato');
   const bloco = midia === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: midia, data: b64 } }
     : { type: 'image', source: { type: 'base64', media_type: midia, data: b64 } };
-  const r = await cliente.beta.messages.create({
-    model: MODELO,
-    max_tokens: 4000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: ESQUEMA } },
-    system: SISTEMA,
+  const base = {
+    max_tokens: 4000, system: SISTEMA,
     messages: [{ role: 'user', content: [bloco, { type: 'text', text: 'Leia este comprovante e preencha os campos.' }] }]
-  });
+  };
+  const tentativas = [
+    () => cliente.beta.messages.create({ ...base, model: MODELO, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: ESQUEMA } } }),
+    () => cliente.messages.create({ ...base, model: MODELO, output_config: { format: { type: 'json_schema', schema: ESQUEMA } } }),
+    () => cliente.messages.create({ ...base, model: RESERVA, output_config: { format: { type: 'json_schema', schema: ESQUEMA } } })
+  ];
+  let r = null, erros = [];
+  for (let i = 0; i < tentativas.length && !r; i++) {
+    try { r = await tentativas[i](); }
+    catch (e) {
+      erros.push(e);
+      // só vale tentar de novo quando o pedido foi recusado pelo formato (400) ou pelo modelo (404); chave, crédito e limite não mudam
+      if (!(e && (e.status === 400 || e.status === 404)) || /credit|balance|billing/i.test(textoErro(e))) break;
+      if (i === 1 && e.status !== 404) break;
+    }
+  }
+  if (!r) { const e = erros[erros.length - 1]; e.tentativas = erros.map(x => (x && x.status) || 'x'); throw e; }
   if (r.stop_reason === 'refusal') throw new Error('recusa');
   const txt = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-  let j; try { j = JSON.parse(txt); } catch (e) { throw new Error('resposta'); }
+  let j; try { j = JSON.parse(txt); } catch (e) { const er = new Error('resposta'); er.detalhe = String(r.stop_reason || '') + ' ' + txt.slice(0, 200); throw er; }
   return { ...limpar(j), modelo: r.model || MODELO };
 }
 
-module.exports = { lerComprovante, limpar, cnpjOk, ESQUEMA, TIPOS, MIDIAS, Anthropic };
+// Texto do erro da API (tipo e mensagem), para o log e para o motivo mostrado no app
+function textoErro(e) {
+  const x = e && e.error && (e.error.error || e.error);
+  return [x && x.type, (x && x.message) || (e && e.message)].filter(Boolean).join(': ');
+}
+// Motivo curto em português, sem dados sensíveis, para a pessoa (e o ADM) saber o que fazer
+function motivo(e) {
+  const t = textoErro(e), st = e && e.status;
+  if (e && e.message === 'resposta') return 'a IA respondeu fora do formato esperado';
+  if (/credit|balance|billing/i.test(t)) return 'a conta da IA está sem créditos (Billing no platform.claude.com)';
+  if (st === 401) return 'a chave da IA foi recusada (confira a ANTHROPIC_API_KEY)';
+  if (st === 403) return 'a chave da IA não tem permissão para este modelo';
+  if (st === 404) return 'o modelo de IA não está disponível para esta conta';
+  if (st === 413) return 'a imagem ficou grande demais para a IA';
+  if (st === 400) return 'a IA recusou o pedido (' + t.slice(0, 120) + ')';
+  if (st === 529 || st === 503 || st === 500) return 'a IA está sobrecarregada agora';
+  if (!st) return 'sem conexão com a IA';
+  return 'erro ' + st + ' da IA';
+}
+
+module.exports = { lerComprovante, limpar, cnpjOk, motivo, textoErro, ESQUEMA, TIPOS, MIDIAS, Anthropic };

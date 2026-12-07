@@ -269,7 +269,7 @@ exports.nfseCancelar = onCall(OPC, async req => {
 
 /* ---------- Despesas: leitura do comprovante (foto ou PDF) ---------- */
 // Passo a passo de ativação: docs/despesas.md. A chave da API fica só no servidor (segredo ANTHROPIC_API_KEY).
-const { lerComprovante, MIDIAS } = require('./despesas/ler');
+const { lerComprovante, MIDIAS, motivo, textoErro } = require('./despesas/ler');
 const CLAUDE_KEY = defineSecret('ANTHROPIC_API_KEY');
 const OPC_DESP = { region: 'us-central1', secrets: [CLAUDE_KEY], memory: '256MiB', timeoutSeconds: 90, maxInstances: 5 };
 const LIMITE_IA_DIA = 40; // leituras por pessoa por dia (config/despesas.limiteIaDia troca sem novo deploy)
@@ -289,12 +289,17 @@ exports.despesaLer = onCall(OPC_DESP, async req => {
   const cont = db.doc(`despesasIa/${uid}_${dia}`);
   const n = await db.runTransaction(async tx => { const s = await tx.get(cont), v = (s.exists ? Number(s.data().n) || 0 : 0) + 1; tx.set(cont, { uid, dia, n: v, em: FieldValue.serverTimestamp() }, { merge: true }); return v; });
   if (n > limite) throw erro('resource-exhausted', `Você já usou as ${limite} leituras automáticas de hoje. Preencha os campos à mão ou tente amanhã.`);
-  if (!claude) claude = new (require('@anthropic-ai/sdk'))({ apiKey: CLAUDE_KEY.value() });
+  // A chave vai no cabeçalho x-api-key (o jeito clássico, aceito por toda chave sk-ant-api...). O SDK, por padrão, manda como
+  // "Authorization: Bearer", e a API respondeu "401 Invalid bearer token". Espaço, quebra de linha ou aspas coladas no segredo saem aqui.
+  if (!claude) {
+    const chave = String(CLAUDE_KEY.value() || '').trim().replace(/^["']|["']$/g, '').trim();
+    claude = new (require('@anthropic-ai/sdk'))({ apiKey: null, authToken: null, defaultHeaders: { 'x-api-key': chave }, maxRetries: 1, timeout: 75000 });
+  }
   try { return await lerComprovante(claude, { b64, midia }); }
   catch (e) {
-    console.warn('despesaLer', uid, e && (e.status || ''), e && e.message);
+    console.warn('despesaLer', uid, JSON.stringify({ status: e && e.status, tentativas: e && e.tentativas, erro: textoErro(e), detalhe: e && e.detalhe, req: e && (e.requestID || e.request_id), midia, tam: b64.length }));
     if (e && e.message === 'recusa') throw erro('failed-precondition', 'Não consegui ler este arquivo. Preencha os campos à mão.');
-    if (e && e.status === 429) throw erro('resource-exhausted', 'A leitura automática está ocupada agora. Tente de novo em alguns segundos.');
-    throw erro('unavailable', 'Não consegui ler o comprovante agora. Preencha os campos à mão ou tente de novo.');
+    if (e && e.status === 429 && !/credit|balance|billing/i.test(textoErro(e))) throw erro('resource-exhausted', 'A leitura automática está ocupada agora. Tente de novo em alguns segundos.');
+    throw erro('unavailable', `Não consegui ler o comprovante: ${motivo(e)}. Preencha os campos à mão ou tente de novo.`);
   }
 });
