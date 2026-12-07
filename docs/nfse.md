@@ -92,3 +92,14 @@ Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba No
 - `nfseEmitir` recebe `despesas: [ids]`, confere na transação (existe, é repasse, sem `nfse`) e reserva com `despesas/{id}.nfse = { notaId, status: 'processando' }`.
   Autorizada: `nfse.status = 'autorizada'` e `numero`. Rejeitada ou cancelada: `nfse` apagado (a despesa volta a ficar disponível). A nota guarda `despesas` (id, tipo, estab, data, valor).
 - Precisa publicar as funções de novo.
+
+## Cada vendedor emite do próprio CNPJ (1.12.07.006)
+
+- Cada vendedor tem cadastro fiscal (`nfseEmissores/{uid}.nfse`) e certificado A1 próprios (cofre `nfseCofre/u_{uid}`), com o CNPJ pessoal dele.
+- Ele emite as notas dos clientes dele (propostas aceitas em que é o dono) e a própria mensal para a Argo, uma por competência.
+- Na nota para cliente só aparecem as despesas "Repassar ao cliente" que o próprio vendedor lançou.
+- A aba Notas fiscais aparece para o ADM e para quem está numa revenda. O vendedor vê só as notas dele (`notasFiscais.emissor == uid`).
+- O ADM vê todos os vendedores, pode preencher o cadastro e enviar o certificado de qualquer um, e é o único que muda o ambiente (Teste/Produção).
+- As notas antigas, emitidas pela revenda (sem `emissor`), continuam no histórico do ADM e são verificadas ou canceladas com o cofre da revenda.
+- O bloco de nota fiscal saiu do cadastro da revenda (Administração > Revendas).
+- Regras do banco: `docs/nfse-firestore.rules` (blocos `notasFiscais`, `nfseEmissores` e `nfseCofre`).

@@ -183,7 +183,7 @@
   // e que ainda não entraram em nenhuma nota. ctx: { cnpj, leadIds }
   window.sgDespRepasse = (ctx = {}) => {
     const ids = new Set(ctx.leadIds || []), c = dig(ctx.cnpj);
-    return lista.filter(d => d.quemPaga === 'repasse' && !(d.nfse && d.nfse.notaId) && d.vinc
+    return lista.filter(d => d.quemPaga === 'repasse' && !(d.nfse && d.nfse.notaId) && d.vinc && (!ctx.uid || d.uid === ctx.uid)
       && (ids.has(d.vincId) || (c.length === 14 && dig(d.vinc.cnpj) === c)))
       .map(d => ({ id: d.id, tipo: d.tipo || 'Despesa', estab: d.estab || '', data: d.data || '', valor: Number(d.valor) || 0, nome: d.nome || '' }));
   };

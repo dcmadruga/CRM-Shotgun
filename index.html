@@ -695,7 +695,7 @@ table.users{min-width:640px}
 .pmini .pcomp.ok{color:var(--ok-text)}
 .pmini .pcomp span{font-size:8px;vertical-align:2px}
 /* Notas fiscais (nfse.js) */
-body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important}
+body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 #viewNf{display:grid;gap:16px}#viewNf[hidden]{display:none}
 .nfic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-4px}
 .nfpill{display:inline-flex;align-items:center;gap:4px;border-radius:var(--raio-pill);padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
@@ -708,6 +708,7 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
 .nfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .nfbloco{display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:14px;min-width:0}
 .nfbloco small{color:var(--muted);font-size:12px}.nfbloco button{margin-top:auto}
+.nfcadacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}.nfcadacts button{margin-top:0}.nfrevtopo h3 small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
 .nfrot{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
 .nfvalor{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .nfemitir{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:14px}

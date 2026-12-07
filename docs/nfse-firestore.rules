@@ -2,14 +2,26 @@
 // do Firestore (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem.
 // Usam a função rvAdm() de docs/revendas-firestore.rules (que já precisam estar publicadas).
 //
-// notasFiscais/{id}: histórico das notas. Só as funções do servidor gravam. Só o ADM lê.
-// nfseCofre/{rid}: certificado A1 cifrado e numeração das DPS. Ninguém lê nem grava pelo app (só as funções do servidor).
-// revendas/{rid}.nfse (valor e dados fiscais) já é gravado pelo ADM com a regra de revendas; nfseCert é gravado pelo servidor.
+// Cada vendedor emite do próprio CNPJ (1.12.07.006):
+// notasFiscais/{id}: histórico. Só as funções do servidor gravam. O ADM lê todas; o vendedor lê as que emitiu (campo emissor).
+// nfseEmissores/{uid}: cadastro fiscal do vendedor. O próprio vendedor ou o ADM gravam; só o ADM muda o ambiente
+// (Teste/Produção); o resumo do certificado (nfseCert) só o servidor grava.
+// nfseCofre/{id}: certificado A1 cifrado e numeração das DPS. Ninguém lê nem grava pelo app (só as funções do servidor).
 
     match /notasFiscais/{id} {
-      allow read: if rvAdm();
+      allow read: if rvAdm() || (request.auth != null && resource.data.get('emissor', '') == request.auth.uid);
       allow write: if false;
     }
-    match /nfseCofre/{rid} {
+    match /nfseEmissores/{uid} {
+      allow read: if rvAdm() || (request.auth != null && request.auth.uid == uid);
+      allow create: if (rvAdm() || (request.auth != null && request.auth.uid == uid))
+        && !('nfseCert' in request.resource.data)
+        && (rvAdm() || request.resource.data.get('nfse', {}).get('ambiente', 'restrita') == 'restrita');
+      allow update: if (rvAdm() || (request.auth != null && request.auth.uid == uid))
+        && request.resource.data.get('nfseCert', null) == resource.data.get('nfseCert', null)
+        && (rvAdm() || request.resource.data.get('nfse', {}).get('ambiente', 'restrita') == resource.data.get('nfse', {}).get('ambiente', 'restrita'));
+      allow delete: if rvAdm();
+    }
+    match /nfseCofre/{id} {
       allow read, write: if false;
     }
