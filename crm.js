@@ -168,13 +168,18 @@ window.sgClientesNf = filtro => {
   const mapa = new Map();
   props.filter(p => !filtro || (typeof filtro === 'object' ? p.owner === filtro.owner : (usuarios[p.owner] || {}).revenda === filtro)).forEach(p => {
     const k = chave(p.cnpj, p.cliente);
-    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, nf: 0, ativo: false });
+    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, nf: 0, ativo: false, itens: [] });
     const c = mapa.get(k);
     if (p.ctAceitoEm) {
       c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; c.men += Number(p.totMen) || 0;
       // Valor da NFS-e para o cliente: só as mensalidades marcadas "Não constar em contrato" na proposta (a revenda cobra à parte)
       const fora = ((p.dados || {}).men || []).filter(r => r && r.semContrato);
       c.nf += typeof sumRows === 'function' ? sumRows(fora) : 0;
+      // Itens da proposta marcados "Não constar em contrato" (mensalidades e licenças), para escolher na nota
+      if (typeof rowTotal === 'function') [['men', 'Mensalidade'], ['lic', 'Licença']].forEach(([k, rot]) => ((p.dados || {})[k] || []).forEach((r, i) => {
+        if (!r || !r.semContrato || r.oculto) return; const v = Math.round(rowTotal(r) * 100) / 100; if (!(v > 0)) return;
+        c.itens.push({ id: `${p.id}_${k}_${i}`, tipo: k, rot, desc: String(r.desc || '').trim() || rot, qty: r.qty, valor: v, numero: p.numero || '' });
+      }));
     }
   });
   const ls = leads();
