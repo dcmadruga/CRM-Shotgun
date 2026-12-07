@@ -427,6 +427,7 @@ function formLead(l) {
         </div>
       </section>
       ${demosHtml(l)}
+      ${l.id && window.sgDespBloco ? window.sgDespBloco('lead', l.id, { nome: fantasiaDe(l.fantasia, l.empresa) || l.empresa || '', cidade: l.cidade || '', cnpj: dig(l.cnpj) }) : ''}
     </div>
     <div class="tools crmacts">
       <button type="button" class="primary" data-a="salvar">Salvar</button>
@@ -572,6 +573,7 @@ async function fichaCliente(k) {
     <div class="crmsec"><h4>Propostas e contratos</h4><ul class="crmul">${c.props.map(p => `<li><button type="button" class="linkbtn" data-a="verprop" data-id="${esc(p.id)}">Nº ${esc(p.numero)}</button> · ${fmtD(p.data)} · ${esc(ETAPAS.find(e => e.id === etapaProp(p)).nome)} · ${brl(p.totLic)} + ${brl(p.totMen)}/mês</li>`).join('')}</ul></div>
     <div id="crmAnpCli" hidden></div>
     <div class="crmsec" id="crmTask"></div>
+    ${window.sgDespBloco ? window.sgDespBloco('cliente', null, { cnpj: dig(c.cnpj), leadIds: leads().filter(l => chave(l.cnpj, l.empresa) === k).map(l => l.id) }) : ''}
     ${notasHtml(c.doc?.notas, [...contatos.values()].map(x => x.nome))}`);
   dlg().dataset.modo = 'cli'; dlg().dataset.k = k;
   if (dig(c.cnpj).length === 14 && window.anpPosto) window.anpPosto(c.cnpj).then(p => { const b = $('crmAnpCli'); if (p && b && dlg().dataset.k === k) { b.innerHTML = window.anpHtml(p); b.hidden = false; } }).catch(() => {});

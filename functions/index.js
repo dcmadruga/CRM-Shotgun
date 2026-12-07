@@ -266,3 +266,35 @@ exports.nfseCancelar = onCall(OPC, async req => {
   return { status: 'autorizada', erros };
 });
 
+
+/* ---------- Despesas: leitura do comprovante (foto ou PDF) ---------- */
+// Passo a passo de ativação: docs/despesas.md. A chave da API fica só no servidor (segredo ANTHROPIC_API_KEY).
+const { lerComprovante, MIDIAS } = require('./despesas/ler');
+const CLAUDE_KEY = defineSecret('ANTHROPIC_API_KEY');
+const OPC_DESP = { region: 'us-central1', secrets: [CLAUDE_KEY], memory: '256MiB', timeoutSeconds: 90, maxInstances: 5 };
+const LIMITE_IA_DIA = 40; // leituras por pessoa por dia (config/despesas.limiteIaDia troca sem novo deploy)
+let claude = null;
+
+exports.despesaLer = onCall(OPC_DESP, async req => {
+  if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
+  const uid = req.auth.uid, us = await db.doc('usuarios/' + uid).get(), u = us.exists ? us.data() : null;
+  if (!u || u.ativo !== true) throw erro('permission-denied', 'Usuário sem acesso.');
+  const { b64, midia } = req.data || {};
+  if (!MIDIAS.includes(midia)) throw erro('invalid-argument', 'Envie uma foto (JPG, PNG) ou um PDF.');
+  if (typeof b64 !== 'string' || b64.length < 1000 || b64.length > 7000000) throw erro('invalid-argument', 'Arquivo vazio ou grande demais (até 5 MB).');
+  // Limite diário por pessoa (data de Cuiabá), contado antes de chamar a IA
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cuiaba' }).format(new Date());
+  const cfg = await db.doc('config/despesas').get().catch(() => null);
+  const limite = Number(cfg && cfg.exists && cfg.data().limiteIaDia) || LIMITE_IA_DIA;
+  const cont = db.doc(`despesasIa/${uid}_${dia}`);
+  const n = await db.runTransaction(async tx => { const s = await tx.get(cont), v = (s.exists ? Number(s.data().n) || 0 : 0) + 1; tx.set(cont, { uid, dia, n: v, em: FieldValue.serverTimestamp() }, { merge: true }); return v; });
+  if (n > limite) throw erro('resource-exhausted', `Você já usou as ${limite} leituras automáticas de hoje. Preencha os campos à mão ou tente amanhã.`);
+  if (!claude) claude = new (require('@anthropic-ai/sdk'))({ apiKey: CLAUDE_KEY.value() });
+  try { return await lerComprovante(claude, { b64, midia }); }
+  catch (e) {
+    console.warn('despesaLer', uid, e && (e.status || ''), e && e.message);
+    if (e && e.message === 'recusa') throw erro('failed-precondition', 'Não consegui ler este arquivo. Preencha os campos à mão.');
+    if (e && e.status === 429) throw erro('resource-exhausted', 'A leitura automática está ocupada agora. Tente de novo em alguns segundos.');
+    throw erro('unavailable', 'Não consegui ler o comprovante agora. Preencha os campos à mão ou tente de novo.');
+  }
+});

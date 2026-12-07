@@ -1,14 +1,17 @@
 {
   "name": "shotgun-functions",
   "private": true,
-  "description": "Funções do servidor do Shotgun: emissão de NFS-e das revendas para a Argo pela API do Emissor Nacional.",
+  "description": "Funções do servidor do Shotgun: emissão de NFS-e das revendas para a Argo pela API do Emissor Nacional e leitura dos comprovantes de despesas.",
   "main": "index.js",
-  "engines": { "node": "22" },
+  "engines": {
+    "node": "22"
+  },
   "scripts": {
-    "teste": "node teste/nfse.teste.js",
+    "teste": "node teste/nfse.teste.js && node teste/despesas.teste.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@xmldom/xmldom": "^0.9.12",
     "firebase-admin": "^14.5.1",
     "firebase-functions": "^7.4.0",
