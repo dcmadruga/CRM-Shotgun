@@ -633,7 +633,7 @@
      - meta de receita batida. Tocar abre o Painel Financeiro na aba Metas. */
   let avisosTimer = null;
   function avisosAgendar() { clearTimeout(avisosTimer); avisosTimer = setTimeout(() => avisosMeta().catch(e => console.warn('avisos de metas', e && e.code || e)), 4000); }
-  function abrirMetasAviso() { aba = 'metas'; definindo = false; distribuindo = ''; const t = $('tabFin'); if (t) t.click(); setTimeout(desenhar, 50); }
+  function abrirMetasAviso() { aba = 'metas'; definindo = false; distribuindo = ''; pedeAba = true; const t = $('tabFin'); if (t) t.click(); setTimeout(desenhar, 50); }
   async function avisosMeta() {
     if (!F || !perfil || !window.shotgunAvisos) return;
     const ref = new Date(), mes = mesId(ref), ini = mesDe(mes), fim = new Date(ini.getFullYear(), ini.getMonth() + 1, 1), nm = MESES[ini.getMonth()];
@@ -803,8 +803,15 @@
   function guardaFiltro() { window.sgPainelFiltro = { periodo, fRev }; }
   function pegaFiltro() { const f = window.sgPainelFiltro; if (!f) return; periodo = f.periodo || periodo; if (admin) fRev = f.fRev || ''; if ($('finRevSel')) montarRevendas(); }
   function irLeads() { guardaFiltro(); const t = $('tabLeadP'); if (t) t.click(); }
-  window.sgFinAbrir = a => { aba = a === 'metas' ? 'metas' : 'res'; definindo = false; distribuindo = ''; const t = $('tabFin'); if (t) t.click(); };
-  document.addEventListener('click', e => { if (e.target.closest('#tabFin')) setTimeout(() => { ligar(); pegaFiltro(); carregar(); desenhar(); }); });
+  // Abas na ordem Leads, Metas, Resultados: tocar em Painel no menu abre a aba Leads. Metas e Resultados abrem pelas abas
+  // (sgFinAbrir) ou pelo aviso do sino (abrirMetasAviso), que marcam pedeAba antes de clicar no menu.
+  let pedeAba = false;
+  window.sgFinAbrir = a => { aba = a === 'metas' ? 'metas' : 'res'; definindo = false; distribuindo = ''; pedeAba = true; const t = $('tabFin'); if (t) t.click(); };
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#tabFin')) return;
+    if (!pedeAba) { irLeads(); return; }
+    pedeAba = false; setTimeout(() => { ligar(); pegaFiltro(); carregar(); desenhar(); });
+  });
 
   // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgFinanceiroDemo({ props, usuarios, revendas, admin, hoje, metas, aba, rev, definir })
   window.sgFinanceiroDemo = o => {

@@ -19,6 +19,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.06.038', data: '2026-12-06', titulo: 'Painel abre em Leads', itens: ['As abas do Painel agora estão na ordem Leads, Metas e Resultados. Tocar em Painel no menu abre direto a aba Leads.'] },
   { v: '1.12.06.037', data: '2026-12-06', titulo: 'Painel Financeiro agora se chama Painel', itens: ['No menu lateral e no título da tela, o Painel Financeiro passou a se chamar só Painel. As abas Resultados, Metas e Leads continuam iguais.'] },
   { v: '1.12.06.036', data: '2026-12-06', titulo: 'Painel de Leads dentro do Painel Financeiro', itens: ['O Painel de Leads agora é a aba Leads do Painel Financeiro, ao lado de Resultados e Metas. O item Painel de Leads saiu do menu lateral.', 'O período e a revenda escolhidos continuam valendo quando você troca de aba.'] },
   { v: '1.12.06.035', data: '2026-12-06', titulo: 'Definir metas: conversão mínima automática', itens: ['Em Definir metas, a Conversão mínima não é mais digitada: o app calcula sozinho, dividindo os Contratos aceitos pelas Propostas enviadas da meta de cada revenda, e atualiza enquanto você digita.', 'Embaixo de cada valor aparece a conversão real dos últimos 3 meses, para comparar. O total da empresa também é calculado.'] },
