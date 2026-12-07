@@ -314,7 +314,7 @@
     const l = clientesCrm(FC.rid).filter(c => !q || String(c.nome).toLowerCase().includes(q) || String(c.fantasia || '').toLowerCase().includes(q) || (qd && dig(c.cnpj).includes(qd))).slice(0, 8);
     if (!clientesCrm(FC.rid).length) return '<p class="nfvazio">Nenhum cliente com contrato aceito no CRM. Use "Outro CNPJ ou CPF".</p>';
     if (!l.length) return '<p class="nfvazio">Nenhum cliente encontrado.</p>';
-    return l.map(c => { const on = FC.cli && FC.cli.k === c.k; return `<div class="nncli${on ? ' on' : ''}"><div><b>${esc(c.nome)}</b><small>${[c.cnpj ? fmtCnpj(c.cnpj) : 'sem CNPJ', c.cidade, c.men ? 'contrato de ' + brl(c.men) + '/mês' : ''].filter(Boolean).map(esc).join(' · ')}</small></div>${on ? '<span class="nfpill ok">Escolhido</span>' : `<button type="button" data-nf-dlg="escolher" data-k="${esc(c.k)}">Escolher</button>`}</div>`; }).join('');
+    return l.map(c => { const on = FC.cli && FC.cli.k === c.k; return `<div class="nncli${on ? ' on' : ''}"><div><b>${esc(c.nome)}</b><small>${[c.cnpj ? fmtCnpj(c.cnpj) : 'sem CNPJ', c.cidade, c.nf ? 'fora do contrato: ' + brl(c.nf) + '/mês' : 'sem itens fora do contrato'].filter(Boolean).map(esc).join(' · ')}</small></div>${on ? '<span class="nfpill ok">Escolhido</span>' : `<button type="button" data-nf-dlg="escolher" data-k="${esc(c.k)}">Escolher</button>`}</div>`; }).join('');
   }
   function desenharCliente(foco) {
     const r = revendas.find(x => x.id === FC.rid) || { nome: '' }, t = FC.t, outro = FC.modo === 'outro', cs = competencias();
@@ -337,7 +337,7 @@
         ${inp('aliquota', 'Alíquota do ISS (%) <small>(conferência)</small>', { mode: 'decimal' })}
         <label class="ulab">Situação tributária do PIS/COFINS<select data-fc="cst">${opcoes(CST_PC, FC.cst)}</select></label>
         <label class="ulab">Tipo de retenção do PIS/COFINS/CSLL<select data-fc="retPc">${opcoes(RET_PC, FC.retPc)}</select></label></div>
-        <p class="hint">${FC.cli ? 'Valor e descrição vieram do contrato do cliente. ' : ''}Código do serviço, retenções e PIS/COFINS vêm das configurações da revenda; dá para trocar só nesta nota.</p></div>
+        <p class="hint">${FC.cli ? (FC.cli.nf ? 'O valor é a soma das mensalidades marcadas "Não constar em contrato" na proposta. ' : 'Esse cliente não tem mensalidade marcada "Não constar em contrato" na proposta: informe o valor. ') : ''}Código do serviço, retenções e PIS/COFINS vêm das configurações da revenda; dá para trocar só nesta nota.</p></div>
       <p class="hint" id="nfDlgMsg" role="status"></p>
       <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="fechar">Cancelar</button><button type="button" class="primary" data-nf-dlg="conferirCli">Conferir a nota</button></div>`, true);
     if (foco) { const f = $('nfDlgBody').querySelector(foco); if (f) { f.focus(); if (f.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); } }
@@ -464,7 +464,7 @@
       if (k === 'escolher') {
         const c = clientesCrm(FC.rid).find(x => x.k === b.dataset.k); if (!c) return;
         FC.cli = c; Object.assign(FC.t, { doc: c.cnpj ? fmtCnpj(c.cnpj) : '', nome: c.nome || '', municipio: c.cidade ? String(c.cidade).replace(/\s*-\s*([A-Za-z]{2})$/, '/$1') : '', cMun: '', cep: '', xLgr: '', nro: '', xCpl: '', xBairro: '' });
-        if (c.men) FC.valor = Number(c.men).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); if (!FC.descricao) FC.descricao = descCli(FC.comp);
+        FC.valor = ''; if (c.nf) FC.valor = Number(c.nf).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); if (!FC.descricao) FC.descricao = descCli(FC.comp);
         FC.msgCli = dig(c.cnpj).length === 14 ? `${ic('varinha')} Buscando o endereço pelo CNPJ…` : 'Cliente sem CNPJ no CRM: informe o CNPJ ou CPF.';
         desenharCliente();
         if (dig(c.cnpj).length === 14) { const ok = await completarTomador(c.cnpj); FC.msgCli = ok ? `${ic('varinha')} Endereço preenchido pela consulta do CNPJ. Confira e ajuste.` : 'A consulta do CNPJ não respondeu. Preencha o endereço, se quiser.'; desenharCliente(); }
