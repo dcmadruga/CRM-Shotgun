@@ -19,6 +19,8 @@ const CHAVE = defineSecret('NFSE_CHAVE_MESTRA');
 // us-central1: região coberta pela cota gratuita do Firebase (o tempo de resposta não pesa numa nota por mês)
 const OPC = { region: 'us-central1', secrets: [CHAVE], memory: '256MiB', timeoutSeconds: 120, maxInstances: 3 };
 
+// Único usuário que acessa as notas fiscais
+const DONO_NF = 'dcmadrug@gmail.com';
 // Tomadora padrão: Argo Sistemas (dados da NFS-e de referência). O ADM pode trocar em config/nfse.tomador.
 const TOMADOR_PADRAO = { cnpj: '24961335000134', nome: 'ARGO SISTEMAS LTDA', cMun: '4305108', cep: '95012320', xLgr: 'DOMINGOS OLIVA DOS SANTOS', nro: '90', xCpl: 'ANDAR OITAVO', xBairro: 'SANVITTO' };
 const DESCRICAO_PADRAO = 'Suporte técnico em informática, inclusive instalação, configuração e manutenção de programas de computação e bancos de dados. Competência {mes}/{ano}.';
@@ -36,6 +38,8 @@ async function quem(req, alvo) {
   if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
   const uid = req.auth.uid, us = await db.doc('usuarios/' + uid).get(), u = us.exists ? us.data() : null;
   if (!u || u.ativo !== true) throw erro('permission-denied', 'Usuário sem acesso.');
+  // Notas fiscais: só o dono da conta (o mesmo e-mail das regras do banco e da tela) emite e gerencia
+  if (String((req.auth.token || {}).email || '').toLowerCase() !== DONO_NF) throw erro('permission-denied', 'As notas fiscais são acessíveis só para o dono da conta.');
   const adm = u.papel === 'adm' || (Array.isArray(u.papeis) && u.papeis.includes('adm'));
   const nome = u.nome || u.email || '', ok = id => id && typeof id === 'string' && !id.includes('/') && id.length <= 128;
   const { emissor, rid } = alvo || {};
