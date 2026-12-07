@@ -788,7 +788,9 @@
     if (C.direto) return;
     const d = (C.p && C.p.dados) || {}, men = d.men || [], central = C.pre.tipoBase === 'Central';
     const q = re => men.filter(r => r && re.test(String(r.desc || '').trim())).reduce((a, r) => a + (parseInt(r.qty, 10) || 0), 0);
-    const tot = q(/^mensalidade tef\b(?!.*pdv adicional)/i) ? 1 + q(/^mensalidade tef\b.*pdv adicional/i) : 0;
+    const adic = t => /\btef\b/i.test(t) && /\bpdv adicional\b/i.test(t) && !/\bfixo\b/i.test(t); // mesma regra do ehPdvAdic da proposta
+    const tef = men.some(r => { const t = String(r && r.desc || '').trim(); return (/^mensalidade tef\b/i.test(t) || (/\btef\b/i.test(t) && /\bpdvs?\b/i.test(t))) && !/licen[cç]a|implanta[cç]|\bpix\b/i.test(t) && !adic(t); }); // mesma regra do ehTef
+    const tot = tef ? 1 + q({ test: adic }) : 0;
     camposPdv().forEach(([sc, c]) => {
       const alvos = porFilial(sc) ? C.pre.filiais.map((f, j) => ['f' + j + '__', central ? pdvDe(f) : (j ? 0 : tot)]) : [['', central ? C.pre.filiais.reduce((a, f) => a + pdvDe(f), 0) : tot]];
       alvos.forEach(([pf, n]) => { const k = pf + c.k, v = n > 0 ? valorPdv(c, n) : ''; if (v && !String(C.v[k] ?? '').trim()) { C.v[k] = v; C.auto[k] = 'Proposta · PDVs TEF' + (central ? ' da ' + (C.pre.filiais[parseInt(pf.slice(1), 10)] || {}).cod : ''); } });

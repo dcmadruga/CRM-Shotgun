@@ -2745,8 +2745,10 @@ const logoAtual = () => (CFG && CFG.logo) || LOGO_PADRAO;
 const REAJ = 'Reajuste anual em janeiro pelo IGPM/IPCA';
 // PDV adicional do TEF: valor de referência no catálogo de mensalidades (fora do padrão; entra sozinho quando o TEF passa de 1 PDV)
 const PDV_ADIC_ITEM = () => ({desc:'Mensalidade TEF - PDV adicional', sub:REAJ, qty:'1', price:72, isento:false, padrao:false});
-const ehPdvAdic = r => /^mensalidade tef\b.*pdv adicional/i.test(String(r&&r.desc||'').trim());
-const ehTef = r => /^mensalidade tef\b/i.test(String(r&&r.desc||'').trim()) && !ehPdvAdic(r);
+// Reconhece pelo conteúdo, não pelo começo exato: a descrição pode ter sido editada (ex.: "TEF Fixo (1 PDV Fixo). PDVs adicionais...").
+// PDV adicional = fala de TEF e de "PDV adicional" (singular) sem ser o "PDV fixo". TEF = começa com "Mensalidade TEF" ou fala de TEF e PDV (sem ser licença, implantação ou Pix).
+const ehPdvAdic = r => { const d=String(r&&r.desc||''); return /\btef\b/i.test(d) && /\bpdv adicional\b/i.test(d) && !/\bfixo\b/i.test(d) };
+const ehTef = r => { const d=String(r&&r.desc||'').trim(); return (/^mensalidade tef\b/i.test(d) || (/\btef\b/i.test(d) && /\bpdvs?\b/i.test(d))) && !/licen[cç]a|implanta[cç]|\bpix\b/i.test(d) && !ehPdvAdic(r) };
 const OBS_TERMOS = 'Despesas de Implantação: Custos de deslocamento, alimentação e hospedagem da equipe técnica ficam a cargo do contratante.\nReajuste: Os valores de mensalidade Argo serão reajustados anualmente em janeiro pelo índice IPCA.';
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -2891,7 +2893,7 @@ function renderItems(key){
   $(key).querySelectorAll('textarea.sub').forEach(subAltura);
   totals();
 }
-$('men').addEventListener('change',e=>{ if(e.target.dataset.f==='qty') tefPdvAdicional(+e.target.closest('.item').dataset.i) });
+$('men').addEventListener('change',e=>{ const f=e.target.dataset.f; if(f==='qty'||f==='desc') tefPdvAdicional(+e.target.closest('.item').dataset.i) });
 Object.keys(LISTS).forEach(key=>{
   const box=$(key), L=LISTS[key];
   box.addEventListener('input',e=>{
