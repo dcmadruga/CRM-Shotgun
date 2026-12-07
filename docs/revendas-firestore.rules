@@ -3,16 +3,18 @@
 // (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem:
 // estes blocos só ACRESCENTAM permissões (no Firestore, basta uma regra permitir).
 //
-// revendas/{rid}: nome, estados (UFs de atuação) e gerente (uid). Só o ADM cria, altera e exclui.
+// revendas/{rid}: nome, estados (UFs de atuação) e gerentes (lista de uids). Só o ADM cria, altera e exclui.
+// A revenda pode ter vários gerentes, todos com os mesmos poderes. O campo antigo "gerente" (um uid) continua gravado com o
+// primeiro da lista; revenda que ainda não tem "gerentes" vale pelo "gerente".
 // O vínculo de cada pessoa fica no cadastro dela (usuarios/{uid}.revenda), gravado pelo ADM com as regras que já existem.
 // revendas/{rid}/parametros/proposta: Parâmetros Proposta próprios da revenda. Os usuários da revenda leem;
-// o gerente dela publica; o ADM também pode apagar (volta para os parâmetros gerais).
+// qualquer gerente dela publica; o ADM também pode apagar (volta para os parâmetros gerais).
 
     function rvEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
     function rvAtivo() { return request.auth != null && rvEu().ativo == true; }
     function rvAdm() { return rvAtivo() && (rvEu().get('papel', '') == 'adm' || 'adm' in rvEu().get('papeis', [])); }
     function rvMembro(rid) { return rvAtivo() && rvEu().get('revenda', '') == rid; }
-    function rvGerente(rid) { return rvMembro(rid) && get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '') == request.auth.uid; }
+    function rvGerente(rid) { return rvMembro(rid) && request.auth.uid in get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerentes', [get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '')]); }
 
     match /revendas/{rid} {
       allow read: if rvAdm() || rvMembro(rid);
