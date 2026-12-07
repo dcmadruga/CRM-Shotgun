@@ -54,9 +54,9 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .chk input{width:auto}
 .rowtot{grid-column:1/-1;font-size:12px;color:var(--muted);text-align:right;margin-top:-4px;font-variant-numeric:tabular-nums}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-/* Descrições dos itens da proposta (Licenças e Mensalidades) vêm do catálogo e não se editam (1.12.23) */
+/* Descrições travadas (readonly): hoje só no catálogo dos Parâmetros para quem não é ADM (na proposta todos editam desde 1.12.07.011) */
 #lic .desc [readonly],#men .desc [readonly],#catLic .desc [readonly],#catMen .desc [readonly]{background:var(--surface);cursor:default}
-/* 1.12.68: valores travados (só vendedor, orçamento já criado ou enviado) */
+/* 1.12.68: valores travados (só vendedor, orçamento já criado ou enviado). Desligado em 1.12.07.011: sgValTravado sempre false */
 .valtrava #lic :is([data-f=qty],[data-f=price],[data-f=descVal],[data-f=novoPreco],[data-f=descTipo],[data-f=isento],[data-f=isenDias]),.valtrava #men :is([data-f=qty],[data-f=price],[data-f=isenDias],[data-f=descVal],[data-f=novoPreco]){pointer-events:none;background:var(--surface);opacity:.8}
 .valtrava #lic .del,.valtrava #men .del,.valtrava #pick-lic,.valtrava #pick-men{display:none!important}
 .tools select{width:auto;max-width:100%}
@@ -2858,9 +2858,9 @@ const LISTS = {
 // 1.11.348: observação do item em várias linhas. O campo cresce com o texto (field-sizing onde o navegador tem; senão, pela altura do conteúdo).
 const SUB_AUTO = !(window.CSS && CSS.supports && CSS.supports('field-sizing','content'));
 function subAltura(t){ if(!SUB_AUTO || !t.scrollHeight) return; t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px' }
-// Descrição e texto de detalhe dos itens: na proposta ficam travados para todos (1.12.23);
+// Descrição e texto de detalhe dos itens: na proposta todos editam, inclusive o vendedor (1.12.07.011; de 1.12.23 até aqui ficavam travados);
 // no catálogo dos Parâmetros Proposta só o ADM muda (1.12.24). O Gerente segue mudando preço, quantidade e opções.
-function descTrava(L){ return !L.cfg || !isAdmin() }
+function descTrava(L){ return !!L.cfg && !isAdmin() }
 // 1.12.68: valores travados para quem é só vendedor depois que o orçamento foi criado ou enviado (auth.js decide em sgValTravado)
 const VAL_F = ['qty','price','isento','isenDias','descVal','descTipo','novoPreco'];
 function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
