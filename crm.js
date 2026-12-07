@@ -162,15 +162,23 @@ function clientes() {
 }
 
 // Clientes (contrato aceito) para a nota fiscal de cliente (nfse.js), sem os filtros da tela. ADM: só os dos usuários da revenda pedida.
+// k, nome, fantasia, cnpj, cidade, men (mensalidade total dos contratos aceitos), nf (só as mensalidades fora do contrato), leadIds
 window.sgClientesNf = rid => {
   const mapa = new Map();
   props.filter(p => !rid || (usuarios[p.owner] || {}).revenda === rid).forEach(p => {
     const k = chave(p.cnpj, p.cliente);
-    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, ativo: false });
+    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, nf: 0, ativo: false });
     const c = mapa.get(k);
-    if (p.ctAceitoEm) { c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; c.men += Number(p.totMen) || 0; }
+    if (p.ctAceitoEm) {
+      c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; c.men += Number(p.totMen) || 0;
+      // Valor da NFS-e para o cliente: só as mensalidades marcadas "Não constar em contrato" na proposta (a revenda cobra à parte)
+      const fora = ((p.dados || {}).men || []).filter(r => r && r.semContrato);
+      c.nf += typeof sumRows === 'function' ? sumRows(fora) : 0;
+    }
   });
-  return [...mapa.values()].filter(c => c.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  const ls = leads();
+  return [...mapa.values()].filter(c => c.ativo).map(c => ({ ...c, leadIds: ls.filter(l => chave(l.cnpj, l.empresa) === c.k).map(l => l.id) }))
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
 };
 
 /* ---------- Filtros por usuário e estado ---------- */

@@ -114,8 +114,10 @@ function notaCliente(d, n) {
   const cTribNac = dig(d.cTribNac) || dig(n.cTribNac); if (cTribNac.length !== 6) throw erro('invalid-argument', 'O código de tributação nacional tem 6 dígitos.');
   const cNBS = dig(d.cNBS) || dig(n.cNBS); if (cNBS && cNBS.length !== 9) throw erro('invalid-argument', 'O código NBS tem 9 dígitos.');
   const idem = String(d.idem || ''); if (!/^[A-Za-z0-9_-]{8,40}$/.test(idem)) throw erro('invalid-argument', 'Abra a conferência de novo.');
+  const despesas = [...new Set((Array.isArray(d.despesas) ? d.despesas : []).map(String))];
+  if (despesas.length > 30 || despesas.some(id => !/^[A-Za-z0-9_-]{1,80}$/.test(id))) throw erro('invalid-argument', 'Lista de despesas inválida.');
   return { toma, valor, descricao, cTribNac, cNBS, tpRetISSQN: String(d.tpRetISSQN) === '2' ? '2' : '1',
-    pisCofins: pisCofinsDe(d.pisCofinsCst || n.pisCofinsCst, d.tpRetPisCofins ?? n.tpRetPisCofins), aliquota: Number(d.aliquota) || Number(n.aliquota) || null, idem, clienteId: txt(d.clienteId, 80) };
+    pisCofins: pisCofinsDe(d.pisCofinsCst || n.pisCofinsCst, d.tpRetPisCofins ?? n.tpRetPisCofins), aliquota: Number(d.aliquota) || Number(n.aliquota) || null, idem, clienteId: txt(d.clienteId, 80), despesas };
 }
 
 /* ---------- Certificado A1 ---------- */
@@ -159,6 +161,14 @@ exports.nfseEmitir = onCall(OPC, async req => {
   // Cliente: várias por mês; a chave "idem" da conferência impede enviar a mesma nota duas vezes (clique duplo, tela reaberta).
   const nDPS = await db.runTransaction(async t => {
     const s = await t.get(cofre), d = s.exists ? s.data() : {};
+    // Despesas "Repassar ao cliente" que entram nesta nota: confere e reserva (nfse.status processando) para não cobrar duas vezes
+    const desps = cli && cli.despesas.length ? await Promise.all(cli.despesas.map(id => t.get(db.doc('despesas/' + id)))) : [];
+    const despNota = desps.map(ds => {
+      const x = ds.exists ? ds.data() : null;
+      if (!x || x.quemPaga !== 'repasse') throw erro('failed-precondition', 'Uma das despesas marcadas não existe mais ou não é para repassar ao cliente. Abra a nota de novo.');
+      if (x.nfse && x.nfse.notaId) throw erro('already-exists', 'Uma das despesas marcadas já entrou em outra nota. Abra a nota de novo.');
+      return { id: ds.id, tipo: String(x.tipo || ''), estab: String(x.estab || '').slice(0, 80), data: String(x.data || ''), valor: Number(x.valor) || 0 };
+    });
     if (cli) {
       if ((d.envios || {})[cli.idem]) throw erro('already-exists', 'Esta nota já foi enviada. Veja no histórico.');
     } else {
@@ -175,13 +185,16 @@ exports.nfseEmitir = onCall(OPC, async req => {
       tomador: cli ? { cnpj: toma.cnpj || toma.cpf, doc: toma.cnpj || toma.cpf, nome: toma.nome, cMun: toma.cMun, cep: toma.cep, endereco: [toma.xLgr, toma.nro, toma.xCpl, toma.xBairro].filter(Boolean).join(', '), municipio: String(req.data.tomador.municipio || '').slice(0, 80), email: toma.email, clienteId: cli.clienteId }
         : { cnpj: toma.cnpj, doc: toma.cnpj, nome: toma.nome },
       servico: { cTribNac: dig(serv.cTribNac), cNBS: dig(serv.cNBS), descricao, aliquota: cli ? cli.aliquota : Number(n.aliquota) || null, retido: cli ? cli.tpRetISSQN === '2' : false, pisCofins: pisCofins },
-      serie, nDPS: num, emitidoPor: { uid: q.uid, nome: q.nome }, criado: FieldValue.serverTimestamp()
+      serie, nDPS: num, emitidoPor: { uid: q.uid, nome: q.nome }, criado: FieldValue.serverTimestamp(),
+      ...(despNota.length ? { despesas: despNota } : {})
     });
+    despNota.forEach(x => t.update(db.doc('despesas/' + x.id), { nfse: { notaId: notaRef.id, status: 'processando' } }));
     return num;
   });
 
   const marcar = async (status, extra) => {
     await notaRef.update({ status, ...extra, atualizado: FieldValue.serverTimestamp() });
+    if (cli && cli.despesas.length) await marcarDespesas(cli.despesas, notaRef.id, status, extra && extra.numero);
     if (!cli) await cofre.set({ competencias: { [chaveComp]: { status, notaId: notaRef.id } } }, { merge: true });
   };
 
@@ -214,6 +227,19 @@ exports.nfseEmitir = onCall(OPC, async req => {
   }
 });
 
+// Despesas da nota: autorizada → marcadas como cobradas (com o número); rejeitada ou cancelada → liberadas para outra nota;
+// processando/verificar → continuam reservadas.
+async function marcarDespesas(ids, notaId, status, numero) {
+  if (!ids || !ids.length) return;
+  const lote = db.batch();
+  ids.forEach(id => {
+    const ref = db.doc('despesas/' + id);
+    if (status === 'rejeitada' || status === 'cancelada') lote.update(ref, { nfse: FieldValue.delete() });
+    else lote.update(ref, { nfse: { notaId, status, ...(numero ? { numero: String(numero) } : {}), em: FieldValue.serverTimestamp() } });
+  });
+  try { await lote.commit(); } catch (e) { console.warn('marcarDespesas', notaId, e.message); }
+}
+
 /* ---------- Verificar uma emissão sem resposta ---------- */
 exports.nfseVerificar = onCall(OPC, async req => {
   const { notaId } = req.data || {};
@@ -229,11 +255,13 @@ exports.nfseVerificar = onCall(OPC, async req => {
     const xml = rn.json && rn.json.nfseXmlGZipB64 ? deGzipB64(rn.json.nfseXmlGZipB64) : '';
     const res = resumoNfse(xml);
     await ns.ref.update({ status: 'autorizada', chave, numero: res.nNFSe, resumo: res, xml, autorizadaEm: FieldValue.serverTimestamp(), erros: FieldValue.delete() });
+    await marcarDespesas((nota.despesas || []).map(x => x.id), ns.id, 'autorizada', res.nNFSe);
     if (nota.tipo !== 'cliente') await cofre.set({ competencias: { [chaveComp]: { status: 'autorizada', notaId: ns.id } } }, { merge: true });
     return { status: 'autorizada', chave, numero: res.nNFSe };
   }
   if (r.status === 404) {
     await ns.ref.update({ status: 'rejeitada', erros: [{ codigo: '404', descricao: 'A nota não chegou a ser emitida. Pode emitir de novo.' }] });
+    await marcarDespesas((nota.despesas || []).map(x => x.id), ns.id, 'rejeitada');
     if (nota.tipo !== 'cliente') await cofre.set({ competencias: { [chaveComp]: { status: 'rejeitada', notaId: ns.id } } }, { merge: true });
     return { status: 'rejeitada' };
   }
@@ -253,6 +281,7 @@ exports.nfseCancelar = onCall(OPC, async req => {
   const r = await api.registrarEvento(nota.ambiente, nota.chave, gzipB64(assinar(ev.xml, cert)), cert);
   if (r.status >= 200 && r.status < 300) {
     await ns.ref.update({ status: 'cancelada', cancelamento: { motivo: String(motivo).slice(0, 255), em: FieldValue.serverTimestamp() }, atualizado: FieldValue.serverTimestamp() });
+    await marcarDespesas((nota.despesas || []).map(x => x.id), ns.id, 'cancelada');
     if (nota.tipo !== 'cliente') await db.doc('nfseCofre/' + nota.rid).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
     return { status: 'cancelada' };
   }

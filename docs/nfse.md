@@ -84,3 +84,11 @@ Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba No
 - `nfse.pisCofinsCst` (padrão `00` Nenhum) e `nfse.tpRetPisCofins` (padrão `0` PIS/COFINS/CSLL Não Retidos). Valem para a nota da Argo e são o padrão das notas para clientes, que podem trocar.
 - No padrão (00 e 0) a DPS não leva `<tribFed>`. Fora dele vai `<tribFed><piscofins><CST/><tpRetPisCofins/></piscofins></tribFed>` (sem valores de base e alíquota).
 - Precisa publicar as funções de novo.
+
+## Valor e despesas da nota para cliente (1.12.07.005)
+
+- Valor: soma das mensalidades marcadas `semContrato` ("Não constar em contrato") nas propostas com contrato aceito (`sgClientesNf().nf`).
+- Despesas `quemPaga: 'repasse'` vinculadas ao cliente (lead/TASK com o mesmo CNPJ ou leads do cliente) e sem `nfse` aparecem para marcar (`sgDespRepasse`).
+- `nfseEmitir` recebe `despesas: [ids]`, confere na transação (existe, é repasse, sem `nfse`) e reserva com `despesas/{id}.nfse = { notaId, status: 'processando' }`.
+  Autorizada: `nfse.status = 'autorizada'` e `numero`. Rejeitada ou cancelada: `nfse` apagado (a despesa volta a ficar disponível). A nota guarda `despesas` (id, tipo, estab, data, valor).
+- Precisa publicar as funções de novo.
