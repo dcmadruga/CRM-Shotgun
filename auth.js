@@ -1030,7 +1030,7 @@ async function iniciar() {
   const compDe = p => COMP[p.id] || null;
   const compRespondido = p => { const c = compDe(p); return !!((c && (c.respondidoEm || c.compEm)) || p.compEm); };
   function ouvirComp() {
-    const quer = new Set(props.filter(p => p.ctAceitoEm && !p.e4Em && (Array.isArray(p.e4Envios) && p.e4Envios.length || p.compEm)).map(p => p.id));
+    const quer = new Set(props.filter(p => libE4(p) && !p.e4Em && (Array.isArray(p.e4Envios) && p.e4Envios.length || p.compEm)).map(p => p.id));
     Object.keys(compUnsub).forEach(id => { if (!quer.has(id)) { try { compUnsub[id](); } catch (e) {} delete compUnsub[id]; delete COMP[id]; } });
     quer.forEach(id => {
       if (compUnsub[id]) return;
@@ -1157,7 +1157,11 @@ async function iniciar() {
   }
   /* Jornada: 5 passos da proposta até o TASK */
   const PASSOS = ['Proposta', 'Pré-Contrato', 'Contrato', 'Pré TASK', 'TASK'];
-  const feitosDe = p => [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, !!p.e4Em];
+  // 1.12.07.012: o Pré TASK libera junto com o Contrato (dados do Pré-Contrato recebidos), sem esperar o aceite. O card só entra no TASK
+  // depois do aceite do contrato (task.js continua exigindo ctAceitoEm).
+  const libE4 = p => !!(p.e2Em || p.ctAceitoEm);
+  const noTask = p => !!(p.e4Em && p.ctAceitoEm);
+  const feitosDe = p => [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
   const passoAtual = p => { const i = feitosDe(p).indexOf(false); return i < 0 ? 4 : i; };
   const passoSel = {};
   // 1.12.50: passo em aberto da última vez que o card foi desenhado. Se a proposta avança (ex.: dados do Pré-Contrato chegam depois de
@@ -1305,22 +1309,22 @@ async function iniciar() {
               : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}`}
           </div>
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
-        <div class="etapa${p.ctAceitoEm ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : p.ctAceitoEm && compResumo(p) ? (cr => `<span class="pill ${cr.cls}">${esc(cr.longo)}</span>`)(compResumo(p)) : ''}</div>
+        <div class="etapa${libE4(p) ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : libE4(p) && compResumo(p) ? (cr => `<span class="pill ${cr.cls}">${esc(cr.longo)}</span>`)(compResumo(p)) : ''}</div>
           <div class="acts e2acts">
-            ${!p.ctAceitoEm ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">Libera quando o cliente aceitar o contrato. Responsabilidade do vendedor.</span>'
+            ${!libE4(p) ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato. Responsabilidade do vendedor.</span>'
               : (p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'
               : compRespondido(p) ? '<button type="button" class="primary" data-a="e4" title="Abre o Pré TASK com as respostas do cliente já preenchidas">Preencher Pré TASK Vendedor</button>'
               : '<button type="button" class="primary" data-a="e4">Preencher dados</button>') +
                 (!p.e4Em && compRespondido(p) ? '<button type="button" class="wa" disabled title="O cliente já respondeu o formulário">' + ICO_WA + '<span class="btxt">Enviar Solicitação de informações complementares<small>o cliente já respondeu</small></span></button><button type="button" disabled title="O cliente já respondeu o formulário">Copiar link das informações complementares</button>' :
                 `<button type="button" class="wa" data-a="e4comp" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} com o link do formulário de informações complementares do Pré TASK">${ICO_WA}<span class="btxt">Enviar Solicitação de informações complementares<small>formulário para o cliente preencher</small></span></button>` +
                 '<button type="button" data-a="e4compcopy">Copiar link das informações complementares</button>') +
-                (p.e4Em ? '' : '<span class="hint">Responsabilidade do vendedor.</span>')}
+                (p.e4Em ? '' : `<span class="hint">${p.ctAceitoEm ? '' : 'Pode preencher antes do aceite do contrato. '}Responsabilidade do vendedor.</span>`)}
           </div>
-          ${p.ctAceitoEm && !p.e4Em ? compHtml(p) : p.ctAceitoEm && p.compEm ? `<div class="meta">Informações complementares recebidas do cliente em ${esc(fmtTs(p.compEm))}.</div>` : ''}
-          ${p.ctAceitoEm ? enviosHtml(p.e4Envios, ['comp']) : ''}
+          ${libE4(p) && !p.e4Em ? compHtml(p) : libE4(p) && p.compEm ? `<div class="meta">Informações complementares recebidas do cliente em ${esc(fmtTs(p.compEm))}.</div>` : ''}
+          ${libE4(p) ? enviosHtml(p.e4Envios, ['comp']) : ''}
           <div class="e4box" hidden></div></div>
-        <div class="etapa${p.e4Em ? '' : ' bloq'}" data-passo="4"${oc(4)}><div class="etit">Passo 5 · TASK ${p.e4Em ? '<span class="pill ok">NO TASK</span>' : ''}</div>
-          <div class="acts">${p.e4Em ? `<span class="hint">O card desta proposta foi para o quadro do TASK, onde a equipe de implantação acompanha os checklists.</span>${fb.admin || fb.temTask ? '<button type="button" data-a="irtask">Abrir o TASK</button>' : ''}` : '<span class="hint">O card entra sozinho no TASK quando o passo 4 for salvo.</span>'}</div></div>
+        <div class="etapa${noTask(p) ? '' : ' bloq'}" data-passo="4"${oc(4)}><div class="etit">Passo 5 · TASK ${noTask(p) ? '<span class="pill ok">NO TASK</span>' : ''}</div>
+          <div class="acts">${noTask(p) ? `<span class="hint">O card desta proposta foi para o quadro do TASK, onde a equipe de implantação acompanha os checklists.</span>${fb.admin || fb.temTask ? '<button type="button" data-a="irtask">Abrir o TASK</button>' : ''}` : `<span class="hint">${p.e4Em ? 'Pré TASK salvo. O card entra sozinho no TASK quando o cliente aceitar o contrato.' : p.ctAceitoEm ? 'O card entra sozinho no TASK quando o passo 4 for salvo.' : 'O card entra sozinho no TASK quando o contrato estiver aceito e o passo 4 salvo.'}</span>`}</div></div>
         </div>`;
     }).join('') : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Clique em "+ Nova proposta" para criar a primeira.'}</p>`;
   }
