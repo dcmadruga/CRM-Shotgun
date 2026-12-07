@@ -175,10 +175,10 @@ window.sgClientesNf = filtro => {
       // Valor da NFS-e para o cliente: só as mensalidades marcadas "Não constar em contrato" na proposta (a revenda cobra à parte)
       const fora = ((p.dados || {}).men || []).filter(r => r && r.semContrato);
       c.nf += typeof sumRows === 'function' ? sumRows(fora) : 0;
-      // Itens da proposta marcados "Não constar em contrato" (mensalidades e licenças), para escolher na nota
+      // Itens da proposta aceita (mensalidades e licenças), para escolher na nota. fora = marcado "Não constar em contrato".
       if (typeof rowTotal === 'function') [['men', 'Mensalidade'], ['lic', 'Licença']].forEach(([k, rot]) => ((p.dados || {})[k] || []).forEach((r, i) => {
-        if (!r || !r.semContrato || r.oculto) return; const v = Math.round(rowTotal(r) * 100) / 100; if (!(v > 0)) return;
-        c.itens.push({ id: `${p.id}_${k}_${i}`, tipo: k, rot, desc: String(r.desc || '').trim() || rot, qty: r.qty, valor: v, numero: p.numero || '' });
+        if (!r || r.oculto) return; const v = Math.round(rowTotal(r) * 100) / 100; if (!(v > 0)) return;
+        c.itens.push({ id: `${p.id}_${k}_${i}`, tipo: k, rot, desc: String(r.desc || '').trim() || rot, qty: r.qty, valor: v, numero: p.numero || '', fora: !!r.semContrato });
       }));
     }
   });
