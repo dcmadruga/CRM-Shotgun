@@ -678,7 +678,7 @@
       const d = docs[0], mr = numMeta(d.mrr), mv = numMeta(d.vendedores?.[perfil.uid]?.mrr), realEu = porUid[perfil.uid] || 0, realRev = porRev[perfil.revenda] || 0;
       if (gerente) {
         if (temMeta({ mrr: mr, aceitas: numMeta(d.aceitas), enviadas: numMeta(d.enviadas) })) l.push({ ...base, id: `meta:${mes}:def:${perfil.revenda}`, titulo: `Meta de ${nm} da revenda definida`, texto: mr ? `Receita nova: ${brl(mr)}/mês${numMeta(d.aceitas) ? ` · ${num(d.aceitas)} contratos` : ''}.` : '', t: tsMs(d.atualizado) || t0 });
-        if (!d.vendedores || !Object.keys(d.vendedores).length) l.push({ ...base, id: `meta:${mes}:dist:${perfil.revenda}`, titulo: `Distribua a meta de ${nm} entre os vendedores`, texto: 'Na aba Metas do Painel Financeiro, toque em Distribuir meta.', t: tsMs(d.atualizado) || t0 });
+        if (!d.vendedores || !Object.keys(d.vendedores).length) l.push({ ...base, id: `meta:${mes}:dist:${perfil.revenda}`, titulo: `Distribua a meta de ${nm} entre os vendedores`, texto: 'Na aba Metas do Painel, toque em Distribuir meta.', t: tsMs(d.atualizado) || t0 });
         if (mr && realRev >= mr) l.push({ ...base, id: `meta:${mes}:ok:${perfil.revenda}`, titulo: 'Meta da revenda batida', texto: `Receita nova de ${nm}: ${brl(realRev)} de ${brl(mr)}/mês (${pct(realRev / mr)}).`, t: Date.now() });
         else if (mr && marco && situacao(realRev, mr, fr).cls === 'ruim') l.push({ ...base, id: `meta:${mes}:d${marco}:${perfil.revenda}`, titulo: 'Revenda abaixo do ritmo da meta', texto: ritmoTxt(realRev, mr), t: tMarco });
       }
