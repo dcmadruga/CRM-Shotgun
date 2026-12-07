@@ -109,3 +109,9 @@ Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba No
 - `lib/nbs.js`: os 677 NBS usados na NFS-e Nacional com a descrição (`SG_NBS`) e os NBS indicados para cada código de tributação (`SG_NBS_POR_TRIB`).
 - Fonte: Anexo B (LISTA.NBS_v2.0, v1.01, 22/01/2026) e Anexo VIII (correlação item × NBS), pela tabela aberta github.com/sendnf/codigos-servico-nbs.
 - O campo Código NBS (cadastro fiscal e nota para cliente) mostra primeiro os indicados para o serviço escolhido e um alerta quando o NBS não é um deles.
+
+## Só o dono da conta (1.12.07.014)
+
+- A aba Notas fiscais aparece só para dcmadrug@gmail.com. Para os outros usuários (ADM ou vendedor) ela fica escondida e nada é lido.
+- O mesmo e-mail é conferido nas funções do servidor (`DONO_NF` em functions/index.js) e nas regras do banco (`nfDono()` em docs/nfse-firestore.rules).
+- O cadastro fiscal e o certificado continuam por vendedor: o dono preenche e emite por cada um.

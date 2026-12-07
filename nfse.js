@@ -56,6 +56,8 @@
   const ic = k => `<svg class="nfic" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const STATUS = { autorizada: ['ok', 'Autorizada'], rejeitada: ['err', 'Rejeitada'], cancelada: ['neu', 'Cancelada'], processando: ['warn', 'Emitindo…'], verificar: ['warn', 'Sem resposta'] };
 
+  // Único usuário com acesso à aba Notas fiscais (as funções do servidor e as regras do banco conferem o mesmo e-mail)
+  const DONO_NF = 'dcmadrug@gmail.com';
   let F = null, db = null, perfil = null, admin = false;
   let emis = [], docsEmis = [], notas = [], sel = '', unsubR = null, unsubN = null, ligado = false, revNome = '';
   let fTipo = '', fTom = '', fBusca = '', fPer = '3'; // filtros do histórico
@@ -807,8 +809,10 @@
 
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil } = e.detail || {}); admin = !!(e.detail && e.detail.admin);
-    // A aba aparece para o ADM e para quem está numa revenda (cada vendedor emite as próprias notas)
-    document.body.classList.toggle('nf-pode', !!(perfil && (admin || perfil.revenda)));
+    // A aba Notas fiscais é só do dono da conta (DONO_NF); para os outros fica escondida e nada é lido
+    const pode = !!(perfil && String(perfil.email || '').trim().toLowerCase() === DONO_NF);
+    document.body.classList.toggle('nf-pode', pode);
+    if (!pode) { parar(); docsEmis = []; notas = []; return; }
     sel = admin ? '' : (perfil && perfil.uid) || ''; revNome = ''; ligar(); assinar();
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; emis = []; docsEmis = []; notas = []; document.body.classList.remove('nf-pode'); });
