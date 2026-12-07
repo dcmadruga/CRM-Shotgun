@@ -1,0 +1,35 @@
+// Regras das Despesas (menu Despesas, bloco Despesas no lead, na ficha do cliente e nos Módulos do TASK).
+// Cole este bloco DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
+// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem:
+// este bloco só ACRESCENTA permissões (no Firestore, basta uma regra permitir).
+//
+// despesas/{id}: uma despesa (uid de quem lançou, revenda, tipo, valor, data, vínculo com lead ou TASK...).
+//   Quem lançou lê, altera e exclui as suas. O ADM lê, altera e exclui todas. O gerente da revenda lê as da revenda (só leitura).
+//   Despesa lida pelo QR Code da NFC-e usa o id "nfce_<chave>": se outra pessoa já lançou a mesma nota, a gravação é recusada.
+// despesas/{id}/arquivo/comp: foto ou PDF do comprovante (mesmas permissões da despesa).
+// despesasIa/{uid}_{dia}: contador de leituras automáticas por dia. Só o servidor grava; ninguém lê pelo app.
+
+    function dpEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function dpAtivo() { return request.auth != null && dpEu().ativo == true; }
+    function dpAdm() { return dpAtivo() && (dpEu().get('papel', '') == 'adm' || 'adm' in dpEu().get('papeis', [])); }
+    function dpGerenteDe(rid) { return dpAtivo() && rid != '' && dpEu().get('revenda', '') == rid
+      && get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '') == request.auth.uid; }
+    function dpPodeLer(d) { return dpAdm() || (dpAtivo() && d.uid == request.auth.uid) || dpGerenteDe(d.get('revenda', '')); }
+    function dpDono(d) { return dpAtivo() && d.uid == request.auth.uid; }
+    function dpCampos(d) { return d.tipo is string && d.valor is number && d.valor > 0 && d.valor <= 50000 && d.data is string && d.data.size() == 10; }
+
+    match /despesas/{id} {
+      allow read: if dpPodeLer(resource.data);
+      allow create: if dpAtivo() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.revenda == dpEu().get('revenda', '') && dpCampos(request.resource.data);
+      allow update: if (dpAdm() || dpDono(resource.data)) && request.resource.data.uid == resource.data.uid
+        && request.resource.data.revenda == resource.data.revenda && dpCampos(request.resource.data);
+      allow delete: if dpAdm() || dpDono(resource.data);
+
+      match /arquivo/{arq} {
+        allow read: if dpPodeLer(get(/databases/$(database)/documents/despesas/$(id)).data);
+        // gravado no mesmo lote da despesa: confere a despesa como fica depois do lote
+        allow create, update: if arq == 'comp' && (dpAdm() || dpDono(getAfter(/databases/$(database)/documents/despesas/$(id)).data));
+        allow delete: if dpAdm() || dpDono(get(/databases/$(database)/documents/despesas/$(id)).data);
+      }
+    }
