@@ -599,6 +599,8 @@ async function iniciar() {
     if (EXTRA[tab]) { $('viewProp').hidden = true; $('viewCfg').hidden = true; $('tabProp').setAttribute('aria-selected', 'false'); $('tabCfg').setAttribute('aria-selected', 'false'); }
     // Nova proposta fica dentro do CRM: enquanto ela estiver aberta, a aba CRM continua marcada
     if (tab === 'tabProp') $('tabCrm').setAttribute('aria-selected', 'true');
+    // O Painel de Leads é a aba Leads do Painel Financeiro: enquanto ele estiver aberto, o Painel Financeiro continua marcado no menu
+    if (tab === 'tabLeadP') $('tabFin').setAttribute('aria-selected', 'true');
   }
   Object.keys(EXTRA).forEach(t => $(t).addEventListener('click', () => abrirAba(t)));
   ['tabProp', 'tabCfg'].forEach(t => $(t).addEventListener('click', () => abrirAba(t)));

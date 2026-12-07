@@ -1781,7 +1781,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabTele" aria-selected="false" class="fbonly">Telemetria</button>
   <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel Financeiro</button>
   <button type="button" role="tab" id="tabNf" aria-selected="false" class="fbonly nftabbtn">Notas fiscais</button>
-  <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly">Painel de Leads</button>
+  <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly" hidden style="display:none">Painel de Leads</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
   <span class="tabuser fbonly" id="tabUser"></span><button type="button" class="linkbtn fbonly" id="btnSair">Sair</button>
 </div>
@@ -2052,7 +2052,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div><h2>Painel Financeiro</h2><p id="finSub"></p></div>
     <div class="finfil"><span class="finseg" id="finPer" role="group" aria-label="Período"></span><select id="finRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select><button type="button" id="finDefMetas" class="findefbtn" hidden><svg class="finic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Definir metas</button></div>
   </div>
-  <div class="fintabs" id="finAbas" role="tablist" aria-label="Visão do painel" hidden><button type="button" role="tab" data-aba="res" aria-selected="true">Resultados</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button></div>
+  <div class="fintabs" id="finAbas" role="tablist" aria-label="Visão do painel" hidden><button type="button" role="tab" data-aba="res" aria-selected="true">Resultados</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button><button type="button" role="tab" data-aba="leads" aria-selected="false">Leads</button></div>
   <div id="finKpis" class="finkpis"></div>
   <div id="finMetas" class="finmetas"></div>
   <div class="fingrid finres">
@@ -2068,9 +2068,10 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
 <main id="viewLeadP" hidden>
   <div class="finhead">
-    <div><h2>Painel de Leads</h2><p id="plSub"></p></div>
+    <div><h2>Painel Financeiro</h2><p id="plSub"></p></div>
     <div class="finfil"><span class="finseg" id="plPer" role="group" aria-label="Período"></span><select id="plRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select></div>
   </div>
+  <div class="fintabs" id="plAbas" role="tablist" aria-label="Visão do painel"><button type="button" role="tab" data-aba="res" aria-selected="false">Resultados</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button><button type="button" role="tab" data-aba="leads" aria-selected="true">Leads</button></div>
   <div id="plKpis" class="finkpis"></div>
   <div class="fingrid plgrid">
     <div class="plcol">

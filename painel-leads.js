@@ -341,9 +341,17 @@
     const per = $('plPer'); if (!per || per.dataset.ok) return; per.dataset.ok = '1';
     per.innerHTML = PERIODOS.map(p => `<button type="button" data-per="${p.id}" aria-pressed="false">${p.nome}</button>`).join('');
     $('plMet').innerHTML = METRICAS.map(m => `<button type="button" data-met="${m.id}" aria-pressed="false">${m.nome}</button>`).join('');
-    per.addEventListener('click', e => { const b = e.target.closest('button[data-per]'); if (b) { periodo = b.dataset.per; desenhar(); } });
+    per.addEventListener('click', e => { const b = e.target.closest('button[data-per]'); if (b) { periodo = b.dataset.per; guardaFiltro(); desenhar(); } });
     $('plMet').addEventListener('click', e => { const b = e.target.closest('button[data-met]'); if (b) { metrica = b.dataset.met; desenhar(); } });
-    $('plRevSel').addEventListener('change', e => { fRev = e.target.value; desenhar(); });
+    $('plRevSel').addEventListener('change', e => { fRev = e.target.value; guardaFiltro(); desenhar(); });
+    // Abas do Painel Financeiro: Resultados e Metas voltam para o financeiro.js
+    $('plAbas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b && b.dataset.aba !== 'leads') { guardaFiltro(); window.sgFinAbrir?.(b.dataset.aba); } });
+    $('plAbas').addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const bs = [...$('plAbas').querySelectorAll('button[data-aba]')].filter(b => !b.hidden), i = bs.findIndex(b => b.dataset.aba === 'leads');
+      const prox = bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
+      if (prox && prox.dataset.aba !== 'leads') { guardaFiltro(); window.sgFinAbrir?.(prox.dataset.aba); setTimeout(() => $('finAbas')?.querySelector(`[data-aba="${prox.dataset.aba}"]`)?.focus(), 30); }
+    });
     // Toque num lead da lista "Atenção agora": abre o lead no CRM (quando ele está carregado lá)
     $('plAtencao').addEventListener('click', e => { const b = e.target.closest('[data-lead]'); if (b && window.crmAbrirLead) window.crmAbrirLead(b.dataset.lead); });
     const tip = $('plTip'), mostra = el => {
@@ -367,7 +375,10 @@
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; crm = []; props = []; leads = []; usuarios = {}; revendas = {}; fotos = {}; pedidas.clear(); carregado = okC = okP = false; });
   document.addEventListener('DOMContentLoaded', ligar);
   new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  document.addEventListener('click', e => { if (e.target.closest('#tabLeadP')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
+  // Período e revenda escolhidos no Painel Financeiro valem aqui também (e vice-versa)
+  function guardaFiltro() { window.sgPainelFiltro = { periodo, fRev }; }
+  function pegaFiltro() { const f = window.sgPainelFiltro; if (!f) return; periodo = f.periodo || periodo; if (admin) fRev = f.fRev || ''; montarRevendas(); }
+  document.addEventListener('click', e => { if (e.target.closest('#tabLeadP')) setTimeout(() => { ligar(); pegaFiltro(); carregar(); desenhar(); }); });
 
   // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgLeadsDemo({ crm, props, usuarios, revendas, fotos, admin, gerente, hoje })
   window.sgLeadsDemo = o => {
