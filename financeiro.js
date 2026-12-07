@@ -218,7 +218,9 @@
     // Abas Resultados e Metas (ADM e gerente). O vendedor fica só com os resultados.
     const podeMetas = admin || gerente || !!perfil.revenda;
     if (!podeMetas) { aba = 'res'; definindo = false; distribuindo = ''; }
-    $('finAbas').hidden = !podeMetas;
+    // A aba Leads (o Painel de Leads) aparece para todos; a de Metas só para quem tem revenda ou é ADM
+    $('finAbas').hidden = false;
+    document.querySelectorAll('#finAbas [data-aba="metas"], #plAbas [data-aba="metas"]').forEach(b => { b.hidden = !podeMetas; });
     document.querySelectorAll('#finAbas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
     v.classList.toggle('fin-metas', aba === 'metas'); v.classList.toggle('fin-definindo', aba === 'metas' && ((definindo && admin) || !!distribuindo));
     $('finDefMetas').hidden = !(admin && aba === 'metas' && !definindo && !distribuindo);
@@ -590,7 +592,7 @@
   function ligarMetas() {
     const box = $('finMetas'); if (!box || box.dataset.ok) return; box.dataset.ok = '1';
     box.addEventListener('click', e => {
-      const rv = e.target.closest('button[data-rev]'); if (rv) { fRev = rv.dataset.rev; montarRevendas(); desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      const rv = e.target.closest('button[data-rev]'); if (rv) { fRev = rv.dataset.rev; guardaFiltro(); montarRevendas(); desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       const ms = e.target.closest('#mtMeses button[data-mes]'); if (ms) { mesDef = ms.dataset.mes; msgMetas = ''; carregarRascunho(); desenharMetas(); return; }
       if (e.target.closest('#mtVoltar')) { definindo = false; distribuindo = ''; msgMetas = ''; desenhar(); return; }
       if (e.target.closest('#mtDistribuir')) { abrirDistribuir(admin ? fRev : perfil.revenda); return; }
@@ -756,11 +758,17 @@
     const per = $('finPer'); if (!per || per.dataset.ok) return; per.dataset.ok = '1';
     per.innerHTML = PERIODOS.map(p => `<button type="button" data-per="${p.id}" aria-pressed="false">${p.nome}</button>`).join('');
     $('finMet').innerHTML = METRICAS.map(m => `<button type="button" data-met="${m.id}" aria-pressed="false">${m.nome}</button>`).join('');
-    per.addEventListener('click', e => { const b = e.target.closest('button[data-per]'); if (b) { periodo = b.dataset.per; desenhar(); } });
+    per.addEventListener('click', e => { const b = e.target.closest('button[data-per]'); if (b) { periodo = b.dataset.per; guardaFiltro(); desenhar(); } });
     $('finMet').addEventListener('click', e => { const b = e.target.closest('button[data-met]'); if (b) { metrica = b.dataset.met; desenhar(); } });
-    $('finRevSel').addEventListener('change', e => { fRev = e.target.value; desenhar(); });
-    $('finAbas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b) { aba = b.dataset.aba; if (aba === 'res') { definindo = false; distribuindo = ''; } desenhar(); } });
-    $('finAbas').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { aba = aba === 'res' ? 'metas' : 'res'; desenhar(); $('finAbas').querySelector(`[data-aba="${aba}"]`).focus(); } });
+    $('finRevSel').addEventListener('change', e => { fRev = e.target.value; guardaFiltro(); desenhar(); });
+    $('finAbas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (!b) return; if (b.dataset.aba === 'leads') { irLeads(); return; } aba = b.dataset.aba; if (aba === 'res') { definindo = false; distribuindo = ''; } desenhar(); });
+    $('finAbas').addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const bs = [...$('finAbas').querySelectorAll('button[data-aba]')].filter(b => !b.hidden), i = bs.findIndex(b => b.dataset.aba === aba);
+      const prox = bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length]; if (!prox) return;
+      if (prox.dataset.aba === 'leads') { irLeads(); setTimeout(() => $('plAbas')?.querySelector('[data-aba="leads"]')?.focus(), 30); return; }
+      aba = prox.dataset.aba; desenhar(); prox.focus();
+    });
     $('finDefMetas').addEventListener('click', abrirDefinir);
     ligarMetas();
     // Dica do gráfico de tendência
@@ -791,7 +799,12 @@
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; fotos = {}; metas = {}; metasOk = false; aba = 'res'; definindo = false; distribuindo = ''; clearTimeout(avisosTimer); pedidas.clear(); carregado = false; });
   document.addEventListener('DOMContentLoaded', ligar);
   new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  document.addEventListener('click', e => { if (e.target.closest('#tabFin')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
+  // Painel de Leads = aba Leads do Painel Financeiro (painel-leads.js). Período e revenda escolhidos valem nas três abas.
+  function guardaFiltro() { window.sgPainelFiltro = { periodo, fRev }; }
+  function pegaFiltro() { const f = window.sgPainelFiltro; if (!f) return; periodo = f.periodo || periodo; if (admin) fRev = f.fRev || ''; if ($('finRevSel')) montarRevendas(); }
+  function irLeads() { guardaFiltro(); const t = $('tabLeadP'); if (t) t.click(); }
+  window.sgFinAbrir = a => { aba = a === 'metas' ? 'metas' : 'res'; definindo = false; distribuindo = ''; const t = $('tabFin'); if (t) t.click(); };
+  document.addEventListener('click', e => { if (e.target.closest('#tabFin')) setTimeout(() => { ligar(); pegaFiltro(); carregar(); desenhar(); }); });
 
   // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgFinanceiroDemo({ props, usuarios, revendas, admin, hoje, metas, aba, rev, definir })
   window.sgFinanceiroDemo = o => {
