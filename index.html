@@ -305,6 +305,19 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .delchk{white-space:normal;align-items:flex-start;font-size:13px}.delchk input{margin-top:2px}
 .delconf{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}.delconf input{font-size:15px;font-weight:600;letter-spacing:.08em;color:var(--fg)}
 .deldlgbtns{justify-content:flex-end;margin:0}
+/* 1.12.07.017: aceite simples registrado pelo vendedor (passo 3 da proposta) */
+.pcard .e2acts button.ctvend{border-color:color-mix(in srgb,var(--ok-text) 45%,var(--line))}
+.pcard .e2acts button.ctvend .icook{width:20px;height:20px;flex:none;color:var(--ok-text)}
+.pcard .e2acts button.ctvend:not(:disabled):hover{border-color:var(--ok-text);box-shadow:0 4px 14px color-mix(in srgb,var(--ok-text) 22%,transparent)}
+.ctvdlg{width:min(560px,calc(100vw - 24px))}.ctvdlg .tkdlghead{border-left:4px solid var(--accent)}
+.ctvbody{padding:16px;display:flex;flex-direction:column;gap:12px}.ctvbody>p{margin:0;font-size:14px;line-height:1.5}
+.ctvres{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--fg) 3%,transparent)}.ctvres small{color:var(--muted);font-size:12.5px}
+.ctvlista{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.45;color:var(--fg)}
+.ctvcampo{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}.ctvcampo i{font-style:normal;font-weight:500}.ctvcampo input{font-size:15px;color:var(--fg)}
+.ctvchk{white-space:normal;align-items:flex-start;font-size:13.5px}.ctvchk input{margin-top:3px}
+.ctvmsg:empty{display:none}.ctvmsg.erro{color:var(--danger)}
+.ctvbtns{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.ctvbtns button{min-height:44px;padding:10px 18px;border-radius:8px;font-weight:600}
+@media (max-width:640px){.ctvbtns button{flex:1}}
 @media (max-width:760px){.delrow{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"c i s" "c v v"}.delrow input{grid-area:c;align-self:start;margin-top:2px}.delinfo{grid-area:i}.delsit{grid-area:s;align-self:start}.delval{grid-area:v;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin-top:4px}.delval b+small{margin-left:8px}.delbarra{bottom:8px}.delbarra .delbtn{width:100%}}
 @media (prefers-reduced-motion:reduce){.delrow{transition:none}}
 /* ---------- Reajuste anual (Parâmetros Proposta, só ADM) ---------- */
@@ -2299,6 +2312,23 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="tkdlghead"><h3 id="agDlgTit"></h3><button type="button" id="agDlgFechar" aria-label="Fechar">✕</button></div>
   <div id="agDlgBody"></div>
   <p id="agDlgMsg" class="hint" role="status"></p>
+</dialog>
+
+<dialog id="ctvDlg" class="tkdlg ctvdlg" aria-labelledby="ctvTit">
+  <div class="tkdlghead"><h3 id="ctvTit">Aceitar o contrato pelo vendedor?</h3><button type="button" id="ctvFecharX" aria-label="Fechar">✕</button></div>
+  <div class="ctvbody">
+    <p id="ctvResumo" class="ctvres"></p>
+    <p>O aceite desta proposta é <b>simples</b> (definido no Pré-Contrato). Você pode registrar o aceite no lugar do cliente e seguir para o Pré TASK, sem esperar ele abrir o link.</p>
+    <ul class="ctvlista">
+      <li>Fica registrado que o aceite foi feito por <b id="ctvQuem"></b>, com data e hora.</li>
+      <li>A proposta vai para Contrato aceito no funil. Se o Pré TASK já estiver salvo, o card entra no TASK.</li>
+      <li>Depois de aceito, o contrato não volta para Aguardando aceite.</li>
+    </ul>
+    <label class="ctvcampo"><span>Quem do cliente concordou <i>(opcional)</i></span><input id="ctvResp" autocomplete="off" placeholder="Nome do responsável"></label>
+    <label class="chk ctvchk"><input type="checkbox" id="ctvCiente"> Confirmo que o cliente leu e concordou com o contrato.</label>
+    <p id="ctvMsg" class="hint ctvmsg" role="status" aria-live="polite"></p>
+    <div class="ctvbtns"><button type="button" id="ctvCancelar">Cancelar</button><button type="button" class="primary" id="ctvOk" disabled>Confirmar aceite</button></div>
+  </div>
 </dialog>
 
 <main id="viewDesp" hidden>

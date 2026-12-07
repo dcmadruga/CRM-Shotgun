@@ -1214,7 +1214,8 @@ function mostrarFim(){
   const r=P.ctAceite;
   $('fimTit').textContent=D.final&&D.final.length<70?D.final:'Contrato aceito com sucesso!';
   if(r&&r.hash){ $('fimHash').hidden=false; $('fimHashV').textContent=r.hash; $('btnCert').hidden=false }
-  if(r&&r.simples) $('fimSub').textContent='Seu aceite foi registrado eletronicamente (aceite simples), com data, hora e IP.'; // PROVISÓRIO aceite simples
+  if(r&&r.porVendedor){ $('fimSub').textContent='O aceite deste contrato foi registrado por '+(r.porVendedor.nome||'seu consultor')+' (aceite simples). Não é preciso fazer mais nada.'; $('fimNota').textContent='' } // 1.12.07.017: aceite pelo vendedor
+  else if(r&&r.simples) $('fimSub').textContent='Seu aceite foi registrado eletronicamente (aceite simples), com data, hora e IP.'; // PROVISÓRIO aceite simples
   else { $('fimHash').hidden=true; $('btnCert').hidden=true; $('fimSub').textContent='Contrato aceito'+(P.ctAceitoNome?' por '+P.ctAceitoNome:'')+'. Obrigado!'; $('fimNota').textContent='' }
   if(r&&r.hash) $('fimNota').textContent=(D.final?D.final.replace(/^Contrato aceito\.\s*/,'')+' ':'')+'Baixe o certificado e guarde como comprovante do aceite.';
   $('texto2').innerHTML=textoHtml(D.texto);
