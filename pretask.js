@@ -910,6 +910,8 @@
     if (task && task.status) pre.status = task.status; // o status do card é o que vale
     if (!pre.modalidade) { const im = p.implantacao || (p.dados && p.dados.implantacao); if (im) pre.modalidade = im === 'Remota' ? 'Remoto' : 'Presencial'; } // vem da proposta
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
+    // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
+    if (!direto && ctx.origem === 'proposta' && !p.ctAceitoEm) d.querySelector('#ptSalvar').textContent = 'Salvar final';
     Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: json(pub2) || window.ETAPA2_PADRAO || { secoes: [] }, an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
     if (window.pretaskJuntarValores) window.pretaskJuntarValores(C.cfg4, C.v); // Cartões Frota: Adquirente 1/2/3 viraram linhas de um campo só (1.12.33)
     { // Tipo de cliente da proposta sugere Tipo de Base e Inclusão, só quando ainda estão vazios (dá para trocar, como num clique)
@@ -1603,6 +1605,7 @@
     if (C.direto) return painel('contrato', 'Contrato', 'não se aplica ao cadastro direto', '<p class="ptnote">Cadastro direto no TASK: o contrato não é obrigatório para seguir com a implantação.</p>');
     const p = C.p, l = (t, v) => `<div class="ptf"><span>${t}</span><div class="ptro">${v || '<small>—</small>'}</div></div>`;
     return painel('contrato', 'Contrato', 'contrato aceito fica só para leitura', `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
+      ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'} O Pré TASK pode ser preenchido agora; o card entra no TASK quando o cliente aceitar.</p>`}
       ${l('Aceito por', esc(p.ctAceitoNome))}${l('CPF', esc(p.ctAceitoCpf))}${l('Cargo', esc(p.ctAceitoCargo))}${l('Data do aceite', esc(fmtTs(p.ctAceitoEm)))}
       ${C.verContrato && p.ctEm ? '<div class="ptbtns full"><button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>`);
   }
@@ -2095,7 +2098,8 @@
           const ref = F.doc(db, 'tasks', tid), ex = await F.getDoc(ref);
           if (ex.exists() && !ex.data().removido) { await F.updateDoc(ref, up); taskOk = true; if (ex.data().preOk !== true && window.TK_aoPronto) window.TK_aoPronto(tid, ex.data().apelido || C.p.cliente || ''); }
           // Card ainda não existe (primeiro salvar final): cria agora, sem depender de alguém estar com o quadro do TASK aberto
-          else if (!ex.exists() && !C.task && window.TK_criarDaProposta) { const n = await window.TK_criarDaProposta(pid); if (n) { taskOk = 'novo'; await F.updateDoc(ref, up); } }
+          // 1.12.07.012: o Pré TASK pode ser salvo antes do aceite do contrato; o card só nasce no TASK depois do aceite
+          else if (!ex.exists() && !C.task && C.p && C.p.ctAceitoEm && window.TK_criarDaProposta) { const n = await window.TK_criarDaProposta(pid); if (n) { taskOk = 'novo'; await F.updateDoc(ref, up); } }
         } catch (e) { console.warn('Pré TASK: card do TASK', e); }
       }
       // Salvar parcial depois de um salvar final: o card volta a mostrar "Pré TASK" (só esse campo muda)
@@ -2103,7 +2107,7 @@
         try { const ref = F.doc(db, 'tasks', (C.task && C.task.id) || pid), ex = await F.getDoc(ref); if (ex.exists() && !ex.data().removido) await F.updateDoc(ref, { preOk: false, preFaltas: C.preFaltas || [], preFaltasEm: Date.now() }); } catch (e) { console.warn('Pré TASK: card do TASK', e); }
       }
       C.e4 = { ...doc, em: { toDate: () => new Date() } }; C.valOk = valOk;
-      const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : '.');
+      const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : !C.direto && C.p && !C.p.ctAceitoEm ? '. O card entra no TASK quando o cliente aceitar o contrato.' : '.');
       if (C.aoSalvar && !parcial) C.aoSalvar(pre, txtOk);
       // "Salvar e enviar ao TASK" (aberto pela proposta): salvou, fecha a tela; o aviso aparece na lista de propostas
       if (!parcial && C.origem === 'proposta') { const dd = document.getElementById('ptDlg'); if (dd && dd.open) dd.close(); return; }
