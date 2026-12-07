@@ -485,22 +485,24 @@
     rascunho = {};
     Object.keys(revendas).forEach(rid => { const x = metas[`${mesDef}_${rid}`] || {}; rascunho[rid] = {}; CAMPOS_META.forEach(c => { const v = numMeta(x[c.id]); rascunho[rid][c.id] = v === null ? '' : String(v); }); });
   }
+  // Conversão mínima = contratos aceitos ÷ propostas enviadas da própria meta (calculada, não é digitada)
+  const convAuto = x => { const a = valCampo(x?.aceitas ?? ''), e = valCampo(x?.enviadas ?? ''); return a !== null && e ? Math.round(a / e * 100) : null; };
+  const convTotal = rids => { const a = rids.reduce((t, r) => t + (valCampo(rascunho[r]?.aceitas ?? '') || 0), 0), e = rids.reduce((t, r) => t + (valCampo(rascunho[r]?.enviadas ?? '') || 0), 0); return e ? Math.round(a / e * 100) + '%' : '—'; };
   const valCampo = v => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return String(v).trim() === '' || !isFinite(n) || n < 0 ? null : n; };
   function telaDefinir() {
     const rids = Object.keys(revendas).sort((a, b) => nomeRev(a).localeCompare(nomeRev(b), 'pt-BR'));
     const nVend = rid => Object.values(usuarios).filter(u => u.revenda === rid).length;
     const tot = k => rids.reduce((s, rid) => s + (valCampo(rascunho[rid]?.[k]) || 0), 0);
-    const convs = rids.map(rid => valCampo(rascunho[rid]?.conv)).filter(v => v !== null);
     const ant = mesId(new Date(mesDe(mesDef).getFullYear(), mesDe(mesDef).getMonth() - 1, 1));
     const temAnt = rids.some(rid => metas[`${ant}_${rid}`]);
     return `<section class="fincard mtdef">
-      <div class="mtdefhead"><div><h3>Definir metas <small>valores do mês, por revenda</small></h3><p class="finnota">Sugestão: média dos 3 meses anteriores + 10%. Campo vazio fica sem meta.</p></div>
+      <div class="mtdefhead"><div><h3>Definir metas <small>valores do mês, por revenda</small></h3><p class="finnota">Sugestão: média dos 3 meses anteriores + 10%. Campo vazio fica sem meta. A conversão mínima é calculada: contratos aceitos ÷ propostas enviadas.</p></div>
         <span class="finseg" id="mtMeses" role="group" aria-label="Mês das metas">${mesesDef().map(m => `<button type="button" data-mes="${m}" aria-pressed="${m === mesDef}">${mesNome(m)}</button>`).join('')}</span></div>
       ${rids.length ? `<div class="mttabwrap"><table class="mttab">
-        <thead><tr><th>Revenda</th>${CAMPOS_META.map(c => `<th class="r">${c.id === 'conv' ? 'Conversão mínima' : c.nome}</th>`).join('')}</tr></thead>
+        <thead><tr><th>Revenda</th>${CAMPOS_META.map(c => `<th class="r">${c.id === 'conv' ? 'Conversão mínima <small class="mtthauto">automática</small>' : c.nome}</th>`).join('')}</tr></thead>
         <tbody>${rids.map(rid => { const s = sugestao(rid, mesDef); return `<tr><td><span class="mtdefrev">${avatarRev(rid, nomeRev(rid))}<span><b>${esc(nomeRev(rid))}</b><small>${num(nVend(rid))} pessoa${nVend(rid) === 1 ? '' : 's'}</small></span></span></td>
-          ${CAMPOS_META.map(c => `<td class="r" data-rot="${esc(c.id === 'conv' ? 'Conversão mínima' : c.nome)}"><label class="mtcampo"><span>${c.id === 'mrr' ? 'R$' : ''}</span><input type="text" inputmode="numeric" data-rid="${esc(rid)}" data-k="${c.id}" value="${esc(rascunho[rid]?.[c.id] ?? '')}" aria-label="${esc(c.nome)} de ${esc(nomeRev(rid))}" placeholder="—"><span>${c.id === 'conv' ? '%' : ''}</span></label><small class="mtsug">${s[c.id] ? `sugestão ${c.id === 'mrr' ? brl(s[c.id]) : c.id === 'conv' ? s[c.id] + '%' : num(s[c.id])}` : 'sem histórico'}</small></td>`).join('')}</tr>`; }).join('')}</tbody>
-        <tfoot><tr><td>Total</td><td class="r" data-rot="Receita">${brl(tot('mrr'))}</td><td class="r" data-rot="Contratos">${num(tot('aceitas'))}</td><td class="r" data-rot="Propostas">${num(tot('enviadas'))}</td><td class="r" data-rot="Conversão">${convs.length ? Math.round(convs.reduce((s, v) => s + v, 0) / convs.length) + '%' : '—'}</td></tr></tfoot>
+          ${CAMPOS_META.map(c => c.id === 'conv' ? `<td class="r" data-rot="Conversão mínima"><span class="mtauto" data-conv="${esc(rid)}" aria-live="polite">${convAuto(rascunho[rid]) === null ? '—' : convAuto(rascunho[rid]) + '%'}</span><small class="mtsug">contratos ÷ propostas${s.conv ? ` · histórico ${s.conv}%` : ''}</small></td>` : `<td class="r" data-rot="${esc(c.nome)}"><label class="mtcampo"><span>${c.id === 'mrr' ? 'R$' : ''}</span><input type="text" inputmode="numeric" data-rid="${esc(rid)}" data-k="${c.id}" value="${esc(rascunho[rid]?.[c.id] ?? '')}" aria-label="${esc(c.nome)} de ${esc(nomeRev(rid))}" placeholder="—"><span>${c.id === 'conv' ? '%' : ''}</span></label><small class="mtsug">${s[c.id] ? `sugestão ${c.id === 'mrr' ? brl(s[c.id]) : c.id === 'conv' ? s[c.id] + '%' : num(s[c.id])}` : 'sem histórico'}</small></td>`).join('')}</tr>`; }).join('')}</tbody>
+        <tfoot><tr><td>Total</td><td class="r" data-rot="Receita">${brl(tot('mrr'))}</td><td class="r" data-rot="Contratos">${num(tot('aceitas'))}</td><td class="r" data-rot="Propostas">${num(tot('enviadas'))}</td><td class="r" data-rot="Conversão">${convTotal(rids)}</td></tr></tfoot>
       </table></div>` : '<p class="finvazio">Cadastre as revendas em Administração > Revendas.</p>'}
       ${msgMetas ? `<p class="mtmsg" role="status">${esc(msgMetas)}</p>` : ''}
       <div class="mtdefbot">
@@ -516,7 +518,7 @@
       const b = F.writeBatch(db);
       Object.keys(revendas).forEach(rid => {
         const ref = F.doc(db, 'metas', `${mesDef}_${rid}`), vals = {};
-        CAMPOS_META.forEach(c => { vals[c.id] = valCampo(rascunho[rid]?.[c.id]); });
+        CAMPOS_META.forEach(c => { vals[c.id] = c.id === 'conv' ? convAuto(rascunho[rid]) : valCampo(rascunho[rid]?.[c.id] ?? ''); });
         if (Object.values(vals).every(v => v === null)) { if (metas[`${mesDef}_${rid}`]) b.delete(ref); return; }
         const d = { mes: mesDef, revenda: rid, atualizado: F.serverTimestamp(), por: perfil.uid };
         CAMPOS_META.forEach(c => { d[c.id] = vals[c.id] === null ? F.deleteField() : vals[c.id]; });
@@ -609,7 +611,7 @@
       }
     });
     box.addEventListener('input', e => {
-      const i = e.target.closest('input[data-rid]'); if (i) { (rascunho[i.dataset.rid] ||= {})[i.dataset.k] = i.value; totaisDefinir(); return; }
+      const i = e.target.closest('input[data-rid]'); if (i) { (rascunho[i.dataset.rid] ||= {})[i.dataset.k] = i.value; const cv = box.querySelector(`.mtauto[data-conv="${CSS.escape(i.dataset.rid)}"]`), x = convAuto(rascunho[i.dataset.rid]); if (cv) cv.textContent = x === null ? '—' : x + '%'; totaisDefinir(); return; }
       const d = e.target.closest('input[data-uid]'); if (d) { (rascDist[d.dataset.uid] ||= {})[d.dataset.k] = d.value; const td = box.querySelectorAll('.mtdist tfoot td'); totaisDist().forEach((x, k) => { if (td[k + 1]) td[k + 1].innerHTML = txtTotal(x); }); }
     });
   }
@@ -617,9 +619,9 @@
   function totaisDefinir() {
     const tf = document.querySelector('#finMetas .mttab tfoot'); if (!tf) return;
     const rids = Object.keys(revendas), tot = k => rids.reduce((s, rid) => s + (valCampo(rascunho[rid]?.[k]) || 0), 0);
-    const convs = rids.map(rid => valCampo(rascunho[rid]?.conv)).filter(v => v !== null), td = tf.querySelectorAll('td');
+    const td = tf.querySelectorAll('td');
     td[1].textContent = brl(tot('mrr')); td[2].textContent = num(tot('aceitas')); td[3].textContent = num(tot('enviadas'));
-    td[4].textContent = convs.length ? Math.round(convs.reduce((s, v) => s + v, 0) / convs.length) + '%' : '—';
+    td[4].textContent = convTotal(rids);
   }
   function abrirDefinir() { definindo = true; distribuindo = ''; msgMetas = ''; if (!mesDef) mesDef = mesId(agora()); carregarRascunho(); aba = 'metas'; desenhar(); }
 
