@@ -366,9 +366,11 @@
   function despHtml() {
     const it = FC.itens || [], l = FC.desp || [], cli = FC.cli || dig(FC.t.doc).length >= 11;
     if (!it.length && !l.length) return cli ? `<p class="hint nndesp0">${FC.cli ? 'Nenhum item "Não constar em contrato" nas propostas aceitas e nenhuma despesa "Repassar ao cliente" pendente para este cliente.' : 'Nenhuma despesa "Repassar ao cliente" pendente para este cliente.'}</p>` : '';
+    const itemHtml = x => `<label class="nndespl"><input type="checkbox" data-fc-item="${esc(x.id)}"${FC.itensSel.has(x.id) ? ' checked' : ''}><span><b>${esc(fmtQtd(x.qty))}${esc(x.desc)}</b><small>${esc(x.rot)}${x.tipo === 'men' ? ' (por mês)' : ''}${x.numero ? ' · proposta nº ' + esc(x.numero) : ''}</small></span><em>${brl(x.valor)}</em></label>`;
     const grupo = (tit, html) => `<span class="nndespg">${tit}</span>${html}`;
     return `<div class="nndesp"><span class="nfrot">${ic('nota')} O que entra nesta nota <small>(marque o que cobrar)</small></span>
-      ${it.length ? grupo('Da proposta · Não constar em contrato', it.map(x => `<label class="nndespl"><input type="checkbox" data-fc-item="${esc(x.id)}"${FC.itensSel.has(x.id) ? ' checked' : ''}><span><b>${esc(fmtQtd(x.qty))}${esc(x.desc)}</b><small>${esc(x.rot)}${x.tipo === 'men' ? ' (por mês)' : ''}${x.numero ? ' · proposta nº ' + esc(x.numero) : ''}</small></span><em>${brl(x.valor)}</em></label>`).join('')) : ''}
+      ${it.some(x => x.fora) ? grupo('Da proposta · Não constar em contrato', it.filter(x => x.fora).map(itemHtml).join('')) : it.length ? '<p class="hint">Nenhum item marcado "Não constar em contrato" nas propostas aceitas deste cliente.</p>' : ''}
+      ${it.some(x => !x.fora) ? `<details class="nnoutros"${it.some(x => !x.fora && FC.itensSel.has(x.id)) ? ' open' : ''}><summary class="nndespg">Outros itens da proposta (já no contrato) · ${it.filter(x => !x.fora).length}</summary>${it.filter(x => !x.fora).map(itemHtml).join('')}</details>` : ''}
       ${l.length ? grupo('Despesas a repassar', l.map(d => `<label class="nndespl"><input type="checkbox" data-fc-desp="${esc(d.id)}"${FC.despSel.has(d.id) ? ' checked' : ''}><span><b>${esc(d.tipo)}${d.estab ? ' · ' + esc(d.estab) : ''}</b><small>${esc([fmtDataCurta(d.data), d.nome].filter(Boolean).join(' · '))}</small></span><em>${brl(d.valor)}</em></label>`).join('')) : ''}
       <p class="hint" id="nfDespTot">${totTxt()}</p></div>`;
   }
@@ -393,7 +395,7 @@
     const l = clientesCrm(FC.eid).filter(c => !q || String(c.nome).toLowerCase().includes(q) || String(c.fantasia || '').toLowerCase().includes(q) || (qd && dig(c.cnpj).includes(qd))).slice(0, 8);
     if (!clientesCrm(FC.eid).length) return '<p class="nfvazio">Nenhum cliente com contrato aceito nas propostas deste vendedor. Use "Outro CNPJ ou CPF".</p>';
     if (!l.length) return '<p class="nfvazio">Nenhum cliente encontrado.</p>';
-    return l.map(c => { const on = FC.cli && FC.cli.k === c.k; return `<div class="nncli${on ? ' on' : ''}"><div><b>${esc(c.nome)}</b><small>${[c.cnpj ? fmtCnpj(c.cnpj) : 'sem CNPJ', c.cidade, c.nf ? 'fora do contrato: ' + brl(c.nf) + '/mês' : 'sem itens fora do contrato'].filter(Boolean).map(esc).join(' · ')}</small></div>${on ? '<span class="nfpill ok">Escolhido</span>' : `<button type="button" data-nf-dlg="escolher" data-k="${esc(c.k)}">Escolher</button>`}</div>`; }).join('');
+    return l.map(c => { const on = FC.cli && FC.cli.k === c.k; return `<div class="nncli${on ? ' on' : ''}"><div><b>${esc(c.nome)}</b><small>${[c.cnpj ? fmtCnpj(c.cnpj) : 'sem CNPJ', c.cidade, (c.itens || []).filter(x => x.fora).length ? `${c.itens.filter(x => x.fora).length} ${c.itens.filter(x => x.fora).length === 1 ? 'item' : 'itens'} fora do contrato` : 'sem itens fora do contrato'].filter(Boolean).map(esc).join(' · ')}</small></div>${on ? '<span class="nfpill ok">Escolhido</span>' : `<button type="button" data-nf-dlg="escolher" data-k="${esc(c.k)}">Escolher</button>`}</div>`; }).join('');
   }
   function desenharCliente(foco) {
     const r = emis.find(x => x.id === FC.eid) || { nome: '' }, t = FC.t, outro = FC.modo === 'outro', cs = competencias();
@@ -417,7 +419,7 @@
         <label class="ulab">Situação tributária do PIS/COFINS<select data-fc="cst">${opcoes(CST_PC, FC.cst)}</select></label>
         <label class="ulab">Tipo de retenção do PIS/COFINS/CSLL<select data-fc="retPc">${opcoes(RET_PC, FC.retPc)}</select></label></div>
         ${despHtml()}
-        <p class="hint">${FC.cli ? ((FC.itens || []).length ? 'O valor começa com as mensalidades "Não constar em contrato" da proposta; marque ou desmarque acima e ajuste o valor se precisar. ' : 'Esse cliente não tem item marcado "Não constar em contrato" na proposta: informe o valor. ') : ''}Código do serviço, retenções e PIS/COFINS vêm do cadastro fiscal; dá para trocar só nesta nota.</p></div>
+        <p class="hint">${FC.cli ? ((FC.itens || []).some(x => x.fora) ? 'O valor começa com as mensalidades "Não constar em contrato" da proposta; marque ou desmarque acima e ajuste o valor se precisar. ' : 'Esse cliente não tem item marcado "Não constar em contrato" na proposta: informe o valor. ') : ''}Código do serviço, retenções e PIS/COFINS vêm do cadastro fiscal; dá para trocar só nesta nota.</p></div>
       <p class="hint" id="nfDlgMsg" role="status"></p>
       <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="fechar">Cancelar</button><button type="button" class="primary" data-nf-dlg="conferirCli">Conferir a nota</button></div>`, true);
     if (foco) { const f = $('nfDlgBody').querySelector(foco); if (f) { f.focus(); if (f.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); } }
@@ -545,7 +547,7 @@
       if (k === 'escolher') {
         const c = clientesCrm(FC.eid).find(x => x.k === b.dataset.k); if (!c) return;
         FC.cli = c; Object.assign(FC.t, { doc: c.cnpj ? fmtCnpj(c.cnpj) : '', nome: c.nome || '', municipio: c.cidade ? String(c.cidade).replace(/\s*-\s*([A-Za-z]{2})$/, '/$1') : '', cMun: '', cep: '', xLgr: '', nro: '', xCpl: '', xBairro: '' });
-        FC.itens = c.itens || []; FC.itensSel = new Set(FC.itens.filter(x => x.tipo === 'men').map(x => x.id)); FC.desp = despDoCliente(c.cnpj, c.leadIds); FC.despSel = new Set();
+        FC.itens = c.itens || []; FC.itensSel = new Set(FC.itens.filter(x => x.fora && x.tipo === 'men').map(x => x.id)); FC.desp = despDoCliente(c.cnpj, c.leadIds); FC.despSel = new Set();
         const v0 = totCobrar().t; FC.valor = v0 ? v0.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; if (!FC.descricao) FC.descricao = descCli(FC.comp);
         FC.msgCli = dig(c.cnpj).length === 14 ? `${ic('varinha')} Buscando o endereço pelo CNPJ…` : 'Cliente sem CNPJ no CRM: informe o CNPJ ou CPF.';
         desenharCliente();
