@@ -162,7 +162,7 @@ function clientes() {
 }
 
 // Clientes (contrato aceito) para a nota fiscal de cliente (nfse.js), sem os filtros da tela. ADM: só os dos usuários da revenda pedida.
-// k, nome, fantasia, cnpj, cidade, men (mensalidade total dos contratos aceitos), nf (só as mensalidades fora do contrato)
+// k, nome, fantasia, cnpj, cidade, men (mensalidade total dos contratos aceitos), nf (só as mensalidades fora do contrato), leadIds
 window.sgClientesNf = rid => {
   const mapa = new Map();
   props.filter(p => !rid || (usuarios[p.owner] || {}).revenda === rid).forEach(p => {
@@ -176,7 +176,9 @@ window.sgClientesNf = rid => {
       c.nf += typeof sumRows === 'function' ? sumRows(fora) : 0;
     }
   });
-  return [...mapa.values()].filter(c => c.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  const ls = leads();
+  return [...mapa.values()].filter(c => c.ativo).map(c => ({ ...c, leadIds: ls.filter(l => chave(l.cnpj, l.empresa) === c.k).map(l => l.id) }))
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
 };
 
 /* ---------- Filtros por usuário e estado ---------- */

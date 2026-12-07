@@ -134,7 +134,7 @@
       <span class="dpico">${ic(d.tipo)}</span>
       <span class="dptx"><b>${esc(d.tipo || 'Despesa')}${d.estab ? ' · ' + esc(d.estab) : ''}</b>
         <small>${esc([o.semData ? '' : fmtD(d.data), mostrarQuem ? d.nome : '', d.km && d.km.km ? String(d.km.km).replace('.', ',') + ' km' : '', d.cidade].filter(Boolean).join(' · '))}</small>
-        <span class="dpchips">${o.semVinc ? (d.vinc && d.vinc.modNome && d.vinc.tipo === 'task' ? `<span class="dpchip">${esc(d.vinc.modNome)}</span>` : '') : d.vinc ? `<span class="dpchip acc">${ic(d.vinc.tipo === 'task' ? 'task' : 'lead')}${esc(vincTxt(d.vinc))}</span>` : '<span class="dpchip">Sem vínculo</span>'}${d.quemPaga && d.quemPaga !== 'reembolso' ? `<span class="dpchip">${esc(p.curto)}</span>` : ''}${d.temArq ? '' : d.origem === 'km' ? '' : '<span class="dpchip warn">Sem comprovante</span>'}</span></span>
+        <span class="dpchips">${o.semVinc ? (d.vinc && d.vinc.modNome && d.vinc.tipo === 'task' ? `<span class="dpchip">${esc(d.vinc.modNome)}</span>` : '') : d.vinc ? `<span class="dpchip acc">${ic(d.vinc.tipo === 'task' ? 'task' : 'lead')}${esc(vincTxt(d.vinc))}</span>` : '<span class="dpchip">Sem vínculo</span>'}${d.quemPaga && d.quemPaga !== 'reembolso' ? `<span class="dpchip">${esc(p.curto)}</span>` : ''}${d.nfse && d.nfse.notaId ? `<span class="dpchip ok">Na NFS-e${d.nfse.numero ? ' nº ' + esc(d.nfse.numero) : ''}</span>` : ''}${d.temArq ? '' : d.origem === 'km' ? '' : '<span class="dpchip warn">Sem comprovante</span>'}</span></span>
       <span class="dpval">${brl(d.valor)}</span></button>`;
   }
   function desenhar() {
@@ -179,6 +179,14 @@
     const mostra = ds.slice(0, 6);
     return `${resumo}${ds.length ? `<div class="dplista">${mostra.map(d => linhaHtml(d, true, { semVinc: tipo !== 'cliente' })).join('')}</div>${ds.length > mostra.length ? `<p class="hint">e mais ${ds.length - mostra.length} no menu Despesas.</p>` : ''}` : `<p class="hint">${tipo === 'cliente' ? 'Nenhuma despesa lançada nos leads ou nos TASKs deste cliente.' : 'Nenhuma despesa lançada aqui ainda.'}</p>`}`;
   }
+  // NFS-e para cliente (nfse.js): despesas "Repassar ao cliente" vinculadas a um lead/TASK desse cliente (pelo CNPJ ou pelos leads)
+  // e que ainda não entraram em nenhuma nota. ctx: { cnpj, leadIds }
+  window.sgDespRepasse = (ctx = {}) => {
+    const ids = new Set(ctx.leadIds || []), c = dig(ctx.cnpj);
+    return lista.filter(d => d.quemPaga === 'repasse' && !(d.nfse && d.nfse.notaId) && d.vinc
+      && (ids.has(d.vincId) || (c.length === 14 && dig(d.vinc.cnpj) === c)))
+      .map(d => ({ id: d.id, tipo: d.tipo || 'Despesa', estab: d.estab || '', data: d.data || '', valor: Number(d.valor) || 0, nome: d.nome || '' }));
+  };
   window.sgDespBloco = (tipo, id, ctx = {}) => {
     if (!perfil || (tipo !== 'cliente' && !id)) return '';
     const dados = esc(JSON.stringify({ tipo, id, ...ctx }));
