@@ -355,27 +355,37 @@
   // Só as despesas lançadas pelo próprio vendedor
   const despDoCliente = (cnpj, leadIds) => (window.sgDespRepasse ? window.sgDespRepasse({ cnpj, leadIds, uid: FC && FC.eid }) : []) || [];
   const fmtDataCurta = iso => { const [y, m, d] = String(iso || '').split('-'); return d ? `${d}/${m}/${y}` : ''; };
-  function despHtml() {
-    const l = FC.desp || [];
-    if (!l.length) return (FC.cli || dig(FC.t.doc).length >= 11) ? '<p class="hint nndesp0">Nenhuma despesa "Repassar ao cliente" pendente para este cliente.</p>' : '';
-    const tot = l.filter(d => FC.despSel.has(d.id)).reduce((a, d) => a + d.valor, 0);
-    return `<div class="nndesp"><span class="nfrot">${ic('nota')} Despesas a repassar <small>(marque as que entram nesta nota)</small></span>
-      ${l.map(d => `<label class="nndespl"><input type="checkbox" data-fc-desp="${esc(d.id)}"${FC.despSel.has(d.id) ? ' checked' : ''}><span><b>${esc(d.tipo)}${d.estab ? ' · ' + esc(d.estab) : ''}</b><small>${esc([fmtDataCurta(d.data), d.nome].filter(Boolean).join(' · '))}</small></span><em>${brl(d.valor)}</em></label>`).join('')}
-      <p class="hint" id="nfDespTot">${tot ? 'Somando ' + brl(tot) + ' ao valor do serviço.' : 'Nenhuma marcada.'}</p></div>`;
+  // O que entra na nota: itens da proposta marcados "Não constar em contrato" e despesas "Repassar ao cliente".
+  // Marcar ou desmarcar soma ou tira do valor do serviço (que continua editável).
+  const fmtQtd = q => { const n = Number(String(q ?? '').replace(',', '.')); return n > 1 ? `${String(q).replace('.', ',')} × ` : ''; };
+  function totCobrar() {
+    const ti = (FC.itens || []).filter(x => FC.itensSel.has(x.id)).reduce((a, x) => a + x.valor, 0), td = (FC.desp || []).filter(d => FC.despSel.has(d.id)).reduce((a, d) => a + d.valor, 0);
+    return { ti, td, t: Math.round((ti + td) * 100) / 100 };
   }
-  function trocarDesp(id, on) {
-    const d = (FC.desp || []).find(x => x.id === id); if (!d || on === FC.despSel.has(id)) return;
-    if (on) FC.despSel.add(id); else FC.despSel.delete(id);
+  const totTxt = () => { const { ti, td, t } = totCobrar(); return t ? `Marcado: ${brl(t)}${ti && td ? ` (${brl(ti)} da proposta + ${brl(td)} de despesas)` : ''}. Entra no valor do serviço.` : 'Nada marcado.'; };
+  function despHtml() {
+    const it = FC.itens || [], l = FC.desp || [], cli = FC.cli || dig(FC.t.doc).length >= 11;
+    if (!it.length && !l.length) return cli ? `<p class="hint nndesp0">${FC.cli ? 'Nenhum item "Não constar em contrato" nas propostas aceitas e nenhuma despesa "Repassar ao cliente" pendente para este cliente.' : 'Nenhuma despesa "Repassar ao cliente" pendente para este cliente.'}</p>` : '';
+    const grupo = (tit, html) => `<span class="nndespg">${tit}</span>${html}`;
+    return `<div class="nndesp"><span class="nfrot">${ic('nota')} O que entra nesta nota <small>(marque o que cobrar)</small></span>
+      ${it.length ? grupo('Da proposta · Não constar em contrato', it.map(x => `<label class="nndespl"><input type="checkbox" data-fc-item="${esc(x.id)}"${FC.itensSel.has(x.id) ? ' checked' : ''}><span><b>${esc(fmtQtd(x.qty))}${esc(x.desc)}</b><small>${esc(x.rot)}${x.tipo === 'men' ? ' (por mês)' : ''}${x.numero ? ' · proposta nº ' + esc(x.numero) : ''}</small></span><em>${brl(x.valor)}</em></label>`).join('')) : ''}
+      ${l.length ? grupo('Despesas a repassar', l.map(d => `<label class="nndespl"><input type="checkbox" data-fc-desp="${esc(d.id)}"${FC.despSel.has(d.id) ? ' checked' : ''}><span><b>${esc(d.tipo)}${d.estab ? ' · ' + esc(d.estab) : ''}</b><small>${esc([fmtDataCurta(d.data), d.nome].filter(Boolean).join(' · '))}</small></span><em>${brl(d.valor)}</em></label>`).join('')) : ''}
+      <p class="hint" id="nfDespTot">${totTxt()}</p></div>`;
+  }
+  function trocarCobrar(lista, sel, id, on) {
+    const d = (lista || []).find(x => x.id === id); if (!d || on === sel.has(id)) return;
+    if (on) sel.add(id); else sel.delete(id);
     const v = Math.max(0, Math.round(((valorFC() || 0) + (on ? d.valor : -d.valor)) * 100) / 100);
     FC.valor = v ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
     const i = $('nfDlgBody').querySelector('[data-fc="valor"]'); if (i) i.value = FC.valor;
-    const tot = FC.desp.filter(x => FC.despSel.has(x.id)).reduce((a, x) => a + x.valor, 0), t = $('nfDespTot');
-    if (t) t.textContent = tot ? 'Somando ' + brl(tot) + ' ao valor do serviço.' : 'Nenhuma marcada.';
+    const t = $('nfDespTot'); if (t) t.textContent = totTxt();
   }
+  const trocarDesp = (id, on) => trocarCobrar(FC.desp, FC.despSel, id, on);
+  const trocarItem = (id, on) => trocarCobrar(FC.itens, FC.itensSel, id, on);
   function abrirCliente(r) {
     const n = r.nfse || {};
     FC = { eid: r.id, modo: 'crm', busca: '', cli: null, t: { doc: '', nome: '', municipio: '', cMun: '', cep: '', xLgr: '', nro: '', xCpl: '', xBairro: '', email: '' },
-      comp: competencias()[0], valor: '', cTribNac: fmtTrib(n.cTribNac), cNBS: fmtNbs(n.cNBS), descricao: '', desp: [], despSel: new Set(), ret: String(n.retPadrao) === '2' ? '2' : '1', cst: cstDe(n.pisCofinsCst), retPc: retPcDe(n.tpRetPisCofins), aliquota: n.aliquota || '' };
+      comp: competencias()[0], valor: '', cTribNac: fmtTrib(n.cTribNac), cNBS: fmtNbs(n.cNBS), descricao: '', desp: [], despSel: new Set(), itens: [], itensSel: new Set(), ret: String(n.retPadrao) === '2' ? '2' : '1', cst: cstDe(n.pisCofinsCst), retPc: retPcDe(n.tpRetPisCofins), aliquota: n.aliquota || '' };
     desenharCliente();
   }
   function listaClientes() {
@@ -407,7 +417,7 @@
         <label class="ulab">Situação tributária do PIS/COFINS<select data-fc="cst">${opcoes(CST_PC, FC.cst)}</select></label>
         <label class="ulab">Tipo de retenção do PIS/COFINS/CSLL<select data-fc="retPc">${opcoes(RET_PC, FC.retPc)}</select></label></div>
         ${despHtml()}
-        <p class="hint">${FC.cli ? (FC.cli.nf ? 'O valor é a soma das mensalidades marcadas "Não constar em contrato" na proposta. ' : 'Esse cliente não tem mensalidade marcada "Não constar em contrato" na proposta: informe o valor. ') : ''}Código do serviço, retenções e PIS/COFINS vêm do cadastro fiscal; dá para trocar só nesta nota.</p></div>
+        <p class="hint">${FC.cli ? ((FC.itens || []).length ? 'O valor começa com as mensalidades "Não constar em contrato" da proposta; marque ou desmarque acima e ajuste o valor se precisar. ' : 'Esse cliente não tem item marcado "Não constar em contrato" na proposta: informe o valor. ') : ''}Código do serviço, retenções e PIS/COFINS vêm do cadastro fiscal; dá para trocar só nesta nota.</p></div>
       <p class="hint" id="nfDlgMsg" role="status"></p>
       <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="fechar">Cancelar</button><button type="button" class="primary" data-nf-dlg="conferirCli">Conferir a nota</button></div>`, true);
     if (foco) { const f = $('nfDlgBody').querySelector(foco); if (f) { f.focus(); if (f.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); } }
@@ -447,6 +457,7 @@
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(FC.descricao)}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(v)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(v * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>${FC.ret === '2' ? 'Retido pelo tomador' : 'Não retido'}</b></div></div>
+      ${FC.itensSel.size ? `<div class="nfconf nfpc"><div class="largo"><span class="nfrot">Itens da proposta nesta nota</span>${FC.itens.filter(x => FC.itensSel.has(x.id)).map(x => `<small>${esc(fmtQtd(x.qty))}${esc(x.desc)} · ${esc(x.rot)} · ${brl(x.valor)}</small>`).join('')}</div></div>` : ''}
       ${FC.despSel.size ? `<div class="nfconf nfpc"><div class="largo"><span class="nfrot">Despesas repassadas nesta nota</span>${FC.desp.filter(d => FC.despSel.has(d.id)).map(d => `<small>${esc(d.tipo)}${d.estab ? ' · ' + esc(d.estab) : ''} · ${esc(fmtDataCurta(d.data))} · ${brl(d.valor)}</small>`).join('')}<small>Depois de autorizada, essas despesas ficam marcadas como cobradas.</small></div></div>` : ''}
       <div class="nfconf nfpc"><div><span class="nfrot">Situação tributária do PIS/COFINS</span><b>${esc(nomePc(CST_PC, FC.cst))}</b></div><div><span class="nfrot">Retenção do PIS/COFINS/CSLL</span><b>${esc(nomePc(RET_PC, FC.retPc))}</b></div></div>
       ${a === 'producao'
@@ -530,11 +541,12 @@
         if (nt && ['autorizada', 'processando', 'verificar'].includes(nt.status)) { dlgMsg(`A nota de ${esc(compTxt(comp))} já foi emitida ou está aguardando verificação.`, 'erro'); return; }
         abrirConferencia(r, comp); return;
       }
-      if (k === 'modoCrm' || k === 'modoOutro') { FC.modo = k === 'modoCrm' ? 'crm' : 'outro'; FC.msgCli = ''; FC.desp = []; FC.despSel = new Set(); desenharCliente(FC.modo === 'outro' ? '[data-fc="t.doc"]' : '[data-fc-busca]'); return; }
+      if (k === 'modoCrm' || k === 'modoOutro') { FC.modo = k === 'modoCrm' ? 'crm' : 'outro'; FC.msgCli = ''; FC.desp = []; FC.despSel = new Set(); FC.itens = []; FC.itensSel = new Set(); desenharCliente(FC.modo === 'outro' ? '[data-fc="t.doc"]' : '[data-fc-busca]'); return; }
       if (k === 'escolher') {
         const c = clientesCrm(FC.eid).find(x => x.k === b.dataset.k); if (!c) return;
         FC.cli = c; Object.assign(FC.t, { doc: c.cnpj ? fmtCnpj(c.cnpj) : '', nome: c.nome || '', municipio: c.cidade ? String(c.cidade).replace(/\s*-\s*([A-Za-z]{2})$/, '/$1') : '', cMun: '', cep: '', xLgr: '', nro: '', xCpl: '', xBairro: '' });
-        FC.valor = ''; if (c.nf) FC.valor = Number(c.nf).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); FC.desp = despDoCliente(c.cnpj, c.leadIds); FC.despSel = new Set(); if (!FC.descricao) FC.descricao = descCli(FC.comp);
+        FC.itens = c.itens || []; FC.itensSel = new Set(FC.itens.filter(x => x.tipo === 'men').map(x => x.id)); FC.desp = despDoCliente(c.cnpj, c.leadIds); FC.despSel = new Set();
+        const v0 = totCobrar().t; FC.valor = v0 ? v0.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; if (!FC.descricao) FC.descricao = descCli(FC.comp);
         FC.msgCli = dig(c.cnpj).length === 14 ? `${ic('varinha')} Buscando o endereço pelo CNPJ…` : 'Cliente sem CNPJ no CRM: informe o CNPJ ou CPF.';
         desenharCliente();
         if (dig(c.cnpj).length === 14) { const ok = await completarTomador(c.cnpj); FC.msgCli = ok ? `${ic('varinha')} Endereço preenchido pela consulta do CNPJ. Confira e ajuste.` : 'A consulta do CNPJ não respondeu. Preencha o endereço, se quiser.'; desenharCliente(); }
@@ -543,7 +555,7 @@
       if (k === 'buscarDoc') {
         const d = dig(FC.t.doc);
         if (d.length !== 14) { FC.msgCli = d.length === 11 ? 'CPF não tem consulta: preencha o nome e o endereço.' : 'Digite um CNPJ com 14 dígitos.'; desenharCliente('[data-fc="t.doc"]'); return; }
-        FC.cli = null; FC.desp = despDoCliente(d, []); FC.despSel = new Set(); FC.msgCli = `${ic('varinha')} Consultando o CNPJ…`; desenharCliente();
+        FC.cli = null; FC.itens = []; FC.itensSel = new Set(); FC.desp = despDoCliente(d, []); FC.despSel = new Set(); FC.msgCli = `${ic('varinha')} Consultando o CNPJ…`; desenharCliente();
         const ok = await completarTomador(d); FC.t.doc = fmtCnpj(d); if (!FC.descricao) FC.descricao = descCli(FC.comp);
         FC.msgCli = ok ? `${ic('varinha')} Preenchido pela consulta do CNPJ. Confira e ajuste.` : 'CNPJ não encontrado ou consulta fora do ar. Preencha à mão.'; desenharCliente(); return;
       }
@@ -776,6 +788,7 @@
     const guardarFC = e => {
       if (!FC) return; const f = e.target;
       if (f.matches('[data-fc-desp]')) { trocarDesp(f.dataset.fcDesp, f.checked); return; }
+      if (f.matches('[data-fc-item]')) { trocarItem(f.dataset.fcItem, f.checked); return; }
       if (f.matches('[data-fc-busca]')) { FC.busca = f.value; const l = $('nfCliLista'); if (l) l.innerHTML = listaClientes(); return; }
       const k = f.dataset.fc; if (!k) return;
       if (k === 'comp' && FC.descricao === descCli(FC.comp)) { FC.descricao = descCli(f.value); const d = $('nfDlgBody').querySelector('[data-fc="descricao"]'); if (d) d.value = FC.descricao; }
