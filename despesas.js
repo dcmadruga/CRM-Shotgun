@@ -353,7 +353,9 @@
     if (!file) return;
     const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!pdf && !/^image\//.test(file.type)) { st('Envie uma foto (JPG, PNG) ou um PDF.', true); return; }
-    if (file.size > 5 * 1024 * 1024) { st('Arquivo grande demais (até 5 MB).', true); return; }
+    // Foto de qualquer tamanho é reduzida aqui no aparelho (lado maior 1600 px, JPEG) antes de enviar; só o PDF vai como está
+    if (pdf && file.size > 5 * 1024 * 1024) { st('PDF grande demais (até 5 MB). Tire uma foto do comprovante.', true); return; }
+    if (!pdf && file.size > 40 * 1024 * 1024) { st('Foto grande demais. Tente outra foto.', true); return; }
     lerCampos();
     if (!D.origem) D.origem = pdf ? 'arquivo' : 'foto';
     st('Preparando o arquivo…');
