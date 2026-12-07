@@ -12,6 +12,10 @@
   const dig = v => String(v ?? '').replace(/\D/g, '');
   const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  // Período aceito para a data da despesa: o ano atual até hoje. Em janeiro vale também dezembro do ano anterior (1 mês de folga na virada).
+  const dataMin = () => { const h = hoje(), a = +h.slice(0, 4); return h.slice(5, 7) === '01' ? `${a - 1}-12-01` : `${a}-01-01`; };
+  const dataOk = d => !!d && d >= dataMin() && d <= hoje();
+  const dataBr = d => d ? d.split('-').reverse().join('/') : '';
   const fmtD = iso => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   const fmtCnpj = v => { const d = dig(v); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -230,7 +234,7 @@
           <label><span class="dplbl">CNPJ do estabelecimento${brilho('cnpj')}</span><span class="tkrow"><input data-dp="cnpj" class="${ia('cnpj')}" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(fmtCnpj(D.cnpj))}"><button type="button" data-dp-a="cnpj" aria-label="Buscar o CNPJ" title="Buscar o CNPJ">${ic('lupa')}</button></span></label>
           <label><span class="dplbl">Estabelecimento${brilho('estab')}</span><input data-dp="estab" class="${ia('estab')}" value="${esc(D.estab)}" placeholder="Ex.: Auto Posto, restaurante, hotel"></label>
           <label><span class="dplbl">Valor *${brilho('valor')}</span><input data-dp="valor" class="${ia('valor')} dpnum" inputmode="decimal" placeholder="0,00" value="${D.valor ? esc(valTxt(D.valor)) : ''}"></label>
-          <label><span class="dplbl">Data *${brilho('data')}</span><input data-dp="data" class="${ia('data')}" type="date" value="${esc(D.data)}" max="${hoje()}"></label>
+          <label><span class="dplbl">Data *${brilho('data')}</span><input data-dp="data" class="${ia('data')}" type="date" value="${esc(D.data)}" min="${dataMin()}" max="${hoje()}"></label>
           <label><span class="dplbl">Tipo *${brilho('tipo')}</span><select data-dp="tipo" class="${ia('tipo')}"><option value="">Escolha…</option>${TIPOS.filter(t => t !== 'Km rodado').map(t => `<option${t === D.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
           <label><span class="dplbl">Cidade${brilho('cidade')}</span><input data-dp="cidade" class="${ia('cidade')}" value="${esc(D.cidade)}" placeholder="Ex.: Rio Verde - GO"></label>
         </div>`}
@@ -262,7 +266,7 @@
       <div class="dpkmcalc"><button type="button" data-dp-a="km">${ic('carro')}Calcular distância</button><small id="dpKmMsg">${k.estimado ? 'Estimativa em linha reta + 30% (o serviço de rotas não respondeu).' : ''}</small></div>
       <label>Distância (km) *<input data-dpk="km" class="dpnum" inputmode="decimal" value="${k.km ? esc(String(k.km).replace('.', ',')) : ''}"></label>
       <label>Valor por km (R$)<input data-dpk="valorKm" class="dpnum" inputmode="decimal" value="${esc(valTxt(k.valorKm != null ? k.valorKm : cfg.vkm))}"></label>
-      <label>Data *<input data-dp="data" type="date" value="${esc(D.data)}" max="${hoje()}"></label>
+      <label>Data *<input data-dp="data" type="date" value="${esc(D.data)}" min="${dataMin()}" max="${hoje()}"></label>
       <div class="dpkmtot"><span>A reembolsar</span><b id="dpKmTot">${brl(kmValor())}</b></div>
     </div>`;
   }
@@ -382,7 +386,8 @@
       const chips = (L.campos || []).map(k => `<span class="dplchip">${ic('check')}${NOME_CAMPO[k] || k}</span>`).join('');
       return `<div class="dpler ok" role="status"><div class="dplert">${ic('check')}<b>Leitura concluída</b></div>
         <p>${L.campos && L.campos.length ? (L.baixa ? 'A foto não está muito nítida: confira com atenção os campos marcados.' : 'Confira os campos marcados com o brilho laranja e ajuste se precisar.') : 'Não achei dados para preencher. Preencha os campos à mão.'}</p>
-        ${chips ? `<div class="dplchips">${chips}</div>` : ''}</div>`;
+        ${chips ? `<div class="dplchips">${chips}</div>` : ''}
+        ${L.dataFora ? `<p class="dplfora">${ic('alerta')}<span>O cupom é de ${dataBr(L.dataFora)}, fora do período aceito (de ${dataBr(dataMin())} até hoje). Informe a data certa ou lance outro comprovante.</span></p>` : ''}</div>`;
     }
     if (L.fase === 'erro') return `<div class="dpler erro" role="alert"><div class="dplert">${ic('alerta')}<b>Não deu para ler</b></div><p>${esc(L.msg || '')}</p>
       ${L.repetir ? `<button type="button" class="linkbtn" data-dp-a="reler">${ic('refazer')}Tentar de novo</button>` : ''}</div>`;
@@ -418,13 +423,15 @@
       const antes = D.iaCampos.slice();
       const preencher = (k, v) => { if (v && !(D[k] && D.iaManual && D.iaManual.includes(k))) { D[k] = v; if (!D.iaCampos.includes(k)) D.iaCampos.push(k); } };
       preencher('cnpj', r.cnpj); preencher('estab', r.fantasia || r.estabelecimento); preencher('valor', r.valor > 0 ? r.valor : 0);
-      if (r.data && r.data <= hoje()) preencher('data', r.data);
+      let dataFora = '';
+      if (r.data && dataOk(r.data)) preencher('data', r.data);
+      else if (r.data && !(D.data && D.iaManual && D.iaManual.includes('data'))) { dataFora = r.data; D.data = ''; D.iaCampos = D.iaCampos.filter(k => k !== 'data'); }
       preencher('tipo', r.tipo && r.tipo !== 'Outros' ? r.tipo : ''); preencher('cidade', r.cidade ? r.cidade + (r.uf ? ' - ' + r.uf : '') : '');
       if (r.chave && !D.nfce) D.nfce = nfceDaChave(r.chave);
       D.ia = { modelo: r.modelo || '', confianca: r.confianca || '', resumo: r.resumo || '', pagamento: r.pagamento || '', em: new Date().toISOString() };
       if (!D.obs && r.resumo) D.obs = r.resumo;
       const campos = ['valor', 'data', 'cnpj', 'estab', 'tipo', 'cidade'].filter(k => D.iaCampos.includes(k) || antes.includes(k));
-      D.ler = { fase: 'pronto', pct: 100, campos, baixa: r.confianca === 'baixa' };
+      D.ler = { fase: 'pronto', pct: 100, campos, baixa: r.confianca === 'baixa', dataFora };
       desenharForm();
       sugerirVinculo();
     } catch (e) {
@@ -478,11 +485,13 @@
     if (!D.origem || D.origem === 'manual') D.origem = 'qr';
     if (!D.cnpj) D.cnpj = n.cnpj;
     if (n.valor && !D.valor) D.valor = n.valor;
-    if (n.data && n.data <= hoje()) D.data = n.data;
+    if (n.data && dataOk(n.data)) D.data = n.data;
+    else if (n.data) { D.data = ''; n.dataFora = n.data; }
     if (buscar) {
       desenharForm(); st('QR Code lido. Buscando o estabelecimento pelo CNPJ…');
       await buscarCnpj(true);
-      st(n.valor ? 'Pronto. Confira os campos.' : 'QR Code lido. Esta nota não traz o valor no QR: toque em Fotografar para o app ler o valor do cupom, ou digite o valor.');
+      if (n.dataFora) st(`A nota é de ${dataBr(n.dataFora)}, fora do período aceito (de ${dataBr(dataMin())} até hoje). Confira a data.`, true);
+      else st(n.valor ? 'Pronto. Confira os campos.' : 'QR Code lido. Esta nota não traz o valor no QR: toque em Fotografar para o app ler o valor do cupom, ou digite o valor.');
       sugerirVinculo();
     }
   }
@@ -550,6 +559,7 @@
   function conferir() {
     if (!D.data) return 'Informe a data.';
     if (D.data > hoje()) return 'A data não pode ser no futuro.';
+    if (D.data < dataMin()) return `Só dá para lançar despesas a partir de ${dataBr(dataMin())}. Confira a data.`;
     if (D.origem === 'km') { if (!(D.km && D.km.km > 0)) return 'Informe a distância em km (ou toque em Calcular distância).'; if (!(D.km.valorKm > 0)) return 'Informe o valor por km.'; }
     else { if (!D.tipo) return 'Escolha o tipo da despesa.'; if (!(D.valor > 0)) return 'Informe o valor.'; }
     if (D.valor > 50000) return 'Valor alto demais para uma despesa. Confira.';
