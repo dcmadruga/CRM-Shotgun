@@ -13,7 +13,7 @@
     function dpAtivo() { return request.auth != null && dpEu().ativo == true; }
     function dpAdm() { return dpAtivo() && (dpEu().get('papel', '') == 'adm' || 'adm' in dpEu().get('papeis', [])); }
     function dpGerenteDe(rid) { return dpAtivo() && rid != '' && dpEu().get('revenda', '') == rid
-      && get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '') == request.auth.uid; }
+      && request.auth.uid in get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerentes', [get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '')]); }
     function dpPodeLer(d) { return dpAdm() || (dpAtivo() && d.uid == request.auth.uid) || dpGerenteDe(d.get('revenda', '')); }
     function dpDono(d) { return dpAtivo() && d.uid == request.auth.uid; }
     function dpCampos(d) { return d.tipo is string && d.valor is number && d.valor > 0 && d.valor <= 50000 && d.data is string && d.data.size() == 10; }

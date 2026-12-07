@@ -35,6 +35,12 @@ async function iniciar() {
   // Estados de atuação de uma revenda (siglas válidas, em ordem). É a única fonte dos estados de um usuário.
   const estadosDaRevenda = r => (r && Array.isArray(r.estados) ? r.estados : []).map(u => String(u).toUpperCase()).filter(u => /^[A-Z]{2}$/.test(u)).sort();
   window.sgEstadosDaRevenda = estadosDaRevenda;
+  // Gerentes de uma revenda (uids). A revenda pode ter vários: revendas/{id}.gerentes (lista). O campo antigo "gerente" (um uid)
+  // continua gravado com o primeiro da lista, para as regras e os aparelhos ainda na versão anterior; revenda sem "gerentes" usa ele.
+  const gerentesDe = r => !r ? [] : Array.isArray(r.gerentes) ? [...new Set(r.gerentes.filter(Boolean))] : r.gerente ? [r.gerente] : [];
+  const ehGerente = (r, uid) => !!uid && gerentesDe(r).includes(uid);
+  const camposGerentes = gs => ({ gerentes: gs, gerente: gs[0] || '' });
+  window.sgGerentesDe = gerentesDe;
   // Parâmetros Proposta próprios de uma revenda (publicados pelo gerente dela)
   const paramRev = rid => F.doc(db, 'revendas', rid, 'parametros', 'proposta');
   // Valores de base (km, validade, portes, bases de deslocamento) ficam no cadastro da revenda; campo vazio = valor geral
@@ -379,7 +385,7 @@ async function iniciar() {
     // (que fica no Firestore, sem uso), então tudo que lê perfil.estados (TASK, Telemetria, ANP, sino, mensagens) já usa os da revenda.
     // Quem não tem revenda fica sem estado; o ADM não é limitado por estado.
     perfil.estados = estadosDaRevenda(fb.revenda);
-    fb.gerente = !fb.admin && !fb.task && !!fb.revenda && fb.revenda.gerente === user.uid;
+    fb.gerente = !fb.admin && !fb.task && !!fb.revenda && ehGerente(fb.revenda, user.uid);
     body.classList.toggle('is-gerente', fb.gerente);
     { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
     if (fb.task) {
@@ -2643,7 +2649,7 @@ async function iniciar() {
   function passaFiltro(u, f) {
     if (f.rev === '-' ? u.revenda && revendas.some(r => r.id === u.revenda) : f.rev && u.revenda !== f.rev) return false;
     if (f.uf && !estadosU(u).includes(f.uf)) return false;
-    if (f.perfil === 'gerente') return revendas.some(r => r.gerente === u.uid);
+    if (f.perfil === 'gerente') return revendas.some(r => ehGerente(r, u.uid));
     if (f.perfil && !papeisDe(u).includes(f.perfil)) return false;
     return true;
   }
@@ -2678,7 +2684,7 @@ async function iniciar() {
         <div class="ucol0">${fotosU[u.uid] ? `<img class="ufoto" src="${fotosU[u.uid]}" alt="Foto de ${esc(u.nome)}">` : `<span class="ufoto" title="${fotosU[u.uid] === '' ? 'Ainda não enviou a foto' : 'Carregando'}"></span>`}</div>
         <div class="ucol1"><label class="ulab">Nome<input data-f="nome" value="${esc(u.nome)}" aria-label="Nome"></label><span class="umail">${esc(u.email)}</span></div>
         <label class="ulab ucol2">Telefone<input data-f="fone" value="${esc(u.fone)}" aria-label="Telefone" inputmode="tel"></label>
-        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${r.gerente === u.uid ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
+        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${ehGerente(r, u.uid) ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
         <div class="ucol4"><span class="pill ${u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
         <div class="uacts">${eu ? '' : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button><button type="button" data-a="excluir" class="danger">Excluir</button>`}<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}</div>${stAberta === u.uid && !eu ? senhaTempHtml(u) : ''}</div>`;
     }).join('');
@@ -2746,8 +2752,8 @@ async function iniciar() {
 
 
   /* ---------- Revendas (ADM) ----------
-     revendas/{id}: nome, estados (UFs de atuação), gerente (uid). O vínculo de cada pessoa fica no cadastro dela (usuarios/{uid}.revenda),
-     então cada usuário pertence a uma revenda só. O gerente tem acesso aos Parâmetros Proposta. */
+     revendas/{id}: nome, estados (UFs de atuação), gerentes (uids; "gerente" guarda o primeiro, por compatibilidade). O vínculo de cada pessoa fica no cadastro dela (usuarios/{uid}.revenda),
+     então cada usuário pertence a uma revenda só. Cada gerente tem acesso aos Parâmetros Proposta. */
   let unsubR = null, revendas = [], excluirRevArm = {}, geraisArm = {};
   const revPar = {}; // parâmetros próprios publicados por revenda (null = usa os gerais)
   const rStatus = t => { $('rStatus').textContent = t; if (rvAtual && rvEstado[rvAtual]) { rvEstado[rvAtual].msg = t; pintarRodapeRev(rvAtual); } };
@@ -2786,14 +2792,14 @@ async function iniciar() {
     }, err => { revendas = []; desenharRevendas(); rStatus(err.code === 'permission-denied' ? 'As regras do Firestore ainda não liberam as revendas. Publique as regras de docs/revendas-firestore.rules.' : 'Não foi possível carregar as revendas.'); });
   }
   A.onAuthStateChanged(auth, u => { if (!u && unsubR) { unsubR(); unsubR = null; revendas = []; } });
-  // Muda a revenda de uma pessoa; quem sai deixa de ser gerente da revenda antiga
+  // Muda a revenda de uma pessoa; quem sai deixa de ser um dos gerentes da revenda antiga
   async function vincularRevenda(uid, rid) {
     const u = lista.find(x => x.uid === uid), antes = u && u.revenda || '';
     if (antes === rid) return;
     const lote = F.writeBatch(db);
     lote.update(F.doc(db, 'usuarios', uid), { revenda: rid || F.deleteField() });
     const velha = revendas.find(r => r.id === antes);
-    if (velha && velha.gerente === uid) lote.update(F.doc(db, 'revendas', velha.id), { gerente: '', atualizado: F.serverTimestamp() });
+    if (ehGerente(velha, uid)) lote.update(F.doc(db, 'revendas', velha.id), { ...camposGerentes(gerentesDe(velha).filter(g => g !== uid)), atualizado: F.serverTimestamp() });
     await lote.commit();
     if (u) { if (rid) u.revenda = rid; else delete u.revenda; }
   }
@@ -2809,14 +2815,14 @@ async function iniciar() {
       su.value = [...su.options].some(o => o.value === vu) ? vu : '';
     }
     const sg = $('rfGer'); if (!sg) return; const v = sg.value;
-    const gs = [...new Set(revendas.map(r => r.gerente).filter(Boolean))].map(uid => ({ uid, nome: (lista.find(u => u.uid === uid) || {}).nome || 'Usuário removido' })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    const gs = [...new Set(revendas.flatMap(gerentesDe))].map(uid => ({ uid, nome: (lista.find(u => u.uid === uid) || {}).nome || 'Usuário removido' })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     sg.innerHTML = '<option value="">Todos</option><option value="-">Sem gerente</option>' + gs.map(g => `<option value="${esc(g.uid)}">${esc(g.nome)}</option>`).join('');
     sg.value = [...sg.options].some(o => o.value === v) ? v : '';
   }
   const passaRev = (r, uf, ger) => {
     const es = Array.isArray(r.estados) ? r.estados : [];
     if (uf === '-' ? es.length : uf && !es.includes(uf)) return false;
-    if (ger === '-' ? r.gerente && lista.some(u => u.uid === r.gerente) : ger && r.gerente !== ger) return false;
+    if (ger === '-' ? gerentesDe(r).some(g => lista.some(u => u.uid === g)) : ger && !ehGerente(r, ger)) return false;
     return true;
   };
   RF.forEach(id => $(id)?.addEventListener('change', () => desenharRevendas()));
@@ -2832,19 +2838,22 @@ async function iniciar() {
     if (!vis.length) { el.innerHTML = '<p class="rvvazio">Nenhuma revenda com esses filtros.</p>'; return; }
     const xis = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
     el.innerHTML = vis.map(r => {
-      const membros = lista.filter(u => u.revenda === r.id).sort((a, b) => (b.uid === r.gerente) - (a.uid === r.gerente) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+      const gs = gerentesDe(r), eG = u => gs.includes(u.uid);
+      const membros = lista.filter(u => u.revenda === r.id).sort((a, b) => eG(b) - eG(a) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
       const es = Array.isArray(r.estados) ? r.estados : [];
       const outros = ativos().filter(u => u.revenda !== r.id);
-      const ger = lista.find(u => u.uid === r.gerente);
+      const podeGer = ativos().filter(u => !gs.includes(u.uid)).sort((a, b) => (b.revenda === r.id) - (a.revenda === r.id) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
       return `<div class="rvcard" data-rid="${esc(r.id)}">
         <div class="rvtopo"><label class="ulab">Nome da revenda<input data-rf="nome" value="${esc(r.nome)}" maxlength="80" aria-label="Nome da revenda"></label>
           <span class="pill">${membros.length} ${membros.length === 1 ? 'usuário' : 'usuários'}</span>
           <button type="button" class="danger" data-ra="excluir">Excluir revenda</button></div>
-        <div class="rvbloco"><label class="ulab">Gerente da revenda<select data-rf="gerente" aria-label="Gerente da revenda"><option value="">Sem gerente</option>${ativos().map(u => `<option value="${esc(u.uid)}"${u.uid === r.gerente ? ' selected' : ''}>${esc(u.nome)}${u.revenda && u.revenda !== r.id ? ' · ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}${ger && ger.ativo !== true ? `<option value="${esc(ger.uid)}" selected>${esc(ger.nome)} (bloqueado)</option>` : ''}</select></label>
-          <p class="rvaviso">${r.gerente ? 'Acessa os Parâmetros Proposta da revenda.' : 'Escolha quem vai ajustar os Parâmetros Proposta desta revenda.'}</p>
-          <p class="rvaviso">${revPar[r.id] ? `Parâmetros próprios publicados${revPar[r.id]._publicado ? ' em ' + esc(fmtQuando(revPar[r.id]._publicado)) : ''}${revPar[r.id]._por ? ' por ' + esc(revPar[r.id]._por) : ''}. <button type="button" class="lnk" data-ra="gerais">Voltar aos parâmetros gerais</button>` : revPar[r.id] === null ? 'Usa os parâmetros gerais até o gerente publicar os da revenda.' : ''}</p>
+        <div class="rvbloco"><span class="ulabt">Gerentes da revenda <small class="uufn">${gs.length ? gs.length + (gs.length === 1 ? ' gerente' : ' gerentes') : 'nenhum'}</small></span>
+          <div class="rvmembros rvgers">${gs.map(uid => { const u = lista.find(x => x.uid === uid); const nm = u ? u.nome : 'Usuário removido'; return `<span class="rvmembro ger">${esc(nm)}${u && u.ativo !== true ? ' <em>bloqueado</em>' : ''}<button type="button" data-ra="tirarger" data-uid="${esc(uid)}" aria-label="Tirar ${esc(nm)} dos gerentes" title="Deixa de ser gerente (continua na revenda)">${xis}</button></span>`; }).join('')}</div>
+          ${podeGer.length ? `<select data-ra="addger" aria-label="Adicionar gerente à revenda"><option value="">+ Adicionar gerente…</option>${podeGer.map(u => `<option value="${esc(u.uid)}">${esc(u.nome)}${u.revenda && u.revenda !== r.id ? ' · sai de ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}</select>` : ''}
+          <p class="rvaviso">${gs.length ? (gs.length === 1 ? 'Acessa' : 'Cada um acessa') + ' os Parâmetros Proposta da revenda e vê a equipe.' : 'Escolha quem vai ajustar os Parâmetros Proposta desta revenda. Pode ter mais de um gerente.'}</p>
+          <p class="rvaviso">${revPar[r.id] ? `Parâmetros próprios publicados${revPar[r.id]._publicado ? ' em ' + esc(fmtQuando(revPar[r.id]._publicado)) : ''}${revPar[r.id]._por ? ' por ' + esc(revPar[r.id]._por) : ''}. <button type="button" class="lnk" data-ra="gerais">Voltar aos parâmetros gerais</button>` : revPar[r.id] === null ? 'Usa os parâmetros gerais até ' + (gs.length > 1 ? 'um dos gerentes' : 'o gerente') + ' publicar os da revenda.' : ''}</p>
           <span class="ulabt" style="margin-top:8px">Usuários da revenda</span>
-          <div class="rvmembros">${membros.map(u => `<span class="rvmembro${u.uid === r.gerente ? ' ger' : ''}">${esc(u.nome)}${u.uid === r.gerente ? ' <em>Gerente</em>' : ''}${u.ativo === true ? '' : ' <em>bloqueado</em>'}<button type="button" data-ra="tirar" data-uid="${esc(u.uid)}" aria-label="Tirar ${esc(u.nome)} da revenda" title="Tirar da revenda">${xis}</button></span>`).join('') || '<span class="rvaviso">Nenhum usuário vinculado.</span>'}</div>
+          <div class="rvmembros">${membros.map(u => `<span class="rvmembro${eG(u) ? ' ger' : ''}">${esc(u.nome)}${eG(u) ? ' <em>Gerente</em>' : ''}${u.ativo === true ? '' : ' <em>bloqueado</em>'}<button type="button" data-ra="tirar" data-uid="${esc(u.uid)}" aria-label="Tirar ${esc(u.nome)} da revenda" title="Tirar da revenda">${xis}</button></span>`).join('') || '<span class="rvaviso">Nenhum usuário vinculado.</span>'}</div>
           ${outros.length ? `<select data-ra="add" aria-label="Adicionar usuário à revenda"><option value="">+ Adicionar usuário…</option>${outros.map(u => `<option value="${esc(u.uid)}">${esc(u.nome)}${u.revenda ? ' · sai de ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}</select>` : ''}</div>
         <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
           <div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-ruf="${uf}"${es.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>
@@ -2868,7 +2877,7 @@ async function iniciar() {
     if (!nome) { rStatus('Informe o nome da revenda.'); sgFalta('r-nome'); return; }
     if (revendas.some(r => String(r.nome).toLowerCase() === nome.toLowerCase())) { rStatus('Já existe uma revenda com esse nome.'); return; }
     const btn = $('btnAddRev'); btn.disabled = true;
-    try { await F.addDoc(F.collection(db, 'revendas'), { nome, estados: [], gerente: '', criado: F.serverTimestamp(), atualizado: F.serverTimestamp() }); $('r-nome').value = ''; rStatus(`Revenda ${nome} cadastrada. Agora escolha o gerente, os usuários e os estados de atuação.`); }
+    try { await F.addDoc(F.collection(db, 'revendas'), { nome, estados: [], gerentes: [], gerente: '', criado: F.serverTimestamp(), atualizado: F.serverTimestamp() }); $('r-nome').value = ''; rStatus(`Revenda ${nome} cadastrada. Agora escolha os gerentes, os usuários e os estados de atuação.`); }
     catch (err) { rStatus('Não foi possível cadastrar (' + (err.code || 'erro') + ').'); }
     finally { btn.disabled = false; }
   });
@@ -2879,7 +2888,7 @@ async function iniciar() {
   });
   $('revBody').addEventListener('change', async e => {
     const card = e.target.closest('[data-rid]'); if (!card || e.target.closest('[data-nf]')) return; // os campos da nota fiscal salvam pelo nfse.js
-    if (!(e.target.dataset.ruf || e.target.dataset.rlogo || e.target.dataset.rb || e.target.dataset.rf || (e.target.dataset.ra === 'add' && e.target.value))) return;
+    if (!(e.target.dataset.ruf || e.target.dataset.rlogo || e.target.dataset.rb || e.target.dataset.rf || ((e.target.dataset.ra === 'add' || e.target.dataset.ra === 'addger') && e.target.value))) return;
     rvAtual = card.dataset.rid; window.sgRevMarca(rvAtual, 'salvando');
     rvErroSalvar = false; await trocaRev(e, card);
     window.sgRevMarca(card.dataset.rid, rvErroSalvar ? 'erro' : 'ok');
@@ -2914,18 +2923,19 @@ async function iniciar() {
         if (!nome) { e.target.value = r.nome; rStatus('A revenda precisa de um nome.'); return; }
         await F.updateDoc(ref, { nome, atualizado: F.serverTimestamp() }); rStatus('Nome salvo.'); return;
       }
-      if (e.target.dataset.rf === 'gerente') {
-        const uid = e.target.value, lote = F.writeBatch(db);
-        lote.update(ref, { gerente: uid, atualizado: F.serverTimestamp() });
+      if (e.target.dataset.ra === 'addger' && e.target.value) {
+        const uid = e.target.value, lote = F.writeBatch(db), gs = gerentesDe(r);
+        if (gs.includes(uid)) return;
+        lote.update(ref, { ...camposGerentes([...gs, uid]), atualizado: F.serverTimestamp() });
         // o gerente passa a fazer parte da revenda (e deixa de gerenciar a antiga)
         const u = lista.find(x => x.uid === uid);
         if (u && u.revenda !== r.id) {
           lote.update(F.doc(db, 'usuarios', uid), { revenda: r.id });
-          const velha = revendas.find(x => x.id === u.revenda && x.gerente === uid);
-          if (velha) lote.update(F.doc(db, 'revendas', velha.id), { gerente: '', atualizado: F.serverTimestamp() });
+          const velha = revendas.find(x => x.id === u.revenda && ehGerente(x, uid));
+          if (velha) lote.update(F.doc(db, 'revendas', velha.id), { ...camposGerentes(gerentesDe(velha).filter(g => g !== uid)), atualizado: F.serverTimestamp() });
         }
         await lote.commit(); if (u) u.revenda = r.id;
-        rStatus(uid ? `${nomeU(uid)} é o gerente de ${r.nome}. Vale no próximo acesso da pessoa.` : `${r.nome} ficou sem gerente.`); return;
+        rStatus(`${nomeU(uid)} agora é ${gs.length ? 'um dos gerentes' : 'o gerente'} de ${r.nome}. Vale no próximo acesso da pessoa.`); return;
       }
       if (e.target.dataset.ra === 'add' && e.target.value) {
         const uid = e.target.value; await vincularRevenda(uid, r.id); desenharRevendas();
@@ -2946,6 +2956,11 @@ async function iniciar() {
     }
     const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
     try {
+      if (b.dataset.ra === 'tirarger') {
+        const uid = b.dataset.uid, gs = gerentesDe(r).filter(g => g !== uid);
+        await F.updateDoc(F.doc(db, 'revendas', r.id), { ...camposGerentes(gs), atualizado: F.serverTimestamp() });
+        rStatus(`${nomeU(uid)} deixou de ser gerente de ${r.nome} e continua na revenda.${gs.length ? '' : ' A revenda ficou sem gerente.'}`); return;
+      }
       if (b.dataset.ra === 'tirar') { const uid = b.dataset.uid; await vincularRevenda(uid, ''); desenharRevendas(); rStatus(`${nomeU(uid)} saiu de ${r.nome}.`); return; }
       if (b.dataset.rlogo === 'del' || b.dataset.rlogo === 'delc') { const claro = b.dataset.rlogo === 'delc'; await gravarLogoRev(r.id, null, claro); rStatus('Logo de ' + r.nome + ' para fundo ' + (claro ? 'branco' : 'escuro') + ' removido.'); return; }
       if (b.dataset.rtpl === 'ref') {
@@ -3047,7 +3062,7 @@ async function iniciar() {
     const v = {
       email: u.email || '', nome: u.nome || '', fone: u.fone || '', perfil: papeisDe(u).map(p => PL_PAPEL[p] || p).join(', '),
       setor: (Array.isArray(u.setores) ? u.setores : []).map(id => (mods.find(m => m.id === id) || {}).titulo || id).join(', '),
-      revenda: r ? r.nome : '', gerente: r && r.gerente === u.uid ? 'Sim' : 'Não', estados: estadosU(u).join(', '), situacao: situacaoTxt(u), senha: ''
+      revenda: r ? r.nome : '', gerente: r && ehGerente(r, u.uid) ? 'Sim' : 'Não', estados: estadosU(u).join(', '), situacao: situacaoTxt(u), senha: ''
     };
     return PL_COLS.map(c => v[c.k]);
   }
