@@ -727,7 +727,7 @@ function pendHtml(t, m, pode) {
     <div class="mdpendacts">${p.st === 're' ? '<span class="mdtag ok">Resolvida</span>' : `${wa(p)}${pode ? `<button type="button" data-pdres="${esc(p.id)}">Resolver</button>` : '<span class="mdtag wa">Aberta</span>'}`}</div></div>`;
   return `<div class="ptsec"><h5>Pendências<small>${ab.length ? ab.length + (ab.length > 1 ? ' abertas' : ' aberta') : 'nenhuma aberta'}</small></h5><div class="mdpends">
     ${ab.map(linha).join('')}${re.length ? `<div class="mdsub">Resolvidas recentemente</div>${re.map(linha).join('')}` : ''}${!L.length ? '<p class="hint">O que estiver travando o trabalho (dado que falta, retorno do banco, credencial da bandeira…) entra aqui, com quem está e o prazo.</p>' : ''}
-    ${pode ? `<div class="mdpendnova"><input id="pdTxt" placeholder="O que está faltando? (ex.: cliente não enviou o modelo das maquininhas)" aria-label="Descrição da pendência" maxlength="300">
+    ${pode ? `<div class="mdpendnova"><input id="pdTxt" placeholder="O que está faltando? (ex.: cliente não enviou o modelo das maquininhas)" aria-label="Descrição da pendência" maxlength="300" data-ditar>
       <label>Com quem está<select id="pdCom">${PEND_COM.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
       <label>Prazo<input id="pdPrazo" type="date"></label>
       <label>Processo<select id="pdProc"><option value="">Nenhum em especial</option>${(m.processos || []).filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)).map(p => `<option value="${esc(p.id)}">${esc(p.t)}</option>`).join('')}</select></label>

@@ -2,7 +2,7 @@
    Usa o reconhecimento de voz do próprio navegador (Web Speech API, em português do Brasil): Chrome e Edge no computador,
    Chrome no Android e Safari no iPhone. Onde o navegador não oferece, o botão não aparece.
    O texto falado entra no ponto do cursor (ou no fim) e dispara "input", como se a pessoa tivesse digitado.
-   Para um campo não ter o botão: data-noditado. */
+   Para um campo não ter o botão: data-noditado. Campo de uma linha (input) que deve ter o botão: data-ditar (1.12.06.040). */
 (function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return;
@@ -48,7 +48,8 @@
     const vis = () => { bar.hidden = ta.disabled || ta.readOnly || ta.hidden; };
     vis(); new MutationObserver(vis).observe(ta, { attributes: true, attributeFilter: ['disabled', 'readonly', 'hidden'] });
   }
-  const varrer = raiz => { if (raiz.matches && raiz.matches('textarea')) ligar(raiz); if (raiz.querySelectorAll) raiz.querySelectorAll('textarea').forEach(ligar); };
+  const SEL = 'textarea, input[data-ditar]';
+  const varrer = raiz => { if (raiz.matches && raiz.matches(SEL)) ligar(raiz); if (raiz.querySelectorAll) raiz.querySelectorAll(SEL).forEach(ligar); };
   const iniciar = () => { varrer(document.body); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) varrer(n); }))).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) iniciar(); else document.addEventListener('DOMContentLoaded', iniciar);
   document.addEventListener('visibilitychange', () => { if (document.hidden) parar(); });
