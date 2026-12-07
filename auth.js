@@ -727,9 +727,12 @@ async function iniciar() {
     const nome = String(p.contato || (p.dados && p.dados.contato) || '').replace(/\s+/g, ' ').trim(), vend = vendAssin(perfil.nome || p.vendedor || '', p);
     return `Olá${nome ? ', ' + nome : ''}! Tudo bem?\n\n` +
       `Aqui é ${vend || 'a equipe'}, da Argo Sistemas. Muito obrigado pela confiança em aprovar a proposta nº ${p.numero}${p.cliente ? ' para ' + p.cliente : ''}!\n\n` +
-      `Para seguirmos com o contrato, poderia, por gentileza, nos encaminhar por aqui mesmo:\n` +
-      `1. Uma cópia do Contrato Social da empresa;\n` +
-      `2. O número de telefone/WhatsApp do estabelecimento.\n\n` +
+      (aceiteFormaDe(p) === 'simples'
+        // Aceite simples: o contrato social não é pedido
+        ? `Para seguirmos com o contrato, poderia, por gentileza, nos informar por aqui mesmo o número de telefone/WhatsApp do estabelecimento?\n\n`
+        : `Para seguirmos com o contrato, poderia, por gentileza, nos encaminhar por aqui mesmo:\n` +
+          `1. Uma cópia do Contrato Social da empresa;\n` +
+          `2. O número de telefone/WhatsApp do estabelecimento.\n\n`) +
       `Assim que recebermos, já damos sequência aos próximos passos. Qualquer dúvida, fico à disposição.\n\n` +
       `Um abraço,\n${vend ? vend + ' - ' : ''}Argo`;
   };
@@ -1295,7 +1298,7 @@ async function iniciar() {
           <div class="acts e2acts">
             ${p.e2Em ? '<button type="button" class="primary" data-a="e2ver">Ver dados e anexos</button>' : ''}
             ${p.e2Em && (p.e2Pendentes || []).length ? `<button type="button" class="wa" data-a="e2cobrar">${ICO_WA}Cobrar documento pelo WhatsApp</button>` : ''}
-            ${ok ? `<button type="button" class="wa${p.e2Em ? '' : ' primary'}" data-a="etapa2">${ICO_WA}Enviar Formulário no WhatsApp</button><button type="button" class="wa" data-a="e2simples" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} pedindo o Contrato Social e o telefone/WhatsApp do estabelecimento">${ICO_WA}<span class="btxt">Enviar Solicitação de Informação simplificada<small>só para elaboração do contrato</small></span></button><span class="e2quebra" aria-hidden="true"></span><button type="button" data-a="etapa2copy">Copiar link do Pré-Contrato</button><button type="button" data-a="etapa2vend">Preencher pelo vendedor</button>`
+            ${ok ? `<button type="button" class="wa${p.e2Em ? '' : ' primary'}" data-a="etapa2">${ICO_WA}Enviar Formulário no WhatsApp</button><button type="button" class="wa" data-a="e2simples" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} pedindo ${aceiteFormaDe(p) === 'simples' ? 'o' : 'o Contrato Social e o'} telefone/WhatsApp do estabelecimento">${ICO_WA}<span class="btxt">Enviar Solicitação de Informação simplificada<small>só para elaboração do contrato</small></span></button><span class="e2quebra" aria-hidden="true"></span><button type="button" data-a="etapa2copy">Copiar link do Pré-Contrato</button><button type="button" data-a="etapa2vend">Preencher pelo vendedor</button>`
                  : '<button type="button" disabled>Enviar Formulário no WhatsApp</button><button type="button" disabled>Copiar link do Pré-Contrato</button><span class="hint">Libera quando o cliente aprovar a proposta.</span>'}
           </div>
           ${ok && !p.ctAceitoEm ? aceiteFormaHtml(p) : ''}
