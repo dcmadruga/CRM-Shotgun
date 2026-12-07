@@ -43,5 +43,31 @@ const base = { comprovante: true, cnpj: '11.222.333/0001-81', estabelecimento: '
     await assert.rejects(lerComprovante(falso({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'oi' }] }), { b64: 'A', midia: 'image/png' }), /resposta/);
   });
 
+  const erroApi = (status, type, message) => Object.assign(new Error(message), { status, error: { error: { type, message } } });
+  await t('pedido recusado (400) tenta o pedido simples e funciona', async () => {
+    const chamadas = [];
+    const c = { beta: { messages: { create: async p => { chamadas.push('beta'); throw erroApi(400, 'invalid_request_error', 'fallbacks: unknown'); } } },
+      messages: { create: async p => { chamadas.push(p.model); return txt(base); } } };
+    const r = await lerComprovante(c, { b64: 'AAAA', midia: 'image/jpeg' });
+    assert.deepEqual(chamadas, ['beta', 'claude-opus-5-5']); assert.equal(r.valor, 246.74);
+  });
+  await t('modelo indisponível (404) cai no modelo reserva', async () => {
+    const chamadas = [];
+    const c = { beta: { messages: { create: async () => { chamadas.push('beta'); throw erroApi(404, 'not_found_error', 'model'); } } },
+      messages: { create: async p => { chamadas.push(p.model); if (p.model === 'claude-opus-5-5') throw erroApi(404, 'not_found_error', 'model'); return txt(base); } } };
+    await lerComprovante(c, { b64: 'AAAA', midia: 'image/jpeg' });
+    assert.deepEqual(chamadas, ['beta', 'claude-opus-5-5', 'claude-sonnet-5-5']);
+  });
+  await t('chave recusada ou sem crédito não repete e mostra o motivo', async () => {
+    const { motivo } = require('../despesas/ler');
+    let n401 = 0; const c401 = { beta: { messages: { create: async () => { n401++; throw erroApi(401, 'authentication_error', 'invalid x-api-key'); } } }, messages: { create: async () => { n401++; } } };
+    const e1 = await lerComprovante(c401, { b64: 'A', midia: 'image/png' }).catch(e => e);
+    assert.equal(n401, 1); assert.match(motivo(e1), /chave/);
+    let nc = 0; const cc = { beta: { messages: { create: async () => { nc++; throw erroApi(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API.'); } } }, messages: { create: async () => { nc++; } } };
+    const e2 = await lerComprovante(cc, { b64: 'A', midia: 'image/png' }).catch(e => e);
+    assert.equal(nc, 1); assert.match(motivo(e2), /créditos/);
+    assert.match(motivo(new Error('fetch failed')), /conexão/);
+  });
+
   console.log(`\n${n} testes passaram`);
 })().catch(e => { console.error(e); process.exit(1); });
