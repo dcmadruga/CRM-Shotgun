@@ -36,6 +36,9 @@
     predio: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
     pessoa: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    cadeado: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    refazer: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     elo: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     link: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -210,7 +213,7 @@
       <section class="dpsec"><h4>1 · Vincular a</h4><div id="dpVinc"></div></section>
       <section class="dpsec"><h4>2 · Comprovante</h4>
         ${D.novo && !D.origem ? `<div class="dpmodos">
-          <label class="dpmodo">${ic('foto')}<b>Fotografar</b><input type="file" accept="image/*" capture="environment" data-dp-arq hidden></label>
+          <button type="button" class="dpmodo" data-dp-modo="foto">${ic('foto')}<b>Fotografar</b></button><input type="file" accept="image/*" capture="environment" data-dp-arq data-dp-nativa hidden>
           <label class="dpmodo">${ic('galeria')}<b>Galeria ou PDF</b><input type="file" accept="image/*,application/pdf" data-dp-arq hidden></label>
           <button type="button" class="dpmodo" data-dp-modo="qr">${ic('qr')}<b>QR Code da nota</b></button>
           <button type="button" class="dpmodo" data-dp-modo="km">${ic('carro')}<b>Km rodado</b></button>
@@ -219,6 +222,7 @@
         : km ? `<p class="dpdica">${ic('carro')}<span>Km rodado não precisa de comprovante: a distância sai da rota de carro, como no deslocamento da proposta.</span></p>`
           : `<div class="dpcomp" id="dpComp">${compHtml()}</div>`}
         <div id="dpQr" hidden></div>
+        <div id="dpLer">${lerHtml()}</div>
         <p class="dpst" id="dpSt" role="status" aria-live="polite"></p>
       </section>
       ${D.novo && !D.origem ? '' : `<section class="dpsec"><h4>3 · Dados da despesa</h4>
@@ -247,7 +251,7 @@
     const n = D.nfce, st = D.ia ? `<span class="dpchip acc">${ic('brilho')}Lido automaticamente</span>` : n ? `<span class="dpchip ok">${ic('qr')}QR Code da NFC-e</span>` : D.origem === 'manual' ? '<span class="dpchip warn">Sem comprovante</span>' : '';
     return `${thumb}<div class="dpcompinfo">${st}${n ? `<small>NFC-e nº ${esc(n.numero)} · série ${esc(n.serie)} · ${esc(n.uf)}${n.url ? ` · <a href="${esc(n.url)}" target="_blank" rel="noopener">Consultar na SEFAZ ${ic('link')}</a>` : ''}</small>` : ''}
       ${a && a.nome ? `<small>${esc(a.nome)}</small>` : ''}
-      ${ro() ? '' : `<span class="dpcompbts"><label class="linkbtn">${D.temArq || a ? 'Trocar arquivo' : 'Anexar foto ou PDF'}<input type="file" accept="image/*,application/pdf" data-dp-arq hidden></label>${D.nfce ? '' : '<button type="button" class="linkbtn" data-dp-modo="qr">Ler QR Code</button>'}</span>`}</div>`;
+      ${ro() ? '' : `<span class="dpcompbts"><button type="button" class="linkbtn" data-dp-modo="foto">${D.temArq || a ? 'Fotografar de novo' : 'Fotografar'}</button><input type="file" accept="image/*" capture="environment" data-dp-arq data-dp-nativa hidden><label class="linkbtn">${D.temArq || a ? 'Trocar arquivo' : 'Anexar foto ou PDF'}<input type="file" accept="image/*,application/pdf" data-dp-arq hidden></label>${D.nfce ? '' : '<button type="button" class="linkbtn" data-dp-modo="qr">Ler QR Code</button>'}</span>`}</div>`;
   }
   function kmHtml() {
     const k = D.km || {}, cfg = window.sgCfgKm ? window.sgCfgKm() : { vkm: 0, bases: [] };
@@ -367,13 +371,51 @@
     D.arq = arq; D.arqNovo = true; if (D.origem === 'manual') D.origem = pdf ? 'arquivo' : 'foto';
     desenharForm(); lerComprovante(enviar);
   }
+  /* Leitura automática em etapas visíveis: Enviando → Lendo o cupom → Preenchendo → Leitura concluída (com o que foi preenchido).
+     O estado fica em D.ler para sobreviver aos redesenhos do formulário. */
+  const ETAPAS = [['enviando', 'Enviando', 'Enviando a foto'], ['lendo', 'Lendo', 'Lendo o cupom'], ['preenchendo', 'Preenchendo', 'Preenchendo os campos']];
+  const NOME_CAMPO = { valor: 'Valor', data: 'Data', cnpj: 'CNPJ', estab: 'Estabelecimento', tipo: 'Tipo', cidade: 'Cidade' };
+  let lerTimer = 0;
+  function lerHtml() {
+    const L = D && D.ler; if (!L) return '';
+    if (L.fase === 'pronto') {
+      const chips = (L.campos || []).map(k => `<span class="dplchip">${ic('check')}${NOME_CAMPO[k] || k}</span>`).join('');
+      return `<div class="dpler ok" role="status"><div class="dplert">${ic('check')}<b>Leitura concluída</b></div>
+        <p>${L.campos && L.campos.length ? (L.baixa ? 'A foto não está muito nítida: confira com atenção os campos marcados.' : 'Confira os campos marcados com o brilho laranja e ajuste se precisar.') : 'Não achei dados para preencher. Preencha os campos à mão.'}</p>
+        ${chips ? `<div class="dplchips">${chips}</div>` : ''}</div>`;
+    }
+    if (L.fase === 'erro') return `<div class="dpler erro" role="alert"><div class="dplert">${ic('alerta')}<b>Não deu para ler</b></div><p>${esc(L.msg || '')}</p>
+      ${L.repetir ? `<button type="button" class="linkbtn" data-dp-a="reler">${ic('refazer')}Tentar de novo</button>` : ''}</div>`;
+    const idx = ETAPAS.findIndex(e => e[0] === L.fase), pct = Math.round(L.pct || 0);
+    return `<div class="dpler" role="status" aria-live="polite"><div class="dplert"><span class="dpgiro" aria-hidden="true"></span><b>${ETAPAS[idx][2]}…</b><small>Etapa ${idx + 1} de 3</small></div>
+      <div class="dplbarra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progresso da leitura"><b style="width:${pct}%"></b></div>
+      <ol class="dpletapas">${ETAPAS.map((e, i) => `<li class="${i < idx ? 'feito' : i === idx ? 'agora' : ''}">${i < idx ? ic('check') : `<span>${i + 1}</span>`}${e[1]}</li>`).join('')}</ol>
+      <p class="dplnota">${ic('cadeado')}O que você já digitou fica salvo. Não feche esta tela até terminar.</p></div>`;
+  }
+  function lerFase(fase, extra = {}) {
+    if (!D) return; D.ler = { ...(D.ler || {}), fase, ...extra };
+    const el = $('dpLer'); if (el) el.innerHTML = lerHtml();
+  }
   async function lerComprovante(a) {
-    st('Lendo o comprovante…'); $('dpDlg').classList.add('lendo');
+    const eu = D; clearInterval(lerTimer); st('');
+    D.lerArq = a; lerFase('enviando', { pct: 8 });
+    $('dpDlg').classList.add('lendo');
+    // a chamada é uma só: "Enviando" dura o tempo de subir a foto (estimado pelo tamanho), depois "Lendo" avança devagar até a resposta
+    const subir = Math.min(2500, 400 + a.b64.length / 300), t0 = Date.now();
+    lerTimer = setInterval(() => {
+      if (D !== eu || !D.ler) { clearInterval(lerTimer); return; }
+      const t = Date.now() - t0;
+      if (t < subir) lerFase('enviando', { pct: 8 + 22 * t / subir });
+      else lerFase('lendo', { pct: 30 + 55 * (1 - Math.exp(-(t - subir) / 6000)) });
+    }, 200);
     try {
       const r = await chamar('despesaLer', { b64: a.b64, midia: a.midia });
-      if (!D || !$('dpDlg').open) return;
-      if (r && r.comprovante === false) { st('Não parece um comprovante. Confira os campos.', true); return; }
+      clearInterval(lerTimer);
+      if (D !== eu || !$('dpDlg').open) return;
+      if (r && r.comprovante === false) { lerFase('erro', { msg: 'Não parece um comprovante. Fotografe o cupom de novo ou preencha à mão.', repetir: false }); return; }
+      lerFase('preenchendo', { pct: 92 });
       lerCampos();
+      const antes = D.iaCampos.slice();
       const preencher = (k, v) => { if (v && !(D[k] && D.iaManual && D.iaManual.includes(k))) { D[k] = v; if (!D.iaCampos.includes(k)) D.iaCampos.push(k); } };
       preencher('cnpj', r.cnpj); preencher('estab', r.fantasia || r.estabelecimento); preencher('valor', r.valor > 0 ? r.valor : 0);
       if (r.data && r.data <= hoje()) preencher('data', r.data);
@@ -381,10 +423,14 @@
       if (r.chave && !D.nfce) D.nfce = nfceDaChave(r.chave);
       D.ia = { modelo: r.modelo || '', confianca: r.confianca || '', resumo: r.resumo || '', pagamento: r.pagamento || '', em: new Date().toISOString() };
       if (!D.obs && r.resumo) D.obs = r.resumo;
+      const campos = ['valor', 'data', 'cnpj', 'estab', 'tipo', 'cidade'].filter(k => D.iaCampos.includes(k) || antes.includes(k));
+      D.ler = { fase: 'pronto', pct: 100, campos, baixa: r.confianca === 'baixa' };
       desenharForm();
-      st(r.confianca === 'baixa' ? 'Li o comprovante, mas a foto não está nítida. Confira com atenção.' : 'Pronto. Confira os campos marcados e ajuste se precisar.');
       sugerirVinculo();
-    } catch (e) { st(e.message, true); }
+    } catch (e) {
+      clearInterval(lerTimer);
+      if (D === eu) lerFase('erro', { msg: e.message || 'Não consegui ler o comprovante agora. Preencha os campos à mão.', repetir: true });
+    }
     finally { $('dpDlg').classList.remove('lendo'); }
   }
   // Depois da leitura, se ainda não há vínculo e há uma sugestão forte (Agenda do dia), já deixa escolhida
@@ -436,7 +482,7 @@
     if (buscar) {
       desenharForm(); st('QR Code lido. Buscando o estabelecimento pelo CNPJ…');
       await buscarCnpj(true);
-      st(n.valor ? 'Pronto. Confira os campos.' : 'QR Code lido. Esta nota não traz o valor no QR: fotografe o cupom (Anexar foto) ou digite o valor.');
+      st(n.valor ? 'Pronto. Confira os campos.' : 'QR Code lido. Esta nota não traz o valor no QR: toque em Fotografar para o app ler o valor do cupom, ou digite o valor.');
       sugerirVinculo();
     }
   }
@@ -547,6 +593,79 @@
 
   /* ---------- Eventos ---------- */
   let ligado = false;
+  /* ---------- Fotografar com enquadramento automático (documento.js, o mesmo do aceite) ----------
+     Câmera dentro do app com moldura em pé: acha as bordas do cupom, espera ficar parado, tira a foto sozinho e recorta
+     corrigindo a perspectiva. Sem câmera ou sem permissão, abre a câmera do aparelho como antes. */
+  const CUPOM = { rmin: 0.18, rmax: 1.4, propMin: 0.15, ladoMin: 0.2, nome: 'o cupom' };
+  let fc = { stream: null, auto: null, mod: null, tirando: false };
+  const fcEl = id => document.getElementById(id);
+  function fcDlg() {
+    let d = fcEl('dpCamDlg'); if (d) return d;
+    d = document.createElement('dialog'); d.id = 'dpCamDlg'; d.className = 'dpcamdlg'; d.setAttribute('aria-labelledby', 'dpCamTit');
+    d.innerHTML = `<h3 id="dpCamTit">Fotografar comprovante</h3>
+      <p class="dpcamsub">Coloque o cupom sobre uma superfície escura, com boa luz. A foto é tirada sozinha quando ele ficar parado.</p>
+      <div class="dpcamdoc" id="dpCamBox"><video id="dpCamVid" playsinline muted autoplay></video><div class="moldura" id="dpCamMoldura"><i></i><i></i><i></i><i></i></div><svg class="contorno" id="dpCamContorno" aria-hidden="true"><polygon points=""/></svg><div class="barra"><b id="dpCamBarra"></b></div><div class="dica" id="dpCamDica">Encaixe o cupom dentro da moldura</div><div class="flash" id="dpCamFlash"></div></div>
+      <p class="dpst erro" id="dpCamMsg" role="status"></p>
+      <div class="dpcamrow"><button type="button" id="dpCamCancelar">Cancelar</button><button type="button" class="primary" id="dpCamTirar" disabled>${ic('foto')}Tirar foto</button></div>`;
+    document.body.appendChild(d);
+    fcEl('dpCamCancelar').addEventListener('click', fecharFoto);
+    fcEl('dpCamTirar').addEventListener('click', () => tirarFoto(fc.auto && fc.auto.contorno()));
+    d.addEventListener('close', () => { pararFotoAuto(); pararStream(); });
+    return d;
+  }
+  const nativa = () => { const i = document.querySelector('[data-dp-nativa]'); if (i) i.click(); };
+  function pararFotoAuto() { if (fc.auto) { fc.auto.parar(); fc.auto = null; } }
+  function pararStream() { if (fc.stream) fc.stream.getTracks().forEach(t => t.stop()); fc.stream = null; }
+  function fecharFoto() { pararFotoAuto(); pararStream(); const d = fcEl('dpCamDlg'); if (d && d.open) d.close(); }
+  async function abrirFoto() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { nativa(); return; }
+    lerCampos(); pararCamera();
+    const d = fcDlg(); fcEl('dpCamMsg').textContent = ''; fcEl('dpCamTirar').disabled = true;
+    mostrarFoto({ fase: 'procura', txt: 'Encaixe o cupom dentro da moldura', quad: null, progresso: 0 });
+    d.showModal();
+    try {
+      fc.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
+      if (!d.open) { pararStream(); return; }
+      const v = fcEl('dpCamVid'); v.srcObject = fc.stream;
+      v.onloadedmetadata = () => { fcEl('dpCamTirar').disabled = false; iniciarFotoAuto(); };
+    } catch (e) { fecharFoto(); nativa(); }
+  }
+  // o vídeo aparece com object-fit: cover: k = escala vídeo→tela, dx/dy = deslocamento
+  function escala(v) { const box = fcEl('dpCamBox').getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, k = Math.max(box.width / vw, box.height / vh); return { box, k, dx: (box.width - vw * k) / 2, dy: (box.height - vh * k) / 2 }; }
+  function molduraVideo(v) { if (!v.videoWidth) return null; const { box, k, dx, dy } = escala(v), m = fcEl('dpCamMoldura').getBoundingClientRect(); return { x: (m.left - box.left - dx) / k, y: (m.top - box.top - dy) / k, w: m.width / k, h: m.height / k }; }
+  function recorteMoldura(v) {
+    const vw = v.videoWidth, vh = v.videoHeight, f = 0.03; let { x, y, w, h } = molduraVideo(v);
+    x -= w * f; y -= h * f; w *= 1 + 2 * f; h *= 1 + 2 * f; x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+    const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); c.getContext('2d').drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c;
+  }
+  async function iniciarFotoAuto() {
+    pararFotoAuto(); const vez = fc.stream;
+    try { fc.mod = fc.mod || await import('./documento.js'); } catch (e) { return; } // sem o módulo: fica a moldura e o botão Tirar foto
+    if (!fc.stream || vez !== fc.stream) return;
+    const v = fcEl('dpCamVid');
+    fc.auto = fc.mod.vigiar(v, () => molduraVideo(v), mostrarFoto, q => tirarFoto(q), CUPOM);
+  }
+  function mostrarFoto(e) {
+    const v = fcEl('dpCamVid'), svg = fcEl('dpCamContorno'), box = fcEl('dpCamBox'); if (!svg) return;
+    fcEl('dpCamDica').textContent = e.txt;
+    box.classList.toggle('firme', e.fase === 'firme' || e.fase === 'pronto');
+    fcEl('dpCamBarra').style.width = Math.round((e.progresso || 0) * 100) + '%';
+    svg.classList.toggle('ve', !!e.quad); svg.classList.toggle('firme', (e.fase === 'firme' && e.progresso > 0.25) || e.fase === 'pronto');
+    if (e.quad && v.videoWidth) { const { k, dx, dy } = escala(v); svg.querySelector('polygon').setAttribute('points', e.quad.map(p => `${(p.x * k + dx).toFixed(1)},${(p.y * k + dy).toFixed(1)}`).join(' ')); }
+  }
+  async function tirarFoto(quad) {
+    if (fc.tirando) return; fc.tirando = true;
+    const v = fcEl('dpCamVid'); pararFotoAuto();
+    fcEl('dpCamFlash').classList.add('on'); setTimeout(() => fcEl('dpCamFlash').classList.remove('on'), 60);
+    let c = null;
+    try { if (quad && fc.mod) c = fc.mod.recortar(v, quad); } catch (e) { c = null; }
+    try { if (!c) c = recorteMoldura(v); } catch (e) { c = null; }
+    const blob = c && await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    fc.tirando = false; setTimeout(fecharFoto, 150);
+    if (!blob) { st('Não consegui tirar a foto. Tente de novo.', true); return; }
+    if (D) escolheuArquivo(new File([blob], 'cupom.jpg', { type: 'image/jpeg' }));
+  }
+
   function ligar() {
     if (ligado || !$('dpDlg')) return; ligado = true;
     $('dpNova').addEventListener('click', () => abrir(novaDespesa()));
@@ -554,7 +673,7 @@
     $('dpBusca').addEventListener('input', e => { busca = e.target.value; desenhar(); });
     $('dpVer').addEventListener('click', e => { const b = e.target.closest('[data-ver]'); if (b) { ver = b.dataset.ver; desenhar(); } });
     $('dpDlgFechar').addEventListener('click', () => dlg().close());
-    dlg().addEventListener('close', () => { if (dlg().open) return; pararCamera(); D = null; });
+    dlg().addEventListener('close', () => { if (dlg().open) return; pararCamera(); fecharFoto(); D = null; });
     // Abrir e lançar a partir de qualquer tela (lista, lead, ficha do cliente, TASK)
     document.addEventListener('click', e => {
       const a = e.target.closest('[data-dp-abrir]'); if (a) { const d = lista.find(x => x.id === a.dataset.dpAbrir); if (d) abrir({ ...d, novo: false, iaCampos: d.iaCampos || [], arq: null }); return; }
@@ -576,6 +695,7 @@
       if (t.dataset.dpModo === 'km') { D.origem = 'km'; D.tipo = 'Km rodado'; D.km = null; desenharForm(); return; }
       if (t.dataset.dpModo === 'manual') { D.origem = 'manual'; desenharForm(); return; }
       if (t.dataset.dpModo === 'qr') { abrirCamera(); return; }
+      if (t.dataset.dpModo === 'foto') { abrirFoto(); return; }
       if (t.dataset.dpPaga) { lerCampos(); D.quemPaga = t.dataset.dpPaga; body.querySelectorAll('[data-dp-paga]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.dpPaga === D.quemPaga))); return; }
       if (t.dataset.dpVaba) { vincAba = t.dataset.dpVaba; vincBusca = ''; desenharVinc(); return; }
       if (t.hasAttribute('data-dp-vnenhum')) { D.vinc = null; vincAberto = false; desenharVinc(); return; }
@@ -589,6 +709,7 @@
       else if (a === 'salvar') salvar(t);
       else if (a === 'excluir') excluir(t);
       else if (a === 'verarq') verArquivo();
+      else if (a === 'reler') { if (D.lerArq) lerComprovante(D.lerArq); }
       else if (a === 'pararcam') pararCamera();
       else if (a === 'digitarchave') { pararCamera(); digitarChave(); }
       else if (a === 'usarchave') { const n = nfceDaChave(body.querySelector('[data-dp-chave]').value); if (!n) { st('Chave inválida: confira os 44 números.', true); return; } pararCamera(); aplicarNfce(n); }
