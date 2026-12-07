@@ -5,10 +5,15 @@
 // Se algo falhar, a tela continua com o botão "Tirar foto" e a moldura de antes.
 
 const LARG = 320; // largura da imagem reduzida usada na detecção
+// Limites do formato do documento. Padrão: documento de identidade deitado (aceite). Despesas passa os do cupom (em pé e comprido).
+//   rmin/rmax = largura ÷ altura; propMin = área mínima em relação à moldura; ladoMin = lado mínimo em relação à moldura
+const PADRAO = { rmin: 1.15, rmax: 2.1, propMin: 0.42, ladoMin: 0.35 };
+let LIM = PADRAO; // vale durante uma chamada de acharDocumento (síncrona)
 
 // ---------- detecção em uma imagem (ImageData da área de busca, já reduzida) ----------
 // alvo = moldura dentro da imagem {x,y,w,h}. Devolve { quad:[tl,tr,br,bl], prop } ou { cod } quando não acha.
-export function acharDocumento(img, alvo) {
+export function acharDocumento(img, alvo, opc) {
+  LIM = { ...PADRAO, ...(opc || {}) };
   const { width: w, height: h, data: d } = img, n = w * h;
   // cinza + desfoque leve (duas passadas de [1 2 1])
   let g = new Float32Array(n);
@@ -43,9 +48,9 @@ export function acharDocumento(img, alvo) {
   const areaAlvo = alvo.w * alvo.h;
   let melhor = null;
   for (let a = 0; a < linH.length; a++) for (let b = 0; b < linH.length; b++) {
-    const top = linH[a], bot = linH[b]; if (bot.c - top.c < alvo.h * 0.35) continue;
+    const top = linH[a], bot = linH[b]; if (bot.c - top.c < alvo.h * LIM.ladoMin) continue;
     for (let c = 0; c < linV.length; c++) for (let e = 0; e < linV.length; e++) {
-      const esq = linV[c], dir = linV[e]; if (dir.c - esq.c < alvo.w * 0.35) continue;
+      const esq = linV[c], dir = linV[e]; if (dir.c - esq.c < alvo.w * LIM.ladoMin) continue;
       const q = [cruzar(top, esq, w, h), cruzar(top, dir, w, h), cruzar(bot, dir, w, h), cruzar(bot, esq, w, h)];
       if (!q.every(p => p.x > -3 && p.y > -3 && p.x < w + 2 && p.y < h + 2)) continue;
       const geo = geometria(q); if (!geo) continue;
@@ -85,7 +90,7 @@ export function acharDocumento(img, alvo) {
   let q = [cruzar(top, esq, w, h), cruzar(top, dir, w, h), cruzar(bot, dir, w, h), cruzar(bot, esq, w, h)];
   let geo = geometria(q); if (!geo) { q = melhor.q; geo = melhor.geo; }
   const prop = geo.area / areaAlvo;
-  if (prop < 0.42) return { cod: 'longe', quad: q, prop };
+  if (prop < LIM.propMin) return { cod: 'longe', quad: q, prop };
   return { quad: q, prop, apoio: melhor.sup };
 }
 
@@ -129,7 +134,7 @@ function cruzar(H, V, w, h) {
   const cx = w / 2, cy = h / 2, x = (V.c + V.s * (H.c - H.s * cx - cy)) / (1 - V.s * H.s);
   return { x, y: H.c + H.s * (x - cx) };
 }
-// convexo, ângulos entre 62° e 118°, proporção de documento (deitado)
+// convexo, ângulos entre 62° e 118°, proporção dentro dos limites (LIM)
 function geometria(q) {
   let sinal = 0, area = 0;
   for (let i = 0; i < 4; i++) {
@@ -141,7 +146,7 @@ function geometria(q) {
     area += b.x * c.y - c.x * b.y;
   }
   const larg = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2, alt = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2, r = larg / alt;
-  if (r < 1.15 || r > 2.1) return null;
+  if (r < LIM.rmin || r > LIM.rmax) return null;
   return { area: Math.abs(area) / 2, larg, alt };
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -222,8 +227,9 @@ function homografia(de, para) {
 // ---------- câmera ao vivo ----------
 // video: <video> com a câmera; area(): moldura em pixels do vídeo {x,y,w,h}; aviso(estado) a cada leitura:
 // { fase: 'procura'|'longe'|'firme'|'pronto', txt, quad (pixels do vídeo, ou null), progresso 0..1 }
-// Quando o documento fica parado por ~0,8 s, chama aoPronto(quad) uma vez.
-export function vigiar(video, area, aviso, aoPronto) {
+// Quando o documento fica parado por ~0,8 s, chama aoPronto(quad) uma vez. opc: limites do formato (ver PADRAO) e textos.
+export function vigiar(video, area, aviso, aoPronto, opc) {
+  const nome = (opc && opc.nome) || 'o documento';
   let parado = false, timer = 0, hist = [], disparou = false, ultimo = null;
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
   const FIRME_MS = 800;
@@ -243,12 +249,12 @@ export function vigiar(video, area, aviso, aoPronto) {
     const esc = LARG / rw, W = LARG, H = Math.max(40, Math.round(rh * esc));
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     ctx.drawImage(video, rx, ry, rw, rh, 0, 0, W, H);
-    const r = acharDocumento(ctx.getImageData(0, 0, W, H), { x: (m.x - rx) * esc, y: (m.y - ry) * esc, w: m.w * esc, h: m.h * esc });
+    const r = acharDocumento(ctx.getImageData(0, 0, W, H), { x: (m.x - rx) * esc, y: (m.y - ry) * esc, w: m.w * esc, h: m.h * esc }, opc);
     const agora = performance.now();
     const quad = r.quad ? r.quad.map(p => ({ x: rx + p.x / esc, y: ry + p.y / esc })) : null;
     if (!quad || r.cod) {
       hist = []; ultimo = null;
-      aviso({ fase: r.cod === 'longe' ? 'longe' : 'procura', txt: r.cod === 'longe' ? 'Aproxime o documento' : 'Encaixe o documento dentro da moldura', quad: r.cod === 'longe' ? quad : null, progresso: 0 });
+      aviso({ fase: r.cod === 'longe' ? 'longe' : 'procura', txt: r.cod === 'longe' ? 'Aproxime ' + nome : 'Encaixe ' + nome + ' dentro da moldura', quad: r.cod === 'longe' ? quad : null, progresso: 0 });
       return;
     }
     ultimo = { quad, em: agora };
