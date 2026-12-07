@@ -74,12 +74,17 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
   if (aceite && !novas) {
     // Aceite em etapas (ctAceite): acrescenta documento, selfie, IP, local e o hash de integridade
     const r = aceite.reg;
-    const al = [
+    const al = r && r.porVendedor ? [ // 1.12.07.017: aceite simples registrado pelo vendedor
+      `Aceite simples registrado pelo vendedor ${safe(r.porVendedor.nome || aceite.nome)}, em nome de ${safe(aceite.cliente || 'CONTRATANTE')}, em ${safe(aceite.em)}${r.responsavelCliente ? ', combinado com ' + safe(r.responsavelCliente) : ''}.`,
+      'O vendedor confirmou que o cliente leu e concordou com o contrato. O cliente não abriu o link do contrato; sem documento, selfie e assinatura digital.',
+      r.contratoSha256 ? `Hash do contrato (SHA-256): ${safe(r.contratoSha256)}` : ''
+    ].filter(Boolean) : [
       `Contrato aceito por ${safe(aceite.nome)}${aceite.cargo ? ' (' + safe(aceite.cargo) + ')' : ''}, CPF ${safe(aceite.cpf || '')},`,
       `em nome de ${safe(aceite.cliente || 'CONTRATANTE')}, em ${safe(aceite.em)},`,
       'pelo link enviado pela Argo Sistemas, marcando a confirmação de leitura e concordância com todas as cláusulas.'
     ];
-    if (r && r.simples) { // PROVISÓRIO aceite simples
+    if (r && r.porVendedor) { /* linhas acima */ }
+    else if (r && r.simples) { // PROVISÓRIO aceite simples
       al.push('Aceite simples (provisório): sem conferência de documento, selfie e assinatura digital.');
       al.push(`IP ${safe(r.ip || 'não identificado')}${r.local ? ' · ' + safe(r.local) : ''}.`);
       al.push(`Hash de integridade (SHA-256): ${safe(r.hash)}`);
