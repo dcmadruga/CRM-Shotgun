@@ -1,5 +1,5 @@
 // Funções do servidor do Shotgun.
-// NFS-e: cada revenda emite pela API do Emissor Nacional a nota mensal de serviço para a Argo e as notas dos seus clientes.
+// NFS-e: cada vendedor emite, do próprio CNPJ, pela API do Emissor Nacional a nota mensal de serviço para a Argo e as notas dos seus clientes.
 // O app é estático (GitHub Pages) e o navegador não consegue fazer mTLS com o certificado, por isso a emissão passa por aqui.
 // Passo a passo de ativação: docs/nfse.md
 'use strict';
@@ -29,19 +29,36 @@ const erro = (code, msg) => new HttpsError(code, msg);
 const tag = (xml, t) => { const m = String(xml || '').match(new RegExp(`<(?:\\w+:)?${t}>([^<]*)</(?:\\w+:)?${t}>`)); return m ? m[1] : ''; };
 
 /* ---------- Quem pode ---------- */
-async function quem(req, rid) {
+// Cada vendedor é o emissor das próprias notas (CNPJ pessoal, certificado próprio): cadastro em nfseEmissores/{uid},
+// certificado e numeração em nfseCofre/u_{uid}. O vendedor só mexe nas notas dele; o ADM vê e opera todas.
+// Notas antigas, emitidas pela revenda (sem o campo emissor), continuam no cofre nfseCofre/{rid} e só o ADM opera.
+async function quem(req, alvo) {
   if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
   const uid = req.auth.uid, us = await db.doc('usuarios/' + uid).get(), u = us.exists ? us.data() : null;
   if (!u || u.ativo !== true) throw erro('permission-denied', 'Usuário sem acesso.');
   const adm = u.papel === 'adm' || (Array.isArray(u.papeis) && u.papeis.includes('adm'));
-  if (!rid || typeof rid !== 'string' || rid.includes('/')) throw erro('invalid-argument', 'Revenda não informada.');
+  const nome = u.nome || u.email || '', ok = id => id && typeof id === 'string' && !id.includes('/') && id.length <= 128;
+  const { emissor, rid } = alvo || {};
+  if (emissor) {
+    if (!ok(emissor)) throw erro('invalid-argument', 'Vendedor não informado.');
+    if (!adm && emissor !== uid) throw erro('permission-denied', 'Você só emite e gerencia as suas próprias notas.');
+    const [es, ue] = await Promise.all([db.doc('nfseEmissores/' + emissor).get(), emissor === uid ? us : db.doc('usuarios/' + emissor).get()]);
+    if (!ue.exists) throw erro('not-found', 'Vendedor não encontrado.');
+    const ud = ue.data(), cad = es.exists ? es.data() : {}, r = String(ud.revenda || cad.revenda || '');
+    let revNome = ''; if (ok(r)) { const rs = await db.doc('revendas/' + r).get(); if (rs.exists) revNome = rs.data().nome || ''; }
+    return { uid, nome, adm, eid: emissor, emissorNome: ud.nome || ud.email || cad.nome || '', rid: r, revNome, n: cad.nfse || {},
+      cadRef: db.doc('nfseEmissores/' + emissor), cofreId: 'u_' + emissor, quemCad: 'do vendedor' };
+  }
+  if (!ok(rid)) throw erro('invalid-argument', 'Vendedor não informado.');
+  if (!adm) throw erro('permission-denied', 'Esta nota foi emitida pela revenda. Só o administrador gerencia.');
   const rs = await db.doc('revendas/' + rid).get(); if (!rs.exists) throw erro('not-found', 'Revenda não encontrada.');
-  const rev = rs.data(), gerente = u.revenda === rid && rev.gerente === uid;
-  if (!adm) throw erro('permission-denied', 'Só o administrador emite e gerencia as notas fiscais.');
-  return { uid, nome: u.nome || u.email || '', adm, gerente, rev, rid };
+  const rev = rs.data();
+  return { uid, nome, adm, eid: '', emissorNome: '', rid, revNome: rev.nome || '', n: rev.nfse || {}, cadRef: rs.ref, cofreId: rid, quemCad: 'da revenda' };
 }
+// Notas novas: pelo emissor. Notas antigas (sem emissor): pela revenda.
+const alvoDaNota = nota => (nota.emissor ? { emissor: nota.emissor } : { rid: nota.rid });
 
-/* ---------- Dados fiscais da revenda ---------- */
+/* ---------- Dados fiscais do emissor ---------- */
 function conferirCadastro(n, tipo) {
   const falta = [];
   if (tipo !== 'cliente' && !(Number(n.valor) > 0)) falta.push('valor mensal da nota');
@@ -66,9 +83,9 @@ async function configNfse() {
   const t = d.tomador && dig(d.tomador.cnpj).length === 14 && d.tomador.nome ? { ...TOMADOR_PADRAO, ...d.tomador } : TOMADOR_PADRAO;
   return { tomador: t, leiaute: { ...LEIAUTE_PADRAO, ...(d.leiauteDps || {}) } };
 }
-async function certDa(rid) {
-  const s = await db.doc('nfseCofre/' + rid).get(), env = s.exists && s.data().cert;
-  if (!env) throw erro('failed-precondition', 'A revenda ainda não enviou o certificado A1.');
+async function certDa(cofreId) {
+  const s = await db.doc('nfseCofre/' + cofreId).get(), env = s.exists && s.data().cert;
+  if (!env) throw erro('failed-precondition', 'O certificado A1 ainda não foi enviado.');
   const { pfxB64, senha } = decifrar(env, CHAVE.value());
   const c = lerPfx(pfxB64, senha);
   if (new Date(c.validoAte) < new Date()) throw erro('failed-precondition', `O certificado A1 venceu em ${c.validoAte.slice(0, 10).split('-').reverse().join('/')}. Envie o certificado renovado.`);
@@ -122,42 +139,42 @@ function notaCliente(d, n) {
 
 /* ---------- Certificado A1 ---------- */
 exports.nfseCertificado = onCall(OPC, async req => {
-  const { rid, pfxB64, senha } = req.data || {};
-  const q = await quem(req, rid);
+  const { emissor, pfxB64, senha } = req.data || {};
+  const q = await quem(req, { emissor });
   if (!pfxB64 || String(pfxB64).length > 200000) throw erro('invalid-argument', 'Envie o arquivo do certificado (.pfx ou .p12).');
   let c; try { c = lerPfx(pfxB64, senha); } catch (e) { throw erro('invalid-argument', e.message); }
   if (new Date(c.validoAte) < new Date()) throw erro('invalid-argument', 'Este certificado já venceu. Envie o certificado renovado.');
-  const cnpjCad = dig((q.rev.nfse || {}).cnpj);
+  const cnpjCad = dig(q.n.cnpj);
   if (cnpjCad && c.cnpj && c.cnpj.slice(0, 8) !== cnpjCad.slice(0, 8))
-    throw erro('invalid-argument', `O certificado é do CNPJ ${c.cnpj}, mas a revenda está cadastrada com o CNPJ ${cnpjCad}. Confira o cadastro ou o arquivo.`);
+    throw erro('invalid-argument', `O certificado é do CNPJ ${c.cnpj}, mas o cadastro fiscal está com o CNPJ ${cnpjCad}. Confira o cadastro ou o arquivo.`);
   const meta = { titular: c.titular, cnpj: c.cnpj, validoAte: c.validoAte, emissor: c.emissor, enviadoEm: FieldValue.serverTimestamp(), enviadoPor: q.nome };
-  await db.doc('nfseCofre/' + rid).set({ cert: cifrar({ pfxB64: String(pfxB64), senha: String(senha || '') }, CHAVE.value()), atualizado: FieldValue.serverTimestamp() }, { merge: true });
-  await db.doc('revendas/' + rid).update({ nfseCert: meta });
+  await db.doc('nfseCofre/' + q.cofreId).set({ cert: cifrar({ pfxB64: String(pfxB64), senha: String(senha || '') }, CHAVE.value()), atualizado: FieldValue.serverTimestamp() }, { merge: true });
+  await q.cadRef.set({ nfseCert: meta, nome: q.emissorNome, revenda: q.rid }, { merge: true });
   return { titular: c.titular, cnpj: c.cnpj, validoAte: c.validoAte };
 });
 
 /* ---------- Emissão ---------- */
 exports.nfseEmitir = onCall(OPC, async req => {
-  const { rid, competencia, valorConferido } = req.data || {};
+  const { emissor, competencia, valorConferido } = req.data || {};
   const tipo = req.data && req.data.tipo === 'cliente' ? 'cliente' : 'argo';
-  const q = await quem(req, rid);
+  const q = await quem(req, { emissor });
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(competencia || ''))) throw erro('invalid-argument', 'Competência inválida.');
-  const n = q.rev.nfse || {}, falta = conferirCadastro(n, tipo);
-  if (falta.length) throw erro('failed-precondition', 'Falta no cadastro da revenda: ' + falta.join(', ') + '.');
+  const n = q.n, falta = conferirCadastro(n, tipo);
+  if (falta.length) throw erro('failed-precondition', 'Falta no cadastro fiscal: ' + falta.join(', ') + '.');
   if (tipo === 'argo' && Number(valorConferido) !== Number(n.valor)) throw erro('failed-precondition', 'O valor da nota mudou no cadastro. Abra a conferência de novo.');
   const cli = tipo === 'cliente' ? notaCliente(req.data, n) : null;
   const amb = ambienteDe(n), chaveComp = amb + '_' + competencia, agora = new Date();
-  const cert = await certDa(rid);
-  if (cert.cnpj && cert.cnpj.slice(0, 8) !== dig(n.cnpj).slice(0, 8)) throw erro('failed-precondition', 'O certificado enviado não é do CNPJ cadastrado na revenda.');
+  const cert = await certDa(q.cofreId);
+  if (cert.cnpj && cert.cnpj.slice(0, 8) !== dig(n.cnpj).slice(0, 8)) throw erro('failed-precondition', 'O certificado enviado não é do CNPJ do cadastro fiscal.');
   const conf = await configNfse(), toma = cli ? cli.toma : conf.tomador;
-  const cofre = db.doc('nfseCofre/' + rid), notaRef = db.collection('notasFiscais').doc();
+  const cofre = db.doc('nfseCofre/' + q.cofreId), notaRef = db.collection('notasFiscais').doc();
   const serie = dig(n.serie) || (amb === 'producao' ? '1' : '900');
   const descricao = cli ? cli.descricao : descricaoDe(n, competencia);
   const valor = cli ? cli.valor : Number(n.valor);
   const pisCofins = cli ? cli.pisCofins : pisCofinsDe(n.pisCofinsCst, n.tpRetPisCofins);
   const serv = cli ? { cTribNac: cli.cTribNac, cTribMun: n.cTribMun, cNBS: cli.cNBS, descricao } : { cTribNac: n.cTribNac, cTribMun: n.cTribMun, cNBS: n.cNBS, descricao };
 
-  // Reserva o número da DPS. Argo: trava a competência (uma nota por revenda, competência e ambiente).
+  // Reserva o número da DPS. Argo: trava a competência (uma nota por vendedor, competência e ambiente).
   // Cliente: várias por mês; a chave "idem" da conferência impede enviar a mesma nota duas vezes (clique duplo, tela reaberta).
   const nDPS = await db.runTransaction(async t => {
     const s = await t.get(cofre), d = s.exists ? s.data() : {};
@@ -180,7 +197,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
     t.set(cofre, cli ? { nDPS: { [amb + '_' + serie]: num }, envios: { [cli.idem]: notaRef.id } }
       : { nDPS: { [amb + '_' + serie]: num }, competencias: { [chaveComp]: { status: 'processando', notaId: notaRef.id } } }, { merge: true });
     t.set(notaRef, {
-      rid, revendaNome: q.rev.nome || '', tipo, ambiente: amb, competencia, valor, status: 'processando',
+      emissor: q.eid, emissorNome: q.emissorNome, rid: q.rid, revendaNome: q.revNome, tipo, ambiente: amb, competencia, valor, status: 'processando',
       prestador: { cnpj: dig(n.cnpj), nome: n.razao || cert.titular, cMun: dig(n.cMun), municipio: n.municipio || '', uf: n.uf || '' },
       tomador: cli ? { cnpj: toma.cnpj || toma.cpf, doc: toma.cnpj || toma.cpf, nome: toma.nome, cMun: toma.cMun, cep: toma.cep, endereco: [toma.xLgr, toma.nro, toma.xCpl, toma.xBairro].filter(Boolean).join(', '), municipio: String(req.data.tomador.municipio || '').slice(0, 80), email: toma.email, clienteId: cli.clienteId }
         : { cnpj: toma.cnpj, doc: toma.cnpj, nome: toma.nome },
@@ -245,9 +262,9 @@ exports.nfseVerificar = onCall(OPC, async req => {
   const { notaId } = req.data || {};
   const ns = await db.doc('notasFiscais/' + String(notaId || '').replace(/\//g, '')).get();
   if (!ns.exists) throw erro('not-found', 'Nota não encontrada.');
-  const nota = ns.data(); await quem(req, nota.rid);
+  const nota = ns.data(), q = await quem(req, alvoDaNota(nota));
   if (nota.status !== 'verificar' || !nota.idDps) return { status: nota.status };
-  const cert = await certDa(nota.rid), cofre = db.doc('nfseCofre/' + nota.rid), chaveComp = nota.ambiente + '_' + nota.competencia;
+  const cert = await certDa(q.cofreId), cofre = db.doc('nfseCofre/' + q.cofreId), chaveComp = nota.ambiente + '_' + nota.competencia;
   const r = await api.consultarDps(nota.ambiente, nota.idDps, cert);
   const chave = r.json && (r.json.chaveAcesso || r.json.chNFSe);
   if (r.status === 200 && chave) {
@@ -273,16 +290,16 @@ exports.nfseCancelar = onCall(OPC, async req => {
   const { notaId, cMotivo, motivo } = req.data || {};
   const ns = await db.doc('notasFiscais/' + String(notaId || '').replace(/\//g, '')).get();
   if (!ns.exists) throw erro('not-found', 'Nota não encontrada.');
-  const nota = ns.data(); await quem(req, nota.rid);
+  const nota = ns.data(), q = await quem(req, alvoDaNota(nota));
   if (nota.status !== 'autorizada' || !nota.chave) throw erro('failed-precondition', 'Só dá para cancelar uma nota autorizada.');
   if (String(motivo || '').trim().length < 15) throw erro('invalid-argument', 'Escreva o motivo do cancelamento (pelo menos 15 caracteres).');
-  const cert = await certDa(nota.rid);
+  const cert = await certDa(q.cofreId);
   const ev = montarCancelamento({ ambiente: nota.ambiente, chave: nota.chave, cnpj: nota.prestador.cnpj, cMotivo: ['1', '2', '9'].includes(String(cMotivo)) ? String(cMotivo) : '1', motivo, agora: new Date() });
   const r = await api.registrarEvento(nota.ambiente, nota.chave, gzipB64(assinar(ev.xml, cert)), cert);
   if (r.status >= 200 && r.status < 300) {
     await ns.ref.update({ status: 'cancelada', cancelamento: { motivo: String(motivo).slice(0, 255), em: FieldValue.serverTimestamp() }, atualizado: FieldValue.serverTimestamp() });
     await marcarDespesas((nota.despesas || []).map(x => x.id), ns.id, 'cancelada');
-    if (nota.tipo !== 'cliente') await db.doc('nfseCofre/' + nota.rid).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
+    if (nota.tipo !== 'cliente') await db.doc('nfseCofre/' + q.cofreId).set({ competencias: { [nota.ambiente + '_' + nota.competencia]: { status: 'cancelada', notaId: ns.id } } }, { merge: true });
     return { status: 'cancelada' };
   }
   const vazio = !(r.json && [].concat(r.json.erro || r.json.erros || []).length);
