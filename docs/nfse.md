@@ -84,3 +84,22 @@ Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba No
 - `nfse.pisCofinsCst` (padrão `00` Nenhum) e `nfse.tpRetPisCofins` (padrão `0` PIS/COFINS/CSLL Não Retidos). Valem para a nota da Argo e são o padrão das notas para clientes, que podem trocar.
 - No padrão (00 e 0) a DPS não leva `<tribFed>`. Fora dele vai `<tribFed><piscofins><CST/><tpRetPisCofins/></piscofins></tribFed>` (sem valores de base e alíquota).
 - Precisa publicar as funções de novo.
+
+## Valor e despesas da nota para cliente (1.12.07.005)
+
+- Valor: soma das mensalidades marcadas `semContrato` ("Não constar em contrato") nas propostas com contrato aceito (`sgClientesNf().nf`).
+- Despesas `quemPaga: 'repasse'` vinculadas ao cliente (lead/TASK com o mesmo CNPJ ou leads do cliente) e sem `nfse` aparecem para marcar (`sgDespRepasse`).
+- `nfseEmitir` recebe `despesas: [ids]`, confere na transação (existe, é repasse, sem `nfse`) e reserva com `despesas/{id}.nfse = { notaId, status: 'processando' }`.
+  Autorizada: `nfse.status = 'autorizada'` e `numero`. Rejeitada ou cancelada: `nfse` apagado (a despesa volta a ficar disponível). A nota guarda `despesas` (id, tipo, estab, data, valor).
+- Precisa publicar as funções de novo.
+
+## Cada vendedor emite do próprio CNPJ (1.12.07.006)
+
+- Cada vendedor tem cadastro fiscal (`nfseEmissores/{uid}.nfse`) e certificado A1 próprios (cofre `nfseCofre/u_{uid}`), com o CNPJ pessoal dele.
+- Ele emite as notas dos clientes dele (propostas aceitas em que é o dono) e a própria mensal para a Argo, uma por competência.
+- Na nota para cliente só aparecem as despesas "Repassar ao cliente" que o próprio vendedor lançou.
+- A aba Notas fiscais aparece para o ADM e para quem está numa revenda. O vendedor vê só as notas dele (`notasFiscais.emissor == uid`).
+- O ADM vê todos os vendedores, pode preencher o cadastro e enviar o certificado de qualquer um, e é o único que muda o ambiente (Teste/Produção).
+- As notas antigas, emitidas pela revenda (sem `emissor`), continuam no histórico do ADM e são verificadas ou canceladas com o cofre da revenda.
+- O bloco de nota fiscal saiu do cadastro da revenda (Administração > Revendas).
+- Regras do banco: `docs/nfse-firestore.rules` (blocos `notasFiscais`, `nfseEmissores` e `nfseCofre`).

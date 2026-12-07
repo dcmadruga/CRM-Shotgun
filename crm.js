@@ -4,7 +4,7 @@
 let F, db, perfil, admin = false, temTask = false, unsubC = null, unsubP = null;
 let docs = [], props = [], tasksCache = null, aba = 'funil', docsOk = false, propsOk = false;
 // Filtros da lista: usuário responsável (só ADM vê de todos) e estado (UF da cidade do lead ou da proposta)
-let fUser = '', fUf = '', usuarios = {};
+let fUser = '', fUf = '', usuarios = {}, nomesRev = {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dig = v => String(v || '').replace(/\D/g, '');
@@ -58,9 +58,9 @@ function iniciar() {
   // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads).
   // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
   if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
-    const estRev = {}; if (rs) rs.forEach(d => { estRev[d.id] = window.sgEstadosDaRevenda ? window.sgEstadosDaRevenda(d.data()) : []; });
+    const estRev = {}; nomesRev = {}; if (rs) rs.forEach(d => { estRev[d.id] = window.sgEstadosDaRevenda ? window.sgEstadosDaRevenda(d.data()) : []; nomesRev[d.id] = d.data().nome || ''; });
     qs.forEach(d => { const u = d.data(); usuarios[d.id] = { revenda: u.revenda || '', nome: u.nome || u.email || '', estados: (u.revenda && estRev[u.revenda]) || [], papeis: Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel || 'vendedor'], ativo: u.ativo !== false }; });
-    desenhar();
+    desenhar(); window.dispatchEvent(new Event('sg-usuarios'));
   }).catch(() => {});
   desenhar();
 }
@@ -162,16 +162,29 @@ function clientes() {
 }
 
 // Clientes (contrato aceito) para a nota fiscal de cliente (nfse.js), sem os filtros da tela. ADM: só os dos usuários da revenda pedida.
-window.sgClientesNf = rid => {
+// k, nome, fantasia, cnpj, cidade, men (mensalidade total dos contratos aceitos), nf (só as mensalidades fora do contrato), leadIds
+// filtro: { owner: uid } (clientes do vendedor, que emite a nota do próprio CNPJ) ou o id de uma revenda
+window.sgClientesNf = filtro => {
   const mapa = new Map();
-  props.filter(p => !rid || (usuarios[p.owner] || {}).revenda === rid).forEach(p => {
+  props.filter(p => !filtro || (typeof filtro === 'object' ? p.owner === filtro.owner : (usuarios[p.owner] || {}).revenda === filtro)).forEach(p => {
     const k = chave(p.cnpj, p.cliente);
-    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, ativo: false });
+    if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, fantasia: p.fantasia || '', cnpj: dig(p.cnpj).length === 14 ? dig(p.cnpj) : '', cidade: p.cidade || '', men: 0, nf: 0, ativo: false });
     const c = mapa.get(k);
-    if (p.ctAceitoEm) { c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; c.men += Number(p.totMen) || 0; }
+    if (p.ctAceitoEm) {
+      c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; c.men += Number(p.totMen) || 0;
+      // Valor da NFS-e para o cliente: só as mensalidades marcadas "Não constar em contrato" na proposta (a revenda cobra à parte)
+      const fora = ((p.dados || {}).men || []).filter(r => r && r.semContrato);
+      c.nf += typeof sumRows === 'function' ? sumRows(fora) : 0;
+    }
   });
-  return [...mapa.values()].filter(c => c.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  const ls = leads();
+  return [...mapa.values()].filter(c => c.ativo).map(c => ({ ...c, leadIds: ls.filter(l => chave(l.cnpj, l.empresa) === c.k).map(l => l.id) }))
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
 };
+
+// Vendedores para a aba Notas fiscais do ADM: usuários ativos que estão numa revenda (cada um emite do próprio CNPJ)
+window.sgVendedoresNf = () => Object.entries(usuarios).filter(([, u]) => u.ativo && u.revenda)
+  .map(([uid, u]) => ({ uid, nome: u.nome, revenda: u.revenda, revendaNome: nomesRev[u.revenda] || '' }));
 
 /* ---------- Filtros por usuário e estado ---------- */
 function montarFiltros() {

@@ -695,7 +695,7 @@ table.users{min-width:640px}
 .pmini .pcomp.ok{color:var(--ok-text)}
 .pmini .pcomp span{font-size:8px;vertical-align:2px}
 /* Notas fiscais (nfse.js) */
-body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important}
+body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 #viewNf{display:grid;gap:16px}#viewNf[hidden]{display:none}
 .nfic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-4px}
 .nfpill{display:inline-flex;align-items:center;gap:4px;border-radius:var(--raio-pill);padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
@@ -708,6 +708,7 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
 .nfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .nfbloco{display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:14px;min-width:0}
 .nfbloco small{color:var(--muted);font-size:12px}.nfbloco button{margin-top:auto}
+.nfcadacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}.nfcadacts button{margin-top:0}.nfrevtopo h3 small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
 .nfrot{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
 .nfvalor{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .nfemitir{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:14px}
@@ -727,6 +728,10 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
 .nfconf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .nfconf>div{display:flex;flex-direction:column;gap:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio-sm);padding:10px 12px}
 .nfpc{margin-top:10px}
+.nndesp{display:grid;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.nndesp .nfrot small{font-weight:500;color:var(--muted)}
+.nndesp label.nndespl{display:flex;flex-direction:row;text-align:left;margin:0;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--raio-sm);background:var(--surface-2);cursor:pointer}
+.nndesp .nndespl input{width:18px;height:18px;margin:0;padding:0;min-height:0;accent-color:var(--accent);flex:none}.nndespl span{flex:1;display:flex;flex-direction:column;min-width:0}.nndespl small{color:var(--muted)}
+.nndespl em{font-style:normal;font-weight:700;white-space:nowrap}.nndespl:has(input:checked){border-color:var(--accent)}.nndesp0{margin-top:10px}
 .nfconf .largo{grid-column:1/-1}.nfconf small{color:var(--muted)}.nfconf p{margin:2px 0 0;font-size:14px}
 .nftotais{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--totalbg);border-radius:var(--raio);padding:12px 16px}
 .nftotais small{display:block;color:var(--muted);font-size:12px}.nftotais b{font-weight:700;font-variant-numeric:tabular-nums;font-size:16px}
@@ -762,7 +767,7 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
 .nntipo button:hover,.nntipo button:focus-visible{border-color:var(--accent)}
 .nntipo b{font-size:15px}.nntipo small{color:var(--muted)}
 .nnic{display:inline-flex;width:36px;height:36px;border-radius:10px;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-fg)}
-.nnsec{display:grid;gap:10px;border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;background:var(--surface-2)}
+.nnsec{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;background:var(--surface-2)}
 .nngrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nngrid .largo{grid-column:1/-1}
 .nngrid input,.nnbusca input{text-align:left}
 .nnbusca{display:flex;gap:8px}.nnbusca input{flex:1}.nnbusca button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -773,7 +778,7 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
 .nntag.argo{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .nfdlg.largo{width:min(820px,calc(100vw - 24px))}
 .nfrev .nfemitir{margin-top:4px;align-items:flex-end}.nfrev .nfemitir .ulab{min-width:150px}
-@media (max-width:700px){.nntipo,.nngrid{grid-template-columns:1fr}.nnfil select,.nnfil input{flex:1 1 100%}.nnbusca{flex-wrap:wrap}}
+@media (max-width:700px){.nntipo,.nngrid{grid-template-columns:minmax(0,1fr)}.nnfil select,.nnfil input{flex:1 1 100%}.nnbusca{flex-wrap:wrap}}
 .nfcertrev{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;margin:8px 0 12px}
 .nfcertic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:var(--accent);color:var(--accent-fg);flex:none}.nfcertic .nfic{width:20px;height:20px}
 .nfcertinfo{display:flex;flex-direction:column;gap:2px;flex:1;min-width:220px}.nfcertinfo small{color:var(--muted)}

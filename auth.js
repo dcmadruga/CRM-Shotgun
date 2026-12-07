@@ -2849,7 +2849,7 @@ async function iniciar() {
           </div>
           <label class="ulab">Bases de deslocamento (uma por linha)<textarea data-rb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
           <p class="rvaviso">Campo vazio usa o valor geral (o cinza dentro do campo). O porte do posto vem da tancagem total registrada na ANP; acima do limite do Médio, o posto é Grande.</p></div>`; })()}
-        ${window.sgNfseBlocoRev ? window.sgNfseBlocoRev(r) : ''}
+        <p class="rvaviso">Notas fiscais: cada vendedor desta revenda emite do próprio CNPJ, com o próprio certificado. O cadastro fiscal de cada um fica na aba Notas fiscais.</p>
         ${rodapeRev(r.id)}
       </div>`;
     }).join('');
