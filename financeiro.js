@@ -8,6 +8,7 @@
 //   Aceita: contrato aceito (ctAceitoEm). Receita recorrente nova = soma da mensalidade (totMen) dos contratos aceitos no período.
 //   Convertidos em Negócio efetivo (conversão): das propostas enviadas no período, quantas já viraram contrato aceito.
 // Os dados só são lidos quando a tela abre pela primeira vez. ADM lê as propostas criadas nos últimos 24 meses.
+// Aba Projeção (todos): fechamento previsto do mês e próximos 3 meses, pela média dos meses anteriores (veja "Aba Projeção").
 // Aba Metas (ADM e gerente): realizado x meta de cada revenda, com ritmo e projeção. Só o ADM define as metas (veja "Metas por revenda").
 (function () {
   // Foto do perfil de cada usuário (fotos/{uid}, a selfie do cadastro), lida uma vez só e usada pelos dois painéis.
@@ -217,13 +218,15 @@
     $('finSub').textContent = `${admin ? (fRev ? nomeRev(fRev) : 'Todas as revendas') : gerente ? 'Equipe ' + (nomeRev(perfil.revenda) || '') : 'Seus números'} · ${mesTxt(iv[0]) === mesTxt(fimIv) ? mesTxt(iv[0]) : mesTxt(iv[0]) + ' a ' + mesTxt(fimIv)}`;
     // Abas Resultados e Metas (ADM e gerente). O vendedor fica só com os resultados.
     const podeMetas = admin || gerente || !!perfil.revenda;
-    if (!podeMetas) { aba = 'res'; definindo = false; distribuindo = ''; }
+    if (!podeMetas) { if (aba === 'metas') aba = 'res'; definindo = false; distribuindo = ''; }
     // A aba Leads (o Painel de Leads) aparece para todos; a de Metas só para quem tem revenda ou é ADM
     $('finAbas').hidden = false;
     document.querySelectorAll('#finAbas [data-aba="metas"], #plAbas [data-aba="metas"]').forEach(b => { b.hidden = !podeMetas; });
     document.querySelectorAll('#finAbas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
     v.classList.toggle('fin-metas', aba === 'metas'); v.classList.toggle('fin-definindo', aba === 'metas' && ((definindo && admin) || !!distribuindo));
     $('finDefMetas').hidden = !(admin && aba === 'metas' && !definindo && !distribuindo);
+    v.classList.toggle('fin-proj', aba === 'proj');
+    if (aba === 'proj') { $('finSub').textContent = $('finSub').textContent.split(' · ')[0] + ` · projeção de ${MESES[ref.getMonth()]}/${ref.getFullYear()} e dos próximos 3 meses`; desenharProj(); return; }
     if (aba === 'metas') { desenharMetas(); return; }
     $('finKpis').innerHTML = carregado ? kpis(r, a) : '<p class="finvazio">Carregando os números…</p>';
     if (!carregado) return;
@@ -472,6 +475,107 @@
         ${visao === 'todas' && podio ? podio : ''}<section class="fincard${visao === 'todas' && podio ? '' : ' mtlargo'}"><h3>Alertas da meta</h3>${alertasMeta(vends, iv, fr, rt)}</section>
       </div>`;
     carregarFotos(visao === 'revenda' ? [...new Set([...daRevenda(rids[0]), ...vends.map(v => v.uid)])] : vends.map(v => v.uid));
+  }
+
+  /* ---------- Aba Projeção: fechamento previsto do mês e próximos 3 meses ----------
+     Base (escolha na tela): mês anterior, média dos últimos 3 ou dos últimos 6 meses fechados.
+     Fechamento previsto = o que já entrou no mês + base × parte dos dias úteis que ainda falta (mesmo ritmo das Metas).
+     Faixa provável: ± o desvio dos últimos 6 meses, proporcional ao que falta do mês.
+     Próximos 3 meses: a base mais metade da tendência dos últimos 6 meses (para não exagerar uma alta ou queda).
+     Propostas em aberto: enviadas nos últimos 90 dias, sem contrato e não perdidas. A chance de cada uma vem do próprio histórico:
+     das propostas de 1 a 12 meses atrás que ainda estavam sem contrato na mesma idade, quantas fecharam depois. */
+  let baseProj = (() => { try { return localStorage.getItem('sgProjBase') || '3m'; } catch (e) { return '3m'; } })();
+  const BASES = [{ id: 'ant', nome: 'Mês anterior', n: 1, txt: 'o mês anterior' }, { id: '3m', nome: 'Últimos 3 meses', n: 3, txt: 'a média dos últimos 3 meses' }, { id: '6m', nome: 'Últimos 6 meses', n: 6, txt: 'a média dos últimos 6 meses' }];
+  const MESES_L = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const ivMes = (ref, i) => [new Date(ref.getFullYear(), ref.getMonth() + i, 1), new Date(ref.getFullYear(), ref.getMonth() + i + 1, 1)];
+  const IDADES = [[0, 7], [8, 15], [16, 30], [31, 60], [61, 90]];
+  const diasEntre = (a, b) => Math.floor((b - a) / 864e5);
+  const abertaProj = (p, ref) => { const e = enviadaEm(p); return !!e && !aceitaEm(p) && !p.crmPerdida && diasEntre(e, ref) <= 90 && e <= ref; };
+  // Chance de fechar por idade da proposta, calculada no histórico da lista
+  function chances(lista, ref) {
+    const hist = lista.filter(p => { const e = enviadaEm(p); return e && diasEntre(e, ref) > 30 && diasEntre(e, ref) <= 365; });
+    const geral = hist.length ? hist.filter(p => aceitaEm(p)).length / hist.length : 0;
+    return IDADES.map(([ini]) => {
+      // ainda sem contrato quando tinha essa idade (as perdidas entram: não se sabe em que dia foram perdidas)
+      const vivas = hist.filter(p => { const a = aceitaEm(p), e = enviadaEm(p); return diasEntre(e, ref) > ini && (!a || diasEntre(e, a) >= ini); });
+      const ok = vivas.filter(p => aceitaEm(p)).length;
+      return vivas.length >= 10 ? ok / vivas.length : geral * (ini > 30 ? .5 : 1);
+    });
+  }
+  function projecao(lista, ref, base) {
+    const n = (BASES.find(b => b.id === base) || BASES[1]).n;
+    const meses = [-6, -5, -4, -3, -2, -1].map(i => resumo(lista, ivMes(ref, i)));
+    const med = k => meses.slice(-n).reduce((s, x) => s + x[k], 0) / n;
+    const dp = k => { const v = meses.map(x => x[k]), m = v.reduce((a, b) => a + b, 0) / 6; return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / 6); };
+    const incl = k => { const v = meses.map(x => x[k]), ym = v.reduce((a, b) => a + b, 0) / 6; let a = 0, b = 0; v.forEach((y, i) => { a += (i - 2.5) * (y - ym); b += (i - 2.5) ** 2; }); return a / b; };
+    const atual = resumo(lista, ivMes(ref, 0)), rt = ritmo(ivMes(ref, 0), ref), falta = 1 - rt[0];
+    const prev = k => atual[k] + med(k) * falta;
+    const mrr = prev('mrr'), sd = dp('mrr') * falta * 1.2;
+    const passo = incl('mrr') / 2, centro = (n - 1) / 2 + 1;
+    const fut = [1, 2, 3].map(i => { const v = Math.max(0, med('mrr') + passo * (centro + i)); return { iv: ivMes(ref, i), v, lo: Math.max(0, v - dp('mrr')), hi: v + dp('mrr') }; });
+    return { n, meses, atual, rt, falta, med: med('mrr'), mrr, lo: Math.max(atual.mrr, mrr - sd), hi: mrr + sd, aceitas: prev('aceitas'), enviadas: prev('enviadas'), fut, passo, ant: meses[5] };
+  }
+  const dlt = (a, b, txt) => { if (!b) return `<small class="findelta neutro">sem base em ${esc(txt)}</small>`; const p = Math.round((a - b) / b * 100); return `<small class="findelta ${p > 0 ? 'sobe' : p < 0 ? 'desce' : 'neutro'}">${p > 0 ? '+' : ''}${p}% <span>vs. ${esc(txt)}</span></small>`; };
+  function graficoProj(pj, ref) {
+    const cols = [...pj.meses.map((x, i) => ({ d: ivMes(ref, i - 6)[0], real: x.mrr })), { d: ivMes(ref, 0)[0], real: pj.atual.mrr, prev: Math.max(0, pj.mrr - pj.atual.mrr), lo: pj.lo, hi: pj.hi, atual: true }, ...pj.fut.map(f => ({ d: f.iv[0], prev: f.v, lo: f.lo, hi: f.hi }))];
+    const max = Math.max(1, ...cols.map(c => Math.max((c.real || 0) + (c.prev || 0), c.hi || 0))) * 1.12;
+    const H0 = 220, W = 760, cw = W / cols.length, y = v => H0 - v / max * H0, k = v => v >= 1e3 ? (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : num(Math.round(v));
+    const barras = cols.map((c, i) => {
+      const x = i * cw + cw * .2, w = cw * .6, tot = (c.real || 0) + (c.prev || 0), cx = x + w / 2; let s = '';
+      if (c.real) s += `<rect x="${x}" y="${y(c.real)}" width="${w}" height="${H0 - y(c.real)}" rx="4" fill="var(--accent)"/>`;
+      if (c.prev) s += `<rect x="${x}" y="${y(tot)}" width="${w}" height="${H0 - y(c.prev)}" rx="4" fill="url(#pjListra)" stroke="var(--accent)" stroke-dasharray="4 3"/>`;
+      if (c.hi) s += `<path d="M${cx} ${y(c.hi)}V${y(c.lo)}M${cx - 6} ${y(c.hi)}h12M${cx - 6} ${y(c.lo)}h12" stroke="var(--fg)" stroke-opacity=".55" fill="none"/>`;
+      s += `<text x="${cx}" y="${y(Math.max(tot, c.hi || 0)) - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${k(tot)}</text>`;
+      s += `<text x="${cx}" y="${H0 + 18}" text-anchor="middle" font-size="12" font-weight="${c.atual ? 700 : 400}" fill="${c.atual ? 'var(--fg)' : 'var(--muted)'}">${MESES[c.d.getMonth()]}</text>`;
+      return `<g><title>${MESES_L[c.d.getMonth()]}: ${c.real !== undefined && !c.prev ? 'realizado ' + brl(c.real) : c.real ? `já entrou ${brl(c.real)}, previsto ${brl(tot)}` : 'projeção ' + brl(tot)}</title>${s}</g>`;
+    }).join('');
+    const sep = 6 * cw;
+    return `<svg class="pjgraf" viewBox="-4 -26 ${W + 8} ${H0 + 50}" role="img" aria-label="Receita recorrente nova: 6 meses realizados, o mês atual e a projeção dos próximos 3 meses">
+      <defs><pattern id="pjListra" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--accent-soft)"/><rect width="3" height="8" fill="var(--accent)" fill-opacity=".45"/></pattern></defs>
+      <line x1="0" x2="${W}" y1="${H0}" y2="${H0}" stroke="var(--line)"/><line x1="${sep}" x2="${sep}" y1="-22" y2="${H0}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${sep + 6}" y="-12" font-size="11" fill="var(--muted)">daqui pra frente, projeção</text>${barras}</svg>
+      <p class="pjleg"><span><i></i>realizado</span><span><i class="lst"></i>projeção</span><span><i class="fx"></i>faixa provável</span></p>`;
+  }
+  function desenharProj() {
+    const box = $('finProj'); if (!box) return;
+    if (!carregado) { box.innerHTML = '<p class="finvazio">Carregando os números…</p>'; return; }
+    const ref = agora(), lista = visiveis(), b = BASES.find(x => x.id === baseProj) || BASES[1], pj = projecao(lista, ref, b.id);
+    const nm = MESES_L[ref.getMonth()], nmA = MESES_L[(ref.getMonth() + 11) % 12], mes = mesId(ref);
+    // Meta do mês: revendas (ADM e gerente) ou a meta individual (vendedor)
+    const rids = admin ? (fRev ? [fRev] : Object.keys(revendas)) : perfil.revenda ? [perfil.revenda] : [];
+    const metaInd = uid => numMeta(metas[`${mes}_${revDe(uid)}`]?.vendedores?.[uid]?.mrr);
+    const meta = admin || gerente ? metaDe(rids, ivMes(ref, 0)).mrr : metaInd(perfil.uid);
+    const ch = chances(lista, ref), abertas = lista.filter(p => abertaProj(p, ref)).map(p => { const d = diasEntre(enviadaEm(p), ref), i = IDADES.findIndex(([a, z]) => d >= a && d <= z); return { p, d, ch: ch[i < 0 ? 4 : i] || 0, v: Number(p.totMen) || 0 }; }).sort((a, z) => z.ch * z.v - a.ch * a.v || z.v - a.v);
+    const pipe = abertas.reduce((s, x) => s + x.ch * x.v, 0), falta = Math.max(0, pj.mrr - pj.atual.mrr);
+    const soma3 = pj.fut.reduce((s, f) => s + f.v, 0);
+    const tile = (cls, icone, rot, val, sub, dl) => `<div class="finkpi ${cls}"><span class="finkpirot">${ic(icone)}${rot}</span><b>${val}</b>${sub ? `<small class="finkpisub">${sub}</small>` : ''}${dl}</div>`;
+    const kp = tile('hero', IC.conv, 'Fechamento previsto de ' + nm, brl(pj.mrr) + '<em>/mês</em>', `entre ${brl(pj.lo)} e ${brl(pj.hi)} · já entrou ${brl(pj.atual.mrr)}`, dlt(pj.mrr, pj.ant.mrr, `${nmA} (${brl(pj.ant.mrr)})`))
+      + tile('', IC.ace, 'Contratos previstos', num(Math.round(pj.aceitas)), `${num(pj.atual.aceitas)} já aceito${pj.atual.aceitas === 1 ? '' : 's'}`, dlt(pj.aceitas, pj.ant.aceitas, nmA))
+      + tile('', IC.env, 'Propostas previstas', num(Math.round(pj.enviadas)), `${num(pj.atual.enviadas)} já enviada${pj.atual.enviadas === 1 ? '' : 's'}`, dlt(pj.enviadas, pj.ant.enviadas, nmA))
+      + (meta ? tile('', IC.conv, admin || gerente ? 'Meta do mês' : 'Sua meta do mês', pct(pj.mrr / meta), `previsto ÷ meta de ${brl(meta)}`, `<small class="findelta ${pj.mrr >= meta ? 'sobe' : 'desce'}">${pj.mrr >= meta ? 'deve bater a meta' : 'faltam ' + brl(meta - pj.mrr) + ' no previsto'}</small>`)
+        : tile('', IC.conv, 'Meta do mês', '—', 'sem meta de receita neste mês', '<small class="findelta neutro">defina na aba Metas</small>'))
+      + tile('', IC.mrr, 'Próximos 3 meses', brl(soma3), `receita nova somada, ${MESES[pj.fut[0].iv[0].getMonth()]} a ${MESES[pj.fut[2].iv[0].getMonth()]}`, `<small class="findelta ${pj.passo > 0 ? 'sobe' : pj.passo < 0 ? 'desce' : 'neutro'}">${pj.passo > 0 ? 'tendência de alta' : pj.passo < 0 ? 'tendência de queda' : 'estável'}</small>`);
+    const parte = (rot, sub, v, cls = '') => `<div class="pjpart"><span>${rot}<small>${sub}</small></span><b class="${cls}">${v}</b></div>`;
+    const como = `<div class="pjcomo">${parte('Já entrou em ' + nm, `${num(pj.atual.aceitas)} contrato${pj.atual.aceitas === 1 ? '' : 's'} aceito${pj.atual.aceitas === 1 ? '' : 's'} até hoje`, brl(pj.atual.mrr))}
+      ${parte('+ O que deve entrar até o fim do mês', `${pct(pj.falta)} dos dias úteis ainda faltam × ${b.txt} (${brl(pj.med)})`, brl(falta))}
+      ${parte('= Fechamento previsto', `faixa provável ${brl(pj.lo)} a ${brl(pj.hi)}`, brl(pj.mrr), 'pjtot')}
+      ${abertas.length ? `<div class="pjcob"><div><span style="width:${falta ? Math.min(100, pipe / falta * 100).toFixed(1) : 100}%"></span></div><small>As ${num(abertas.length)} propostas em aberto valem <b>${brl(pipe)}</b> pela chance de fechar${!falta ? '.' : pipe >= falta ? ` e já cobrem <b>todo</b> o que falta entrar, com folga de ${brl(pipe - falta)}.` : ` e cobrem <b>${pct(pipe / falta)}</b> do que falta entrar.`}</small></div>` : ''}</div>`;
+    const lst = abertas.filter(x => x.ch >= .05).slice(0, 6);
+    const props6 = lst.length ? `<ul class="finmaior">${lst.map(x => { const fa = fantasia(x.p); return `<li><span><b title="${esc(fa || x.p.cliente)}">${esc(fa || x.p.cliente || '(sem nome)')}</b><small>${esc([(admin || gerente) ? nomeDe(x.p.owner, x.p) : '', x.d ? `enviada há ${num(x.d)} dia${x.d === 1 ? '' : 's'}` : 'enviada hoje'].filter(Boolean).join(' · '))}</small></span><span class="pjch"><span class="mtpill ${x.ch >= .5 ? 'ok' : 'ritmo'}">${pct(x.ch)} de chance</span><b class="finrval">${brl(x.v)}<em>/mês</em></b></span></li>`; }).join('')}</ul><p class="finnota">Chance calculada no histórico: das propostas com a mesma idade que ainda estavam sem contrato, quantas fecharam depois.</p>`
+      : `<p class="finvazio">${abertas.length ? 'As propostas em aberto estão paradas há tempo demais: pelo histórico, a chance de fechar é muito baixa.' : 'Nenhuma proposta em aberto nos últimos 90 dias.'}</p>`;
+    // Tabela: revendas (ADM sem filtro) ou vendedores (ADM com revenda escolhida e gerente). O vendedor não vê tabela.
+    let tab = '';
+    const linhaTab = (nome, l, mt) => { const p = projecao(l, ref, b.id), s = !mt ? { cls: 'neutro', txt: 'sem meta' } : p.mrr >= mt ? { cls: 'ok', txt: 'deve bater' } : p.mrr >= mt * .85 ? { cls: 'ritmo', txt: 'perto' } : { cls: 'ruim', txt: 'abaixo' }; return { nome, p, mt, s }; };
+    if (admin && !fRev) tab = Object.keys(revendas).map(rid => linhaTab(nomeRev(rid), lista.filter(p => revDe(p.owner) === rid), metaDe([rid], ivMes(ref, 0)).mrr));
+    else if (admin || gerente) { const rid = fRev || perfil.revenda, uids = [...new Set([...Object.keys(usuarios).filter(u => usuarios[u].revenda === rid), ...lista.map(p => p.owner).filter(Boolean)])]; tab = uids.map(u => linhaTab(nomeDe(u), lista.filter(p => p.owner === u), metaInd(u))).filter(x => x.p.mrr || x.p.ant.mrr || x.mt); }
+    const tabela = Array.isArray(tab) && tab.length ? `<table class="pjtab"><thead><tr><th>${admin && !fRev ? 'Revenda' : 'Vendedor'}</th><th class="r">${MESES_L[(ref.getMonth() + 11) % 12].replace(/^./, c => c.toUpperCase())}</th><th class="r">Já entrou</th><th class="r">Previsto</th><th class="r">Meta</th><th></th></tr></thead><tbody>${tab.sort((a, z) => z.p.mrr - a.p.mrr).map(x => `<tr><td><b>${esc(x.nome)}</b></td><td class="r">${brl(x.p.ant.mrr)}</td><td class="r" data-rot="já entrou">${brl(x.p.atual.mrr)}</td><td class="r"><b>${brl(x.p.mrr)}</b> ${x.p.ant.mrr ? dlt(x.p.mrr, x.p.ant.mrr, '').replace(/ <span>.*<\/span>/, '') : ''}</td><td class="r">${x.mt ? brl(x.mt) : '—'}</td><td>${pill(x.s)}</td></tr>`).join('')}</tbody></table>` : '';
+    box.innerHTML = `<div class="pjbase"><span>Base da projeção</span><span class="finseg" id="pjBase" role="group" aria-label="Base da projeção">${BASES.map(x => `<button type="button" data-base="${x.id}" aria-pressed="${x.id === b.id}">${x.nome}</button>`).join('')}</span></div>
+      <div class="finkpis">${kp}</div>
+      <div class="pjgrid">
+        <section class="fincard"><h3>Realizado e projeção <small>receita recorrente nova por mês</small></h3>${graficoProj(pj, ref)}</section>
+        <section class="fincard"><h3>Como chegamos no número <small>fechamento de ${nm}</small></h3>${como}</section>
+        ${tabela ? `<section class="fincard"><h3>Projeção por ${admin && !fRev ? 'revenda' : 'vendedor'} <small>fechamento previsto x meta</small></h3>${tabela}</section>` : ''}
+        <section class="fincard${tabela ? '' : ' pjlargo'}"><h3>Propostas que podem fechar <small>em aberto, maior valor provável primeiro</small></h3>${props6}</section>
+      </div>`;
   }
 
   /* Definir metas (só ADM): tabela de revendas x indicadores do mês escolhido */
@@ -770,6 +874,7 @@
       aba = prox.dataset.aba; desenhar(); prox.focus();
     });
     $('finDefMetas').addEventListener('click', abrirDefinir);
+    $('finProj').addEventListener('click', e => { const b = e.target.closest('button[data-base]'); if (b) { baseProj = b.dataset.base; try { localStorage.setItem('sgProjBase', baseProj); } catch (er) {} desenhar(); } });
     ligarMetas();
     // Dica do gráfico de tendência
     const tip = $('finTip'), mostra = el => {
@@ -806,7 +911,7 @@
   // Abas na ordem Leads, Metas, Resultados: tocar em Painel no menu abre a aba Leads. Metas e Resultados abrem pelas abas
   // (sgFinAbrir) ou pelo aviso do sino (abrirMetasAviso), que marcam pedeAba antes de clicar no menu.
   let pedeAba = false;
-  window.sgFinAbrir = a => { aba = a === 'metas' ? 'metas' : 'res'; definindo = false; distribuindo = ''; pedeAba = true; const t = $('tabFin'); if (t) t.click(); };
+  window.sgFinAbrir = a => { aba = ['metas', 'proj'].includes(a) ? a : 'res'; definindo = false; distribuindo = ''; pedeAba = true; const t = $('tabFin'); if (t) t.click(); };
   document.addEventListener('click', e => {
     if (!e.target.closest('#tabFin')) return;
     if (!pedeAba) { irLeads(); return; }

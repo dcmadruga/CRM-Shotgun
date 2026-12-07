@@ -913,6 +913,27 @@ body:not(.is-admin) .nftabbtn,body:not(.is-admin) #viewNf{display:none!important
 .fintabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
 .finmetas{display:none;gap:16px;min-width:0}
 #viewFin.fin-metas .finmetas{display:grid}
+/* Aba Projeção do Painel (financeiro.js, "Aba Projeção") */
+.finproj{display:none;gap:16px}.finproj>*{min-width:0}#viewFin.fin-proj .finproj{display:grid}
+#viewFin.fin-proj #finKpis,#viewFin.fin-proj .finres,#viewFin.fin-proj .finmetas,#viewFin.fin-proj #finPer{display:none}
+.pjbase{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.pjgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}.pjgrid>*{min-width:0}.pjgrid .pjlargo{grid-column:1/-1}
+.pjgraf{width:100%;height:auto;display:block;font-family:inherit}
+.pjleg{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);margin:8px 0 0}.pjleg span{display:flex;align-items:center;gap:6px}
+.pjleg i{width:12px;height:12px;border-radius:3px;display:inline-block;background:var(--accent)}
+.pjleg i.lst{background:repeating-linear-gradient(45deg,var(--accent-soft) 0 3px,color-mix(in srgb,var(--accent) 45%,transparent) 3px 5px);outline:1px dashed var(--accent);outline-offset:-1px}
+.pjleg i.fx{width:2px;height:14px;border-radius:0;background:var(--fg);opacity:.55}
+.pjcomo{display:grid;gap:4px}.pjpart{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pjpart span{display:flex;flex-direction:column;font-weight:600;font-size:14px;min-width:0}.pjpart small{color:var(--muted);font-weight:400;font-size:12px}
+.pjpart b{font-family:var(--display);font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}.pjpart b.pjtot{color:var(--accent-text)}
+.pjcob{display:grid;gap:6px;margin-top:8px}.pjcob>div{height:8px;border-radius:var(--raio-pill);background:var(--line);overflow:hidden}.pjcob>div span{display:block;height:100%;background:var(--accent)}.pjcob small{color:var(--muted);font-size:12px}
+.pjch{display:flex;align-items:center;gap:10px;flex:none}
+.pjtab{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.pjtab th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:8px;border-bottom:1px solid var(--line)}
+.pjtab td{padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.pjtab .r{text-align:right}.pjtab td .findelta{display:inline;margin-left:4px}.pjtab td:first-child{white-space:normal}
+@media (max-width:1100px){.pjgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.pjtab thead{display:none}.pjtab tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--line)}.pjtab td{border:0;padding:0;text-align:left}
+  .pjtab td:nth-child(2),.pjtab td:nth-child(5){display:none}.pjtab td:nth-child(3){text-align:right}.pjtab td:nth-child(3)::before{content:attr(data-rot) " ";color:var(--muted)}.pjtab td:nth-child(6){justify-self:end}
+  .pjch{flex-direction:column;align-items:flex-end;gap:4px}}
 #viewFin.fin-metas #finKpis,#viewFin.fin-metas .finres{display:none}
 #viewFin.fin-definindo #finPer,#viewFin.fin-definindo #finRevSel,#viewFin.fin-definindo .sgselb{display:none}
 .findefbtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:13px;cursor:pointer}
@@ -2052,9 +2073,10 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div><h2>Painel</h2><p id="finSub"></p></div>
     <div class="finfil"><span class="finseg" id="finPer" role="group" aria-label="Período"></span><select id="finRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select><button type="button" id="finDefMetas" class="findefbtn" hidden><svg class="finic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Definir metas</button></div>
   </div>
-  <div class="fintabs" id="finAbas" role="tablist" aria-label="Visão do painel" hidden><button type="button" role="tab" data-aba="leads" aria-selected="false">Leads</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button><button type="button" role="tab" data-aba="res" aria-selected="true">Resultados</button></div>
+  <div class="fintabs" id="finAbas" role="tablist" aria-label="Visão do painel" hidden><button type="button" role="tab" data-aba="leads" aria-selected="false">Leads</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button><button type="button" role="tab" data-aba="res" aria-selected="true">Resultados</button><button type="button" role="tab" data-aba="proj" aria-selected="false">Projeção</button></div>
   <div id="finKpis" class="finkpis"></div>
   <div id="finMetas" class="finmetas"></div>
+  <div id="finProj" class="finproj"></div>
   <div class="fingrid finres">
     <section class="fincard" id="finCardPodio" hidden><h3>Pódio do período <small>receita recorrente nova</small></h3><div id="finPodio"></div></section>
     <section class="fincard"><h3>Tendência <small>receita recorrente nova por mês, últimos 12 meses</small></h3><div id="finTend"></div></section>
@@ -2071,7 +2093,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div><h2>Painel</h2><p id="plSub"></p></div>
     <div class="finfil"><span class="finseg" id="plPer" role="group" aria-label="Período"></span><select id="plRevSel" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select></div>
   </div>
-  <div class="fintabs" id="plAbas" role="tablist" aria-label="Visão do painel"><button type="button" role="tab" data-aba="leads" aria-selected="true">Leads</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button><button type="button" role="tab" data-aba="res" aria-selected="false">Resultados</button></div>
+  <div class="fintabs" id="plAbas" role="tablist" aria-label="Visão do painel"><button type="button" role="tab" data-aba="leads" aria-selected="true">Leads</button><button type="button" role="tab" data-aba="metas" aria-selected="false">Metas</button><button type="button" role="tab" data-aba="res" aria-selected="false">Resultados</button><button type="button" role="tab" data-aba="proj" aria-selected="false">Projeção</button></div>
   <div id="plKpis" class="finkpis"></div>
   <div class="fingrid plgrid">
     <div class="plcol">
