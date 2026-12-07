@@ -103,3 +103,9 @@ Além da mensal para a Argo, a revenda emite notas para os clientes dela (aba No
 - As notas antigas, emitidas pela revenda (sem `emissor`), continuam no histórico do ADM e são verificadas ou canceladas com o cofre da revenda.
 - O bloco de nota fiscal saiu do cadastro da revenda (Administração > Revendas).
 - Regras do banco: `docs/nfse-firestore.rules` (blocos `notasFiscais`, `nfseEmissores` e `nfseCofre`).
+
+## Lista de códigos NBS (1.12.07.008)
+
+- `lib/nbs.js`: os 677 NBS usados na NFS-e Nacional com a descrição (`SG_NBS`) e os NBS indicados para cada código de tributação (`SG_NBS_POR_TRIB`).
+- Fonte: Anexo B (LISTA.NBS_v2.0, v1.01, 22/01/2026) e Anexo VIII (correlação item × NBS), pela tabela aberta github.com/sendnf/codigos-servico-nbs.
+- O campo Código NBS (cadastro fiscal e nota para cliente) mostra primeiro os indicados para o serviço escolhido e um alerta quando o NBS não é um deles.

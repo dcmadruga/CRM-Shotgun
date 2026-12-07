@@ -109,49 +109,77 @@
   }
   const notaDaComp = (eid, a, comp) => notas.filter(x => x.emissor === eid && tipoDe(x) === 'argo' && x.ambiente === a && x.competencia === comp).sort((x, y) => (dt(y.criado) || 0) - (dt(x.criado) || 0))[0];
 
-  /* ---------- Campo "Código de tributação nacional" com a lista nacional de serviços ---------- */
+  /* ---------- Campos com lista pesquisável: código de tributação nacional e código NBS ---------- */
   // Botão que mostra o código e a descrição; abre uma lista com busca por código ou por palavras da descrição.
   // O valor fica num input escondido (o mesmo data-nf / data-fc de antes), que recebe "change" ao escolher.
+  // NBS: no topo vêm os indicados para o código de tributação escolhido no mesmo formulário (Anexo VIII da NFS-e Nacional).
   const LISTA_TRIB = () => window.SG_CTRIBNAC || [];
   const descTrib = c => { const d = dig(c), x = LISTA_TRIB().find(r => r[0] === d); return x ? x[1] : ''; };
-  const normT = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const descNbs = c => { const d = dig(c), x = (window.SG_NBS || []).find(r => r[0] === d); return x ? x[1] : ''; };
+  const nbsIndicados = trib => ((window.SG_NBS_POR_TRIB || {})[dig(trib)] || []);
+  const LISTAS = {
+    trib: { lista: LISTA_TRIB, fmt: v => fmtTrib(v), desc: descTrib, vazio: 'Escolha o serviço na lista', fora: 'código fora da lista nacional',
+      ph: 'Buscar por código ou serviço (ex.: 01.07 ou suporte)', rot: 'Buscar serviço', fonte: 'Lista nacional de serviços da NFS-e' },
+    nbs: { lista: () => window.SG_NBS || [], fmt: v => fmtNbs(v), desc: descNbs, vazio: 'Escolha o NBS na lista (opcional)', fora: 'código fora da tabela NBS da NFS-e',
+      ph: 'Buscar por código NBS ou descrição (ex.: 1.1501 ou suporte)', rot: 'Buscar código NBS', fonte: 'NBS 2.0 da NFS-e Nacional (Anexo B e Anexo VIII)' }
+  };
+  const normT = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const CHEV = '<svg class="nfic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-  function campoTrib(attr, valor) {
-    const d = dig(valor), ds = descTrib(d);
-    return `<span class="nftrib"><input type="hidden" ${attr} value="${esc(fmtTrib(d))}"><button type="button" class="nftribbtn" data-trib-abrir aria-haspopup="listbox" aria-expanded="false">${d ? `<b>${esc(fmtTrib(d))}</b><span>${esc(ds || 'código fora da lista nacional')}</span>` : '<span class="nfmut">Escolha o serviço na lista</span>'}${CHEV}</button></span>`;
+  // Código de tributação do mesmo formulário (para os NBS indicados)
+  const tribDoForm = el => { const f = el && el.closest('.nngrid, .rvbasegrid, .nnsec, .nfrvbloco'); const i = f && f.querySelector('[data-fc="cTribNac"], [data-nf="cTribNac"]'); return i ? dig(i.value) : ''; };
+  function rotuloBtn(tipo, valor, trib) {
+    const L = LISTAS[tipo], d = dig(valor);
+    if (!d) return `<span class="nfmut">${L.vazio}</span>${CHEV}`;
+    const ds = L.desc(d), ind = tipo === 'nbs' && trib && nbsIndicados(trib).length && !nbsIndicados(trib).includes(d);
+    return `<b>${esc(L.fmt(d))}</b><span>${esc(ds || L.fora)}</span>${ind ? `<em class="nftribfora" title="Não está entre os NBS indicados para o serviço ${esc(fmtTrib(trib))}">${ic('alerta')}</em>` : ''}${CHEV}`;
   }
-  function filtrarTrib(q) {
+  function campoLista(tipo, attr, valor, trib) {
+    return `<span class="nftrib" data-lista="${tipo}"><input type="hidden" ${attr} value="${esc(LISTAS[tipo].fmt(dig(valor)))}"><button type="button" class="nftribbtn" data-trib-abrir aria-haspopup="listbox" aria-expanded="false">${rotuloBtn(tipo, valor, trib)}</button></span>`;
+  }
+  const campoTrib = (attr, valor) => campoLista('trib', attr, valor);
+  const campoNbs = (attr, valor, trib) => campoLista('nbs', attr, valor, trib);
+  function filtrar(tipo, q) {
     const qd = dig(q), pal = normT(q).split(/\s+/).filter(w => w && !/^\d+$/.test(w.replace(/\./g, '')));
-    return LISTA_TRIB().filter(([c, ds]) => (!qd || c.includes(qd) || c.startsWith(qd)) && pal.every(w => normT(ds).includes(w)));
+    return LISTAS[tipo].lista().filter(([c, ds]) => (!qd || c.includes(qd)) && pal.every(w => normT(ds).includes(w)));
   }
-  function listaTribHtml(q, atual) {
-    const l = filtrarTrib(q);
-    if (!l.length) return '<li class="nftribvazio">Nenhum serviço encontrado.</li>';
-    return l.slice(0, 120).map(([c, ds], i) => `<li role="option" data-cod="${c}" class="${c === dig(atual) ? 'on' : ''}${i === 0 ? ' foco' : ''}" aria-selected="${c === dig(atual)}"><b>${esc(fmtTrib(c))}</b><span>${esc(ds)}</span></li>`).join('') + (l.length > 120 ? `<li class="nftribvazio">Mais ${l.length - 120}: refine a busca.</li>` : '');
+  const itemLi = (tipo, c, ds, atual, foco) => `<li role="option" data-cod="${c}" class="${c === dig(atual) ? 'on' : ''}${foco ? ' foco' : ''}" aria-selected="${c === dig(atual)}"><b>${esc(LISTAS[tipo].fmt(c))}</b><span>${esc(ds)}</span></li>`;
+  function listaHtml(tipo, q, atual, trib) {
+    const l = filtrar(tipo, q);
+    let topo = '', resto = l, n = 0;
+    if (tipo === 'nbs') {
+      const ind = nbsIndicados(trib), si = new Set(ind);
+      const lInd = ind.length ? l.filter(([c]) => si.has(c)).sort((a, b) => ind.indexOf(a[0]) - ind.indexOf(b[0])) : [];
+      if (lInd.length) { topo = `<li class="nftribgrupo" aria-hidden="true">Indicados para o serviço ${esc(fmtTrib(trib))}</li>` + lInd.map(([c, ds]) => itemLi(tipo, c, ds, atual, n++ === 0)).join('') + `<li class="nftribgrupo" aria-hidden="true">Todos os códigos NBS</li>`; resto = l.filter(([c]) => !si.has(c)); }
+      if (!q) topo = `<li role="option" data-cod="" class="nftribnenhum${dig(atual) ? '' : ' on'}${n++ === 0 ? ' foco' : ''}"><span>Sem código NBS</span></li>` + topo;
+    }
+    if (!l.length && !topo) return '<li class="nftribvazio">Nenhum código encontrado.</li>';
+    return topo + resto.slice(0, 120).map(([c, ds]) => itemLi(tipo, c, ds, atual, n++ === 0)).join('') + (resto.length > 120 ? `<li class="nftribvazio">Mais ${resto.length - 120}: refine a busca.</li>` : '');
   }
   function fecharTrib(exceto) { document.querySelectorAll('.nftribpop').forEach(p => { if (p !== exceto) { p.previousElementSibling?.setAttribute('aria-expanded', 'false'); p.remove(); } }); }
   function abrirTrib(btn) {
-    const w = btn.closest('.nftrib'), hid = w.querySelector('input[type=hidden]'); if (w.querySelector('.nftribpop')) { fecharTrib(); return; }
+    const w = btn.closest('.nftrib'), tipo = w.dataset.lista || 'trib', L = LISTAS[tipo], hid = w.querySelector('input[type=hidden]'); if (w.querySelector('.nftribpop')) { fecharTrib(); return; }
     fecharTrib();
     const pop = document.createElement('div'); pop.className = 'nftribpop';
-    pop.innerHTML = `<input type="search" class="nftribq" placeholder="Buscar por código ou serviço (ex.: 01.07 ou suporte)" aria-label="Buscar serviço"><ul role="listbox">${listaTribHtml('', hid.value)}</ul><p class="nftribfonte">Lista nacional de serviços da NFS-e</p>`;
+    pop.innerHTML = `<input type="search" class="nftribq" placeholder="${esc(L.ph)}" aria-label="${esc(L.rot)}"><ul role="listbox">${listaHtml(tipo, '', hid.value, tribDoForm(w))}</ul><p class="nftribfonte">${esc(L.fonte)}</p>`;
     w.appendChild(pop); btn.setAttribute('aria-expanded', 'true');
     const q = pop.querySelector('.nftribq'); q.focus();
     const on = pop.querySelector('li.on'); if (on) on.scrollIntoView({ block: 'center' });
   }
   function escolherTrib(li) {
-    const w = li.closest('.nftrib'), hid = w.querySelector('input[type=hidden]'), btn = w.querySelector('.nftribbtn'), c = li.dataset.cod;
-    hid.value = fmtTrib(c);
-    btn.innerHTML = `<b>${esc(fmtTrib(c))}</b><span>${esc(descTrib(c))}</span>${CHEV}`;
+    const w = li.closest('.nftrib'), tipo = w.dataset.lista || 'trib', hid = w.querySelector('input[type=hidden]'), btn = w.querySelector('.nftribbtn'), c = li.dataset.cod;
+    hid.value = c ? LISTAS[tipo].fmt(c) : '';
+    btn.innerHTML = rotuloBtn(tipo, c, tribDoForm(w));
     fecharTrib(); btn.focus();
     hid.dispatchEvent(new Event('input', { bubbles: true })); hid.dispatchEvent(new Event('change', { bubbles: true }));
+    // Trocou o serviço: atualiza o aviso do NBS do mesmo formulário
+    if (tipo === 'trib') { const f = w.closest('.nngrid, .rvbasegrid'), nb = f && f.querySelector('.nftrib[data-lista="nbs"]'); if (nb) nb.querySelector('.nftribbtn').innerHTML = rotuloBtn('nbs', nb.querySelector('input[type=hidden]').value, dig(c)); }
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-trib-abrir]'); if (b) { abrirTrib(b); return; }
     const li = e.target.closest('.nftribpop li[data-cod]'); if (li) { escolherTrib(li); return; }
     if (!e.target.closest('.nftribpop')) fecharTrib();
   });
-  document.addEventListener('input', e => { if (!e.target.matches('.nftribq')) return; const pop = e.target.closest('.nftribpop'), hid = pop.parentElement.querySelector('input[type=hidden]'); pop.querySelector('ul').innerHTML = listaTribHtml(e.target.value, hid.value); });
+  document.addEventListener('input', e => { if (!e.target.matches('.nftribq')) return; const pop = e.target.closest('.nftribpop'), w = pop.parentElement, hid = w.querySelector('input[type=hidden]'); pop.querySelector('ul').innerHTML = listaHtml(w.dataset.lista || 'trib', e.target.value, hid.value, tribDoForm(w)); });
   document.addEventListener('keydown', e => {
     if (!e.target.matches('.nftribq')) return;
     const pop = e.target.closest('.nftribpop'), lis = [...pop.querySelectorAll('li[data-cod]')], i = lis.findIndex(l => l.classList.contains('foco'));
@@ -297,7 +325,7 @@
         <div><span class="nfrot">Prestador (vendedor)</span><b>${esc(n.razao || titularLimpo(cert.titular) || r.nome)}</b><small>${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}${sn ? ' · ' + esc(sn) : ''}</small></div>
         <div><span class="nfrot">Tomador</span><b>${esc(TOMADOR.nome)}</b><small>${esc(fmtCnpj(TOMADOR.cnpj))} · ${esc(TOMADOR.cidade)}</small></div>
         <div><span class="nfrot">Competência</span><b>${esc(compLongo(comp))}</b></div>
-        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(n.cTribNac))}</b>${descTrib(n.cTribNac) ? `<small>${esc(descTrib(n.cTribNac))}</small>` : ''}<small>${n.cNBS ? 'NBS ' + esc(fmtNbs(n.cNBS)) : ''}</small></div>
+        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(n.cTribNac))}</b>${descTrib(n.cTribNac) ? `<small>${esc(descTrib(n.cTribNac))}</small>` : ''}<small>${n.cNBS ? 'NBS ' + esc(fmtNbs(n.cNBS)) + (descNbs(n.cNBS) ? ' · ' + esc(descNbs(n.cNBS)) : '') : ''}</small></div>
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(descricaoDe(n, comp))}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(n.valor)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(n.valor * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>Não retido</b></div></div>
@@ -372,7 +400,7 @@
         <p class="hint">O endereço só vai na nota se estiver completo (município, CEP, logradouro e bairro).</p></div>
       <div class="nnsec"><span class="nfrot">${ic('nota')} Serviço</span><div class="nngrid">
         <label class="ulab">Competência<select data-fc="comp">${cs.map(x => `<option value="${x}"${x === FC.comp ? ' selected' : ''}>${esc(compLongo(x))}</option>`).join('')}</select></label>
-        ${inp('valor', 'Valor do serviço (R$)', { ph: '0,00', mode: 'decimal' })}<div class="ulab nftriblab">Código de tributação nacional${campoTrib('data-fc="cTribNac"', FC.cTribNac)}</div>${inp('cNBS', 'Código NBS <small>(opcional)</small>', { ph: '1.1501.10.00', mode: 'numeric' })}
+        ${inp('valor', 'Valor do serviço (R$)', { ph: '0,00', mode: 'decimal' })}<div class="ulab nftriblab">Código de tributação nacional${campoTrib('data-fc="cTribNac"', FC.cTribNac)}</div><div class="ulab nftriblab largo">Código NBS <small>(opcional)</small>${campoNbs('data-fc="cNBS"', FC.cNBS, FC.cTribNac)}</div>
         <label class="ulab largo">Descrição na nota<textarea data-fc="descricao" rows="2" maxlength="2000">${esc(FC.descricao)}</textarea></label>
         <label class="ulab">Retenção do ISSQN pelo tomador<select data-fc="ret"><option value="1"${FC.ret === '1' ? ' selected' : ''}>Não</option><option value="2"${FC.ret === '2' ? ' selected' : ''}>Sim, retido pelo tomador</option></select></label>
         ${inp('aliquota', 'Alíquota do ISS (%) <small>(conferência)</small>', { mode: 'decimal' })}
@@ -415,7 +443,7 @@
         <div><span class="nfrot">Prestador (vendedor)</span><b>${esc(n.razao || titularLimpo((r.nfseCert || {}).titular) || r.nome)}</b><small>${esc(fmtCnpj(n.cnpj))}${n.municipio ? ' · ' + esc(n.municipio) : ''}</small></div>
         <div><span class="nfrot">Tomador (cliente)</span><b>${esc(String(t.nome).toUpperCase())}</b><small>${esc(fmtDoc(t.doc))}${t.municipio ? ' · ' + esc(t.municipio) : ''}</small>${end ? `<small>${esc(end)}${t.cep ? ' · ' + esc(fmtCep(t.cep)) : ''}</small>` : ''}</div>
         <div><span class="nfrot">Competência</span><b>${esc(compLongo(FC.comp))}</b></div>
-        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(FC.cTribNac))}</b>${descTrib(FC.cTribNac) ? `<small>${esc(descTrib(FC.cTribNac))}</small>` : ''}<small>${FC.cNBS ? 'NBS ' + esc(fmtNbs(FC.cNBS)) : ''}</small></div>
+        <div><span class="nfrot">Serviço</span><b>${esc(fmtTrib(FC.cTribNac))}</b>${descTrib(FC.cTribNac) ? `<small>${esc(descTrib(FC.cTribNac))}</small>` : ''}<small>${FC.cNBS ? 'NBS ' + esc(fmtNbs(FC.cNBS)) + (descNbs(FC.cNBS) ? ' · ' + esc(descNbs(FC.cNBS)) : '') : ''}</small></div>
         <div class="largo"><span class="nfrot">Descrição na nota</span><p>${esc(FC.descricao)}</p></div>
       </div>
       <div class="nftotais"><div><small>Valor do serviço</small><b>${brl(v)}</b></div><div><small>ISS ${al ? '(' + String(al).replace('.', ',') + '%, estimado)' : ''}</small><b>${al ? brl(v * al / 100) : 'pela prefeitura'}</b></div><div><small>Retenção do ISS</small><b>${FC.ret === '2' ? 'Retido pelo tomador' : 'Não retido'}</b></div></div>
@@ -624,7 +652,7 @@
         <label class="ulab">Inscrição municipal <small>(se tiver)</small><input data-nf="im" maxlength="15" value="${v('im')}"></label>
         <label class="ulab">Valor mensal da nota (R$)<input data-nf="valor" type="number" step="0.01" min="0" value="${v('valor')}" placeholder="20000,00"></label>
         <div class="ulab nftriblab">Código de tributação nacional${campoTrib('data-nf="cTribNac"', n.cTribNac)}</div>
-        <label class="ulab">Código NBS<input data-nf="cNBS" inputmode="numeric" maxlength="12" value="${esc(fmtNbs(n.cNBS) || '')}" placeholder="1.1501.10.00"></label>
+        <div class="ulab nftriblab">Código NBS${campoNbs('data-nf="cNBS"', n.cNBS, n.cTribNac)}</div>
         <label class="ulab">Alíquota do ISS (%) <small>(só para conferência)</small><input data-nf="aliquota" type="number" step="0.01" min="0" value="${v('aliquota')}" placeholder="2,00"></label>
         <label class="ulab">Retenção do ISSQN pelo tomador <small>(padrão)</small><select data-nf="retPadrao"><option value="1"${String(n.retPadrao || '1') === '1' ? ' selected' : ''}>Não</option><option value="2"${String(n.retPadrao) === '2' ? ' selected' : ''}>Sim, retido pelo tomador</option></select></label>
         <label class="ulab">Situação tributária do PIS/COFINS <small>(padrão)</small><select data-nf="pisCofinsCst">${opcoes(CST_PC, cstDe(n.pisCofinsCst))}</select></label>

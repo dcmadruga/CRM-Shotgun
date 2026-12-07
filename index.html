@@ -755,6 +755,9 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 .nftribpop li:hover,.nftribpop li.foco{background:var(--surface-2)}
 .nftribpop li.on{box-shadow:inset 3px 0 0 var(--accent)}
 .nftribpop .nftribvazio{color:var(--muted);cursor:default}
+.nftribpop .nftribgrupo{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;cursor:default;padding:10px 10px 4px}.nftribpop .nftribgrupo:hover{background:none}
+.nftribpop .nftribnenhum span{color:var(--muted)}
+.nftribfora{flex:none;display:inline-flex;color:var(--warn-text)}.nftribfora .nfic{width:16px;height:16px}
 .nftribfonte{margin:0;font-size:11.5px;color:var(--muted);text-align:right}
 .nftriblab{grid-column:span 2}.nngrid .nftriblab{grid-column:1/-1}
 @media (max-width:760px){.nftriblab{grid-column:auto}.nftribpop{min-width:0}}
@@ -2725,6 +2728,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="sel-bandeiras.js"></script>
 <script src="financeiro.js"></script>
 <script src="lib/ctribnac.js"></script>
+<script src="lib/nbs.js"></script>
 <script src="nfse.js"></script>
 <script src="painel-leads.js"></script>
 <script type="module" src="radar.js"></script>
