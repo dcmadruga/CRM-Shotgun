@@ -393,7 +393,7 @@
     const l = clientesCrm(FC.eid).filter(c => !q || String(c.nome).toLowerCase().includes(q) || String(c.fantasia || '').toLowerCase().includes(q) || (qd && dig(c.cnpj).includes(qd))).slice(0, 8);
     if (!clientesCrm(FC.eid).length) return '<p class="nfvazio">Nenhum cliente com contrato aceito nas propostas deste vendedor. Use "Outro CNPJ ou CPF".</p>';
     if (!l.length) return '<p class="nfvazio">Nenhum cliente encontrado.</p>';
-    return l.map(c => { const on = FC.cli && FC.cli.k === c.k; return `<div class="nncli${on ? ' on' : ''}"><div><b>${esc(c.nome)}</b><small>${[c.cnpj ? fmtCnpj(c.cnpj) : 'sem CNPJ', c.cidade, c.nf ? 'fora do contrato: ' + brl(c.nf) + '/mês' : 'sem itens fora do contrato'].filter(Boolean).map(esc).join(' · ')}</small></div>${on ? '<span class="nfpill ok">Escolhido</span>' : `<button type="button" data-nf-dlg="escolher" data-k="${esc(c.k)}">Escolher</button>`}</div>`; }).join('');
+    return l.map(c => { const on = FC.cli && FC.cli.k === c.k; return `<div class="nncli${on ? ' on' : ''}"><div><b>${esc(c.nome)}</b><small>${[c.cnpj ? fmtCnpj(c.cnpj) : 'sem CNPJ', c.cidade, (c.itens || []).length ? `${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'} fora do contrato` : 'sem itens fora do contrato'].filter(Boolean).map(esc).join(' · ')}</small></div>${on ? '<span class="nfpill ok">Escolhido</span>' : `<button type="button" data-nf-dlg="escolher" data-k="${esc(c.k)}">Escolher</button>`}</div>`; }).join('');
   }
   function desenharCliente(foco) {
     const r = emis.find(x => x.id === FC.eid) || { nome: '' }, t = FC.t, outro = FC.modo === 'outro', cs = competencias();
