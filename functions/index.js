@@ -290,9 +290,9 @@ exports.despesaLer = onCall(OPC_DESP, async req => {
   const n = await db.runTransaction(async tx => { const s = await tx.get(cont), v = (s.exists ? Number(s.data().n) || 0 : 0) + 1; tx.set(cont, { uid, dia, n: v, em: FieldValue.serverTimestamp() }, { merge: true }); return v; });
   if (n > limite) throw erro('resource-exhausted', `Você já usou as ${limite} leituras automáticas de hoje. Preencha os campos à mão ou tente amanhã.`);
   // A chave vai no cabeçalho x-api-key (o jeito clássico, aceito por toda chave sk-ant-api...). O SDK, por padrão, manda como
-  // "Authorization: Bearer", e a API respondeu "401 Invalid bearer token". Espaço, quebra de linha ou aspas coladas no segredo saem aqui.
+  // "Authorization: Bearer", e a API respondeu "401 Invalid bearer token". Espaço, quebra de linha (inclusive no meio) ou aspas coladas no segredo saem aqui.
   if (!claude) {
-    const chave = String(CLAUDE_KEY.value() || '').trim().replace(/^["']|["']$/g, '').trim();
+    const chave = String(CLAUDE_KEY.value() || '').replace(/[\s"']+/g, ''); // chave nunca tem espaço nem aspas: colagem com quebra de linha no meio também passa
     claude = new (require('@anthropic-ai/sdk'))({ apiKey: null, authToken: null, defaultHeaders: { 'x-api-key': chave }, maxRetries: 1, timeout: 75000 });
   }
   try { return await lerComprovante(claude, { b64, midia }); }
