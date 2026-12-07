@@ -639,7 +639,9 @@ async function iniciar() {
   }
   // 1.12.68: quem é só vendedor não mexe nos valores (quantidade, preço, desconto, isenção, itens) de um orçamento depois de criado
   // ou enviado (proposta salva aberta: refazer ou ultimo). Só o ADM e o gerente da revenda. A tela trava e o index.html confere de novo
-  window.sgValTravado = () => !!(refazer || ultimo) && !!perfil && !fb.admin && !fb.gerente && !fb.temTask;
+  // 1.12.07.011: a trava saiu, o vendedor volta a mudar valores e itens do orçamento já criado (o limite de desconto continua valendo).
+  // Para religar, volte a linha: () => !!(refazer || ultimo) && !!perfil && !fb.admin && !fb.gerente && !fb.temTask
+  window.sgValTravado = () => false;
   const travaSync = () => { if (window.sgTravaValores) window.sgTravaValores(); };
   $('btnNova').addEventListener('click', limparRefazer);
   document.addEventListener('click', e => { if (e.target.id === 'refazCancel') { limparRefazer(); msg('Atualização cancelada. Se enviar agora, sai como uma proposta nova.'); } });
