@@ -33,6 +33,8 @@ def api(metodo, caminho, corpo=None):
 
 def diferenca(a, b, de, para):
     linhas = list(difflib.unified_diff(a.splitlines(), b.splitlines(), de, para, lineterm='', n=2))
+    if len(linhas) > 300:
+        linhas = linhas[:300] + [f'... (mais {len(linhas) - 300} linhas)']
     return '\n'.join(linhas) if linhas else '(sem diferença)'
 
 
