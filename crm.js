@@ -1,9 +1,9 @@
 // Módulo CRM: leads, funil de vendas e clientes. Roda para vendedores e administradores.
 // Dados: crm/{id} com tipo 'lead' (contatos antes da proposta) ou 'cliente' (anotações da ficha do cliente).
 // O funil e a lista de clientes também usam as propostas (coleção propostas), sem copiar os dados delas.
-let F, db, perfil, admin = false, temTask = false, unsubC = null, unsubP = null;
+let F, db, perfil, admin = false, gerente = false, temTask = false, unsubC = null, unsubP = null;
 let docs = [], props = [], tasksCache = null, aba = 'funil', docsOk = false, propsOk = false;
-// Filtros da lista: usuário responsável (só ADM vê de todos) e estado (UF da cidade do lead ou da proposta)
+// Filtros da lista: usuário responsável (o ADM vê de todos; o gerente, os da equipe da revenda) e estado (UF da cidade do lead ou da proposta)
 let fUser = '', fUf = '', usuarios = {}, nomesRev = {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -16,6 +16,10 @@ const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', c
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b(ltda|me|epp|eireli|s\/?a)\b/g, '').replace(/[^a-z0-9]/g, '');
 const chave = (cnpj, nome) => dig(cnpj).length === 14 ? dig(cnpj) : 'n' + norm(nome);
 const quem = () => perfil.nome || perfil.email || '';
+// Gerente da revenda: vê os leads e as propostas dos usuários da revenda dele, só para leitura (quem muda é o dono ou o ADM)
+const verEquipe = () => admin || gerente;
+const alheio = x => !admin && !!x && !!x.owner && x.owner !== perfil.uid;
+const donoNome = x => (usuarios[x.owner] || {}).nome || x.vendedor || 'outro usuário';
 const msg = t => { const el = $('crmMsg'); if (!el) return; el.textContent = t || ''; el.hidden = !t; if (t) { clearTimeout(msg.t); msg.t = setTimeout(() => { el.hidden = true; }, 6000); } };
 
 const ETAPAS = [
@@ -32,7 +36,7 @@ const MOTIVOS = ['Preço', 'Escolheu concorrente', 'Sem interesse no momento', '
 const TIPOS_NOTA = ['Ligação', 'WhatsApp', 'Visita', 'E-mail', 'Reunião', 'Anotação'];
 
 window.addEventListener('shotgun-crm', e => { ({ F, db, perfil, admin, temTask } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; usuarios = {}; });
+window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; usuarios = {}; });
 
 function iniciar() {
   // Logos das Bandeiras publicados pelo ADM: usados no cartão da ANP e na lista de leads
@@ -42,19 +46,24 @@ function iniciar() {
   }).catch(() => {});
   if (unsubC) unsubC();
   if (unsubP) unsubP();
+  unsubC = unsubP = null;
   docsOk = propsOk = false;
-  const col = F.collection(db, 'crm');
-  unsubC = F.onSnapshot(admin ? col : F.query(col, F.where('owner', '==', perfil.uid)), qs => {
-    docs = qs.docs.map(d => ({ id: d.id, ...d.data() })); docsOk = true; desenhar(); leadsAutomaticos(); completarFantasia();
-  }, e => msg('Não foi possível carregar o CRM (' + (e.code || 'erro') + ').' + (e.code === 'permission-denied' ? ' As regras do banco ainda não liberam o CRM.' : '')));
-  const pc = F.collection(db, 'propostas');
-  unsubP = F.onSnapshot(admin ? F.query(pc, F.orderBy('criado', 'desc'), F.limit(500)) : F.query(pc, F.where('owner', '==', perfil.uid)), qs => {
-    props = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status !== 'substituida').sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
+  gerente = !admin && !!(window.argoFb && window.argoFb.gerente) && !!perfil.revenda;
+  const col = F.collection(db, 'crm'), pc = F.collection(db, 'propostas');
+  const aoLer = qs => { docs = qs.docs.map(d => ({ id: d.id, ...d.data() })); docsOk = true; desenhar(); leadsAutomaticos(); completarFantasia(); };
+  const erroCrm = e => msg('Não foi possível carregar o CRM (' + (e.code || 'erro') + ').' + (e.code === 'permission-denied' ? ' As regras do banco ainda não liberam o CRM.' : ''));
+  const aoLerP = lista => {
+    props = lista.filter(p => p.status !== 'substituida').sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
     if (window.sgViaUnica) props = window.sgViaUnica(props); // vias iguais aprovadas contam como uma proposta só (vias.js)
     propsOk = true; desenhar(); leadsAutomaticos();
-  }, () => {});
-  $('crmUsuario').hidden = !admin;
-  fUser = fUf = ''; usuarios = {};
+  };
+  const sohMeus = () => {
+    unsubC = F.onSnapshot(admin ? col : F.query(col, F.where('owner', '==', perfil.uid)), aoLer, erroCrm);
+    unsubP = F.onSnapshot(admin ? F.query(pc, F.orderBy('criado', 'desc'), F.limit(500)) : F.query(pc, F.where('owner', '==', perfil.uid)), qs => aoLerP(qs.docs.map(d => ({ id: d.id, ...d.data() }))), () => {});
+  };
+  if (gerente) ouvirEquipeCrm(col, pc, aoLerP, erroCrm, sohMeus); else sohMeus();
+  $('crmUsuario').hidden = !verEquipe();
+  fUser = fUf = ''; if (!gerente) usuarios = {};
   // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads).
   // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
   if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
@@ -63,6 +72,33 @@ function iniciar() {
     desenhar(); window.dispatchEvent(new Event('sg-usuarios'));
   }).catch(() => {});
   desenhar();
+}
+
+// Gerente: lê os usuários da revenda e ouve os leads e as propostas de todos eles (em grupos de 30, limite do "in").
+// As regras já liberam essa leitura para o gerente (rvDaEquipe em firestore.rules). Se falhar, fica só com os dele.
+async function ouvirEquipeCrm(col, pc, aoLerP, erroCrm, sohMeus) {
+  const eu = perfil.uid, rev = perfil.revenda;
+  usuarios = { [eu]: { revenda: rev, nome: perfil.nome || perfil.email || '', estados: Array.isArray(perfil.estados) ? perfil.estados : [], papeis: Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'], ativo: true } };
+  try {
+    const qs = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', rev)));
+    if (!perfil || perfil.uid !== eu) return;
+    qs.forEach(d => { const u = d.data(); if (u.excluido || d.id === eu) return; usuarios[d.id] = { revenda: rev, nome: u.nome || u.email || '', estados: usuarios[eu].estados, papeis: Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel || 'vendedor'], ativo: u.ativo !== false }; });
+  } catch (e) { console.warn('CRM: equipe da revenda', e.code || e); gerente = false; usuarios = {}; sohMeus(); desenhar(); return; }
+  const uids = Object.keys(usuarios), grupos = [];
+  for (let i = 0; i < uids.length; i += 30) grupos.push(uids.slice(i, i + 30));
+  const pd = {}, pp = {}, subs = [];
+  const juntar = (partes, n) => Object.keys(partes).length === n ? Object.values(partes).flat() : null;
+  grupos.forEach((g, k) => {
+    subs.push(F.onSnapshot(F.query(col, F.where('owner', 'in', g)), qs => {
+      pd[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })); const l = juntar(pd, grupos.length); if (!l) return;
+      docs = l; docsOk = true; desenhar(); leadsAutomaticos(); completarFantasia();
+    }, erroCrm));
+    subs.push(F.onSnapshot(F.query(pc, F.where('owner', 'in', g)), qs => {
+      pp[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })); const l = juntar(pp, grupos.length); if (l) aoLerP(l);
+    }, () => {}));
+  });
+  unsubC = () => subs.forEach(f => { try { f(); } catch (e) {} });
+  desenhar(); window.dispatchEvent(new Event('sg-usuarios'));
 }
 
 /* ---------- Lead automático ----------
@@ -95,7 +131,7 @@ function completarFantasia() {
 }
 async function leadsAutomaticos() {
   if (!docsOk || !propsOk || !perfil) return;
-  const chaves = new Set(docs.filter(d => d.tipo === 'lead').map(l => chave(l.cnpj, l.empresa)));
+  const chaves = new Set(docs.filter(d => d.tipo === 'lead' && (admin || d.owner === perfil.uid)).map(l => chave(l.cnpj, l.empresa)));
   const ids = new Set(docs.map(d => d.id));
   const faltam = props.filter(p => p.owner === perfil.uid && !p.leadId && String(p.cliente || '').trim()
     && !ids.has('auto-' + p.id) && !criandoLead.has(p.id) && !chaves.has(chave(p.cnpj, p.cliente)));
@@ -136,7 +172,7 @@ const etapaProp = p => p.ctAceitoEm ? 'contrato' : p.status === 'aprovada' ? 'ap
 // Proposta que nasceu do lead (pelo vínculo gravado, pelo CNPJ ou pelo nome)
 function propDoLead(l) {
   const k = chave(l.cnpj, l.empresa);
-  return props.find(p => p.leadId === l.id) || props.find(p => chave(p.cnpj, p.cliente) === k);
+  return props.find(p => p.leadId === l.id) || props.find(p => chave(p.cnpj, p.cliente) === k && p.owner === l.owner) || (admin ? props.find(p => chave(p.cnpj, p.cliente) === k) : undefined);
 }
 function cards() {
   const out = [];
@@ -150,6 +186,7 @@ function clientes() {
     const k = chave(p.cnpj, p.cliente);
     if (!mapa.has(k)) mapa.set(k, { k, nome: p.cliente, cnpj: p.cnpj, cidade: p.cidade, owner: p.owner, vendedor: p.vendedor, props: [], ativo: false });
     const c = mapa.get(k); c.props.push(p);
+    if (p.owner === perfil.uid && c.owner !== perfil.uid) { c.owner = p.owner; c.vendedor = p.vendedor; } // cliente também do gerente: a ficha é dele
     if (p.ctAceitoEm) { c.ativo = true; c.nome = p.cliente || c.nome; c.cidade = p.cidade || c.cidade; }
   });
   return [...mapa.values()].filter(c => c.ativo).map(c => {
@@ -195,7 +232,7 @@ window.sgVendedoresNf = () => Object.entries(usuarios).filter(([, u]) => u.ativo
 function montarFiltros() {
   const todos = [...docs.filter(d => d.tipo === 'lead'), ...props];
   // Usuários: os cadastrados como vendedor ou ADM e quem já tem lead/proposta. Com um estado escolhido, só quem atua nele ou tem algo lá.
-  if (admin) {
+  if (verEquipe()) {
     const us = new Map();
     Object.entries(usuarios).forEach(([uid, u]) => { if (u.ativo && (u.papeis.includes('vendedor') || u.papeis.includes('adm'))) us.set(uid, u.nome); });
     todos.forEach(x => { if (x.owner && !us.has(x.owner)) us.set(x.owner, usuarios[x.owner]?.nome || x.vendedor || 'Sem nome'); });
@@ -210,13 +247,13 @@ function montarFiltros() {
     sel.value = fUser; sel.classList.toggle('on', !!fUser);
   }
   // Estados: os vinculados ao usuário escolhido (para o vendedor, os dele) aparecem primeiro; depois os que têm lead/proposta
-  const dono = admin ? fUser : perfil.uid, vinc = dono ? estadosDe(dono).filter(u => UF_NOMES[u]) : [];
-  const comDados = new Set(todos.filter(x => !admin || !fUser || x.owner === fUser).map(ufDe).filter(Boolean));
-  if (admin && !fUser) Object.values(usuarios).forEach(u => u.estados.forEach(e => UF_NOMES[e] && comDados.add(e)));
+  const dono = verEquipe() ? fUser : perfil.uid, vinc = dono ? estadosDe(dono).filter(u => UF_NOMES[u]) : [];
+  const comDados = new Set(todos.filter(x => !verEquipe() || !fUser || x.owner === fUser).map(ufDe).filter(Boolean));
+  if (verEquipe() && !fUser) Object.values(usuarios).forEach(u => u.estados.forEach(e => UF_NOMES[e] && comDados.add(e)));
   if (fUf) comDados.add(fUf);
   const outros = [...comDados].filter(u => !vinc.includes(u)).sort();
   const opt = u => `<option value="${u}">${u} · ${UF_NOMES[u]}</option>`;
-  const nomeDono = !dono ? '' : dono === perfil.uid ? (admin ? 'Seus estados' : 'Seus estados de atuação') : 'Estados de ' + String(usuarios[dono]?.nome || 'usuário').split(' ')[0];
+  const nomeDono = !dono ? '' : dono === perfil.uid ? (verEquipe() ? 'Seus estados' : 'Seus estados de atuação') : 'Estados de ' + String(usuarios[dono]?.nome || 'usuário').split(' ')[0];
   const sel = $('crmUf');
   sel.innerHTML = '<option value="">Todos os estados</option>' + (vinc.length ? `<optgroup label="${esc(nomeDono)}">${vinc.slice().sort().map(opt).join('')}</optgroup>${outros.length ? `<optgroup label="Outros estados">${outros.map(opt).join('')}</optgroup>` : ''}` : outros.map(opt).join(''));
   sel.value = fUf; sel.classList.toggle('on', !!fUf);
@@ -251,12 +288,12 @@ function desenharFunil() {
     const men = lista.reduce((s, c) => s + (c.valor || 0), 0);
     return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
       <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
-      ${lista.map(c => `<button type="button" class="crmc ${c.tipo}${c.prox && c.prox < h && c.etapa !== 'perdido' ? ' atras' : ''}" draggable="true" data-tipo="${c.tipo}" data-id="${esc(c.id)}">
+      ${lista.map(c => `<button type="button" class="crmc ${c.tipo}${c.prox && c.prox < h && c.etapa !== 'perdido' ? ' atras' : ''}${alheio(c.ref) ? ' alheio' : ''}" draggable="${!alheio(c.ref)}" data-tipo="${c.tipo}" data-id="${esc(c.id)}">
         ${nomeHtml(c.fantasia, c.titulo, 'crmraz')}${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small class="crmsub">${esc(c.sub)}</small>
         ${c.tipo === 'lead' && c.prox ? `<small class="crmprox">Próximo contato: ${fmtD(c.prox)}</small>` : ''}
         ${c.tipo === 'lead' && window.agendaProxima && window.agendaProxima(c.ref) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(c.ref)))}</small>` : ''}
         ${c.tipo === 'prop' && c.etapa === 'perdido' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
-        ${admin && c.dono ? `<small class="crmdono" title="${esc(c.dono)}">${esc(c.dono)}</small>` : ''}
+        ${verEquipe() && c.dono && (admin || c.ref.owner !== perfil.uid) ? `<small class="crmdono" title="${esc(c.dono)}">${esc(c.dono)}</small>` : ''}
       </button>`).join('') || '<p class="vazio">Nada aqui</p>'}</div>`;
   }).join('');
 }
@@ -269,7 +306,7 @@ function desenharLeads() {
     const p = propDoLead(l), et = p ? ETAPAS.find(e => e.id === etapaProp(p)).nome : (ETAPAS.find(e => e.id === l.etapa) || ETAPAS[0]).nome;
     return `<button type="button" class="crmrow${l.prox && l.prox < h && !p && l.etapa !== 'perdido' ? ' atras' : ''}" data-tipo="lead" data-id="${esc(l.id)}">
       <span><b>${l.anp?.bandeira && window.anpSeloBandeira ? window.anpSeloBandeira(l.anp.bandeira, false, true) : ''}${esc(fantasiaDe(l.fantasia, l.empresa) || l.empresa || '(sem nome)')}</b>${fantasiaDe(l.fantasia, l.empresa) ? `<small class="crmraz">${esc(l.empresa)}</small>` : ''}<small>${esc([l.contato, l.fone, cidadeUf(l), l.anp?.bandeira, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '))}</small></span>
-      <span><small>${esc(l.origem || '')}</small>${admin && l.vendedor ? `<small>${esc(l.vendedor)}</small>` : ''}</span>
+      <span><small>${esc(l.origem || '')}</small>${verEquipe() && l.vendedor && (admin || l.owner !== perfil.uid) ? `<small>${esc(l.vendedor)}</small>` : ''}</span>
       <span><small>${l.prox ? 'Próx.: ' + fmtD(l.prox) : 'Sem próximo contato'}</small>${window.agendaProxima && window.agendaProxima(l) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(l)))}</small>` : ''}<span class="pill">${esc(et)}</span></span>
     </button>`; }).join('')}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
 }
@@ -281,7 +318,7 @@ function desenharClientes() {
     const ult = (c.doc?.notas || []).slice(-1)[0];
     return `<button type="button" class="crmrow" data-tipo="cli" data-id="${esc(c.k)}">
       <span><b>${esc(c.nome)}</b><small>${esc([fmtCnpj(c.cnpj), cidadeUf(c)].filter(Boolean).join(' · '))}</small></span>
-      <span><small>${brl(c.men)}/mês</small>${admin && c.vendedor ? `<small>${esc(c.vendedor)}</small>` : ''}</span>
+      <span><small>${brl(c.men)}/mês</small>${verEquipe() && c.vendedor && (admin || c.owner !== perfil.uid) ? `<small>${esc(c.vendedor)}</small>` : ''}</span>
       <span><small>${ult ? esc(ult.tipo) + ' em ' + fmtTs(ult.em) : c.desde ? 'Cliente desde ' + c.desde.toLocaleDateString('pt-BR') : ''}</small><span class="pill">${c.props.length} proposta${c.props.length === 1 ? '' : 's'}</span></span>
     </button>`; }).join('')}</div>` : `<p class="hint">${q ? 'Nenhum cliente encontrado.' : fUser || fUf ? 'Nenhum cliente com esses filtros.' : 'Os clientes aparecem aqui quando o contrato de uma proposta é aceito.'}</p>`;
 }
@@ -376,7 +413,14 @@ window.crmFecharDlg = () => { if (dlg() && dlg().open) dlg().close(); };
 window.crmMicBtn = () => micBtn();
 window.crmDitar = btn => ditar(btn);
 window.crmPararDitado = () => pararDitado();
-function abrirDlg(tit, html) { $('crmDlgTit').textContent = tit; $('crmDlgBody').innerHTML = html; $('crmDlgMsg').textContent = ''; if (!dlg().open) dlg().showModal(); }
+// Lead, proposta ou cliente de outro usuário da revenda (gerente): o diálogo abre só para leitura
+const AVISO_RO = x => `<p class="crmaviso crmro">${x}. Você vê como gerente da revenda, só para leitura: quem muda é o dono ou o ADM.</p>`;
+function travarDlg() {
+  const d = dlg(); d.dataset.ro = '1';
+  d.querySelectorAll('#crmForm input, #crmForm select, #crmForm textarea, #crmPMot').forEach(el => { el.disabled = true; });
+  d.querySelectorAll('.crmacts [data-a]:not([data-a=verprop]), .crmnova, .crmctnovo, .crmctadd, .crmctx, .crmctdel, .ditbtn, .crmprazos, .anpacao, #crmForm [data-a=cnpj], .dpnova, .crmsocb').forEach(el => { el.hidden = true; el.disabled = true; });
+}
+function abrirDlg(tit, html) { dlg().dataset.ro = ''; $('crmDlgTit').textContent = tit; $('crmDlgBody').innerHTML = html; $('crmDlgMsg').textContent = ''; if (!dlg().open) dlg().showModal(); }
 const dmsg = t => { $('crmDlgMsg').textContent = t || ''; };
 
 function notasHtml(notas, contatos) {
@@ -432,6 +476,7 @@ function formLead(l) {
   l = l || { etapa: 'lead', origem: '' };
   const p = l.id ? propDoLead(l) : null;
   abrirDlg(l.id ? fantasiaDe(l.fantasia, l.empresa) || l.empresa || 'Lead' : 'Novo lead', `
+    ${alheio(l) ? AVISO_RO('Lead de ' + esc(donoNome(l))) : ''}
     ${p ? `<p class="crmaviso">Este lead já virou a proposta nº ${esc(p.numero)} (${esc(ETAPAS.find(e => e.id === etapaProp(p)).nome)}). <button type="button" class="linkbtn" data-a="verprop" data-id="${esc(p.id)}">Ver proposta</button></p>` : ''}
     <div id="crmForm" class="crmleadf" data-id="${esc(l.id || '')}">
       <section class="crmbloco"><h4>Empresa</h4>
@@ -460,7 +505,7 @@ function formLead(l) {
         </div>
       </section>
       ${demosHtml(l)}
-      ${l.id && window.sgDespBloco ? window.sgDespBloco('lead', l.id, { nome: fantasiaDe(l.fantasia, l.empresa) || l.empresa || '', cidade: l.cidade || '', cnpj: dig(l.cnpj) }) : ''}
+      ${l.id && !alheio(l) && window.sgDespBloco ? window.sgDespBloco('lead', l.id, { nome: fantasiaDe(l.fantasia, l.empresa) || l.empresa || '', cidade: l.cidade || '', cnpj: dig(l.cnpj) }) : ''}
     </div>
     <div class="tools crmacts">
       <button type="button" class="primary" data-a="salvar">Salvar</button>
@@ -469,6 +514,7 @@ function formLead(l) {
     </div>
     ${l.id ? notasHtml(l.notas, contatosDe(l).map(c => c.nome)) : ''}`);
   dlg().dataset.modo = 'lead';
+  if (alheio(l)) travarDlg();
   anpAtual = null; anpLead(l.cnpj, false);
 }
 
@@ -564,6 +610,7 @@ function verProposta(p) {
 function formProp(p) {
   const et = etapaProp(p), aceito = et === 'contrato' || et === 'aprovada', perdida = et === 'perdido';
   abrirDlg(p.cliente || 'Proposta', `
+    ${alheio(p) ? AVISO_RO('Proposta de ' + esc(donoNome(p))) : ''}
     <div class="crmresumo">
       <p><b>Proposta nº ${esc(p.numero)}</b> · ${esc(ETAPAS.find(e => e.id === et).nome)}</p>
       <p><small>${esc([fmtCnpj(p.cnpj), p.cidade, p.contato].filter(Boolean).join(' · '))}</small></p>
@@ -576,6 +623,7 @@ function formProp(p) {
       ${perdida ? `<button type="button" data-a="reabrir" data-id="${esc(p.id)}">Reabrir no funil</button>` : aceito ? '' : `<button type="button" class="danger" data-a="perder" data-id="${esc(p.id)}">Marcar como perdida</button>`}
     </div>`);
   dlg().dataset.modo = 'prop';
+  if (alheio(p)) travarDlg();
 }
 
 async function marcarProp(id, perdida, motivo) {
@@ -597,6 +645,7 @@ async function fichaCliente(k) {
   proprios.forEach((x, i) => contatos.set(norm(x.nome) + dig(x.fone), { nome: x.nome, fone: dig(x.fone), email: x.email, cargo: x.cargo, i }));
   const fone = f => f ? (f.length > 11 ? f.slice(2) : f).replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '';
   abrirDlg(c.nome, `
+    ${alheio(c) ? AVISO_RO('Cliente de ' + esc(donoNome(c))) : ''}
     <div class="crmresumo">
       <p><small>${esc([fmtCnpj(c.cnpj), c.cidade, c.vendedor && 'Vendedor: ' + c.vendedor].filter(Boolean).join(' · '))}</small></p>
       <p><small>${c.desde ? 'Cliente desde ' + c.desde.toLocaleDateString('pt-BR') + ' · ' : ''}${brl(c.men)}/mês em contratos aceitos</small></p>
@@ -606,9 +655,10 @@ async function fichaCliente(k) {
     <div class="crmsec"><h4>Propostas e contratos</h4><ul class="crmul">${c.props.map(p => `<li><button type="button" class="linkbtn" data-a="verprop" data-id="${esc(p.id)}">Nº ${esc(p.numero)}</button> · ${fmtD(p.data)} · ${esc(ETAPAS.find(e => e.id === etapaProp(p)).nome)} · ${brl(p.totLic)} + ${brl(p.totMen)}/mês</li>`).join('')}</ul></div>
     <div id="crmAnpCli" hidden></div>
     <div class="crmsec" id="crmTask"></div>
-    ${window.sgDespBloco ? window.sgDespBloco('cliente', null, { cnpj: dig(c.cnpj), leadIds: leads().filter(l => chave(l.cnpj, l.empresa) === k).map(l => l.id) }) : ''}
+    ${window.sgDespBloco && !alheio(c) ? window.sgDespBloco('cliente', null, { cnpj: dig(c.cnpj), leadIds: leads().filter(l => chave(l.cnpj, l.empresa) === k).map(l => l.id) }) : ''}
     ${notasHtml(c.doc?.notas, [...contatos.values()].map(x => x.nome))}`);
   dlg().dataset.modo = 'cli'; dlg().dataset.k = k;
+  if (alheio(c)) travarDlg();
   if (dig(c.cnpj).length === 14 && window.anpPosto) window.anpPosto(c.cnpj).then(p => { const b = $('crmAnpCli'); if (p && b && dlg().dataset.k === k) { b.innerHTML = window.anpHtml(p); b.hidden = false; } }).catch(() => {});
   // Implantação (TASK): só quem tem acesso ao TASK enxerga
   if (admin || temTask) {
@@ -643,6 +693,7 @@ async function delContatoCli(i) {
   catch (e) { dmsg('Não foi possível tirar o contato (' + (e.code || e.message) + ').'); }
 }
 async function anotar() {
+  if (dlg().dataset.ro === '1') return;
   const n = novaNota(); if (!n) { sgFalta('crmNTexto', { msg: 'Escreva o que aconteceu antes de anotar.' }); return; }
   const modo = dlg().dataset.modo;
   try {
@@ -675,6 +726,7 @@ function pedirMotivo(nome, fn) {
 }
 
 async function mover(tipo, id, destino) {
+  { const x = tipo === 'lead' ? docs.find(d => d.id === id) : props.find(p => p.id === id); if (alheio(x)) { msg((tipo === 'lead' ? 'Lead' : 'Proposta') + ' de ' + donoNome(x) + ': só o dono ou o ADM muda a etapa.'); return; } }
   if (tipo === 'lead') {
     const l = docs.find(d => d.id === id); if (!l || l.etapa === destino) return;
     if (destino === 'enviada' || destino === 'salva') { gerarProposta(l); return; }
@@ -754,6 +806,7 @@ function ligar() {
     if (e.target.id === 'crmNAdd') { pararDitado(); anotar(); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a;
+    if (dlg().dataset.ro === '1' && a !== 'verprop') return; // só leitura (gerente vendo o de outro usuário)
     if (a === 'ditar') { ditar(b); return; }
     if (a === 'prazo') { const inp = $('crmForm').querySelector('[data-f=prox]'); inp.value = isoDaqui(+b.dataset.n); marcarPrazos(); return; }
     pararDitado();
