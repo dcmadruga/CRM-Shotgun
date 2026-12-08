@@ -1108,7 +1108,7 @@ async function iniciar() {
       const k = i;
       unsubEq.push(F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('owner', 'in', uids.slice(i, i + 30))), qs => {
         partes[k] = qs.docs.map(d => ({ id: d.id, ...d.data(), _equipe: true })).filter(p => p.status !== 'substituida');
-        propsEq = Object.values(partes).flat(); if (window.sgViaUnica) propsEq = window.sgViaUnica(propsEq); desenharHoje();
+        propsEq = Object.values(partes).flat(); if (window.sgViaUnica) propsEq = window.sgViaUnica(propsEq); desenharPropostas(); // desenha o quadro (com as da equipe) e o Hoje
       }, () => {}));
     }
     desenharHoje();
@@ -1201,7 +1201,7 @@ async function iniciar() {
   function desenharQuadro(vis) {
     $('pBoard').innerHTML = COLS.map((t, ci) => {
       const cs = vis.filter(p => passoAtual(p) === ci);
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : p._equipe ? `<small class="pvend">${esc(nomeEq(p))}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
     }).join('');
   }
   function aplicarModo2() { $('pModoQuadro').setAttribute('aria-pressed', String(modoQuadro)); $('pModoLista').setAttribute('aria-pressed', String(!modoQuadro)); $('pBoard').hidden = !modoQuadro; }
@@ -1262,7 +1262,22 @@ async function iniciar() {
   }
   $('hList').addEventListener('click', e => { const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
   $('hMinhas').addEventListener('change', desenharHoje);
+  // Gerente: o quadro também traz as propostas da equipe da revenda (propsEq, ouvidas em ouvirEquipe), só para leitura.
+  // As ações do card procuram a proposta em props (só as da pessoa), então nada se aplica às da equipe por engano.
+  const propsQuadro = () => fb.gerente && propsEq.length ? props.concat(propsEq.filter(q => !props.some(p => p.id === q.id))) : props;
+  const nomeEq = p => equipe[p.owner] || p.vendedor || 'outro usuário';
+  function cardEquipe(p) {
+    const st = statusDe(p);
+    return `<div class="pcard peq" data-id="${esc(p.id)}">
+        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')} · ${esc(nomeEq(p))}</div></div></div>
+        <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}</div>
+        <div class="meta">${ehPend(p) ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !ehPend(p) ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}</div>
+        <p class="meta peqaviso">Proposta de ${esc(nomeEq(p))}. Você vê como gerente da revenda, só para leitura: quem segue os passos é o vendedor ou o ADM.</p>
+        <div class="acts"><button type="button" data-ver="${esc(linkAprov(p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button><span class="pill ${st.cls}">${st.txt}</span></div>
+      </div>`;
+  }
   function desenharPropostas() {
+    const props = propsQuadro();
     const busca = $('pBusca').value.trim().toLowerCase(), filtro = $('pFiltro').value;
     const passa = p => !filtro || (filtro === 'ctok' ? !!p.ctAceitoEm : filtro === 'ctenv' ? (!!p.ctEm && !p.ctAceitoEm) : filtro === 'pendente' ? ehPend(p) : filtro === 'enviada' ? p.status === 'enviada' && !ehPend(p) : p.status === filtro);
     const vis = props.filter(p => passa(p) &&
@@ -1274,6 +1289,7 @@ async function iniciar() {
     const lista = modoQuadro ? vis.filter(p => p.id === foco) : vis;
     if (modoQuadro && !lista.length) { $('pList').innerHTML = vis.length ? '<p class="hint">Clique em um card do quadro para abrir os passos da proposta.</p>' : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Use "+ Nova proposta".'}</p>`; return; }
     $('pList').innerHTML = lista.length ? lista.map(p => {
+      if (p._equipe) return cardEquipe(p);
       // contrato a gerar: já busca o endereço da sede pelo CNPJ, para o botão Gerar responder na hora
       if (p.e2Em && !p.ctAceitoEm && dig(p.cnpj).length === 14) setTimeout(() => { try { sedeCnpj(dig(p.cnpj)); } catch (_) {} }, 0);
       const st = statusDe(p), ok = p.status === 'aprovada', pend = ehPend(p);
@@ -1660,6 +1676,7 @@ async function iniciar() {
   $('pBusca').addEventListener('input', desenharPropostas);
   $('pFiltro').addEventListener('change', desenharPropostas);
   $('pList').addEventListener('click', async e => {
+    { const v = e.target.closest('.peq [data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } }
     const bt = e.target.closest('[data-a]'), a = bt && bt.dataset.a, card = e.target.closest('.pcard'); if (!a || !card) return;
     const p = props.find(x => x.id === card.dataset.id); if (!p) return;
     // 26.12.05.003: proposta já no TASK: clicar na etapa TASK abre direto o card dela no quadro do TASK (quem tem acesso ao TASK)
