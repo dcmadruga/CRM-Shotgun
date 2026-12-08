@@ -1,0 +1,584 @@
+// Roteiro (fase 1): o vendedor monta o dia de visitas com os postos da base ANP.
+// - Mapa (Leaflet + OpenStreetMap, o mesmo do Radar) com os postos do Estado; filtros por cidade, bandeira, porte e situação no CRM.
+//   A cor do pino é a situação do CNPJ no CRM (window.crmSituacoes, crm.js): nunca contatado, lead aberto, cliente ou perdido.
+// - Paradas em ordem, com hora prevista e km de cada trecho. "Ordenar pelo menor caminho": matriz de tempos de carro do OSRM
+//   (o mesmo serviço do km da proposta) + vizinho mais próximo e 2-opt, aqui no aparelho. Sem o OSRM, linha reta x 1,3 (estimativa).
+// - Demonstrações presenciais da Agenda no dia entram como parada de horário fixo.
+// - Navegar: abre o Google Maps (rota inteira, em trechos de até 9 paradas) ou o Waze (uma parada).
+// Dados: roteiros/{id} (owner, vendedor, revenda, data, saida, partida, voltar, durVisita, paradas, km, min, criado, alterado).
+// Regras: docs/roteiros-firestore.rules. Índice dos postos: anp/uf/UF.json (scripts/anp-uf.mjs).
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dig = v => String(v ?? '').replace(/\D/g, '');
+  const tit = s => window.anpTitulo ? window.anpTitulo(s) : String(s || '');
+  const norm = s => window.anpNorm ? window.anpNorm(s) : String(s || '').toLowerCase();
+  const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const amanha = () => { const d = new Date(Date.now() + 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const diaTxt = iso => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return `${SEM[new Date(y, m - 1, d, 12).getDay()]}, ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`; };
+  const km1 = n => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: n < 10 ? 1 : 0 });
+  const hm = min => { min = Math.round(min); const h = Math.floor(min / 60), m = min % 60; return h ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`; };
+  const paraMin = t => { const [h, m] = String(t || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const deMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+  const MAX_PARADAS = 25;
+  const FATOR_ESTRADA = 1.3, VEL_ESTIMADA = 45; // sem o OSRM: linha reta x 1,3 a 45 km/h
+  const SIT = { nunca: 'Nunca contatado', lead: 'Lead aberto', cliente: 'Cliente', perdido: 'Perdido' };
+  const IC = {
+    nav: '<path d="M3 11l19-9-9 19-2-8-8-2z"/>', cima: '<path d="m18 15-6-6-6 6"/>', baixo: '<path d="m6 9 6 6 6-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', mira: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>',
+    rota: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+    relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
+  };
+  const ic = (n, c) => `<svg class="rtic${c ? ' ' + c : ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+
+  let F, db, perfil, admin = false, gerente = false, ligado = false, ligadoUid = '';
+  let lista = [], carregou = false, erroLista = '', unsub = null, leads = [], usuarios = {}, fUser = '';
+  let tela = 'lista', R = null, somenteLer = false, sujo = false;
+  let postos = [], ufAtual = '', sits = new Map();
+  const fil = { cid: '', band: '', porte: '', sit: '', q: '' };
+  let mapa = null, camadaPostos = null, camadaRota = null, renderer = null, linhaRota = null, rotaInfo = null, calcSeq = 0;
+
+  /* ---------- Leaflet (mesmo CDN do Radar) ---------- */
+  function leaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    return leaflet.p ||= new Promise((ok, falha) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+      s.onload = () => ok(window.L); s.onerror = () => { leaflet.p = null; falha(new Error('mapa')); }; document.head.appendChild(s);
+    });
+  }
+  const cor = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const CORES = () => ({ nunca: cor('--muted') || '#9E9E9E', lead: cor('--accent-text') || '#FF8A3D', cliente: cor('--ok-text') || '#22C55E', perdido: cor('--danger') || '#EF4444' });
+
+  /* ---------- Postos do Estado (anp/uf/UF.json) ---------- */
+  const portes = () => { const c = typeof CFG !== 'undefined' ? CFG : {}; const p = Number(c.portePeq) > 0 ? Number(c.portePeq) : 60; const m = Number(c.porteMed) > p ? Number(c.porteMed) : Math.max(120, p + 1); return { p, m }; };
+  const porteDe = t => { if (!(t > 0)) return ''; const f = portes(); return t <= f.p ? 'Pequeno' : t <= f.m ? 'Médio' : 'Grande'; };
+  const bandTxt = b => /bandeira branca/i.test(b || '') ? 'Bandeira branca' : tit(b);
+  const meusEstados = () => admin ? UFS : UFS.filter(u => (perfil?.estados || []).map(x => String(x).toUpperCase()).includes(u));
+  async function carregarUf(uf) {
+    if (!uf || uf === ufAtual) return;
+    ufAtual = uf; postos = [];
+    desenharFiltros(); pintarPostos();
+    try {
+      const l = await window.anpUf(uf);
+      if (ufAtual !== uf) return;
+      postos = l.map(x => ({ cnpj: x[0], nome: tit(x[1]), cidade: tit(x[2]), cidN: norm(x[2]), band: x[3] || '', uf, lat: x[4] ?? null, lng: x[5] ?? null, tanc: x[6] || 0, bicos: x[7] || 0, porte: porteDe(x[6] || 0) }));
+      if (!postos.some(p => p.lat != null)) msg('O índice da ANP deste Estado ainda não tem coordenadas. Ele é atualizado todo dia às 5h.');
+    } catch (e) { msg('Não consegui baixar os postos da ANP deste Estado (sem internet?).'); }
+    desenharFiltros(); pintarPostos(true);
+  }
+  const sitDe = cnpj => (sits.get(cnpj) || {}).sit || 'nunca';
+  function filtrados() {
+    const q = norm(fil.q), cid = norm(fil.cid);
+    return postos.filter(p => p.lat != null && (!cid || p.cidN === cid) && (!fil.band || p.band === fil.band) && (!fil.porte || p.porte === fil.porte)
+      && (!fil.sit || sitDe(p.cnpj) === fil.sit) && (!q || norm(p.nome).includes(q) || p.cnpj.startsWith(dig(fil.q) || '#')));
+  }
+
+  /* ---------- Firestore ---------- */
+  function ouvir() {
+    if (unsub) unsub(); carregou = false; erroLista = '';
+    const col = F.collection(db, 'roteiros');
+    const q = admin ? F.query(col, F.orderBy('data', 'desc'), F.limit(500))
+      : gerente && perfil.revenda ? F.query(col, F.where('revenda', '==', perfil.revenda))
+        : F.query(col, F.where('owner', '==', perfil.uid));
+    unsub = F.onSnapshot(q, qs => {
+      lista = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+      carregou = true; if (tela === 'lista') desenhar();
+    }, e => {
+      carregou = true;
+      erroLista = e.code === 'permission-denied' ? 'As regras do banco ainda não liberam os roteiros (docs/roteiros-firestore.rules).' : 'Não foi possível carregar os roteiros (' + (e.code || 'erro') + ').';
+      if (tela === 'lista') desenhar();
+    });
+  }
+  function entrou(det) {
+    if (!det || !det.perfil) return;
+    F = det.F; db = det.db; perfil = det.perfil; admin = !!det.admin;
+    gerente = !admin && !!(window.argoFb && window.argoFb.gerente);
+    if (!$('viewRot')) return;
+    if (ligadoUid === perfil.uid && unsub) return;
+    ligadoUid = perfil.uid; tela = 'lista'; R = null; fUser = '';
+    if (!ligado) ligar();
+    ouvir(); desenhar();
+  }
+  window.addEventListener('shotgun-crm', e => entrou(e.detail));
+  window.addEventListener('crm-dados', e => {
+    leads = e.detail.leads || []; usuarios = e.detail.usuarios || {};
+    if (window.crmSituacoes) sits = window.crmSituacoes();
+    if (tela === 'editor') { pintarPostos(); desenharDemos(); desenharParadas(); }
+  });
+  window.addEventListener('argo-sair', () => {
+    if (unsub) unsub(); unsub = null; lista = []; leads = []; ligadoUid = ''; perfil = null; R = null; tela = 'lista';
+    if (mapa) { mapa.remove(); mapa = null; }
+  });
+
+  const msg = t => { const el = $('rtMsg'); if (!el) return; el.textContent = t || ''; el.hidden = !t; clearTimeout(msg.t); if (t) msg.t = setTimeout(() => { el.hidden = true; }, 7000); };
+  const nomeDe = uid => usuarios[uid]?.nome || lista.find(r => r.owner === uid)?.vendedor || '';
+
+  /* ---------- Lista de roteiros ---------- */
+  function desenharLista() {
+    const area = $('rtArea'); if (!area) return;
+    const sel = $('rtUsuario');
+    if (sel) {
+      sel.hidden = !(admin || gerente);
+      const donos = [...new Set(lista.map(r => r.owner))].filter(u => u && u !== perfil.uid);
+      sel.innerHTML = `<option value="">Meus roteiros</option><option value="*"${fUser === '*' ? ' selected' : ''}>Toda a equipe</option>` + donos.map(u => `<option value="${esc(u)}"${fUser === u ? ' selected' : ''}>${esc(nomeDe(u) || u)}</option>`).join('');
+    }
+    $('rtNovo').hidden = false;
+    $('rtSub').textContent = 'Monte o dia de visitas com os postos da ANP e saia com a rota pronta.';
+    const vis = lista.filter(r => fUser === '*' ? true : fUser ? r.owner === fUser : r.owner === perfil.uid);
+    const h = hoje();
+    const linha = r => {
+      const ps = r.paradas || [], cids = [...new Set(ps.map(p => p.cidade).filter(Boolean))];
+      const outro = r.owner !== perfil.uid;
+      return `<button type="button" class="rtitem${r.data === h ? ' hoje' : ''}" data-abrir="${esc(r.id)}">
+        <span class="rtdata"><b>${esc(diaTxt(r.data))}</b><small>${r.data === h ? 'Hoje' : r.data < h ? 'Passado' : 'Planejado'}</small></span>
+        <span class="rtinfo"><b>${esc(cids.slice(0, 3).join(', ') || 'Sem paradas')}${cids.length > 3 ? ` +${cids.length - 3}` : ''}</b><small>${ps.length} ${ps.length === 1 ? 'parada' : 'paradas'}${r.km ? ' · ' + km1(r.km) + ' km' : ''}${r.min ? ' · ' + hm(r.min) + ' dirigindo' : ''}${outro ? ' · ' + esc(r.vendedor || nomeDe(r.owner)) : ''}</small></span>
+        ${ic('rota')}</button>`;
+    };
+    const futuros = vis.filter(r => r.data >= h).sort((a, b) => a.data.localeCompare(b.data)), passados = vis.filter(r => r.data < h);
+    area.innerHTML = erroLista ? `<p class="crmmsg">${esc(erroLista)}</p>` : !carregou ? '<p class="hint">Carregando os roteiros…</p>'
+      : !vis.length ? `<div class="fincard rtvazio">${ic('rota', 'grande')}<h3>Nenhum roteiro ainda</h3><p class="hint">Escolha os postos no mapa, deixe o app ordenar pelo menor caminho e abra a rota no Google Maps ou no Waze.</p><button type="button" class="primary" data-a="novo">+ Novo roteiro</button></div>`
+        : `${futuros.length ? `<section class="fincard"><h3>Próximos<small>${futuros.length}</small></h3><div class="rtlista">${futuros.map(linha).join('')}</div></section>` : ''}
+           ${passados.length ? `<section class="fincard"><h3>Anteriores<small>${passados.length}</small></h3><div class="rtlista">${passados.slice(0, 60).map(linha).join('')}</div></section>` : ''}`;
+  }
+
+  /* ---------- Editor ---------- */
+  function novo() {
+    const bases = window.sgCfgKm ? (window.sgCfgKm().bases || []) : [];
+    R = { id: '', data: amanha(), saida: '08:00', partida: { txt: bases[0] || '', lat: null, lng: null }, voltar: true, durVisita: 30, paradas: [], km: 0, min: 0 };
+    somenteLer = false; sujo = false; rotaInfo = null; abrirEditor();
+  }
+  function abrir(id) {
+    const r = lista.find(x => x.id === id); if (!r) return;
+    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0 }));
+    somenteLer = r.owner !== perfil.uid && !admin; sujo = false; rotaInfo = null; abrirEditor();
+  }
+  function abrirEditor() {
+    tela = 'editor';
+    const uf0 = R.paradas[0]?.uf || (meusEstados().includes('MT') ? 'MT' : meusEstados()[0] || '');
+    if (uf0 !== ufAtual) { ufAtual = ''; fil.cid = R.paradas[0]?.cidade || ''; }
+    desenhar();
+    if (uf0) carregarUf(uf0);
+    calcular(false);
+  }
+  function desenharEditor() {
+    const area = $('rtArea'); if (!area) return;
+    $('rtUsuario').hidden = true; $('rtNovo').hidden = true;
+    $('rtSub').textContent = somenteLer ? `Roteiro de ${R.vendedor || 'outro usuário'} (só leitura)` : 'Escolha os postos no mapa e toque em Adicionar. O app calcula os horários.';
+    const bases = window.sgCfgKm ? (window.sgCfgKm().bases || []) : [];
+    const ro = somenteLer ? ' disabled' : '';
+    area.innerHTML = `<div class="rtbarra"><button type="button" class="linkbtn" data-a="voltar">‹ Meus roteiros</button>
+        <span class="rtacoes">${R.id && !somenteLer ? '<button type="button" class="ghost rtdel" data-a="excluir">Excluir</button>' : ''}${somenteLer ? '' : '<button type="button" class="primary" data-a="salvar">Salvar roteiro</button>'}</span></div>
+      <div class="rtgrid">
+        <section class="fincard rtlado">
+          <div class="rtcfg">
+            <label>Dia<input type="date" id="rtData" value="${esc(R.data)}"${ro}></label>
+            <label>Saída<input type="time" id="rtSaida" value="${esc(R.saida)}"${ro}></label>
+            <label>Visita<select id="rtDur"${ro}>${[15, 20, 30, 45, 60, 90].map(m => `<option value="${m}"${R.durVisita === m ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
+            <label class="rtpart">Ponto de partida<span class="rtpartl"><input id="rtPartida" list="rtBases" value="${esc(R.partida.txt || '')}" placeholder="Cidade, endereço ou hotel" autocomplete="off"${ro}>
+              ${somenteLer ? '' : `<button type="button" class="ghost rtgps" data-a="gps" title="Usar minha localização" aria-label="Usar minha localização">${ic('mira')}</button>`}</span>
+              <datalist id="rtBases">${bases.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
+            <label class="rtchk"><input type="checkbox" id="rtVoltar"${R.voltar ? ' checked' : ''}${ro}> Voltar ao ponto de partida no fim</label>
+          </div>
+          <div class="rtresumo" id="rtResumo"></div>
+          ${somenteLer ? '' : `<div class="rtbtns"><button type="button" class="primary" data-a="otimizar">Ordenar pelo menor caminho</button></div>`}
+          <div id="rtDemos"></div>
+          <ol class="rtparadas" id="rtParadas"></ol>
+          <div class="rtnav" id="rtNav"></div>
+        </section>
+        <section class="rtmapawrap">
+          <div class="rtfil" id="rtFil"></div>
+          <div id="rtMapa" class="rtmapa" role="region" aria-label="Mapa dos postos"></div>
+          <div class="rtleg" aria-hidden="true"><span><i class="s-nunca"></i>Nunca contatado</span><span><i class="s-lead"></i>Lead aberto</span><span><i class="s-cliente"></i>Cliente</span><span><i class="s-perdido"></i>Perdido</span><span><i class="s-parada">1</i>No roteiro</span></div>
+        </section>
+      </div>`;
+    filUf = null; desenharFiltros(); desenharDemos(); desenharParadas(); montarMapa();
+  }
+  // Filtros: a caixa é montada uma vez por Estado; depois só trocam as bandeiras e a contagem (sem perder o foco de quem digita)
+  let filUf = null;
+  function desenharFiltros() {
+    const box = $('rtFil'); if (!box || tela !== 'editor') return;
+    const cq = norm(fil.cid);
+    const naCid = postos.filter(p => p.lat != null && (!cq || p.cidN === cq));
+    const cBand = {}; naCid.forEach(p => { if (p.band) cBand[p.band] = (cBand[p.band] || 0) + 1; });
+    if (fil.band && !cBand[fil.band]) fil.band = '';
+    const bandHtml = `<option value="">Todas as bandeiras</option>${Object.keys(cBand).sort((a, b) => bandTxt(a).localeCompare(bandTxt(b), 'pt-BR')).map(b => `<option value="${esc(b)}"${b === fil.band ? ' selected' : ''}>${esc(bandTxt(b))} (${cBand[b]})</option>`).join('')}`;
+    const n = filtrados().length, semCoord = postos.filter(p => p.lat == null && (!cq || p.cidN === cq)).length;
+    const cont = !ufAtual ? '' : !postos.length ? 'Carregando postos…' : `${n} ${n === 1 ? 'posto' : 'postos'} no mapa${semCoord ? ` · ${semCoord} sem coordenada na ANP` : ''}`;
+    const chave = ufAtual + ':' + postos.length;
+    if (box.querySelector('#rtQ') && filUf === chave) { $('rtBand').innerHTML = bandHtml; box.querySelector('.rtcont').textContent = cont; return; }
+    filUf = chave;
+    const ufs = meusEstados();
+    const cids = [...new Set(postos.map(p => p.cidade))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    box.innerHTML = `<select id="rtUf" aria-label="Estado"${ufs.length ? '' : ' disabled'}>${ufs.length ? '' : '<option>Sem Estado de atuação</option>'}${ufs.map(u => `<option${u === ufAtual ? ' selected' : ''}>${u}</option>`).join('')}</select>
+      <input id="rtCid" list="rtCids" type="search" placeholder="Cidade" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtCids">${cids.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+      <select id="rtBand" aria-label="Bandeira">${bandHtml}</select>
+      <select id="rtPorte" aria-label="Porte"><option value="">Todos os portes</option>${['Pequeno', 'Médio', 'Grande'].map(p => `<option${p === fil.porte ? ' selected' : ''}>${p}</option>`).join('')}</select>
+      <select id="rtSit" aria-label="Situação no CRM"><option value="">Toda situação no CRM</option>${Object.entries(SIT).map(([k, v]) => `<option value="${k}"${k === fil.sit ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <input id="rtQ" type="search" placeholder="Nome ou CNPJ" aria-label="Buscar posto" value="${esc(fil.q)}" autocomplete="off">
+      <span class="rtcont" role="status">${cont}</span>`;
+  }
+
+  /* ---------- Mapa ---------- */
+  function montarMapa() {
+    leaflet().then(L => {
+      if (tela !== 'editor' || !$('rtMapa')) return;
+      if (mapa) { mapa.remove(); mapa = null; }
+      renderer = L.canvas({ padding: 0.3 });
+      mapa = L.map('rtMapa', { scrollWheelZoom: true }).setView([-13.5, -55.5], 6);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap · postos: ANP' }).addTo(mapa);
+      camadaPostos = L.layerGroup().addTo(mapa); camadaRota = L.layerGroup().addTo(mapa);
+      pintarPostos(true); pintarRota(true);
+      mapa.on('popupopen', e => { const b = e.popup.getElement()?.querySelector('[data-pop]'); if (b) b.addEventListener('click', () => { alternar(b.dataset.pop); mapa.closePopup(); }); });
+    }).catch(() => { const m = $('rtMapa'); if (m) m.innerHTML = '<p class="hint rtsemmapa">Não consegui carregar o mapa (sem internet?). A lista de paradas continua funcionando.</p>'; });
+  }
+  const naRota = cnpj => R && R.paradas.findIndex(p => p.cnpj === cnpj);
+  function popup(p) {
+    const s = sits.get(p.cnpj), i = naRota(p.cnpj);
+    return `<div class="rtpop"><b>${esc(p.nome)}</b><small>${esc(p.cidade)} - ${esc(p.uf)}</small>
+      <span class="rtchips"><span>${esc(bandTxt(p.band) || 'Sem bandeira')}</span>${p.porte ? `<span>${p.porte}${p.bicos ? ' · ' + p.bicos + ' bicos' : ''}</span>` : p.bicos ? `<span>${p.bicos} bicos</span>` : ''}<span class="s-${s ? s.sit : 'nunca'}">${esc(s ? s.etapa : SIT.nunca)}</span></span>
+      ${somenteLer ? '' : `<button type="button" class="${i >= 0 ? 'ghost' : 'primary'}" data-pop="${p.cnpj}">${i >= 0 ? 'Tirar do roteiro' : 'Adicionar ao roteiro'}</button>`}</div>`;
+  }
+  function pintarPostos(enquadrar) {
+    if (!mapa || !window.L || !camadaPostos) return;
+    camadaPostos.clearLayers();
+    const c = CORES(), fs = filtrados();
+    fs.forEach(p => {
+      if (naRota(p.cnpj) >= 0) return;
+      const s = sitDe(p.cnpj);
+      window.L.circleMarker([p.lat, p.lng], { renderer, radius: 7, color: s === 'perdido' ? c.perdido : '#101010', weight: s === 'perdido' ? 2.5 : 1.5, fillColor: s === 'perdido' ? '#141414' : c[s], fillOpacity: s === 'perdido' ? .6 : .95 })
+        .bindPopup(() => popup(p), { minWidth: 220 }).addTo(camadaPostos);
+    });
+    if (enquadrar) {
+      const pts = (fs.length ? fs : R?.paradas || []).map(p => [p.lat, p.lng]);
+      if (pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+    }
+    desenharFiltros();
+  }
+  function pintarRota(enquadrar) {
+    if (!mapa || !window.L || !camadaRota) return;
+    const L = window.L;
+    camadaRota.clearLayers();
+    if (R.partida.lat != null) L.marker([R.partida.lat, R.partida.lng], { icon: L.divIcon({ className: 'rtpin rtpin-ini', html: '<span></span>', iconSize: [20, 20] }), title: 'Partida', keyboard: false }).addTo(camadaRota);
+    const linha = rotaInfo?.geo || pontos().map(p => [p.lat, p.lng]);
+    if (linha.length > 1) L.polyline(linha, { renderer, interactive: false, color: cor('--accent') || '#FF6A00', weight: 4, opacity: .9, dashArray: rotaInfo?.geo ? null : '6 8' }).addTo(camadaRota);
+    R.paradas.forEach((p, i) => {
+      L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'rtpin' + (p.fixo ? ' fixo' : ''), html: `<span>${i + 1}</span>`, iconSize: [28, 28] }), title: p.nome, zIndexOffset: 500 })
+        .bindPopup(() => { const s = postos.find(x => x.cnpj === p.cnpj); return s ? popup(s) : `<div class="rtpop"><b>${esc(p.nome)}</b><small>${esc(p.cidade)}</small></div>`; }).addTo(camadaRota);
+    });
+    if (enquadrar && R.paradas.length) mapa.fitBounds(R.paradas.map(p => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 14 });
+  }
+
+  /* ---------- Paradas ---------- */
+  function alternar(cnpj) {
+    if (somenteLer) return;
+    const i = naRota(cnpj);
+    if (i >= 0) R.paradas.splice(i, 1);
+    else {
+      if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas. Divida em dois dias.`); return; }
+      const p = postos.find(x => x.cnpj === cnpj); if (!p) return;
+      const s = sits.get(cnpj);
+      R.paradas.push({ cnpj, nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte, lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '' });
+    }
+    mudou();
+  }
+  let tCalc = null;
+  function mudou() { sujo = true; rotaInfo = null; calcSeq++; pintarPostos(); pintarRota(); desenharParadas(); desenharDemos(); clearTimeout(tCalc); tCalc = setTimeout(() => calcular(false), 500); }
+  function pontos() {
+    const ps = R.paradas.map(p => ({ lat: p.lat, lng: p.lng }));
+    if (R.partida.lat != null) { ps.unshift({ lat: R.partida.lat, lng: R.partida.lng }); if (R.voltar) ps.push({ lat: R.partida.lat, lng: R.partida.lng }); }
+    return ps;
+  }
+  // Horários: saída + trechos + tempo de visita. Parada de horário fixo espera até a hora marcada; chegar depois vira aviso.
+  function agenda() {
+    const legs = rotaInfo?.legs || estimarLegs();
+    const temIni = R.partida.lat != null;
+    let t = paraMin(R.saida), km = 0, dir = 0;
+    const out = R.paradas.map((p, i) => {
+      const leg = temIni ? legs[i] : i ? legs[i - 1] : { km: 0, min: 0 };
+      if (leg) { t += leg.min; km += leg.km; dir += leg.min; }
+      let espera = 0, atraso = 0;
+      if (p.fixo) { const f = paraMin(p.fixo); if (t < f) { espera = f - t; t = f; } else if (t > f + 5) atraso = t - f; }
+      const chega = t; t += Number(p.dur) || R.durVisita;
+      return { chega, sai: t, leg, espera, atraso };
+    });
+    if (temIni && R.voltar && R.paradas.length) { const leg = legs[R.paradas.length]; if (leg) { t += leg.min; km += leg.km; dir += leg.min; } }
+    return { paradas: out, fim: t, km, dir };
+  }
+  function estimarLegs() {
+    const ps = pontos(), out = [];
+    for (let i = 1; i < ps.length; i++) { const k = linhaReta(ps[i - 1], ps[i]) * FATOR_ESTRADA; out.push({ km: k, min: k / VEL_ESTIMADA * 60 }); }
+    return out;
+  }
+  function linhaReta(a, b) {
+    const r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  }
+  function desenharParadas() {
+    const ol = $('rtParadas'); if (!ol || tela !== 'editor') return;
+    const ag = agenda(), est = !rotaInfo;
+    R.km = Math.round(ag.km * 10) / 10; R.min = Math.round(ag.dir);
+    const atrasos = ag.paradas.filter(x => x.atraso).length;
+    $('rtResumo').innerHTML = `<div><b>${R.paradas.length}</b><small>${R.paradas.length === 1 ? 'parada' : 'paradas'}</small></div><div><b>${km1(ag.km)} km</b><small>${est && R.paradas.length > 1 ? 'estimado' : 'no total'}</small></div><div><b>${hm(ag.dir)}</b><small>dirigindo</small></div><div><b>${R.paradas.length ? deMin(ag.fim) : '–'}</b><small>fim previsto</small></div>
+      ${R.partida.lat == null && R.paradas.length ? '<p class="rtaviso">Sem ponto de partida localizado: os horários começam na primeira parada.</p>' : ''}
+      ${atrasos ? `<p class="rtaviso">${atrasos === 1 ? 'Uma parada de horário fixo fica' : atrasos + ' paradas de horário fixo ficam'} atrasada${atrasos === 1 ? '' : 's'}. Mude a ordem ou a hora de saída.</p>` : ''}
+      ${ag.fim > 18 * 60 && R.paradas.length ? '<p class="rtaviso">O roteiro passa das 18h. Pense em levar as últimas paradas para outro dia.</p>' : ''}`;
+    if (!R.paradas.length) { ol.innerHTML = `<li class="rtvaziop">${ic('rota')}<span>Toque num posto no mapa e em <b>Adicionar ao roteiro</b>. Use os filtros para achar a cidade.</span></li>`; desenharNav(); return; }
+    ol.innerHTML = R.paradas.map((p, i) => {
+      const a = ag.paradas[i], s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca';
+      return `<li class="rtp${p.fixo ? ' fixo' : ''}">
+        <span class="rtnum">${i + 1}</span>
+        <span class="rttxt"><b>${esc(p.nome)}</b><small>${esc([p.bandeira, p.cidade].filter(Boolean).join(' · '))}${p.fixo ? '' : ` · <span class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}</span>`}</small>
+          ${p.fixo ? `<small class="rtfixo">${ic('relogio')}Demonstração às ${esc(p.fixo)}${a.atraso ? ` · chega ${hm(a.atraso)} atrasado` : a.espera > 10 ? ` · espera ${hm(a.espera)}` : ''}</small>` : ''}</span>
+        <span class="rthora"><b>${deMin(a.chega)}</b><small>${a.leg && a.leg.km ? km1(a.leg.km) + ' km' : ''}</small></span>
+        <span class="rtpbtns">
+          <a class="ghost" href="${gmaps(p)}" target="_blank" rel="noopener" title="Navegar até aqui (Google Maps)" aria-label="Navegar até ${esc(p.nome)} pelo Google Maps">${ic('nav')}</a>
+          <a class="ghost rtwaze" href="https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes" target="_blank" rel="noopener" title="Abrir no Waze">Waze</a>
+          ${somenteLer ? '' : `<button type="button" class="ghost" data-sobe="${i}" aria-label="Subir"${i ? '' : ' disabled'}>${ic('cima')}</button><button type="button" class="ghost" data-desce="${i}" aria-label="Descer"${i < R.paradas.length - 1 ? '' : ' disabled'}>${ic('baixo')}</button><button type="button" class="ghost" data-tira="${i}" aria-label="Tirar do roteiro">${ic('x')}</button>`}
+          ${s?.leadId && window.crmAbrirLead ? `<button type="button" class="linkbtn" data-lead="${esc(s.leadId)}">Lead</button>` : !p.fixo && !somenteLer && window.crmLeadDoPosto ? `<button type="button" class="linkbtn" data-novolead="${esc(p.cnpj)}">Criar lead</button>` : ''}
+        </span></li>`;
+    }).join('');
+    desenharNav();
+  }
+  const gmaps = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`;
+  // Rota inteira no Google Maps: o link aceita até 9 paradas no meio, então rotas maiores vão em trechos
+  function desenharNav() {
+    const box = $('rtNav'); if (!box) return;
+    if (!R.paradas.length) { box.innerHTML = ''; return; }
+    const ini = R.partida.lat != null ? `${R.partida.lat},${R.partida.lng}` : '';
+    const pts = R.paradas.map(p => `${p.lat},${p.lng}`);
+    if (ini && R.voltar) pts.push(ini);
+    const trechos = []; let de = ini, i = 0;
+    while (i < pts.length) { const pedaco = pts.slice(i, i + 10); trechos.push({ de, ate: pedaco[pedaco.length - 1], meio: pedaco.slice(0, -1), n0: i + 1, n1: Math.min(i + pedaco.length, R.paradas.length) }); de = pedaco[pedaco.length - 1]; i += pedaco.length; }
+    const url = t => `https://www.google.com/maps/dir/?api=1${t.de ? '&origin=' + t.de : ''}&destination=${t.ate}${t.meio.length ? '&waypoints=' + encodeURIComponent(t.meio.join('|')) : ''}&travelmode=driving`;
+    box.innerHTML = `<h4>Abrir a rota no Google Maps</h4><div class="rtnavb">${trechos.map((t, k) => `<a class="ghost" href="${url(t)}" target="_blank" rel="noopener">${ic('nav')}${trechos.length === 1 ? 'Rota inteira' : `Trecho ${k + 1} (paradas ${t.n0}–${t.n1})`}</a>`).join('')}</div>`;
+  }
+
+  /* ---------- Demonstrações do dia (Agenda) ---------- */
+  function demosDoDia() {
+    const out = [];
+    leads.forEach(l => (Array.isArray(l.demos) ? l.demos : []).forEach(d => {
+      if (d.data !== R.data || d.formato !== 'presencial' || ['cancelada', 'remarcada', 'naocompareceu', 'realizada'].includes(d.status)) return;
+      if (!admin && l.owner && l.owner !== perfil.uid && (R.owner || perfil.uid) !== l.owner) return;
+      out.push({ l, d });
+    }));
+    return out.sort((a, b) => String(a.d.hora).localeCompare(String(b.d.hora)));
+  }
+  function desenharDemos() {
+    const box = $('rtDemos'); if (!box || tela !== 'editor') return;
+    const ds = demosDoDia();
+    if (!ds.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="rtdemos"><h4>${ic('relogio')}Demonstrações presenciais neste dia</h4>${ds.map(({ l, d }) => {
+      const dentro = R.paradas.some(p => p.demoId === d.id);
+      return `<div class="rtdemo"><span><b>${esc(d.hora)} · ${esc(l.fantasia || l.empresa || '(sem nome)')}</b><small>${esc(d.local || window.sgCidadeUf?.(l) || '')}</small></span>
+        ${dentro ? '<small class="s-cliente">No roteiro</small>' : somenteLer ? '' : `<button type="button" class="ghost" data-demo="${esc(d.id)}" data-dlead="${esc(l.id)}">Incluir</button>`}</div>`;
+    }).join('')}</div>`;
+  }
+  async function incluirDemo(leadId, demoId, btn) {
+    const l = leads.find(x => x.id === leadId), d = l && (l.demos || []).find(x => x.id === demoId); if (!d) return;
+    if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas.`); return; }
+    btn.disabled = true;
+    let pos = null;
+    try { const a = dig(l.cnpj).length === 14 && window.anpPosto ? await window.anpPosto(l.cnpj) : null; if (a && a.lat != null) pos = { lat: a.lat, lng: a.lng, cidade: a.municipio, uf: a.uf, bandeira: a.bandeira }; } catch (e) { /* sem ANP */ }
+    if (!pos && d.local) pos = await geocodificar(d.local + (window.sgCidadeUf?.(l) ? ', ' + window.sgCidadeUf(l) : '')).catch(() => null);
+    if (!pos && window.sgCidadeUf?.(l)) pos = await geocodificar(window.sgCidadeUf(l)).catch(() => null);
+    if (!pos) { btn.disabled = false; msg('Não achei onde fica essa demonstração: o lead não tem CNPJ na ANP nem endereço que o mapa reconheça.'); return; }
+    R.paradas.push({ cnpj: dig(l.cnpj), nome: 'Demonstração · ' + (l.fantasia || l.empresa || ''), cidade: pos.cidade || '', uf: pos.uf || '', bandeira: pos.bandeira || '', lat: pos.lat, lng: pos.lng, dur: Number(d.dur) || 60, fixo: d.hora || '', leadId: l.id, demoId: d.id });
+    mudou();
+  }
+
+  /* ---------- Partida: endereço (OpenStreetMap) ou GPS ---------- */
+  let ultGeo = 0;
+  async function geocodificar(txt) {
+    const espera = 1100 - (Date.now() - ultGeo); if (espera > 0) await new Promise(r => setTimeout(r, espera));
+    ultGeo = Date.now();
+    const a = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&addressdetails=1&q=${encodeURIComponent(txt)}`).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    if (!a.length) return null;
+    const ad = a[0].address || {};
+    return { lat: +a[0].lat, lng: +a[0].lon, cidade: ad.city || ad.town || ad.village || '', uf: '' };
+  }
+  async function localizarPartida() {
+    const txt = ($('rtPartida')?.value || '').trim();
+    R.partida.txt = txt;
+    if (!txt) { R.partida.lat = R.partida.lng = null; mudou(); return; }
+    try {
+      const g = await geocodificar(/\b[A-Z]{2}$/.test(txt) || /,/.test(txt) ? txt : txt + (ufAtual ? ', ' + ufAtual : ''));
+      if (!g) { msg('Não achei esse ponto de partida no mapa. Tente "Cidade - UF" ou use a sua localização.'); R.partida.lat = R.partida.lng = null; }
+      else { R.partida.lat = Math.round(g.lat * 1e5) / 1e5; R.partida.lng = Math.round(g.lng * 1e5) / 1e5; }
+    } catch (e) { msg('O serviço de endereços não respondeu. Tente de novo ou use a sua localização.'); }
+    mudou(); if (mapa && R.partida.lat != null && !R.paradas.length) mapa.setView([R.partida.lat, R.partida.lng], 13);
+  }
+  function usarGps(btn) {
+    if (!navigator.geolocation) { msg('Este aparelho não informa a localização.'); return; }
+    btn.disabled = true;
+    navigator.geolocation.getCurrentPosition(p => {
+      btn.disabled = false;
+      R.partida = { txt: 'Minha localização', lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5 };
+      const i = $('rtPartida'); if (i) i.value = R.partida.txt;
+      mudou(); if (mapa && !R.paradas.length) mapa.setView([R.partida.lat, R.partida.lng], 13);
+    }, () => { btn.disabled = false; msg('Não consegui a sua localização. Libere o acesso à localização no navegador ou digite a cidade.'); }, { enableHighAccuracy: true, timeout: 15000 });
+  }
+
+  /* ---------- Rota: OSRM (rota de carro) ---------- */
+  const OSRM = 'https://router.project-osrm.org';
+  const coords = ps => ps.map(p => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+  // Traçado e trechos (km e minutos) na ordem atual
+  async function calcular(enquadrar) {
+    const ps = pontos(), seq = ++calcSeq;
+    if (ps.length < 2) { rotaInfo = null; desenharParadas(); pintarRota(enquadrar); return; }
+    try {
+      const r = await fetch(`${OSRM}/route/v1/driving/${coords(ps)}?overview=full&geometries=geojson`, { signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+      if (seq !== calcSeq) return;
+      if (r.code !== 'Ok' || !r.routes?.[0]) throw new Error(r.code);
+      const rt = r.routes[0];
+      rotaInfo = { geo: rt.geometry.coordinates.map(([lo, la]) => [la, lo]), legs: rt.legs.map(l => ({ km: l.distance / 1000, min: l.duration / 60 })) };
+    } catch (e) { if (seq !== calcSeq) return; rotaInfo = null; }
+    desenharParadas(); pintarRota(enquadrar);
+  }
+  async function matriz(ps) {
+    try {
+      const r = await fetch(`${OSRM}/table/v1/driving/${coords(ps)}?annotations=duration`, { signal: AbortSignal.timeout(20000) }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+      if (r.code !== 'Ok' || !Array.isArray(r.durations)) throw new Error(r.code);
+      return { m: r.durations.map(l => l.map(v => v == null ? 1e9 : v)), est: false };
+    } catch (e) {
+      return { m: ps.map(a => ps.map(b => linhaReta(a, b) * FATOR_ESTRADA / VEL_ESTIMADA * 3600)), est: true };
+    }
+  }
+  // Ordem: vizinho mais próximo a partir do início e depois melhorias locais (2-opt: inverte um trecho; mover: tira uma parada e põe
+  // em outro lugar) enquanto o dia terminar mais cedo. O custo simula o dia: tempo dirigindo, visitas, espera pela hora marcada das
+  // demonstrações e uma multa alta por chegar atrasado nelas. Nós: 0 = partida (quando há), depois as paradas.
+  function ordenar(m, temIni, volta, ps) {
+    const n = m.length, off = temIni ? 1 : 0, livres = [...Array(n).keys()].slice(off);
+    const ini = paraMin(R.saida) * 60;
+    const custo = seq => {
+      let t = ini, multa = 0, prev = temIni ? 0 : -1;
+      for (const j of seq) {
+        if (prev >= 0) t += m[prev][j];
+        const p = ps[j - off];
+        if (p.fixo) { const f = paraMin(p.fixo) * 60; if (t < f) t = f; else multa += (t - f) * 20; }
+        t += (Number(p.dur) || R.durVisita) * 60; prev = j;
+      }
+      if (temIni && volta && seq.length) t += m[prev][0];
+      return t + multa;
+    };
+    const melhora = s => {
+      let c = custo(s), achou = true, voltas = 0;
+      while (achou && voltas++ < 100) {
+        achou = false;
+        for (let i = 0; i < s.length - 1; i++) for (let k = i + 1; k < s.length; k++) {
+          const t = s.slice(0, i).concat(s.slice(i, k + 1).reverse(), s.slice(k + 1)), ct = custo(t);
+          if (ct < c - 1) { s = t; c = ct; achou = true; }
+        }
+        for (let i = 0; i < s.length; i++) for (let k = 0; k < s.length; k++) {
+          if (i === k) continue;
+          const t = s.slice(); const [x] = t.splice(i, 1); t.splice(k, 0, x); const ct = custo(t);
+          if (ct < c - 1) { s = t; c = ct; achou = true; }
+        }
+      }
+      return { s, c };
+    };
+    let melhor = null;
+    for (const comeco of temIni ? [0] : livres) { // sem partida, testa começar por cada parada
+      const resto = new Set(livres), seq = [];
+      let atual = comeco;
+      if (!temIni) { seq.push(comeco); resto.delete(comeco); }
+      while (resto.size) { let b = null; for (const j of resto) if (b == null || m[atual][j] < m[atual][b]) b = j; seq.push(b); resto.delete(b); atual = b; }
+      const r = melhora(seq);
+      if (!melhor || r.c < melhor.c) melhor = r;
+    }
+    return melhor.s.map(j => j - off);
+  }
+  async function otimizar(btn) {
+    if (R.paradas.length < 2) { msg('Adicione ao menos 2 paradas para ordenar.'); return; }
+    btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Calculando…';
+    const temIni = R.partida.lat != null;
+    const ps = (temIni ? [{ lat: R.partida.lat, lng: R.partida.lng }] : []).concat(R.paradas.map(p => ({ lat: p.lat, lng: p.lng })));
+    const { m, est } = await matriz(ps);
+    const ordem = ordenar(m, temIni, R.voltar, R.paradas);
+    R.paradas = ordem.map(i => R.paradas[i]);
+    btn.disabled = false; btn.textContent = txt;
+    sujo = true; rotaInfo = null; pintarRota(); desenharParadas(); await calcular(true);
+    msg((est ? 'Ordem calculada pela distância em linha reta: o serviço de rotas não respondeu.' : 'Paradas em ordem pelo menor tempo de carro.') + (R.paradas.some(p => p.fixo) ? ' As demonstrações ficam no horário marcado.' : ''));
+  }
+
+  /* ---------- Salvar / excluir ---------- */
+  async function salvar(btn) {
+    lerCampos();
+    if (!R.data) { msg('Escolha o dia do roteiro.'); return; }
+    if (!R.paradas.length) { msg('Adicione ao menos uma parada.'); return; }
+    btn.disabled = true;
+    const limpa = p => ({ cnpj: p.cnpj || '', nome: String(p.nome || '').slice(0, 120), cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: p.porte || '', lat: Number(p.lat), lng: Number(p.lng), dur: Number(p.dur) || R.durVisita, fixo: p.fixo || '', leadId: p.leadId || '', demoId: p.demoId || '' });
+    const d = { data: R.data, saida: R.saida, partida: { txt: R.partida.txt || '', lat: R.partida.lat ?? null, lng: R.partida.lng ?? null }, voltar: !!R.voltar, durVisita: R.durVisita, paradas: R.paradas.map(limpa), km: R.km || 0, min: R.min || 0, alterado: F.serverTimestamp() };
+    try {
+      if (R.id) await F.updateDoc(F.doc(db, 'roteiros', R.id), d);
+      else { const ref = await F.addDoc(F.collection(db, 'roteiros'), { ...d, owner: perfil.uid, vendedor: perfil.nome || perfil.email || '', revenda: perfil.revenda || '', criado: F.serverTimestamp() }); R.id = ref.id; R.owner = perfil.uid; }
+      sujo = false; msg('Roteiro salvo.'); desenharEditor();
+    } catch (e) { btn.disabled = false; msg(e.code === 'permission-denied' ? 'O banco ainda não libera os roteiros: publique as regras de docs/roteiros-firestore.rules.' : 'Não consegui salvar (' + (e.code || e.message) + ').'); }
+  }
+  async function excluir(btn) {
+    if (btn.dataset.conf !== '1') { btn.dataset.conf = '1'; btn.textContent = 'Confirmar exclusão'; btn.classList.add('perigo'); setTimeout(() => { if (btn.isConnected) { btn.dataset.conf = ''; btn.textContent = 'Excluir'; btn.classList.remove('perigo'); } }, 5000); return; }
+    btn.disabled = true;
+    try { await F.deleteDoc(F.doc(db, 'roteiros', R.id)); voltar(true); msg('Roteiro excluído.'); }
+    catch (e) { btn.disabled = false; msg('Não consegui excluir (' + (e.code || e.message) + ').'); }
+  }
+  function lerCampos() {
+    if (somenteLer || !$('rtData')) return;
+    R.data = $('rtData').value; R.saida = $('rtSaida').value || '08:00'; R.voltar = $('rtVoltar').checked;
+    const dur = Number($('rtDur').value) || 30;
+    if (dur !== R.durVisita) { R.paradas.forEach(p => { if (!p.fixo && (!p.dur || p.dur === R.durVisita)) p.dur = dur; }); R.durVisita = dur; }
+  }
+  function voltar(forcar) {
+    if (sujo && !forcar && !somenteLer) {
+      const b = document.querySelector('#rtArea [data-a=voltar]');
+      if (b && b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = '‹ Sair sem salvar?'; setTimeout(() => { if (b.isConnected) { b.dataset.conf = ''; b.textContent = '‹ Meus roteiros'; } }, 5000); return; }
+    }
+    tela = 'lista'; R = null; sujo = false; if (mapa) { mapa.remove(); mapa = null; } desenhar();
+  }
+
+  function desenhar() { if (!perfil || !$('rtArea')) return; if (tela === 'editor' && R) desenharEditor(); else desenharLista(); }
+
+  /* ---------- Eventos ---------- */
+  function ligar() {
+    ligado = true;
+    $('rtNovo').addEventListener('click', novo);
+    $('rtUsuario').addEventListener('change', e => { fUser = e.target.value; desenharLista(); });
+    const area = $('rtArea');
+    area.addEventListener('click', e => {
+      const ab = e.target.closest('[data-abrir]'); if (ab) { abrir(ab.dataset.abrir); return; }
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'novo') novo();
+      else if (b.dataset.a === 'voltar') voltar();
+      else if (b.dataset.a === 'salvar') salvar(b);
+      else if (b.dataset.a === 'excluir') excluir(b);
+      else if (b.dataset.a === 'otimizar') { lerCampos(); otimizar(b); }
+      else if (b.dataset.a === 'gps') usarGps(b);
+      else if (b.dataset.sobe) { const i = +b.dataset.sobe; [R.paradas[i - 1], R.paradas[i]] = [R.paradas[i], R.paradas[i - 1]]; mudou(); }
+      else if (b.dataset.desce) { const i = +b.dataset.desce; [R.paradas[i + 1], R.paradas[i]] = [R.paradas[i], R.paradas[i + 1]]; mudou(); }
+      else if (b.dataset.tira) { R.paradas.splice(+b.dataset.tira, 1); mudou(); }
+      else if (b.dataset.lead) window.crmAbrirLead(b.dataset.lead);
+      else if (b.dataset.novolead) window.crmLeadDoPosto(b.dataset.novolead);
+      else if (b.dataset.demo) incluirDemo(b.dataset.dlead, b.dataset.demo, b);
+    });
+    area.addEventListener('change', e => {
+      const id = e.target.id;
+      if (id === 'rtUf') { fil.cid = ''; fil.band = ''; carregarUf(e.target.value); }
+      else if (id === 'rtCid') { fil.cid = e.target.value; pintarPostos(true); }
+      else if (id === 'rtBand') { fil.band = e.target.value; pintarPostos(true); }
+      else if (id === 'rtPorte') { fil.porte = e.target.value; pintarPostos(true); }
+      else if (id === 'rtSit') { fil.sit = e.target.value; pintarPostos(true); }
+      else if (id === 'rtPartida') localizarPartida();
+      else if (id === 'rtData') { lerCampos(); sujo = true; desenharDemos(); }
+      else if (['rtSaida', 'rtDur', 'rtVoltar'].includes(id)) { lerCampos(); sujo = true; if (id === 'rtVoltar') { rotaInfo = null; calcular(false); } else desenharParadas(); }
+    });
+    let tq = null;
+    area.addEventListener('input', e => {
+      if (e.target.id === 'rtQ') { clearTimeout(tq); tq = setTimeout(() => { fil.q = e.target.value; pintarPostos(!!fil.q.trim()); }, 300); }
+      if (e.target.id === 'rtCid' && postos.some(p => p.cidade === e.target.value)) { fil.cid = e.target.value; pintarPostos(true); }
+    });
+    // O mapa precisa recalcular o tamanho quando a tela aparece
+    new MutationObserver(() => { if (!$('viewRot').hidden && mapa) setTimeout(() => mapa.invalidateSize(), 50); }).observe($('viewRot'), { attributes: true, attributeFilter: ['hidden'] });
+  }
+})();

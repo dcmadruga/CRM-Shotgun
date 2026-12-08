@@ -11,6 +11,7 @@ on:
     paths:
       - 'scripts/anp-postos.mjs'
       - 'scripts/anp-novos.mjs'
+      - 'scripts/anp-uf.mjs'
       - '.github/workflows/anp-postos.yml'
 
 permissions:

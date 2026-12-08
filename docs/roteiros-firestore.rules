@@ -1,0 +1,25 @@
+// Regras do Roteiro (menu Roteiro, roteiro.js).
+// Cole este bloco DENTRO do "match /databases/{database}/documents { ... }" das regras atuais do Firestore
+// (console do Firebase > Firestore Database > Regras) e clique em Publicar. Não apague as regras que já existem:
+// este bloco só ACRESCENTA permissões (no Firestore, basta uma regra permitir).
+//
+// roteiros/{id}: um dia de visitas (owner = uid de quem montou, vendedor, revenda, data, saida, partida, voltar, durVisita,
+//   paradas [{ cnpj, nome, cidade, uf, bandeira, porte, lat, lng, dur, fixo, leadId, demoId }], km, min, criado, alterado).
+//   Quem montou lê, altera e exclui os seus. O ADM lê, altera e exclui todos. O gerente da revenda lê os da revenda (só leitura).
+
+    function rtEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function rtAtivo() { return request.auth != null && rtEu().ativo == true; }
+    function rtAdm() { return rtAtivo() && (rtEu().get('papel', '') == 'adm' || 'adm' in rtEu().get('papeis', [])); }
+    function rtGerenteDe(rid) { return rtAtivo() && rid != '' && rtEu().get('revenda', '') == rid
+      && request.auth.uid in get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerentes', [get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '')]); }
+    function rtDono(d) { return rtAtivo() && d.owner == request.auth.uid; }
+    function rtCampos(d) { return d.data is string && d.data.size() == 10 && d.paradas is list && d.paradas.size() <= 25; }
+
+    match /roteiros/{id} {
+      allow read: if rtAdm() || rtDono(resource.data) || rtGerenteDe(resource.data.get('revenda', ''));
+      allow create: if rtAtivo() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.revenda == rtEu().get('revenda', '') && rtCampos(request.resource.data);
+      allow update: if (rtAdm() || rtDono(resource.data)) && request.resource.data.owner == resource.data.owner
+        && request.resource.data.revenda == resource.data.revenda && rtCampos(request.resource.data);
+      allow delete: if rtAdm() || rtDono(resource.data);
+    }
