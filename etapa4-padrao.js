@@ -559,6 +559,32 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       }
       cfg.concContatoV1120810 = true;
     }
+    // 1.12.08.011: o Contato do cliente da Conciliação de Cartões vira um bloco próprio no topo do item, como o "Contato Cliente:
+    // TEF / PIX" (pedido do Diego: mesmo modelo da TEF / PIX). Os campos da 1.12.08.010 saem de dentro do bloco da Conciliação com
+    // as mesmas chaves (o que já foi preenchido continua) e continuam só com Sim em "Vai ter Conciliação de Cartões?".
+    // Uma vez só (marca concContatoBlocoV1120811): se o ADM mudar e publicar, fica como ele deixou
+    if (!cfg.concContatoBlocoV1120811) {
+      const L = cfg.secoes, s = L.find(x => /concilia/i.test(x.titulo || '') && /cart/i.test(x.titulo || '')) || L.find(x => /concilia/i.test(x.titulo || '') && x.id !== 'contatoConc');
+      const cs = (s && s.campos) || [], sn = cs.find(c => c.tipo === 'simnao' && /concilia/i.test(c.label || ''));
+      if (s && !L.some(x => x.id === 'contatoConc')) {
+        const ehMeu = c => /^concContato(Tit|Nome|Fone|Email)\d*$/.test(c.k || '');
+        const velhos = cs.filter(ehMeu), chaves = new Set(L.flatMap(x => (x.campos || []).map(c => c.k)));
+        const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+        const pega = (re, base) => velhos.find(c => re.test(c.k)) || { k: nova(base) };
+        const se = sn ? { seSim: [sn.k] } : {};
+        s.campos = cs.filter(c => !ehMeu(c));
+        const alvo = s.setor && s.setor !== 'proprio' ? s.setor : (s.id || String(s.titulo).trim());
+        const ct = { id: 'contatoConc', titulo: 'Contato Cliente: Conciliação de Cartões', topo: true, setor: alvo, campos: [
+          { k: pega(/Nome/, 'concContatoNome').k, label: 'Nome do contato', tipo: 'texto', req: true, show: true, ...se },
+          { k: pega(/Fone/, 'concContatoFone').k, label: 'Telefone / WhatsApp', tipo: 'telefone', req: true, show: true, ...se },
+          { k: pega(/Email/, 'concContatoEmail').k, label: 'E-mail', tipo: 'email', req: false, show: true, ...se }
+        ] };
+        if (s.porFilial === false) ct.porFilial = false;
+        const ult = L.reduce((u, x, k) => x === s || x.setor === alvo ? k : u, -1);
+        L.splice(ult + 1, 0, ct); cfg.concAdqMudou = true;
+      }
+      cfg.concContatoBlocoV1120811 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
