@@ -36,7 +36,10 @@ service cloud.firestore {
 
     // Modulo TASK: cadastros de implantacao e templates de checklist
     match /tasks/{id} {
-      allow read, write: if adm() || task();
+      allow read, delete: if adm() || task();
+      // Finalizado pelo ADM (finManual): so o administrador marca ou desfaz
+      allow create: if adm() || (task() && !('finManual' in request.resource.data));
+      allow update: if adm() || (task() && request.resource.data.get('finManual', null) == resource.data.get('finManual', null));
     }
     match /taskTemplates/{id} {
       allow read, write: if adm() || task();
