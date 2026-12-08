@@ -341,10 +341,12 @@
         const qs = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', perfil.revenda)));
         qs.forEach(d => { if (!d.data().excluido) usuarios[d.id] = { nome: d.data().nome || d.data().email || '', revenda: perfil.revenda }; });
         const uids = Object.keys(usuarios), pc2 = {}, pp2 = {}, partes = Math.ceil(uids.length / 30);
+        // Os da equipe só entram com cliente nos Estados de atuação da revenda (os do próprio gerente entram todos)
+        const naArea = l => l.filter(x => x.owner === perfil.uid || !window.sgNaAtuacao || window.sgNaAtuacao(x, perfil.estados));
         for (let i = 0; i < uids.length; i += 30) {
           const k = i, grupo = uids.slice(i, i + 30);
-          ouvir(F.query(cc, F.where('owner', 'in', grupo)), l => { pc2[k] = l; crm = Object.values(pc2).flat(); okC = Object.keys(pc2).length === partes; aplicar(); });
-          ouvir(F.query(pc, F.where('owner', 'in', grupo)), l => { pp2[k] = l; props = Object.values(pp2).flat(); okP = Object.keys(pp2).length === partes; aplicar(); });
+          ouvir(F.query(cc, F.where('owner', 'in', grupo)), l => { pc2[k] = naArea(l); crm = Object.values(pc2).flat(); okC = Object.keys(pc2).length === partes; aplicar(); });
+          ouvir(F.query(pc, F.where('owner', 'in', grupo)), l => { pp2[k] = naArea(l); props = Object.values(pp2).flat(); okP = Object.keys(pp2).length === partes; aplicar(); });
         }
       } else {
         usuarios[perfil.uid] = { nome: perfil.nome || perfil.email || '', revenda: perfil.revenda || '' };
