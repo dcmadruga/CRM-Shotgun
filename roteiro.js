@@ -222,6 +222,7 @@
           <div id="rtDemos"></div>
           <ol class="rtparadas" id="rtParadas"></ol>
           <div class="rtnav" id="rtNav"></div>
+          <section class="rtanp" id="rtAnp" aria-label="Postos da ANP"></section>
         </section>
         <section class="rtmapawrap">
           <div class="rtfil" id="rtFil"></div>
@@ -244,7 +245,7 @@
     const n = filtrados().length, semCoord = postos.filter(p => p.lat == null && (!cq || p.cidN === cq)).length;
     const cont = !ufAtual ? '' : !postos.length ? 'Carregando postos…' : `${n} ${n === 1 ? 'posto' : 'postos'} no mapa${semCoord ? ` · ${semCoord} sem coordenada na ANP` : ''}`;
     const chave = ufAtual + ':' + postos.length;
-    desenharSemCoord();
+    desenharSemCoord(); desenharAnp();
     if (box.querySelector('#rtQ') && filUf === chave) { $('rtBand').innerHTML = bandHtml; box.querySelector('.rtcont').textContent = cont; return; }
     filUf = chave;
     const ufs = meusEstados();
@@ -273,6 +274,43 @@
     const s = sits.get(cnpj);
     R.paradas.push({ cnpj, nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte, lat: pos.lat, lng: pos.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '', semLocal: true });
     mudou(); desenharSemCoord();
+  }
+
+  /* ---------- Lista dos postos da ANP (ao lado do mapa) ----------
+     Mostra os mesmos postos do mapa, com os mesmos filtros (Estado, cidade, bandeira): mudar aqui muda o mapa e vice-versa.
+     Tocar no nome centraliza o posto no mapa; Adicionar põe no roteiro. Sem cidade escolhida, a lista vem em páginas. */
+  let anpLim = 40, anpOrd = 'nome';
+  function desenharAnp() {
+    const box = $('rtAnp'); if (!box || tela !== 'editor') return;
+    const ufs = meusEstados(), cq = norm(fil.cid);
+    const cids = [...new Set(postos.map(p => p.cidade))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const cBand = {}; postos.filter(p => p.lat != null && (!cq || p.cidN === cq)).forEach(p => { if (p.band) cBand[p.band] = (cBand[p.band] || 0) + 1; });
+    const fs = filtrados().sort(anpOrd === 'tanc' ? (a, b) => (b.tanc || 0) - (a.tanc || 0) || a.nome.localeCompare(b.nome, 'pt-BR') : (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const vis = fs.slice(0, anpLim), c = CORES();
+    const linha = p => {
+      const s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca', i = naRota(p.cnpj);
+      return `<li><span class="rtadot s-${sit}" style="background:${sit === 'perdido' ? 'transparent' : c[sit]};border-color:${sit === 'perdido' ? c.perdido : 'transparent'}" aria-hidden="true"></span>
+        <button type="button" class="rtaver" data-aver="${p.cnpj}" title="Ver no mapa"><b>${esc(p.nome)}</b><small>${esc([p.cidade, bandTxt(p.band) || 'Sem bandeira', p.porte && p.porte + (p.tanc ? ' · ' + km1(p.tanc) + ' m³' : ''), p.bicos ? p.bicos + ' bicos' : ''].filter(Boolean).join(' · '))}</small><small class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}${p.conf ? ' · local confirmado' : ''}</small></button>
+        ${somenteLer ? '' : i >= 0 ? `<button type="button" class="ghost rtano" data-pop2="${p.cnpj}" title="Tirar do roteiro">Parada ${i + 1}</button>` : `<button type="button" class="ghost" data-pop2="${p.cnpj}">Adicionar</button>`}</li>`;
+    };
+    box.innerHTML = `<h4>Postos da ANP</h4>
+      <div class="rtafil">
+        <select id="rtAUf" aria-label="Estado"${ufs.length ? '' : ' disabled'}>${ufs.map(u => `<option${u === ufAtual ? ' selected' : ''}>${u}</option>`).join('')}</select>
+        <input id="rtACid" list="rtACids" type="search" placeholder="Todas as cidades" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtACids">${cids.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+        <select id="rtABand" aria-label="Bandeira"><option value="">Todas as bandeiras</option>${Object.keys(cBand).sort((a, b) => bandTxt(a).localeCompare(bandTxt(b), 'pt-BR')).map(b => `<option value="${esc(b)}"${b === fil.band ? ' selected' : ''}>${esc(bandTxt(b))} (${cBand[b]})</option>`).join('')}</select>
+        <select id="rtAOrd" aria-label="Ordem"><option value="nome"${anpOrd === 'nome' ? ' selected' : ''}>Por nome</option><option value="tanc"${anpOrd === 'tanc' ? ' selected' : ''}>Maior porte</option></select>
+      </div>
+      ${!ufAtual ? '<p class="hint">Escolha o Estado.</p>' : !postos.length ? '<p class="hint">Carregando os postos da ANP…</p>'
+        : !fs.length ? '<p class="hint">Nenhum posto com esses filtros.</p>'
+        : `<p class="rtacont">${fs.length} ${fs.length === 1 ? 'posto' : 'postos'}${fil.porte || fil.sit || fil.q ? ' (com os filtros do mapa)' : ''}${vis.length < fs.length ? `, mostrando ${vis.length}` : ''}</p>
+          <ul class="rtalista">${vis.map(linha).join('')}</ul>
+          ${vis.length < fs.length ? `<button type="button" class="linkbtn rtamais" data-a="anpmais">Mostrar mais ${Math.min(40, fs.length - vis.length)}</button>` : ''}`}`;
+  }
+  function verNoMapa(cnpj) {
+    const p = postos.find(x => x.cnpj === cnpj); if (!p || p.lat == null || !mapa) return;
+    mapa.setView([p.lat, p.lng], Math.max(mapa.getZoom(), 15));
+    window.L.popup({ minWidth: 220 }).setLatLng([p.lat, p.lng]).setContent(popup(p)).openOn(mapa);
+    if (innerWidth < 720) $('rtMapa')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   /* ---------- Mapa ---------- */
@@ -339,7 +377,7 @@
     mudou();
   }
   let tCalc = null;
-  function mudou() { sujo = true; rotaInfo = null; calcSeq++; pintarPostos(); pintarRota(); desenharParadas(); desenharDemos(); clearTimeout(tCalc); tCalc = setTimeout(() => calcular(false), 500); }
+  function mudou() { sujo = true; rotaInfo = null; calcSeq++; pintarPostos(); pintarRota(); desenharParadas(); desenharDemos(); desenharAnp(); clearTimeout(tCalc); tCalc = setTimeout(() => calcular(false), 500); }
   function pontos() {
     const ps = R.paradas.map(p => ({ lat: p.lat, lng: p.lng }));
     if (R.partida.lat != null) { ps.unshift({ lat: R.partida.lat, lng: R.partida.lng }); if (R.voltar) ps.push({ lat: R.partida.lat, lng: R.partida.lng }); }
@@ -381,7 +419,7 @@
       ${atrasos ? `<p class="rtaviso">${atrasos === 1 ? 'Uma parada de horário fixo fica' : atrasos + ' paradas de horário fixo ficam'} atrasada${atrasos === 1 ? '' : 's'}. Mude a ordem ou a hora de saída.</p>` : ''}
       ${R.paradas.length > MAX_PARADAS ? `<p class="rtaviso">${R.paradas.length} paradas não cabem em um dia (máximo ${MAX_PARADAS}). Toque em Dividir em dias.</p>` : ag.fim > paraMin(FIM_DIA) && R.paradas.length ? `<p class="rtaviso">O roteiro passa das ${FIM_DIA.slice(0, 2)}h. Toque em Dividir em dias para virar uma viagem de vários dias.</p>` : ''}`;
     const dv = $('rtDividir'); if (dv) dv.innerHTML = !somenteLer && !R.status && R.paradas.length > 1 && (R.paradas.length > MAX_PARADAS || ag.fim > paraMin(FIM_DIA)) ? `<button type="button" class="ghost rtdividir" data-a="dividir">${ic('relogio')}Dividir em dias</button>` : '';
-    if (!R.paradas.length) { ol.innerHTML = `<li class="rtvaziop">${ic('rota')}<span>Toque num posto no mapa e em <b>Adicionar ao roteiro</b>. Use os filtros para achar a cidade.</span></li>`; desenharNav(); return; }
+    if (!R.paradas.length) { ol.innerHTML = `<li class="rtvaziop">${ic('rota')}<span>Toque num posto no mapa ou na lista <b>Postos da ANP</b> abaixo e em <b>Adicionar</b>. Filtre por Estado, cidade e bandeira.</span></li>`; desenharNav(); return; }
     ol.innerHTML = R.paradas.map((p, i) => {
       const a = ag.paradas[i], s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca';
       return `<li class="rtp${p.fixo ? ' fixo' : ''}">
@@ -996,12 +1034,19 @@
       else if (b.dataset.a === 'fecharsug') { sug = null; desenharSug(); pintarSug(); }
       else if (b.dataset.sug) addSug(+b.dataset.sug);
       else if (b.dataset.semc) addSemCoord(b.dataset.semc, b);
+      else if (b.dataset.aver) verNoMapa(b.dataset.aver);
+      else if (b.dataset.pop2) alternar(b.dataset.pop2);
+      else if (b.dataset.a === 'anpmais') { anpLim += 40; desenharAnp(); }
       else if (b.dataset.sugver) { const x = sug?.[+b.dataset.sugver]; if (x && mapa) { mapa.setView([x.p.lat, x.p.lng], Math.max(mapa.getZoom(), 14)); camadaSug?.eachLayer(m => { const ll = m.getLatLng(); if (ll.lat === x.p.lat && ll.lng === x.p.lng) m.openPopup(); }); if (innerWidth < 720) $('rtMapa')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
     });
     area.addEventListener('change', e => {
       const id = e.target.id;
       if (id === 'rtUf') { fil.cid = ''; fil.band = ''; carregarUf(e.target.value); }
       else if (id === 'rtCid') { fil.cid = e.target.value; pintarPostos(true); }
+      else if (id === 'rtAUf') { fil.cid = ''; fil.band = ''; anpLim = 40; const u = $('rtUf'); if (u) u.value = e.target.value; carregarUf(e.target.value); }
+      else if (id === 'rtACid') { fil.cid = e.target.value; anpLim = 40; const ci = $('rtCid'); if (ci) ci.value = fil.cid; pintarPostos(true); desenharAnp(); }
+      else if (id === 'rtABand') { fil.band = e.target.value; anpLim = 40; const ba = $('rtBand'); if (ba) ba.value = fil.band; pintarPostos(true); desenharAnp(); }
+      else if (id === 'rtAOrd') { anpOrd = e.target.value; anpLim = 40; desenharAnp(); }
       else if (id === 'rtBand') { fil.band = e.target.value; pintarPostos(true); }
       else if (id === 'rtPorte') { fil.porte = e.target.value; pintarPostos(true); }
       else if (id === 'rtSit') { fil.sit = e.target.value; pintarPostos(true); }
