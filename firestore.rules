@@ -233,6 +233,8 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
 
     match /revendas/{rid} {
       allow read: if rvAdm() || rvMembro(rid);
+      // o TASK le as revendas para saber os Estados de atuacao dos vendedores (quem acompanha o start)
+      allow read: if task();
       allow write: if rvAdm();
       // o gerente ajusta so os Valores de base e o logo da propria revenda
       allow update: if rvGerente(rid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['base', 'atualizado']);
