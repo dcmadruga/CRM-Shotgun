@@ -77,7 +77,8 @@
 
   window.addEventListener('shotgun-crm', e => { ({ F, db, perfil, admin } = e.detail); pronto = false; fUser = ''; if (!modo) modo = celular() ? 'dia' : 'semana'; ref = hoje(); });
   window.addEventListener('tk-tasks', () => { if (pronto) desenhar(); });
-  window.addEventListener('crm-dados', e => { leads = e.detail.leads || []; usuarios = e.detail.usuarios || {}; pronto = true; desenhar(); if (dlg().open && dlg().dataset.modo === 'form') atualizarConflito(); });
+  // O gerente recebe do CRM também os leads da equipe; a Agenda segue só com os dele (o ADM vê todos)
+  window.addEventListener('crm-dados', e => { leads = (e.detail.leads || []).filter(l => admin || !l.owner || !perfil || l.owner === perfil.uid); usuarios = e.detail.usuarios || {}; pronto = true; desenhar(); if (dlg().open && dlg().dataset.modo === 'form') atualizarConflito(); });
   window.addEventListener('argo-sair', () => { leads = []; usuarios = {}; pronto = false; fUser = ''; if (dlg() && dlg().open) dlg().close(); });
 
   /* ---------- Itens da agenda ---------- */
