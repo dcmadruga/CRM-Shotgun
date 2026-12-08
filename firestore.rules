@@ -1,0 +1,400 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function logado() { return request.auth != null; }
+    function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function ativo() { return logado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && perfil().ativo == true; }
+    function adm() { return ativo() && perfil().papel == 'adm'; }
+    function task() { return ativo() && (perfil().papel == 'task' || 'task' in perfil().get('papeis', [])); }
+
+    // Parametros da equipe: usuarios liberados leem, so o administrador grava
+    match /config/{doc} {
+      allow read: if ativo() && (perfil().papel != 'task' || doc in ['etapa4', 'modulos']);
+      allow write: if adm();
+    }
+
+    // Configuracao publica (formulario da Etapa 2): qualquer um le, so o administrador grava
+    match /publico/{doc} {
+      allow read: if true;
+      allow write: if adm();
+    }
+
+    // Usuarios: o administrador gerencia; cada um le o proprio cadastro
+    match /usuarios/{uid} {
+      allow read: if adm() || task() || (logado() && request.auth.uid == uid);
+      allow update, delete: if adm();
+      // Primeiro acesso: a propria pessoa so pode marcar que ja trocou a senha inicial
+      allow update: if logado() && request.auth.uid == uid
+        && resource.data.get('trocarSenha', false) == true
+        && request.resource.data.trocarSenha == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trocarSenha', 'senhaTrocadaEm']);
+      allow create: if adm()
+        || (logado() && request.auth.uid == uid
+            && request.auth.token.email == 'dcmadrug@gmail.com'
+            && request.resource.data.papel == 'adm');
+    }
+
+    // Modulo TASK: cadastros de implantacao e templates de checklist
+    match /tasks/{id} {
+      allow read, write: if adm() || task();
+    }
+    match /taskTemplates/{id} {
+      allow read, write: if adm() || task();
+    }
+    // Cadastro direto no TASK: anexos do Pre TASK guardados no proprio card
+    match /tasks/{id}/anexos/{rest=**} {
+      allow read, write: if adm() || task();
+    }
+
+    // CRM: leads e fichas de clientes. O vendedor ve e grava os seus; o administrador ve todos
+    match /crm/{id} {
+      allow read: if adm() || (ativo() && resource.data.owner == request.auth.uid);
+      allow create: if adm() || (ativo() && perfil().papel != 'task' && request.resource.data.owner == request.auth.uid);
+      allow update: if adm() || (ativo() && resource.data.owner == request.auth.uid && request.resource.data.owner == resource.data.owner);
+      allow delete: if adm() || (ativo() && resource.data.owner == request.auth.uid);
+    }
+
+    // Foto do rosto para identificacao: a propria pessoa envia; o administrador ve e pode pedir outra
+    match /fotos/{uid} {
+      allow read: if adm() || (logado() && request.auth.uid == uid);
+      allow create, update: if ativo() && request.auth.uid == uid
+        && request.resource.data.b64 is string && request.resource.data.b64.size() < 400000;
+      allow delete: if adm();
+    }
+
+    // Propostas: o cliente abre pelo link (id secreto) e so pode mudar para aprovada
+    match /propostas/{id} {
+      allow get: if true;
+      allow list: if adm() || (task() && resource.data.status == 'aprovada') || (ativo() && resource.data.owner == request.auth.uid);
+      allow create: if ativo() && perfil().papel != 'task' && request.resource.data.owner == request.auth.uid
+        && request.resource.data.status == 'enviada';
+      allow update: if adm()
+        || (ativo() && resource.data.owner == request.auth.uid
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.owner == resource.data.owner)
+        || (resource.data.status == 'enviada'
+            && request.resource.data.status == 'aprovada'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'aprovadoNome', 'aprovadoCargo', 'aprovadoEm'])
+            && request.resource.data.aprovadoEm == request.time)
+        || (resource.data.status == 'aprovada'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['e2Em', 'e2Anexos', 'e2Pendentes']))
+        // Etapa 3: o cliente aceita o contrato uma unica vez, depois que ele foi gerado
+        || (resource.data.status == 'aprovada' && resource.data.get('ctEm', null) != null
+            && resource.data.get('ctAceitoEm', null) == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite'])
+            && request.resource.data.ctAceitoEm == request.time)
+        // Dúvida do cliente pela página da proposta: só marca quando chegou
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['duvidaEm', 'duvidaN'])
+            && request.resource.data.duvidaEm == request.time);
+      allow delete: if adm();
+
+function dono() { return adm() || task() || (ativo() && get(/databases/$(database)/documents/propostas/$(id)).data.owner == request.auth.uid); }
+      function aprovada() { return get(/databases/$(database)/documents/propostas/$(id)).data.status == 'aprovada'; }
+      // Aceite em etapas: enquanto o contrato espera o aceite, o link do cliente le so a selfie do aceite e o contrato social
+      function pendAceite() { let p = get(/databases/$(database)/documents/propostas/$(id)).data; return p.get('ctEm', null) != null && p.get('ctAceitoEm', null) == null; }
+
+      // Etapa 2: o cliente envia respostas e anexos depois de aprovar; o vendedor e o ADM leem
+      match /etapa2/{doc} {
+        allow read: if dono();
+        allow create, update: if aprovada();
+        allow delete: if adm();
+      }
+      // Etapa 4: dados de referencia da implantacao, preenchidos pelo vendedor depois do contrato aceito
+      match /etapa4/{doc} {
+        allow read: if dono();
+        allow write: if (adm() || (ativo() && get(/databases/$(database)/documents/propostas/$(id)).data.owner == request.auth.uid))
+          && get(/databases/$(database)/documents/propostas/$(id)).data.get('ctAceitoEm', null) != null;
+        allow delete: if adm();
+      }
+      // Dúvidas enviadas pelo cliente na página da proposta
+      match /duvidas/{d} {
+        allow read, update: if dono();
+        allow create: if request.resource.data.keys().hasOnly(['nome', 'texto', 'em'])
+          && request.resource.data.texto is string && request.resource.data.texto.size() <= 2000
+          && request.resource.data.nome is string && request.resource.data.nome.size() <= 120;
+        allow delete: if adm();
+      }
+      match /anexos/{aid} {
+        allow read: if dono();
+        allow get: if pendAceite() && (resource == null || resource.data.get('campo', '') in ['Aceite: Selfie', 'Contrato social']);
+        allow create: if aprovada() && request.resource.data.tamanho <= 10485760;
+        allow delete: if adm();
+        match /partes/{n} {
+          allow read: if dono();
+          allow get: if pendAceite() && get(/databases/$(database)/documents/propostas/$(id)/anexos/$(aid)).data.get('campo', '') in ['Aceite: Selfie', 'Contrato social'];
+          allow create: if aprovada() && request.resource.data.d is string && request.resource.data.d.size() <= 800000;
+          allow delete: if adm();
+        }
+      }
+
+      match /arquivo/{f} {
+        allow get: if true;
+        allow create, update: if adm() || (ativo() && getAfter(/databases/$(database)/documents/propostas/$(id)).data.owner == request.auth.uid);
+        allow delete: if adm();
+      }
+    }
+
+    // Radar de Novos Postos – MT (docs/radar-firestore.rules)
+    function radarPerfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function radarAtivo() { return request.auth != null && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && radarPerfil().ativo == true; }
+    function radarAdm() { let u = radarPerfil(); return radarAtivo() && (u.papel == 'adm' || (('papeis' in u) && u.papeis.hasAny(['adm']))); }
+    function radarSo(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+
+    // Leitura para todos os usuários ativos; escrita só nos campos que o app usa
+    match /radar_empreendimentos/{id} {
+      allow read: if radarAtivo();
+      allow update: if (radarAdm() && radarSo(['revisao'])) || (radarAtivo() && radarSo(['leadId']));
+    }
+    match /radar_processos/{id} { allow read: if radarAtivo(); }
+    match /radar_documentos/{id} { allow read: if radarAtivo(); }
+    match /radar_execucoes/{id} { allow read: if radarAtivo(); }
+    match /radar_historico/{id} {
+      allow read: if radarAtivo();
+      allow create: if radarAdm() && request.resource.data.tipo == 'revisao';
+    }
+    match /radar_fontes/{id} {
+      allow read: if radarAtivo();
+      allow update: if radarAdm() && radarSo(['ativa']);
+    }
+    match /radar_alertas/{id} {
+      allow read: if radarAtivo();
+      // cada pessoa só pode se marcar como "lido"
+      allow update: if radarAtivo() && radarSo(['lidoPor']) && request.resource.data.lidoPor.removeAll(resource.data.lidoPor).hasOnly([request.auth.uid]);
+    }
+    match /radar_config/{id} {
+      allow read: if radarAtivo();
+      allow write: if radarAdm();
+    }
+
+    // ===== Shotgun: cadastro no primeiro acesso =====
+
+    function cadSou(uid) { return request.auth != null && request.auth.uid == uid; }
+    function cadSo(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+
+    match /usuarios/{uid} {
+      // a pessoa lê o próprio cadastro (para saber se já foi liberada)
+      allow read: if cadSou(uid);
+      // quem entra sem cadastro pode criar o seu, sempre como vendedor, bloqueado e aguardando liberação
+      allow create: if cadSou(uid)
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'fone', 'papel', 'papeis', 'estados', 'ativo', 'pendente', 'criado', 'cadastroEm'])
+        && request.resource.data.ativo == false && request.resource.data.pendente == true
+        && request.resource.data.papel == 'vendedor' && request.resource.data.papeis == ['vendedor']
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.estados is list && request.resource.data.nome is string;
+      // a própria pessoa completa nome e estados de atuação e guarda o tema claro/escuro (nada de perfil, liberação ou setor)
+      allow update: if cadSou(uid) && cadSo(['nome', 'estados', 'cadastroEm', 'tema'])
+        && request.resource.data.estados is list && request.resource.data.nome is string
+        && request.resource.data.get('tema', 'dark') in ['dark', 'light'];
+    }
+
+    match /fotos/{uid} {
+      // cada pessoa lê e grava só a própria foto (inclusive quem ainda aguarda liberação)
+      allow read: if cadSou(uid);
+      allow create, update: if cadSou(uid) && request.resource.data.b64 is string && request.resource.data.b64.size() < 400000;
+    }
+
+    // ===== Shotgun: central de notificações =====
+
+    function ntEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function ntAtivo() { return request.auth != null && ntEu().ativo == true; }
+    function ntAdm() { return ntAtivo() && (ntEu().get('papel', '') == 'adm' || 'adm' in ntEu().get('papeis', [])); }
+
+    match /notificacoes/{id} {
+      allow read: if ntAdm() || (ntAtivo() && (
+        resource.data.setor == 'todos'
+        || resource.data.para == request.auth.uid
+        || resource.data.setor in ntEu().get('setores', [])));
+      // qualquer pessoa liberada pode gerar uma notificação (os avisos de um setor costumam nascer em outro)
+      allow create: if ntAtivo()
+        && request.resource.data.keys().hasOnly(['titulo', 'texto', 'setor', 'para', 'aba', 'criado', 'por', 'porUid'])
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() > 0 && request.resource.data.titulo.size() <= 120
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 500
+        && request.resource.data.setor is string
+        && request.resource.data.porUid == request.auth.uid
+        && request.resource.data.criado == request.time;
+      allow delete: if ntAdm();
+    }
+
+    match /notifLidas/{uid} {
+      // cada pessoa guarda só o que já leu
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // ===== Shotgun: revendas (docs/revendas-firestore.rules) =====
+
+    function rvEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function rvAtivo() { return request.auth != null && rvEu().ativo == true; }
+    function rvAdm() { return rvAtivo() && (rvEu().get('papel', '') == 'adm' || 'adm' in rvEu().get('papeis', [])); }
+    function rvMembro(rid) { return rvAtivo() && rvEu().get('revenda', '') == rid; }
+    function rvGerente(rid) { return rvMembro(rid) && request.auth.uid in get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerentes', [get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '')]); }
+
+    match /revendas/{rid} {
+      allow read: if rvAdm() || rvMembro(rid);
+      allow write: if rvAdm();
+      // o gerente ajusta so os Valores de base e o logo da propria revenda
+      allow update: if rvGerente(rid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['base', 'atualizado']);
+
+      match /parametros/{pid} {
+        allow read: if rvAdm() || rvMembro(rid);
+        allow create, update: if pid == 'proposta' && (rvAdm() || rvGerente(rid));
+        allow delete: if rvAdm();
+      }
+    }
+
+    // Gerente da revenda vê a equipe: lista os usuários da própria revenda e as propostas e leads/fichas do CRM deles (só leitura).
+    // Usado na tela Hoje (próximos passos das propostas da equipe). Não libera nenhuma gravação.
+
+    function rvSouGerente() { return rvAtivo() && rvEu().get('revenda', '') != '' && rvGerente(rvEu().get('revenda', '')); }
+    function rvDaEquipe(uid) { return rvSouGerente() && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', '') == rvEu().get('revenda', ''); }
+
+    match /usuarios/{uid} {
+      allow read: if rvSouGerente() && resource.data.get('revenda', '') == rvEu().get('revenda', '');
+    }
+    match /propostas/{id} {
+      allow list: if rvDaEquipe(resource.data.owner);
+    }
+    match /crm/{id} {
+      allow read: if rvDaEquipe(resource.data.owner);
+    }
+
+    // ===== Shotgun: tela Hoje do vendedor por Estado de atuação (docs/estados-firestore.rules) =====
+    // Lista as propostas cujo cliente está num Estado de atuação da revenda da pessoa (campo uf). Só leitura.
+
+    function estEstados() { return get(/databases/$(database)/documents/revendas/$(rvEu().get('revenda', ''))).data.get('estados', []); }
+
+    match /propostas/{id} {
+      allow list: if rvAtivo() && rvEu().get('revenda', '') != '' && resource.data.get('uf', '') in estEstados();
+    }
+
+    // ===== Shotgun: ADM atualiza (Atualizar / Refazer) a proposta de outro vendedor (docs/adm-propostas-firestore.rules) =====
+    // A nova versão é criada no nome do vendedor dono da proposta original
+    match /propostas/{id} {
+      allow create: if adm() && request.resource.data.status == 'enviada';
+    }
+
+    // ===== Shotgun: senha temporária definida pelo ADM (docs/senhas-temporarias-firestore.rules) =====
+    function stAdm() {
+      let eu = get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+      return request.auth != null && eu.get('ativo', false) == true && (eu.get('papel', '') == 'adm' || 'adm' in eu.get('papeis', []));
+    }
+    match /senhasTemp/{uid} {
+      allow read, delete: if stAdm();
+      allow create, update: if stAdm() && request.resource.data.senha is string && request.resource.data.senha.size() >= 6
+        && request.resource.data.porUid == request.auth.uid;
+    }
+
+    // ===== Shotgun: verificação pública dos contratos aceitos (docs/verificacoes-firestore.rules) =====
+    match /verificacoes/{c} {
+      allow get: if true;
+    }
+
+    // ===== Shotgun: termo de adesão PIX TEF (docs/termos-pix-firestore.rules) =====
+    match /termosPix/{id} {
+      allow get: if true;
+      allow list: if ativo();
+      allow create: if ativo() && request.resource.data.aceitoEm == null && request.resource.data.aceite == null
+        && request.resource.data.porUid == request.auth.uid;
+      allow update: if (ativo() && resource.data.aceitoEm == null && request.resource.data.aceitoEm == null && request.resource.data.aceite == null)
+        || (resource.data.aceitoEm == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceite', 'aceitoEm'])
+            && request.resource.data.aceitoEm == request.time
+            && request.resource.data.aceite.nome is string && request.resource.data.aceite.nome.size() <= 160
+            && request.resource.data.aceite.cpf is string && request.resource.data.aceite.hash is string);
+      allow delete: if adm();
+    }
+
+    // NFS-e (docs/nfse-firestore.rules)
+    match /nfseCofre/{rid} {
+      allow read, write: if false;
+    }
+
+    // Fotos dos vendedores no ranking: o gerente le a foto de perfil da propria equipe (docs/fotos-ranking-firestore.rules)
+    match /fotos/{uid} {
+      allow get: if rvDaEquipe(uid);
+    }
+
+    // Metas por revenda (Painel Financeiro > aba Metas): o ADM le e grava; quem e da revenda le so as da propria revenda (docs/metas-firestore.rules)
+    match /metas/{id} {
+      allow read: if rvAdm() || rvMembro(resource.data.get('revenda', ''));
+      allow create, update: if rvAdm()
+        && request.resource.data.mes is string && request.resource.data.mes.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.revenda is string && id == request.resource.data.mes + '_' + request.resource.data.revenda;
+      // o gerente da revenda distribui a meta entre os vendedores (so os campos da distribuicao)
+      allow update: if rvGerente(resource.data.get('revenda', ''))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vendedores', 'atualizadoVend', 'porVend']);
+      allow delete: if rvAdm();
+    }
+
+    // Despesas (menu Despesas e blocos no lead, ficha do cliente e Modulos do TASK): docs/despesas-firestore.rules
+    function dpEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function dpAtivo() { return request.auth != null && dpEu().ativo == true; }
+    function dpAdm() { return dpAtivo() && (dpEu().get('papel', '') == 'adm' || 'adm' in dpEu().get('papeis', [])); }
+    function dpGerenteDe(rid) { return dpAtivo() && rid != '' && dpEu().get('revenda', '') == rid
+      && request.auth.uid in get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerentes', [get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '')]); }
+    function dpPodeLer(d) { return dpAdm() || (dpAtivo() && d.uid == request.auth.uid) || dpGerenteDe(d.get('revenda', '')); }
+    function dpDono(d) { return dpAtivo() && d.uid == request.auth.uid; }
+    function dpCampos(d) { return d.tipo is string && d.valor is number && d.valor > 0 && d.valor <= 50000 && d.data is string && d.data.size() == 10; }
+
+    match /despesas/{id} {
+      allow read: if dpPodeLer(resource.data);
+      allow create: if dpAtivo() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.revenda == dpEu().get('revenda', '') && dpCampos(request.resource.data);
+      allow update: if (dpAdm() || dpDono(resource.data)) && request.resource.data.uid == resource.data.uid
+        && request.resource.data.revenda == resource.data.revenda && dpCampos(request.resource.data);
+      allow delete: if dpAdm() || dpDono(resource.data);
+
+      match /arquivo/{arq} {
+        allow read: if dpPodeLer(get(/databases/$(database)/documents/despesas/$(id)).data);
+        // gravado no mesmo lote da despesa: confere a despesa como fica depois do lote
+        allow create, update: if arq == 'comp' && (dpAdm() || dpDono(getAfter(/databases/$(database)/documents/despesas/$(id)).data));
+        allow delete: if dpAdm() || dpDono(get(/databases/$(database)/documents/despesas/$(id)).data);
+      }
+    }
+ 
+
+    // Notas fiscais so do dono da conta (1.12.07.014): docs/nfse-firestore.rules
+    function nfDono() { return request.auth != null && request.auth.token.email == 'dcmadrug@gmail.com'; }
+    match /notasFiscais/{id} {
+      allow read: if nfDono();
+      allow write: if false;
+    }
+    match /nfseEmissores/{uid} {
+      allow read, delete: if nfDono();
+      allow create: if nfDono() && !('nfseCert' in request.resource.data);
+      allow update: if nfDono() && request.resource.data.get('nfseCert', null) == resource.data.get('nfseCert', null);
+    }
+
+    // Roteiro (menu Roteiro, roteiro.js): docs/roteiros-firestore.rules (fase 3)
+    function rtEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function rtAtivo() { return request.auth != null && rtEu().ativo == true; }
+    function rtAdm() { return rtAtivo() && (rtEu().get('papel', '') == 'adm' || 'adm' in rtEu().get('papeis', [])); }
+    function rtGerenteDe(rid) { return rtAtivo() && rid != '' && rtEu().get('revenda', '') == rid
+      && request.auth.uid in get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerentes', [get(/databases/$(database)/documents/revendas/$(rid)).data.get('gerente', '')]); }
+    function rtDono(d) { return rtAtivo() && d.owner == request.auth.uid; }
+    function rtCampos(d) { return d.data is string && d.data.size() == 10 && d.paradas is list && d.paradas.size() <= 25; }
+    function rtRevendaDe(uid) { return get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', ''); }
+
+    match /roteiros/{id} {
+      allow read: if rtAdm() || rtDono(resource.data) || rtGerenteDe(resource.data.get('revenda', ''));
+      allow create: if rtAtivo() && rtCampos(request.resource.data) && (
+        (request.resource.data.owner == request.auth.uid && request.resource.data.revenda == rtEu().get('revenda', ''))
+        || (rtGerenteDe(request.resource.data.revenda) && rtRevendaDe(request.resource.data.owner) == request.resource.data.revenda)
+        || (rtAdm() && rtRevendaDe(request.resource.data.owner) == request.resource.data.revenda));
+      allow update: if (rtAdm() || rtDono(resource.data) || rtGerenteDe(resource.data.get('revenda', '')))
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.revenda == resource.data.revenda && rtCampos(request.resource.data);
+      allow delete: if rtAdm() || rtDono(resource.data)
+        || (rtGerenteDe(resource.data.get('revenda', '')) && resource.data.get('criadoPor', '') == request.auth.uid);
+    }
+
+    match /anpCoords/{cnpj} {
+      allow read: if rtAtivo();
+      allow create, update: if rtAtivo() && cnpj.size() == 14
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'uf', 'uid', 'nome', 'em', 'antes', 'roteiro'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.lat is number && request.resource.data.lng is number
+        && request.resource.data.lat > -34 && request.resource.data.lat < 6
+        && request.resource.data.lng > -74 && request.resource.data.lng < -28;
+    }
+  }
+}

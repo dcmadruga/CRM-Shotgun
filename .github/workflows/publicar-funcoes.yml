@@ -1,0 +1,53 @@
+name: Publicar funções do servidor
+
+# Publica as Cloud Functions (pasta functions/) sozinho, logo depois do merge no main, com firebase deploy.
+# Antes roda os testes da pasta functions; se falharem, nada é publicado.
+# Usa o segredo FIREBASE_SERVICE_ACCOUNT. Essa conta precisa das permissões de publicar funções
+# (passo único descrito em docs/publicar-automatico.md); sem elas o robô avisa e não publica nada.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'functions/**'
+      - 'firebase.json'
+      - '.github/workflows/publicar-funcoes.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-firebase-funcoes
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar e testar
+        working-directory: functions
+        run: |
+          npm ci --no-audit --no-fund
+          npm run teste
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Conferir permissões
+        run: |
+          T=$(gcloud auth print-access-token)
+          R=$(curl -s -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
+            "https://cloudresourcemanager.googleapis.com/v1/projects/propostas-argo:testIamPermissions" \
+            -d '{"permissions":["cloudfunctions.functions.update","iam.serviceAccounts.actAs","artifactregistry.repositories.list","secretmanager.secrets.getIamPolicy"]}')
+          echo "$R"
+          if ! echo "$R" | grep -q cloudfunctions.functions.update || ! echo "$R" | grep -q iam.serviceAccounts.actAs; then
+            echo "::error::A conta do robô ainda não pode publicar funções. Falta o passo único de docs/publicar-automatico.md. Nada publicado."
+            exit 1
+          fi
+      - name: Publicar funções
+        run: npx --yes firebase-tools@latest deploy --only functions --project propostas-argo --non-interactive

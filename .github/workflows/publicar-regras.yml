@@ -1,0 +1,47 @@
+name: Publicar regras do Firestore
+
+# Publica firestore.rules no Firebase sozinho, logo depois do merge no main. Ninguém precisa colar script no Cloud Shell.
+# Usa o segredo FIREBASE_SERVICE_ACCOUNT (o mesmo do Radar). Se as regras foram mudadas por fora do GitHub,
+# não publica (para não apagar a mudança) e avisa; aí dá para rodar à mão com "forçar".
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'scripts/publicar/regras.py'
+      - '.github/workflows/publicar-regras.yml'
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Publicar mesmo se as regras foram mudadas por fora do GitHub'
+        type: boolean
+        default: false
+      teste:
+        description: 'Modo de teste (só mostra a diferença, não publica)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-firebase-regras
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Publicar firestore.rules
+        run: |
+          git show HEAD^:firestore.rules > /tmp/anterior.rules 2>/dev/null || rm -f /tmp/anterior.rules
+          TOKEN=$(gcloud auth print-access-token) python3 scripts/publicar/regras.py /tmp/anterior.rules \
+            ${{ inputs.forcar == true && '--forcar' || '' }} ${{ inputs.teste == true && '--teste' || '' }}
