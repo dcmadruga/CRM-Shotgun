@@ -1257,10 +1257,18 @@ async function iniciar() {
     const outro = p => p._equipe || p._estado;
     const meus = itens.filter(o => !o.x.cli && !outro(o.p)).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length, daEst = itens.filter(o => !o.x.cli && o.p._estado && !o.p._equipe).length;
     $('hCount').textContent = itens.length ? `${meus} com você${daEq ? ` · ${daEq} com a equipe` : ''}${daEst ? ` · ${daEst} com outros vendedores dos seus estados` : ''} · ${itens.length - meus - daEq - daEst} aguardando cliente` : '';
-    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
+    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) && o.x.passo === 3 && !o.p.e4Em && libE4(o.p) ? `<button type="button" class="primary" data-eqe4="${esc(o.p.id)}">Preencher Pré TASK</button>` : outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
       : `<p class="hint">${base.length ? (minhas ? 'Nenhuma pendência nas suas propostas.' : 'Nenhuma pendência. Todas as propostas já estão no TASK.') : minhas ? 'Você ainda não tem propostas.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
   }
-  $('hList').addEventListener('click', e => { const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
+  // Pré TASK da proposta de um colega (Hoje e quadro). As regras só deixam quem é da mesma revenda do dono: confere antes de abrir,
+  // porque no Hoje do vendedor também aparecem propostas de outras revendas com cliente no mesmo Estado
+  async function preTaskDaRevenda(id, bt) {
+    const p = propsEq.find(x => x.id === id) || propsEst.find(x => x.id === id); if (!p) return;
+    try { await F.getDoc(F.doc(db, 'propostas', id, 'etapa4', 'dados')); }
+    catch (e) { if (e.code === 'permission-denied') { const m = 'A proposta nº ' + (p.numero || '') + ' é de outra revenda: o Pré TASK fica com o vendedor dela, o gerente dela ou um ADM.'; pMsg(m); if (bt) { bt.disabled = true; bt.textContent = 'Pré TASK com a outra revenda'; bt.title = m; } return; } }
+    abrirPreTask(p, true);
+  }
+  $('hList').addEventListener('click', e => { { const b = e.target.closest('[data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } } const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
   $('hMinhas').addEventListener('change', desenharHoje);
   // Gerente: o quadro também traz as propostas da equipe da revenda (propsEq, ouvidas em ouvirEquipe), só para leitura.
   // As ações do card procuram a proposta em props (só as da pessoa), então nada se aplica às da equipe por engano.
@@ -1272,8 +1280,8 @@ async function iniciar() {
         <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')} · ${esc(nomeEq(p))}</div></div></div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}</div>
         <div class="meta">${ehPend(p) ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !ehPend(p) ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}</div>
-        <p class="meta peqaviso">Proposta de ${esc(nomeEq(p))}. Você vê como gerente da revenda, só para leitura: quem segue os passos é o vendedor ou o ADM.</p>
-        <div class="acts"><button type="button" data-ver="${esc(linkAprov(p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button><span class="pill ${st.cls}">${st.txt}</span></div>
+        <p class="meta peqaviso">Proposta de ${esc(nomeEq(p))}. Como gerente da revenda, você vê a proposta e pode preencher o Pré TASK (qualquer pessoa da revenda pode); os outros passos são do vendedor ou do ADM.</p>
+        <div class="acts"><button type="button" data-ver="${esc(linkAprov(p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>${libE4(p) ? `<button type="button"${p.e4Em ? '' : ' class="primary"'} data-eqe4="${esc(p.id)}">${p.e4Em ? 'Ver Pré TASK' : 'Preencher Pré TASK'}</button>` : ''}<span class="pill ${st.cls}">${st.txt}</span></div>
       </div>`;
   }
   function desenharPropostas() {
@@ -1612,9 +1620,10 @@ async function iniciar() {
   window.sgAceitePdf = aceitePdf; // usado também pelo TASK (task.js)
   let E2PUB = null; // formulário publicado (para a mensagem de envio)
   // Pré TASK: a mesma tela de validação final usada no card do TASK
-  function abrirPreTask(p) {
+  // equipe: proposta de outro usuário da mesma revenda (gerente ou vendedor): preenche o Pré TASK como o dono, até o lançamento
+  function abrirPreTask(p, equipe) {
     if (!window.PreTask) { pMsg('Recarregue a página (Ctrl+Shift+R) para abrir o Pré TASK.'); return; }
-    window.PreTask.abrir({ F, db, perfil, pid: p.id, origem: 'proposta', podeTask: fb.admin || fb.temTask,
+    window.PreTask.abrir({ F, db, perfil, pid: p.id, origem: 'proposta', podeTask: fb.admin || fb.temTask, daRevenda: !!equipe,
       verContrato: async (pid, bt) => {
         bt.disabled = true;
         try {
@@ -1677,6 +1686,7 @@ async function iniciar() {
   $('pFiltro').addEventListener('change', desenharPropostas);
   $('pList').addEventListener('click', async e => {
     { const v = e.target.closest('.peq [data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } }
+    { const b = e.target.closest('.peq [data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } }
     const bt = e.target.closest('[data-a]'), a = bt && bt.dataset.a, card = e.target.closest('.pcard'); if (!a || !card) return;
     const p = props.find(x => x.id === card.dataset.id); if (!p) return;
     // 26.12.05.003: proposta já no TASK: clicar na etapa TASK abre direto o card dela no quadro do TASK (quem tem acesso ao TASK)
