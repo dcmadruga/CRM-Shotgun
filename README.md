@@ -25,6 +25,11 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Logos em `icons/`: `shotgun-logo.png` (fundos claros), `shotgun-logo-negativo.png` (fundos escuros) `shotgun-simbolo-negativo.png` (o S, na tela de carregamento e no menu recolhido) e `shotgun-simbolo.png` (o S no menu recolhido do tema claro). Ícones do app e favicon usam só o S (`icons/shotgun-s-*.png`). Ao trocar um ícone, troque também o nome do arquivo: o Chrome e o Edge só atualizam o ícone do app instalado quando o endereço no manifest muda.
 - As páginas que o cliente abre (`aprovar.html`, `dados.html`) seguem com a marca Argo. `contrato.html` usa o visual Shotgun (cores, Montserrat, tema claro/escuro) com o logo e o nome Argo no cabeçalho, porque é a Argo quem assina o contrato.
 
+## Log do sistema
+
+- Administração → Log do sistema (só ADM): ações gravadas pelos usuários, erros do app, quedas de sessão, atualizações e fechamentos inesperados, com a trilha das últimas ações antes de cada problema. Guardado por 90 dias (TTL do Firestore em `logs.expiraEm`).
+- `log.js` grava (primeiro script do `<head>`), `log-adm.js` mostra. Detalhes em `docs/log-sistema.md`.
+
 ## Cadastro no primeiro acesso
 
 - No primeiro login, o app pede nome completo e uma foto do rosto (selfie). Quem já tem tudo isso preenchido não vê a tela.

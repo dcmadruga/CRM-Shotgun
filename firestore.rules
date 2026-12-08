@@ -419,6 +419,21 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     function rtCampos(d) { return d.data is string && d.data.size() == 10 && d.paradas is list && d.paradas.size() <= 25; }
     function rtRevendaDe(uid) { return get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', ''); }
 
+    // Log do sistema (log.js / log-adm.js): cada pessoa logada grava eventos so com o proprio uid; so o ADM le.
+    // Ninguem altera nem apaga: quem apaga e a politica TTL do Firestore pelo campo expiraEm (90 dias), ver docs/log-sistema.md
+    match /logs/{id} {
+      allow read: if adm();
+      allow create: if logado()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'tipo', 'acao', 'det', 'tela', 'versao', 'aparelho', 'so', 'app', 'aba', 'n', 'quando', 'em', 'expiraEm'])
+        && request.resource.data.tipo in ['acao', 'erro', 'sessao', 'atualizacao', 'fechamento']
+        && request.resource.data.acao is string && request.resource.data.acao.size() <= 300
+        && request.resource.data.em == request.time
+        && request.resource.data.expiraEm is timestamp
+        && request.resource.data.expiraEm < request.time + duration.value(100, 'd');
+      allow update, delete: if false;
+    }
+
     match /roteiros/{id} {
       allow read: if rtAdm() || rtDono(resource.data) || rtGerenteDe(resource.data.get('revenda', ''));
       allow create: if rtAtivo() && rtCampos(request.resource.data) && (
