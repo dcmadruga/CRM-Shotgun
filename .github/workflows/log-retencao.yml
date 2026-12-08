@@ -1,0 +1,41 @@
+name: Retenção do log do sistema
+
+# Liga a política TTL do Firestore na coleção logs (campo expiraEm): cada evento do Log do sistema é apagado sozinho
+# 90 dias depois de gravado. É uma configuração única; rodar de novo não muda nada. Usa o segredo FIREBASE_SERVICE_ACCOUNT.
+# Se a conta do robô não tiver permissão, o log avisa e mostra o comando para rodar uma vez no Cloud Shell (docs/log-sistema.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/log-retencao.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ttl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Ligar a TTL de logs.expiraEm
+        run: |
+          PROJ=propostas-argo
+          URL="https://firestore.googleapis.com/v1/projects/$PROJ/databases/(default)/collectionGroups/logs/fields/expiraEm"
+          TOKEN=$(gcloud auth print-access-token)
+          ATUAL=$(curl -s -H "Authorization: Bearer $TOKEN" "$URL")
+          echo "$ATUAL"
+          if echo "$ATUAL" | grep -q '"state": "ACTIVE"'; then echo "A TTL já está ligada: nada a fazer."; exit 0; fi
+          R=$(curl -s -w '\n%{http_code}' -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            "$URL?updateMask=ttlConfig" -d '{"ttlConfig":{}}')
+          echo "$R"
+          COD=$(echo "$R" | tail -n1)
+          if [ "$COD" != "200" ]; then
+            echo "::warning::Não deu para ligar a TTL (HTTP $COD). Rode uma vez no Cloud Shell: gcloud firestore fields ttls update expiraEm --collection-group=logs --enable-ttl --project=$PROJ"
+            exit 1
+          fi
+          echo "TTL pedida. O Firestore leva alguns minutos para ativar; depois disso apaga sozinho os eventos com expiraEm vencido."

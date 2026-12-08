@@ -4,6 +4,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=193">
 <meta name="theme-color" content="#161616">
 <script>/* Tema: escuro é o inicial. Abre no tema do último usuário deste aparelho (sg-tema-u), antes de desenhar a tela */try{var u=localStorage.getItem('sg-tema-u'),t=(u&&localStorage.getItem('sg-tema:'+u))||localStorage.getItem('sg-tema');document.documentElement.dataset.theme=t=='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<script src="log.js"></script><!-- Log do sistema: primeiro script, para pegar erros desde o início -->
 <link rel="icon" href="icons/shotgun-s-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/shotgun-s-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="icons/shotgun-s-180.png">
@@ -305,6 +306,39 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .delchk{white-space:normal;align-items:flex-start;font-size:13px}.delchk input{margin-top:2px}
 .delconf{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}.delconf input{font-size:15px;font-weight:600;letter-spacing:.08em;color:var(--fg)}
 .deldlgbtns{justify-content:flex-end;margin:0}
+/* Log do sistema (Administração, só ADM) */
+.logintro{margin:0 0 16px}
+.logresumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 16px}
+.logkpi{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.logkpi small{font-size:12px;color:var(--muted)}.logkpi b{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}.logkpi span{font-size:12px;color:var(--muted)}
+.logkpi.fech b{color:var(--danger)}.logkpi.erro b{color:var(--warn-text)}
+.logfiltros{align-items:flex-end}.logfiltros .logbusca{flex:1 1 260px}.logfiltros .logbusca input{width:100%}
+.logchips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.logchip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:600;font-size:13px;cursor:pointer;transition:background-color var(--mov,180ms) var(--ease,ease)}
+.logchip span{font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted);margin-left:4px}
+.logchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}.logchip.on span{color:var(--accent-fg)}
+.logmsg:empty{display:none}.logmsg.erro{color:var(--danger)}
+.logcorpo{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.logcol{flex:999 1 560px;min-width:0}.logtopo{min-height:24px;margin-bottom:4px}
+.loglista{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.logrow{display:grid;grid-template-columns:86px 160px 132px minmax(0,1fr) 92px;gap:4px 12px;align-items:start;width:100%;padding:12px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);text-align:left;font:inherit;cursor:pointer;transition:background-color var(--mov,180ms) var(--ease,ease)}
+.logrow:hover{background:var(--surface-2,transparent)}.logrow.on{background:var(--accent-soft)}
+.loghora,.logver{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.logquem,.logtxt{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}.logquem b{font-weight:600;font-size:13.5px}.logquem small,.logtxt small{font-size:12px;color:var(--muted)}.logtxt{font-size:13.5px}
+.logn{font-style:normal;font-weight:700;font-size:12px;color:var(--warn-text)}
+.logpill{display:inline-block;font-style:normal;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;background:var(--chip-bg);color:var(--chip-fg)}
+.logpill.fech{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}.logpill.erro{background:var(--warn-soft);color:var(--warn-text)}
+.logpill.acao{background:var(--ok-soft);color:var(--ok-text)}.logpill.atualizacao{background:var(--accent-soft);color:var(--accent-text)}
+.logdet{flex:1 1 320px;position:sticky;top:12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:12px;font-size:13.5px}
+.logdet .hint{margin:0}.logdet h3{margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}.logdet h4{margin:0 0 6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.logdet dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}.logdet dt{color:var(--muted)}.logdet dd{margin:0;overflow-wrap:anywhere}
+.logdet code{font-size:12px}.lognum{font-weight:700;font-variant-numeric:tabular-nums}.logalto{color:var(--danger);font-weight:600}
+.logpista{margin:0;padding:10px 12px;border-radius:8px;background:var(--accent-soft);line-height:1.5}
+.logtrilha{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px;font-size:13px;font-variant-numeric:tabular-nums}
+.logpilha summary{cursor:pointer;color:var(--muted);font-size:12.5px}.logpilha pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11.5px;max-height:240px;overflow:auto;margin:8px 0 0;padding:8px;border-radius:8px;background:var(--field)}
+.logvazio{padding:16px 8px;margin:0}
+@media (max-width:760px){.logrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q t" "x x" "h v"}.loghora{grid-area:h}.logquem{grid-area:q}.logtipo{grid-area:t}.logtxt{grid-area:x}.logver{grid-area:v;text-align:right}.logdet{position:static}}
+@media (prefers-reduced-motion:reduce){.logrow,.logchip{transition:none}}
 /* 1.12.07.017: aceite simples registrado pelo vendedor (passo 3 da proposta) */
 .pcard .e2acts button.ctvend{border-color:color-mix(in srgb,var(--ok-text) 45%,var(--line))}
 .pcard .e2acts button.ctvend .icook{width:20px;height:20px;flex:none;color:var(--ok-text)}
@@ -2152,6 +2186,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabUsers" aria-selected="false" class="admin fbonly">Usuários</button>
   <button type="button" role="tab" id="tabRev" aria-selected="false" class="admin fbonly">Revendas</button>
   <button type="button" role="tab" id="tabDel" aria-selected="false" class="admin fbonly">Excluir propostas</button>
+  <button type="button" role="tab" id="tabLog" aria-selected="false" class="admin fbonly">Log do sistema</button>
   <button type="button" role="tab" id="tabCfg" aria-selected="false" class="cfgtab">Parâmetros Proposta</button>
   <button type="button" role="tab" id="tabE2" aria-selected="false" class="admin fbonly">Parâmetros Pré‑Contrato</button>
   <button type="button" role="tab" id="tabE3" aria-selected="false" class="admin fbonly">Parâmetros Contrato</button>
@@ -2852,6 +2887,25 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <div class="tools deldlgbtns"><button type="button" id="delCancelar">Cancelar</button><button type="button" class="delbtn" id="delConfirmar" disabled>Excluir de vez</button></div>
     </div>
   </dialog>
+</main>
+<main id="viewLog" hidden>
+  <section class="sec admin"><h2>Log do sistema <span>só o administrador vê esta tela</span></h2><div class="body">
+    <p class="hint logintro">O que os usuários gravaram e o que aconteceu com o app em cada aparelho: erros, quedas de sessão, atualizações e fechamentos inesperados. Fica guardado por 90 dias.</p>
+    <div id="logResumo" class="logresumo" aria-live="polite"></div>
+    <div class="ufiltros logfiltros" role="search" aria-label="Filtrar o log">
+      <label>Período<select id="logPeriodo"><option value="1">Hoje</option><option value="2">Ontem e hoje</option><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option></select></label>
+      <label>Usuário<select id="logUsuario"><option value="">Todos</option></select></label>
+      <label class="logbusca">Buscar<input id="logBusca" type="search" autocomplete="off" placeholder="Evento, tela, aparelho, versão ou nº da proposta"></label>
+      <button type="button" class="lnk" id="logRecarregar">Recarregar</button>
+      <button type="button" class="lnk" id="logBaixar">Baixar planilha</button>
+    </div>
+    <div id="logChips" class="logchips" role="group" aria-label="Tipo de evento"></div>
+    <p id="logMsg" class="hint logmsg" role="status" aria-live="polite"></p>
+    <div class="logcorpo">
+      <div class="logcol"><div class="logtopo"><span id="logCount" class="hint"></span></div><div id="logLista" class="loglista"></div></div>
+      <aside id="logDet" class="logdet" aria-label="Detalhe do evento" aria-live="polite"></aside>
+    </div>
+  </div></section>
 </main></div>
 
 <div id="loginBox" hidden><form id="loginForm" class="loginCard" novalidate>
@@ -2929,7 +2983,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script>
 /* Menu Administração: abre a primeira subaba e mostra a linha de subabas enquanto uma delas estiver aberta */
 (function(){
-  const ids=['tabUsers','tabRev','tabDel','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
+  const ids=['tabUsers','tabRev','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
   const sync=()=>{ const on=ids.some(id=>el(id).getAttribute('aria-selected')==='true'); sub.hidden=!on; bt.setAttribute('aria-selected',String(on)); bt.setAttribute('aria-expanded',String(on)) };
   bt.addEventListener('click',()=>{ const ab=ids.map(el).find(b=>b.getAttribute('aria-selected')==='true'); (ab||(document.body.classList.contains('is-admin')?el('tabUsers'):el('tabCfg'))).click() });
   new MutationObserver(sync).observe(sub,{subtree:true,attributes:true,attributeFilter:['aria-selected']}); sync();
@@ -2963,6 +3017,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="notificacoes.js"></script>
 <script src="novidades.js"></script>
 <script src="excluir.js"></script>
+<script src="log-adm.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const LOGO_PADRAO = $('logo').src;
@@ -4282,6 +4337,7 @@ if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('iosHint').hi
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 // Versão no cabeçalho: a instalada no aparelho (cache do app). Clicar atualiza tudo, como o Ctrl+Shift+R
 async function atualizarApp(el){
+  try{ window.sgLog&&sgLog('atualizacao','Tocou em atualizar o app (apaga o cache e recarrega a tela)') }catch(_){}
   if(el){ el.textContent='Atualizando…'; el.style.pointerEvents='none' }
   try{
     const txt=await (await fetch('sw.js',{cache:'no-store'})).text();
@@ -4319,6 +4375,7 @@ VEND.forEach(id=>$('c-'+id).addEventListener('input',()=>{ if(String(CFG.vNome||
 if(FB_ON) document.body.classList.add('locked');
 // Proteção: se o login não começar em 20 s (algum arquivo do app não chegou), mostra como recarregar em vez de uma tela vazia ou sem menus
 if(FB_ON) setTimeout(()=>{ if(window.argoFb) return;
+  try{ window.sgLog&&sgLog('erro','O app não carregou por completo em 20 s (o login não começou)',{online:navigator.onLine,trilha:sgLog.trilha()},{chave:'falhaCarga'}) }catch(_){}
   const d=document.createElement('div'); d.id='falhaCarga'; d.setAttribute('role','alert');
   d.innerHTML='<div><b>O app não carregou por completo.</b><span>Isso pode acontecer logo depois de uma atualização. Toque em Recarregar para baixar tudo de novo.</span><button type="button" class="primary">Recarregar o app</button></div>';
   d.querySelector('button').onclick=e=>atualizarApp(e.target); document.body.appendChild(d);
@@ -4390,6 +4447,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabE3:'<path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"/><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/>',
     tabE4:'<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
     tabMod:'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    tabLog:'<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
     btnSair:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
   };
   const svg=(d,c)=>'<svg class="sgic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';

@@ -18,8 +18,10 @@ function erroLogin(t) { const b = document.getElementById('loginBox'); if (b) { 
 
 async function iniciar() {
   const V = '10.12.2', base = `https://www.gstatic.com/firebasejs/${V}/`;
-  const [{ initializeApp }, A, F] = await Promise.all([
+  const [{ initializeApp }, A, F0] = await Promise.all([
     import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  // Log do sistema (log.js): as gravações feitas pelo app passam a ser anotadas no log. O F daqui é passado para todas as telas
+  const F = window.sgLogEnvolverF ? window.sgLogEnvolverF(F0) : F0;
   const app = initializeApp(C);
   const auth = A.getAuth(app);
   auth.languageCode = 'pt-BR'; // e-mails do Firebase (nova senha, verificação) em português do Brasil
@@ -85,7 +87,7 @@ async function iniciar() {
       return;
     }
     $('btnLogin').disabled = true; lmsg('Entrando…');
-    try { senhaDigitada = senha; await A.signInWithEmailAndPassword(auth, email, senha); $('l-senha').value = ''; }
+    try { senhaDigitada = senha; entrouComSenha = true; await A.signInWithEmailAndPassword(auth, email, senha); $('l-senha').value = ''; }
     catch (err) {
       const c = err.code || '';
       lmsg(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? 'E-mail ou senha incorretos.' :
@@ -117,8 +119,21 @@ async function iniciar() {
   // Se a sessão cair sem essa anotação, o app testa o login guardado no servidor para saber se foi o servidor
   // (senha trocada, conta desativada ou apagada) ou o navegador (sessão apagada do aparelho, outra aba).
   const SAIDA_KEY = 'sg-saida', LOG_KEY = 'sg-sessao-log', ABA = Math.random().toString(36).slice(2, 10);
-  function sair(motivo) { try { localStorage.setItem(SAIDA_KEY, JSON.stringify({ motivo, t: Date.now(), aba: ABA })); } catch (e) { /* sem storage */ } return A.signOut(auth); }
-  let userAtual = null, entrouEm = 0, erroToken = null, restauradas = [];
+  async function sair(motivo) {
+    try { localStorage.setItem(SAIDA_KEY, JSON.stringify({ motivo, t: Date.now(), aba: ABA })); } catch (e) { /* sem storage */ }
+    // Log do sistema: anota a saída e envia a fila enquanto o login ainda vale (espera no máximo 1,5 s)
+    try { window.sgLog?.('sessao', 'Saiu do app (' + (MOTIVO_TXT[motivo] || motivo) + ')', { motivo }, { uid: auth.currentUser?.uid || '' }); await window.sgLogEnviarJa?.(1500); } catch (e) { /* só log */ }
+    return A.signOut(auth);
+  }
+  let userAtual = null, entrouEm = 0, erroToken = null, restauradas = [], entrouComSenha = false;
+  // Log do sistema: liga o envio com o login e anota a entrada (com e-mail e senha, ou o app aberto com o login guardado)
+  function logEntrou(user) {
+    try {
+      window.sgLogEntrou?.({ F: F0, db, uid: user.uid, nome: perfil?.nome || user.email || '' });
+      window.sgLog?.('sessao', entrouComSenha ? 'Entrou com e-mail e senha' : 'Abriu o app (login guardado)', { perfis: (Array.isArray(perfil?.papeis) && perfil.papeis.length ? perfil.papeis : [perfil?.papel || '']).join(', ') });
+      entrouComSenha = false;
+    } catch (e) { /* só log */ }
+  }
   // Abas do Shotgun abertas neste navegador (só as da versão 282 em diante respondem): entra no registro da queda
   let canal = null; try { canal = new BroadcastChannel('sg-abas'); } catch (e) { /* navegador antigo */ }
   const versaoAba = () => ((document.getElementById('versaoApp') || {}).textContent || '').replace(/\D*(\d+(?:\.\d+)*).*/, '$1');
@@ -169,6 +184,9 @@ async function iniciar() {
       localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(0, 20)));
     } catch (e) { /* sem storage */ }
     console.warn('[Shotgun] sessão encerrada', q);
+    // Log do sistema: a queda vai para o servidor quando a pessoa entrar de novo (a fila fica no aparelho até lá)
+    const QTXT = { restaurada: 'Sessão apagada do navegador e restaurada sozinha', navegador: 'Sessão apagada do navegador', 'outra-aba': 'Sessão encerrada em outra aba', servidor: 'Sessão encerrada pelo servidor', desconhecido: 'Sessão encerrada sem motivo confirmado (sem internet)' };
+    if (q.tipo !== 'app') try { window.sgLog?.('sessao', (QTXT[q.tipo] || 'Sessão encerrada') + (q.motivo ? ' (' + q.motivo + ')' : ''), { tipo: q.tipo, motivo: q.motivo || '', outrasAbas: (q.abas || []).length, minutosLogado: Math.round((Date.now() - entrouEm) / 60000), visivel: document.visibilityState, online: navigator.onLine, trilha: window.sgLog.trilha() }, { uid: q.uid || '' }); } catch (e) { /* só log */ }
   }
   window.shotgunSessaoLog = () => { try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { return []; } };
 
@@ -337,7 +355,8 @@ async function iniciar() {
       const caiu = userAtual; userAtual = null;
       if (!caiu) { mostrarLogin('Entre com o seu e-mail e a sua senha.'); return; }
       // Sessão caiu com o app em uso: primeiro descobre o motivo (e restaura, se o login ainda vale), depois mostra o login
-      const q = await motivoQueda(caiu);
+      window.sgLogSaiu?.();
+      const q = await motivoQueda(caiu); q.uid = caiu.uid;
       if (q.tipo === 'app') { anotarQueda(q); if (box.hidden && !auth.currentUser) mostrarLogin('Entre com o seu e-mail e a sua senha.'); return; } // saída pelo próprio app: a tela já tem a mensagem certa
       if (!q.abas) q.abas = await contarAbas(); anotarQueda(q);
       if (q.tipo === 'restaurada' || auth.currentUser) return;
@@ -388,6 +407,7 @@ async function iniciar() {
     fb.gerente = !fb.admin && !fb.task && !!fb.revenda && ehGerente(fb.revenda, user.uid);
     body.classList.toggle('is-gerente', fb.gerente);
     { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
+    logEntrou(user);
     if (fb.task) {
       box.hidden = true; body.classList.remove('locked');
       mostrarUsuario();
@@ -598,7 +618,7 @@ async function iniciar() {
   };
 
   /* ---------- Abas ---------- */
-  const EXTRA = { tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
+  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
   function abrirAba(tab) {
     Object.entries(EXTRA).forEach(([t, v]) => { const on = t === tab; $(v).hidden = !on; $(t).setAttribute('aria-selected', String(on)); });
     document.body.classList.toggle('semBarra', !!EXTRA[tab]);
