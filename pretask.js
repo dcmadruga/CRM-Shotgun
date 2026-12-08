@@ -371,7 +371,7 @@
       const deps = [];
       for (let j = i + 1; j < campos.length; j++) {
         const x = campos[j];
-        if (x.solto || x.tipo === 'simnao' || x.tipo === 'anexo' || x.tipo === 'arquivo' || x.tipo === 'nota' || x.tipo === 'titulo' || x.tipo === 'multicond' || x.seSim || x.seNao || x.seOpcao || x.naoBranca || x.bandTit) break;
+        if (x.solto || x.tipo === 'simnao' || ((x.tipo === 'anexo' || x.tipo === 'arquivo') && !x.naLinha) || x.tipo === 'nota' || x.tipo === 'titulo' || x.tipo === 'multicond' || x.seSim || x.seNao || x.seOpcao || x.naoBranca || x.bandTit) break;
         deps.push(x);
       }
       if (!deps.length) return;
@@ -401,6 +401,7 @@
     box.querySelectorAll('.ptlrow').forEach(x => x.remove());
     let h = ''; for (let r = 0; r < n; r++) h += linhaHtml(L.g, L.pref, v, L.anx, r, n);
     box.querySelector('[data-ptladd]').insertAdjacentHTML('beforebegin', h);
+    box.querySelectorAll('[data-anx]').forEach(b => desenharAnexo(b, L.anx)); // imagem da linha (1.12.08.012)
   }
   function ligarListas(root) {
     root.addEventListener('click', ev => {
@@ -415,6 +416,8 @@
         const r = +rm.closest('.ptlrow').dataset.lr, w = {};
         // as linhas de baixo sobem uma posição
         for (let i = 0, j = 0; i < n; i++) { if (i === r) continue; L.g.deps.forEach(c => { w[L.pref + kLin(c.k, j)] = v[L.pref + kLin(c.k, i)] ?? ''; }); j++; }
+        // imagens da linha (anexo naLinha): os arquivos de cada linha sobem junto; a última posição fica sem
+        L.g.deps.filter(c => c.tipo === 'anexo' || c.tipo === 'arquivo').forEach(c => { const A = L.anx, ks = []; for (let i = 0; i < n; i++) ks.push(L.pref + kLin(c.k, i)); const sts = ks.map(k => A[k]); sts.splice(r, 1); ks.forEach((k, i) => { if (i < n - 1) A[k] = sts[i] || { salvos: [], novos: [], senha: '', label: c.label, accept: c.accept || '' }; else delete A[k]; }); });
         redesenharLista(box, w, n - 1);
         // a última posição deixou de existir: não volta ao redesenhar a tela
         if (C && C.v && root.closest && root.closest('#ptDlg')) L.g.deps.forEach(c => { delete C.v[L.pref + kLin(c.k, n - 1)]; });
@@ -470,7 +473,7 @@
   // Lê uma lista de campos: devolve valores {chave: valor}, campos {rótulo: valor} e o primeiro obrigatório vazio
   let SILENCIO = false; // conferência silenciosa (habilitar o salvar final) não marca os campos
   function lerCampos(root, campos, pref, anx, rotulo) {
-    const valores = {}, legiveis = {}; let falta = null;
+    const valores = {}, legiveis = {}, anxLin = []; let falta = null;
     const marca = (el, ruim) => { if (el && !SILENCIO) el.classList.toggle('erro', !!ruim); };
     const um = c => {
       const key = pref + c.k, lab = rotulo ? rotulo(c.label) : c.label;
@@ -497,10 +500,13 @@
       const box = root.querySelector(`[data-lista="${CSS.escape(pref + g.sn.k)}"]`); if (!box || oculto(box, root)) return;
       const n = box.querySelectorAll('.ptlrow').length, linhas = []; let j = 0;
       for (let r = 0; r < n; r++) {
-        const vals = g.deps.map(c => lerCampo(root, c, pref + kLin(c.k, r))), vazia = r > 0 && !vals.some(Boolean); // linha extra em branco não conta
-        g.deps.forEach((c, x) => { const el = root.querySelector(`[data-pk="${CSS.escape(pref + kLin(c.k, r))}"]`); if (!el) return; const ruim = !vazia && c.req && !vals[x]; marca(el, ruim); if (ruim) falta = falta || el; });
+        // imagem da linha (anexo naLinha, ex.: Cartões Frota): conta como preenchida e vai para a mesma posição da linha gravada
+        const ehA = c => c.tipo === 'anexo' || c.tipo === 'arquivo', stL = c => anx[pref + kLin(c.k, r)], nA = c => { const st = stL(c); return st ? st.salvos.length + st.novos.length : 0; };
+        const vals = g.deps.map(c => ehA(c) ? '' : lerCampo(root, c, pref + kLin(c.k, r))), vazia = r > 0 && !vals.some(Boolean) && !g.deps.some(c => ehA(c) && nA(c)); // linha extra em branco não conta
+        g.deps.forEach((c, x) => { if (ehA(c)) return; const el = root.querySelector(`[data-pk="${CSS.escape(pref + kLin(c.k, r))}"]`); if (!el) return; const ruim = !vazia && c.req && !vals[x]; marca(el, ruim); if (ruim) falta = falta || el; });
         if (vazia) continue;
         g.deps.forEach((c, x) => { if (vals[x]) valores[pref + kLin(c.k, j)] = vals[x]; });
+        g.deps.forEach(c => { if (!ehA(c) || !nA(c)) return; const st = stL(c), k = pref + kLin(c.k, j); if (j !== r) anx[k] = st; valores[k] = st.salvos; anxLin.push({ key: k, st, label: g.sn.label + ' - ' + c.label + ' ' + (j + 1) }); });
         const q = g.deps.map((c, x) => ehQtd(c) && vals[x] ? vals[x] + ' ×' : '').filter(Boolean), t = g.deps.map((c, x) => !ehQtd(c) && vals[x] ? (c.tipo === 'data' ? fmtD(vals[x]) : vals[x]) : '').filter(Boolean);
         const lin = q.concat(t.join(' · ')).filter(Boolean).join(' '); if (lin) linhas.push(lin); j++;
       }
@@ -510,7 +516,7 @@
     // Posto é bandeirado? = Não: a bandeira já fica gravada como Branca (o "Qual bandeira" some da tela nesse caso)
     const sn = campos.find(c => c.tipo === 'simnao' && /bandeirad/i.test(c.label || '')), qual = campos.find(c => (c.tipo === 'opcoes' || c.tipo === 'multicond') && /bandeir/i.test(c.label || '') && !/bandeirad/i.test(c.label || ''));
     if (sn && qual && valores[pref + sn.k] === 'Não') { const b = opBandeira(qual, 'Bandeira Branca'); valores[pref + qual.k] = b; legiveis[rotulo ? rotulo(qual.label) : qual.label] = b; }
-    return { valores, legiveis, falta };
+    return { valores, legiveis, falta, anxLin };
   }
   // Conta preenchidos e obrigatórios de uma lista de campos, para o marcador do menu
   function contar(campos, pref, v) {
@@ -2089,6 +2095,9 @@
         if (r.falta) secFalta.push('p' + i);
         Object.assign(valores, r.valores); Object.assign(campos, r.legiveis);
         if (j != null) Object.entries(r.legiveis).forEach(([k, x]) => { dadosFil[j][k.replace(cod + ' - ', '')] = x; });
+        // imagens das linhas 2, 3… de uma lista (anexo naLinha, ex.: Cartões Frota e PDV Móvel): mesmo tratamento, chave da linha
+        const k0 = new Set(s.campos.map(c => pref + c.k));
+        (r.anxLin || []).filter(x => !k0.has(x.key)).forEach(x => { const st = x.st; st.salvos = st.salvos.map(a => ({ ...a, orig: a.orig || a.nome, nome: nomePadrao(a.orig || a.nome, '', filCtx(j)) })); valores[x.key] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: (cod ? cod + ' - ' : '') + x.label, nome: nomePadrao(f.name, '', filCtx(j)) })); });
         // anexos novos com o nome padrão
         s.campos.forEach(c => { if (c.tipo !== 'anexo') return; const key = pref + c.k, st = C.anx[key]; if (!st) return; const senha = String(st.senha || '').trim(); st.salvos = st.salvos.map(a => ({ ...a, orig: a.orig || a.nome, nome: nomePadrao(a.orig || a.nome, senha, filCtx(j)) })); valores[key] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: (cod ? cod + ' - ' : '') + c.label, nome: nomePadrao(f.name, senha, filCtx(j)) })); const de = cod ? ' (' + cod + ')' : '';
           // Certificado (novo ou já salvo) inválido: bloqueia o salvar final e o parcial, e a seção não conta como salva
