@@ -158,7 +158,9 @@ function iniciar() {
     revDe = Object.fromEntries(qs.docs.map(d => [d.id, d.data().revenda || '']));
     if (admin) F.getDocs(F.collection(db, 'revendas')).then(rs => { revNomes = Object.fromEntries(rs.docs.map(d => [d.id, d.data().nome || 'Sem nome'])); desenhar(); }).catch(() => {});
     // 26.12.05: vendedores com os Estados de atuação da revenda, para escolher quem acompanha o start
-    vendsU = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== false && !u.excluido && (u.papel === 'vendedor' || (u.papeis || []).includes('vendedor'))).map(u => ({ uid: u.uid, nome: u.nome || u.email || '', ufs: (Array.isArray(u.estados) ? u.estados : []).map(x => String(x).toUpperCase()) })).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
+    // 1.12.08.014: o Administrador também entra e aparece em qualquer Estado (o ADM não é limitado por Estado)
+    const ehAdmU = u => u.papel === 'adm' || (u.papeis || []).includes('adm');
+    vendsU = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== false && !u.excluido && (u.papel === 'vendedor' || (u.papeis || []).includes('vendedor') || ehAdmU(u))).map(u => ({ uid: u.uid, nome: u.nome || u.email || '', todos: ehAdmU(u), ufs: (Array.isArray(u.estados) ? u.estados : []).map(x => String(x).toUpperCase()) })).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
     resps = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo && !u.excluido && (u.papel === 'task' || u.papel === 'adm' || (u.papeis || []).some(x => x === 'task' || x === 'adm')))
       .map(u => ({ uid: u.uid, nome: u.nome || u.email })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     desenhar();
@@ -699,7 +701,7 @@ const ehPresencial = t => /presencial/i.test(t.modalidade || '');
 // 26.12.05: mais de um vendedor pode acompanhar o start (startVends = [{uid, nome}]; startVend antigo = um só)
 const vendsStart = t => Array.isArray(t.startVends) ? t.startVends.filter(v => v && v.uid) : t.startVend && t.startVend.uid ? [t.startVend] : [];
 const juntaNomes = L => L.length <= 1 ? (L[0] || '') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1];
-const vendsDoUf = t => { const uf = String(t.uf || '').toUpperCase(); const L = vendsU.filter(v => !uf || v.ufs.includes(uf)); vendsStart(t).slice().reverse().forEach(cur => { if (!L.some(v => v.uid === cur.uid)) L.unshift({ uid: cur.uid, nome: cur.nome || 'Vendedor', ufs: [] }); }); return L; };
+const vendsDoUf = t => { const uf = String(t.uf || '').toUpperCase(); const L = vendsU.filter(v => !uf || v.todos || v.ufs.includes(uf)); vendsStart(t).slice().reverse().forEach(cur => { if (!L.some(v => v.uid === cur.uid)) L.unshift({ uid: cur.uid, nome: cur.nome || 'Vendedor', ufs: [] }); }); return L; };
 function msgStart(t) {
   const pres = ehPresencial(t), n = parseInt(t.startTec, 10) || 0, vs = vendsStart(t).map(v => v.nome).filter(Boolean);
   return [`Olá${t.contato ? ' ' + t.contato : ''}! O start da implantação do sistema está agendado para ${fmtD(t.start)}${t.modalidade ? ' (' + t.modalidade.toLowerCase() + ')' : ''}.`,
