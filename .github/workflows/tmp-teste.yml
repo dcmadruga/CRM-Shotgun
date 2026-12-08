@@ -1,0 +1,23 @@
+name: tmp teste publicar
+on:
+  push:
+    branches: [claude/project-thread-oz1mmd]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: |
+          export TOKEN=$(gcloud auth print-access-token)
+          echo "== 1 igual"; python3 scripts/publicar/regras.py firestore.rules
+          cp firestore.rules /tmp/orig.rules
+          sed -i 's|// Roteiro (menu Roteiro|// teste\n    // Roteiro (menu Roteiro|' firestore.rules
+          echo "== 2 mudança com anterior igual ao publicado (teste)"; python3 scripts/publicar/regras.py /tmp/orig.rules --teste
+          echo "foo" > /tmp/outro.rules
+          echo "== 3 mudança por fora"; python3 scripts/publicar/regras.py /tmp/outro.rules --teste || echo "saiu com erro (esperado)"
