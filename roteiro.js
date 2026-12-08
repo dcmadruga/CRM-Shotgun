@@ -298,7 +298,7 @@
         <select id="rtAUf" aria-label="Estado"${ufs.length ? '' : ' disabled'}>${ufs.map(u => `<option${u === ufAtual ? ' selected' : ''}>${u}</option>`).join('')}</select>
         <input id="rtACid" list="rtACids" type="search" placeholder="Todas as cidades" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtACids">${cids.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
         <select id="rtABand" aria-label="Bandeira"><option value="">Todas as bandeiras</option>${Object.keys(cBand).sort((a, b) => bandTxt(a).localeCompare(bandTxt(b), 'pt-BR')).map(b => `<option value="${esc(b)}"${b === fil.band ? ' selected' : ''}>${esc(bandTxt(b))} (${cBand[b]})</option>`).join('')}</select>
-        <select id="rtAOrd" aria-label="Ordem"><option value="nome"${anpOrd === 'nome' ? ' selected' : ''}>Por nome</option><option value="tanc"${anpOrd === 'tanc' ? ' selected' : ''}>Maiores primeiro</option></select>
+        <select id="rtAOrd" aria-label="Ordem"><option value="nome"${anpOrd === 'nome' ? ' selected' : ''}>Por nome</option><option value="tanc"${anpOrd === 'tanc' ? ' selected' : ''}>Maior porte</option></select>
       </div>
       ${!ufAtual ? '<p class="hint">Escolha o Estado.</p>' : !postos.length ? '<p class="hint">Carregando os postos da ANP…</p>'
         : !fs.length ? '<p class="hint">Nenhum posto com esses filtros.</p>'
