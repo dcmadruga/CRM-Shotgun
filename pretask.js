@@ -1011,7 +1011,7 @@
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
     if (!direto && ctx.origem === 'proposta' && !p.ctAceitoEm) d.querySelector('#ptSalvar').textContent = 'Salvar final';
-    Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: json(pub2) || window.ETAPA2_PADRAO || { secoes: [] }, an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
+    Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: completarE2(json(pub2) || copia(window.ETAPA2_PADRAO || { secoes: [] })), an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
     if (window.pretaskJuntarValores) window.pretaskJuntarValores(C.cfg4, C.v); // Cartões Frota: Adquirente 1/2/3 viraram linhas de um campo só (1.12.33)
     { // Tipo de cliente da proposta sugere Tipo de Base e Inclusão, só quando ainda estão vazios (dá para trocar, como num clique)
       const tc = p.tipoCli || (p.dados && p.dados.tipoCli) || '', P = C.pre;
@@ -1075,6 +1075,19 @@
   const secs2 = () => (C.cfg2.secoes || []).map(s => ({ ...s, campos: (s.campos || []).filter(c => (c.show !== false || c.fixo) && c.tipo !== 'arquivo').map(c => ehRegime(c) ? { ...c, req: true } : c) })).filter(s => s.campos.length);
   // Campos do Pré-Contrato marcados "Pré TASK": o cliente não vê, o vendedor completa aqui (gravados junto com o Pré-Contrato)
   // O Regime Tributário também conta como campo do Pré TASK, mas aparece na Implantação (não nos blocos complementares)
+  // 1.12.08.008: Homologação de Boleto ganha "Observação" (texto livre, não obrigatório), sempre visível, sem depender do
+  // "Vai gerar boletos…?" (solto: fora do grupo do Sim/Não). Entra só no Pré TASK, no fim do bloco, se ainda não houver uma
+  // Observação ali. Campo do Pré TASK (pretask): o cliente não vê e não entra no contrato
+  function completarE2(cfg) {
+    (cfg && Array.isArray(cfg.secoes) ? cfg.secoes : []).forEach(sc => {
+      if (!/homologa/i.test(sc.titulo || '') || !/boleto/i.test(sc.titulo || '')) return;
+      const cs = sc.campos = Array.isArray(sc.campos) ? sc.campos : [];
+      if (cs.some(c => /^\s*observa/i.test(c.label || ''))) return;
+      const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k))); let k = 'boletoObs', n = 2; while (chaves.has(k)) k = 'boletoObs' + n++;
+      cs.push({ k, label: 'Observação', tipo: 'textolongo', req: false, show: true, pretask: true, solto: true, abre: true });
+    });
+    return cfg;
+  }
   const ehComp = c => (!!c.pretask && !c.fixo) || ehRegime(c);
   const secs2Cli = () => secs2().map(s => ({ ...s, campos: s.campos.filter(c => !ehComp(c)) })).filter(s => s.campos.length);
   const secs2Comp = () => secs2().map(s => ({ ...s, campos: s.campos.filter(c => ehComp(c) && !ehRegime(c)) })).filter(s => s.campos.length);
