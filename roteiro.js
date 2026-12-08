@@ -184,7 +184,7 @@
   }
   function abrir(id) {
     const r = lista.find(x => x.id === id); if (!r) return;
-    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, revenda: r.revenda || '', criadoPor: r.criadoPor || '', data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado, ...(r.viagem ? { viagem: r.viagem } : {}) }));
+    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, revenda: r.revenda || '', criadoPor: r.criadoPor || '', data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado, ...(r.viagem ? { viagem: r.viagem } : {}), autoOrdem: r.autoOrdem !== false }));
     somenteLer = r.owner !== perfil.uid && !admin && !(gerente && r.revenda && r.revenda === perfil.revenda && !r.status); sujo = false; rotaInfo = null; sug = null; abrirEditor(); // o gerente não mexe em roteiro já iniciado
   }
   function abrirEditor() {
@@ -215,6 +215,7 @@
             ${(admin || gerente) && !R.id ? `<label class="rtpart">Vendedor<select id="rtDono">${equipe().map(u => `<option value="${esc(u.uid)}"${u.uid === R.owner ? ' selected' : ''}>${esc(u.uid === perfil.uid ? 'Eu (' + (u.nome || 'meu roteiro') + ')' : u.nome)}</option>`).join('')}</select></label>`
               : R.owner && R.owner !== perfil.uid ? `<p class="rtpara rtpart">Roteiro de <b>${esc(R.vendedor || nomeDe(R.owner) || 'outro usuário')}</b>${R.criadoPor === perfil.uid ? ', montado por você' : ''}</p>` : ''}
             <label class="rtchk"><input type="checkbox" id="rtVoltar"${R.voltar ? ' checked' : ''}${ro}> Voltar ao ponto de partida no fim</label>
+            <label class="rtchk"><input type="checkbox" id="rtAuto"${R.autoOrdem !== false ? ' checked' : ''}${ro}> Manter as paradas no menor caminho (reordena ao adicionar)</label>
           </div>
           <div class="rtresumo" id="rtResumo"></div>
           ${somenteLer ? '' : `<div class="rtbtns"><button type="button" class="primary" data-a="otimizar">Ordenar pelo menor caminho</button><button type="button" class="ghost rtsugbtn" data-a="sugerir">${ic('estrela')}Sugerir paradas</button></div><div id="rtDividir"></div>`}
@@ -273,7 +274,7 @@
     if (!pos) { btn.disabled = false; msg('Não achei a cidade deste posto no mapa.'); return; }
     const s = sits.get(cnpj);
     R.paradas.push({ cnpj, nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte, lat: pos.lat, lng: pos.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '', semLocal: true });
-    mudou(); desenharSemCoord();
+    mudou(); autoOrdenar(); desenharSemCoord();
   }
 
   /* ---------- Lista dos postos da ANP (ao lado do mapa) ----------
@@ -285,12 +286,16 @@
     const ufs = meusEstados(), cq = norm(fil.cid);
     const cids = [...new Set(postos.map(p => p.cidade))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const cBand = {}; postos.filter(p => p.lat != null && (!cq || p.cidN === cq)).forEach(p => { if (p.band) cBand[p.band] = (cBand[p.band] || 0) + 1; });
-    const fs = filtrados().sort(anpOrd === 'tanc' ? (a, b) => (b.tanc || 0) - (a.tanc || 0) || a.nome.localeCompare(b.nome, 'pt-BR') : (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const l0 = anpOrd === 'rota' && R ? (rotaInfo?.geo || pontos().map(p => [p.lat, p.lng])) : [], passo = Math.max(1, Math.floor(l0.length / 300));
+    const linhaR = l0.filter((_, i) => i % passo === 0 || i === l0.length - 1), dRota = new Map();
+    if (linhaR.length) filtrados().forEach(p => dRota.set(p.cnpj, distLinha(p, linhaR)));
+    const fs = filtrados().sort(anpOrd === 'tanc' ? (a, b) => (b.tanc || 0) - (a.tanc || 0) || a.nome.localeCompare(b.nome, 'pt-BR')
+      : dRota.size ? (a, b) => dRota.get(a.cnpj) - dRota.get(b.cnpj) : (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     const vis = fs.slice(0, anpLim), c = CORES();
     const linha = p => {
       const s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca', i = naRota(p.cnpj);
       return `<li><span class="rtadot s-${sit}" style="background:${sit === 'perdido' ? 'transparent' : c[sit]};border-color:${sit === 'perdido' ? c.perdido : 'transparent'}" aria-hidden="true"></span>
-        <button type="button" class="rtaver" data-aver="${p.cnpj}" title="Ver no mapa"><b>${esc(p.nome)}</b><small>${esc([p.cidade, bandTxt(p.band) || 'Sem bandeira', p.porte && p.porte + (p.tanc ? ' · ' + km1(p.tanc) + ' m³' : ''), p.bicos ? p.bicos + ' bicos' : ''].filter(Boolean).join(' · '))}</small><small class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}${p.conf ? ' · local confirmado' : ''}</small></button>
+        <button type="button" class="rtaver" data-aver="${p.cnpj}" title="Ver no mapa"><b>${esc(p.nome)}</b><small>${esc([p.cidade, bandTxt(p.band) || 'Sem bandeira', p.porte && p.porte + (p.tanc ? ' · ' + km1(p.tanc) + ' m³' : ''), p.bicos ? p.bicos + ' bicos' : ''].filter(Boolean).join(' · '))}</small><small class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}${p.conf ? ' · local confirmado' : ''}${dRota.has(p.cnpj) && i < 0 ? ` · <span class="rtadist">a ${dRota.get(p.cnpj) < 1 ? Math.round(dRota.get(p.cnpj) * 1000) + ' m' : km1(dRota.get(p.cnpj)) + ' km'} do caminho</span>` : ''}</small></button>
         ${somenteLer ? '' : i >= 0 ? `<button type="button" class="ghost rtano" data-pop2="${p.cnpj}" title="Tirar do roteiro">Parada ${i + 1}</button>` : `<button type="button" class="ghost" data-pop2="${p.cnpj}">Adicionar</button>`}</li>`;
     };
     box.innerHTML = `<h4>Postos da ANP</h4>
@@ -298,7 +303,7 @@
         <select id="rtAUf" aria-label="Estado"${ufs.length ? '' : ' disabled'}>${ufs.map(u => `<option${u === ufAtual ? ' selected' : ''}>${u}</option>`).join('')}</select>
         <input id="rtACid" list="rtACids" type="search" placeholder="Todas as cidades" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtACids">${cids.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
         <select id="rtABand" aria-label="Bandeira"><option value="">Todas as bandeiras</option>${Object.keys(cBand).sort((a, b) => bandTxt(a).localeCompare(bandTxt(b), 'pt-BR')).map(b => `<option value="${esc(b)}"${b === fil.band ? ' selected' : ''}>${esc(bandTxt(b))} (${cBand[b]})</option>`).join('')}</select>
-        <select id="rtAOrd" aria-label="Ordem"><option value="nome"${anpOrd === 'nome' ? ' selected' : ''}>Por nome</option><option value="tanc"${anpOrd === 'tanc' ? ' selected' : ''}>Maior porte</option></select>
+        <select id="rtAOrd" aria-label="Ordem"><option value="nome"${anpOrd === 'nome' ? ' selected' : ''}>Por nome</option><option value="tanc"${anpOrd === 'tanc' ? ' selected' : ''}>Maior porte</option><option value="rota"${anpOrd === 'rota' ? ' selected' : ''}>Perto do caminho</option></select>
       </div>
       ${!ufAtual ? '<p class="hint">Escolha o Estado.</p>' : !postos.length ? '<p class="hint">Carregando os postos da ANP…</p>'
         : !fs.length ? '<p class="hint">Nenhum posto com esses filtros.</p>'
@@ -373,6 +378,7 @@
       const p = postos.find(x => x.cnpj === cnpj); if (!p) return;
       const s = sits.get(cnpj);
       R.paradas.push({ cnpj, nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte, lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '' });
+      autoOrdenar();
     }
     mudou();
   }
@@ -480,7 +486,7 @@
     if (!pos && window.sgCidadeUf?.(l)) pos = await geocodificar(window.sgCidadeUf(l)).catch(() => null);
     if (!pos) { btn.disabled = false; msg('Não achei onde fica essa demonstração: o lead não tem CNPJ na ANP nem endereço que o mapa reconheça.'); return; }
     R.paradas.push({ cnpj: dig(l.cnpj), nome: 'Demonstração · ' + (l.fantasia || l.empresa || ''), cidade: pos.cidade || '', uf: pos.uf || '', bandeira: pos.bandeira || '', lat: pos.lat, lng: pos.lng, dur: Number(d.dur) || 60, fixo: d.hora || '', leadId: l.id, demoId: d.id });
-    mudou();
+    mudou(); autoOrdenar();
   }
 
   /* ---------- Sugerir paradas (fase 3) ----------
@@ -590,7 +596,7 @@
     R.paradas.push({ cnpj: p.cnpj || '', nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte || '', lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '', sugestao: x.g });
     sug.splice(i, 1);
     if (mapa) mapa.closePopup();
-    mudou(); desenharSug(); pintarSug();
+    mudou(); autoOrdenar(); desenharSug(); pintarSug();
   }
 
   /* ---------- Partida: endereço (OpenStreetMap) ou GPS ---------- */
@@ -612,7 +618,7 @@
       if (!g) { msg('Não achei esse ponto de partida no mapa. Tente "Cidade - UF" ou use a sua localização.'); R.partida.lat = R.partida.lng = null; }
       else { R.partida.lat = Math.round(g.lat * 1e5) / 1e5; R.partida.lng = Math.round(g.lng * 1e5) / 1e5; }
     } catch (e) { msg('O serviço de endereços não respondeu. Tente de novo ou use a sua localização.'); }
-    mudou(); if (mapa && R.partida.lat != null && !R.paradas.length) mapa.setView([R.partida.lat, R.partida.lng], 13);
+    mudou(); autoOrdenar(); if (mapa && R.partida.lat != null && !R.paradas.length) mapa.setView([R.partida.lat, R.partida.lng], 13);
   }
   function usarGps(btn) {
     if (!navigator.geolocation) { msg('Este aparelho não informa a localização.'); return; }
@@ -621,7 +627,7 @@
       btn.disabled = false;
       R.partida = { txt: 'Minha localização', lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5 };
       const i = $('rtPartida'); if (i) i.value = R.partida.txt;
-      mudou(); if (mapa && !R.paradas.length) mapa.setView([R.partida.lat, R.partida.lng], 13);
+      mudou(); autoOrdenar(); if (mapa && !R.paradas.length) mapa.setView([R.partida.lat, R.partida.lng], 13);
     }, () => { btn.disabled = false; msg('Não consegui a sua localização. Libere o acesso à localização no navegador ou digite a cidade.'); }, { enableHighAccuracy: true, timeout: 15000 });
   }
 
@@ -639,7 +645,7 @@
       const rt = r.routes[0];
       rotaInfo = { geo: rt.geometry.coordinates.map(([lo, la]) => [la, lo]), legs: rt.legs.map(l => ({ km: l.distance / 1000, min: l.duration / 60 })) };
     } catch (e) { if (seq !== calcSeq) return; rotaInfo = null; }
-    desenharParadas(); pintarRota(enquadrar);
+    desenharParadas(); pintarRota(enquadrar); if (anpOrd === 'rota') desenharAnp();
   }
   async function matriz(ps) {
     try {
@@ -769,6 +775,32 @@
     desenharEditor(); calcular(false);
   }
 
+  /* ---------- Ordem automática pelo menor caminho ----------
+     Ao adicionar uma parada (ou mudar o ponto de partida / a volta), o app reordena tudo pelo menor tempo de carro
+     (matriz do OSRM + ordenar), sem precisar tocar em "Ordenar". Mexer na ordem com as setas desliga isso (R.autoOrdem). */
+  let tAuto = null, seqAuto = 0;
+  function autoOrdenar() {
+    if (somenteLer || !R || R.autoOrdem === false) return;
+    const temIni = R.partida.lat != null;
+    if (R.paradas.length < (temIni ? 2 : 3)) return;
+    clearTimeout(tAuto);
+    tAuto = setTimeout(async () => {
+      const seq = ++seqAuto, antes = R.paradas.slice();
+      const ps = (temIni ? [{ lat: R.partida.lat, lng: R.partida.lng }] : []).concat(antes.map(p => ({ lat: p.lat, lng: p.lng })));
+      const { m } = await matriz(ps);
+      if (seq !== seqAuto || tela !== 'editor' || R.paradas.length !== antes.length || R.paradas.some((p, i) => p !== antes[i])) return; // mudou no meio
+      const ordem = ordenar(m, temIni, R.voltar, antes);
+      if (ordem.every((x, i) => x === i)) return;
+      R.paradas = ordem.map(i => antes[i]);
+      sujo = true; rotaInfo = null; calcSeq++; pintarRota(); desenharParadas(); desenharAnp(); calcular(false);
+    }, 700);
+  }
+  function ordemManual() {
+    if (R.autoOrdem === false) return;
+    R.autoOrdem = false; const c = $('rtAuto'); if (c) c.checked = false;
+    msg('Ordem manual: o app não reordena mais sozinho. Marque "Manter as paradas no menor caminho" para voltar.');
+  }
+
   /* ---------- Salvar / excluir ---------- */
   const limparP = p => ({ cnpj: p.cnpj || '', nome: String(p.nome || '').slice(0, 120), cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: p.porte || '', lat: Number(p.lat), lng: Number(p.lng), dur: Number(p.dur) || R.durVisita, fixo: p.fixo || '', leadId: p.leadId || '', demoId: p.demoId || '', ...(p.visita ? { visita: limpaParada(p.visita) } : {}), ...(p.pulada ? { pulada: limpaParada(p.pulada) } : {}), ...(p.sugestao ? { sugestao: p.sugestao } : {}), ...(p.semLocal ? { semLocal: true } : {}) });
   async function salvar(btn) {
@@ -778,7 +810,7 @@
     btn.disabled = true;
     const limpa = limparP;
     if (R.paradas.length > MAX_PARADAS) { btn.disabled = false; msg(`Um dia tem no máximo ${MAX_PARADAS} paradas. Toque em Dividir em dias.`); return; }
-    const d = { data: R.data, saida: R.saida, partida: { txt: R.partida.txt || '', lat: R.partida.lat ?? null, lng: R.partida.lng ?? null }, voltar: !!R.voltar, durVisita: R.durVisita, paradas: R.paradas.map(limpa), km: R.km || 0, min: R.min || 0, ...(R.viagem ? { viagem: R.viagem } : {}), alterado: F.serverTimestamp() };
+    const d = { data: R.data, saida: R.saida, partida: { txt: R.partida.txt || '', lat: R.partida.lat ?? null, lng: R.partida.lng ?? null }, voltar: !!R.voltar, durVisita: R.durVisita, paradas: R.paradas.map(limpa), km: R.km || 0, min: R.min || 0, ...(R.viagem ? { viagem: R.viagem } : {}), autoOrdem: R.autoOrdem !== false, alterado: F.serverTimestamp() };
     try {
       if (R.id) await F.updateDoc(F.doc(db, 'roteiros', R.id), d);
       else { const dono = R.owner || perfil.uid, u = usuarios[dono] || {}; const ref = await F.addDoc(F.collection(db, 'roteiros'), { ...d, owner: dono, vendedor: dono === perfil.uid ? (perfil.nome || perfil.email || '') : (u.nome || R.vendedor || ''), revenda: dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || ''), criado: F.serverTimestamp(), criadoPor: perfil.uid }); R.id = ref.id; R.owner = dono; R.revenda = dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || ''); R.criadoPor = perfil.uid; }
@@ -1023,8 +1055,8 @@
       else if (b.dataset.a === 'excluir') excluir(b);
       else if (b.dataset.a === 'otimizar') { lerCampos(); otimizar(b); }
       else if (b.dataset.a === 'gps') usarGps(b);
-      else if (b.dataset.sobe) { const i = +b.dataset.sobe; [R.paradas[i - 1], R.paradas[i]] = [R.paradas[i], R.paradas[i - 1]]; mudou(); }
-      else if (b.dataset.desce) { const i = +b.dataset.desce; [R.paradas[i + 1], R.paradas[i]] = [R.paradas[i], R.paradas[i + 1]]; mudou(); }
+      else if (b.dataset.sobe) { const i = +b.dataset.sobe; [R.paradas[i - 1], R.paradas[i]] = [R.paradas[i], R.paradas[i - 1]]; ordemManual(); mudou(); }
+      else if (b.dataset.desce) { const i = +b.dataset.desce; [R.paradas[i + 1], R.paradas[i]] = [R.paradas[i], R.paradas[i + 1]]; ordemManual(); mudou(); }
       else if (b.dataset.tira) { R.paradas.splice(+b.dataset.tira, 1); mudou(); }
       else if (b.dataset.lead) window.crmAbrirLead(b.dataset.lead);
       else if (b.dataset.novolead) window.crmLeadDoPosto(b.dataset.novolead);
@@ -1053,7 +1085,8 @@
       else if (id === 'rtPartida') localizarPartida();
       else if (id === 'rtDono') { R.owner = e.target.value; R.vendedor = R.owner === perfil.uid ? (perfil.nome || '') : nomeDe(R.owner); sujo = true; $('rtSub').textContent = R.owner !== perfil.uid ? `Montando o roteiro de ${R.vendedor}. Ele vê o roteiro no celular dele.` : 'Escolha os postos no mapa e toque em Adicionar. O app calcula os horários.'; }
       else if (id === 'rtData') { lerCampos(); sujo = true; desenharDemos(); }
-      else if (['rtSaida', 'rtDur', 'rtVoltar'].includes(id)) { lerCampos(); sujo = true; if (id === 'rtVoltar') { rotaInfo = null; calcular(false); } else desenharParadas(); }
+      else if (['rtSaida', 'rtDur', 'rtVoltar'].includes(id)) { lerCampos(); sujo = true; if (id === 'rtVoltar') { rotaInfo = null; calcular(false); autoOrdenar(); } else desenharParadas(); }
+      else if (id === 'rtAuto') { R.autoOrdem = e.target.checked; sujo = true; if (R.autoOrdem) autoOrdenar(); }
     });
     let tq = null;
     area.addEventListener('input', e => {
