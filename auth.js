@@ -598,7 +598,7 @@ async function iniciar() {
   };
 
   /* ---------- Abas ---------- */
-  const EXTRA = { tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
+  const EXTRA = { tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
   function abrirAba(tab) {
     Object.entries(EXTRA).forEach(([t, v]) => { const on = t === tab; $(v).hidden = !on; $(t).setAttribute('aria-selected', String(on)); });
     document.body.classList.toggle('semBarra', !!EXTRA[tab]);

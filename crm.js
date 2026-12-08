@@ -357,6 +357,21 @@ window.crmContatosDe = (cnpj, nome) => {
 };
 // Leads já cadastrados com este CNPJ (aviso na Nova proposta)
 window.crmLeadsDoCnpj = cnpj => dig(cnpj).length === 14 ? docs.filter(d => d.tipo === 'lead' && dig(d.cnpj) === dig(cnpj)).map(l => ({ id: l.id, empresa: l.empresa || '', etapa: (ETAPAS.find(e => e.id === l.etapa) || {}).nome || 'Lead', vendedor: l.vendedor || '' })) : [];
+// Situação de cada CNPJ no CRM, para os pinos do Roteiro (roteiro.js), sem os filtros da tela:
+// cnpj -> { sit: 'cliente' | 'lead' | 'perdido', etapa (nome), leadId }. Cliente vale mais que lead aberto, que vale mais que perdido.
+window.crmSituacoes = () => {
+  const out = new Map(), peso = { cliente: 3, lead: 2, perdido: 1 };
+  const por = (cnpj, sit, etapa, leadId) => {
+    const c = dig(cnpj); if (c.length !== 14) return;
+    const a = out.get(c);
+    if (!a || peso[sit] > peso[a.sit]) out.set(c, { sit, etapa, leadId: leadId || a?.leadId || '' });
+    else if (leadId && !a.leadId) a.leadId = leadId;
+  };
+  const nomeEt = id => (ETAPAS.find(e => e.id === id) || {}).nome || 'Lead';
+  docs.filter(d => d.tipo === 'lead').forEach(l => { const p = propDoLead(l); const et = p ? etapaProp(p) : (l.etapa === 'qualificado' || l.etapa === 'perdido' ? l.etapa : 'lead'); por(l.cnpj || p?.cnpj, et === 'contrato' ? 'cliente' : et === 'perdido' ? 'perdido' : 'lead', nomeEt(et), l.id); });
+  props.forEach(p => { const et = etapaProp(p); por(p.cnpj, et === 'contrato' ? 'cliente' : et === 'perdido' ? 'perdido' : 'lead', nomeEt(et), p.leadId); });
+  return out;
+};
 window.crmFecharDlg = () => { if (dlg() && dlg().open) dlg().close(); };
 window.crmMicBtn = () => micBtn();
 window.crmDitar = btn => ditar(btn);
