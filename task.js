@@ -159,8 +159,16 @@ function iniciar() {
     if (admin) F.getDocs(F.collection(db, 'revendas')).then(rs => { revNomes = Object.fromEntries(rs.docs.map(d => [d.id, d.data().nome || 'Sem nome'])); desenhar(); }).catch(() => {});
     // 26.12.05: vendedores com os Estados de atuação da revenda, para escolher quem acompanha o start
     // 1.12.08.014: o Administrador também entra e aparece em qualquer Estado (o ADM não é limitado por Estado)
-    const ehAdmU = u => u.papel === 'adm' || (u.papeis || []).includes('adm');
-    vendsU = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== false && !u.excluido && (u.papel === 'vendedor' || (u.papeis || []).includes('vendedor') || ehAdmU(u))).map(u => ({ uid: u.uid, nome: u.nome || u.email || '', todos: ehAdmU(u), ufs: (Array.isArray(u.estados) ? u.estados : []).map(x => String(x).toUpperCase()) })).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
+    // 1.12.08.015: os Estados do vendedor vêm da revenda dele (revendas/{id}.estados), como no resto do app; sem revenda, nenhum.
+    // Se a leitura das revendas falhar, usa ao menos a revenda de quem está logado.
+    const ehAdmU = u => u.papel === 'adm' || (u.papeis || []).includes('adm'), estRev = window.sgEstadosDaRevenda || (r => (r && Array.isArray(r.estados) ? r.estados : []).map(x => String(x).toUpperCase()));
+    const us = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== false && !u.excluido && (u.papel === 'vendedor' || (u.papeis || []).includes('vendedor') || ehAdmU(u)));
+    F.getDocs(F.collection(db, 'revendas')).then(rs => Object.fromEntries(rs.docs.map(d => [d.id, estRev(d.data())])))
+      .catch(() => { const r = window.argoFb && window.argoFb.revenda; return r && r.id ? { [r.id]: estRev(r) } : {}; })
+      .then(ufsRev => {
+        vendsU = us.map(u => ({ uid: u.uid, nome: u.nome || u.email || '', todos: ehAdmU(u), ufs: (u.revenda && ufsRev[u.revenda]) || [] })).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
+        desenhar();
+      });
     resps = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo && !u.excluido && (u.papel === 'task' || u.papel === 'adm' || (u.papeis || []).some(x => x === 'task' || x === 'adm')))
       .map(u => ({ uid: u.uid, nome: u.nome || u.email })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     desenhar();
