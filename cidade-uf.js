@@ -10,6 +10,13 @@
     const ufAlt = String(x.anp?.uf || x.uf || '').toUpperCase();
     return ufCid || (UFS.has(ufAlt) ? ufAlt : '');
   };
+  // Visão de equipe do gerente: o lead/proposta de outro usuário da revenda só entra se o cliente estiver num Estado de atuação da revenda.
+  // Revenda sem Estado de atuação não filtra. Sem UF conhecida (sem cidade nem ANP) também entra, porque não dá para saber o Estado.
+  window.sgNaAtuacao = (x, estados) => {
+    const es = (Array.isArray(estados) ? estados : []).map(u => String(u).toUpperCase());
+    if (!es.length) return true;
+    const uf = window.sgUfDe(x); return !uf || es.includes(uf);
+  };
   // Nome do vendedor nas mensagens: se o nome termina em "Argo Sistemas XX", a sigla passa a ser a do estado de atuação dele.
   // Atua em vários estados: vale o do cliente, se estiver entre eles; senão mantém a sigla do nome, se for um deles; senão o primeiro.
   // Sem estado de atuação, fica só "Argo Sistemas". Nome sem esse final ou estados desconhecidos (null): o nome sai como está.

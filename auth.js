@@ -1107,7 +1107,7 @@ async function iniciar() {
     for (let i = 0; i < uids.length; i += 30) {
       const k = i;
       unsubEq.push(F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('owner', 'in', uids.slice(i, i + 30))), qs => {
-        partes[k] = qs.docs.map(d => ({ id: d.id, ...d.data(), _equipe: true })).filter(p => p.status !== 'substituida');
+        partes[k] = qs.docs.map(d => ({ id: d.id, ...d.data(), _equipe: true })).filter(p => p.status !== 'substituida' && (!window.sgNaAtuacao || window.sgNaAtuacao(p, perfil.estados))); // só clientes nos Estados de atuação da revenda
         propsEq = Object.values(partes).flat(); if (window.sgViaUnica) propsEq = window.sgViaUnica(propsEq); desenharPropostas(); // desenha o quadro (com as da equipe) e o Hoje
       }, () => {}));
     }

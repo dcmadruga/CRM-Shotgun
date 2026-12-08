@@ -88,13 +88,15 @@ async function ouvirEquipeCrm(col, pc, aoLerP, erroCrm, sohMeus) {
   for (let i = 0; i < uids.length; i += 30) grupos.push(uids.slice(i, i + 30));
   const pd = {}, pp = {}, subs = [];
   const juntar = (partes, n) => Object.keys(partes).length === n ? Object.values(partes).flat() : null;
+  // Os da equipe só entram com cliente nos Estados de atuação da revenda (os do próprio gerente entram todos)
+  const naArea = x => x.owner === eu || !window.sgNaAtuacao || window.sgNaAtuacao(x, perfil.estados);
   grupos.forEach((g, k) => {
     subs.push(F.onSnapshot(F.query(col, F.where('owner', 'in', g)), qs => {
-      pd[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })); const l = juntar(pd, grupos.length); if (!l) return;
+      pd[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(naArea); const l = juntar(pd, grupos.length); if (!l) return;
       docs = l; docsOk = true; desenhar(); leadsAutomaticos(); completarFantasia();
     }, erroCrm));
     subs.push(F.onSnapshot(F.query(pc, F.where('owner', 'in', g)), qs => {
-      pp[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })); const l = juntar(pp, grupos.length); if (l) aoLerP(l);
+      pp[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(naArea); const l = juntar(pp, grupos.length); if (l) aoLerP(l);
     }, () => {}));
   });
   unsubC = () => subs.forEach(f => { try { f(); } catch (e) {} });
