@@ -585,6 +585,26 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       }
       cfg.concContatoBlocoV1120811 = true;
     }
+    // 1.12.08.012: Cartões Frota e PDV Móvel com uma imagem em cada linha de adquirente (pedido do Diego): campo anexo "naLinha"
+    // no fim do grupo do Sim (vira parte de cada linha, com Escolher arquivos e Colar imagem). Não obrigatório. Uma vez só
+    // (marca imgLinhaFrotaPdvV1120812): se o ADM tirar e publicar, fica como ele deixou
+    if (!cfg.imgLinhaFrotaPdvV1120812) {
+      const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+      const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+      const ehPdv = c => /pdv\s*m[oó]vel|tef\s*m[oó]vel/i.test(c.label || ''), ehFrota = c => /cart[oõ]es?\s*(de\s*)?frota/i.test(c.label || '');
+      const quebra = x => x.solto || x.tipo === 'simnao' || ((x.tipo === 'anexo' || x.tipo === 'arquivo') && !x.naLinha) || ['nota', 'titulo', 'multicond'].includes(x.tipo) || x.seSim || x.seNao || x.seOpcao || x.naoBranca || x.bandTit;
+      cfg.secoes.forEach(x => {
+        const cs = x.campos || [];
+        cs.slice().forEach(c => {
+          if (c.tipo !== 'simnao' || !c.lista || !(ehPdv(c) || ehFrota(c))) return;
+          const i = cs.indexOf(c); let fim = i + 1; while (fim < cs.length && !quebra(cs[fim])) fim++;
+          if (fim === i + 1 || cs.slice(i + 1, fim).some(y => y.naLinha)) return;
+          cs.splice(fim, 0, { k: nova(ehFrota(c) ? 'frotaImg' : 'pdvImg'), label: 'Imagem', tipo: 'anexo', req: false, show: true, naLinha: true, accept: '.png,.jpg,.jpeg,.webp,.gif,.pdf' });
+          cfg.imgLinhaMudou = true;
+        });
+      });
+      cfg.imgLinhaFrotaPdvV1120812 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
