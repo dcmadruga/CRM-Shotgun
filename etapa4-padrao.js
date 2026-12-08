@@ -523,6 +523,42 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       }
       cfg.pixArgoV1120608 = true;
     }
+    // 1.12.08.010: Conciliação de Cartões com mais de um adquirente. "Vai ter Conciliação de Cartões?" vira lista (como o PDV
+    // Móvel): com Sim, o Adquirente vira linhas e "+ Adicionar adquirente" lança mais um. A 1ª linha usa a chave de sempre, então
+    // o adquirente já escolhido continua. "Adquirente Principal" passa a ser "Adquirente". Uma vez só (marca concAdqListaV1120810):
+    // se o ADM desmarcar e publicar, fica como ele deixou
+    if (!cfg.concAdqListaV1120810) {
+      const s = cfg.secoes.find(x => /concilia/i.test(x.titulo || '') && /cart/i.test(x.titulo || '')) || cfg.secoes.find(x => /concilia/i.test(x.titulo || ''));
+      const cs = (s && s.campos) || [], i = cs.findIndex(c => c.tipo === 'simnao' && /concilia/i.test(c.label || ''));
+      const adq = i >= 0 ? cs[i + 1] : null, prox = i >= 0 ? cs[i + 2] : null;
+      // só quando o Adquirente é o único campo do grupo do Sim (outro campo logo depois também viraria linha)
+      const sozinho = !prox || prox.solto || ['simnao', 'anexo', 'arquivo', 'nota', 'titulo', 'multicond'].includes(prox.tipo) || prox.seSim || prox.seNao || prox.seOpcao;
+      if (adq && sozinho && !cs[i].lista && /adquirente/i.test(adq.label || '') && adq.tipo !== 'simnao' && adq.tipo !== 'nota' && !adq.solto) {
+        cs[i].lista = true; cs[i].abre = true;
+        if (/^\s*adquirente\s+principal\s*$/i.test(adq.label || '')) adq.label = 'Adquirente';
+        cfg.concAdqMudou = true;
+      }
+      cfg.concAdqListaV1120810 = true;
+    }
+    // 1.12.08.010: Contato do cliente na Conciliação de Cartões (como o Contato Cliente: TEF / PIX): nome e telefone obrigatórios,
+    // e-mail opcional, com a sugestão "Contatos já informados" (contatos de outras etapas) embaixo do nome. Só aparecem com Sim em
+    // "Vai ter Conciliação de Cartões?" (seSim, que também os deixa fora das linhas de adquirente). Uma vez só (marca concContatoV1120810)
+    if (!cfg.concContatoV1120810) {
+      const s = cfg.secoes.find(x => /concilia/i.test(x.titulo || '') && /cart/i.test(x.titulo || '')) || cfg.secoes.find(x => /concilia/i.test(x.titulo || ''));
+      const cs = (s && s.campos) || [], sn = cs.find(c => c.tipo === 'simnao' && /concilia/i.test(c.label || ''));
+      if (sn && !cs.some(c => /contato/i.test(c.label || '') && c.tipo !== 'simnao')) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+        const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+        const se = [sn.k];
+        cs.push(
+          { k: nova('concContatoTit'), label: 'Contato do cliente', tipo: 'titulo', show: true, seSim: se },
+          { k: nova('concContatoNome'), label: 'Nome do contato', tipo: 'texto', req: true, show: true, seSim: se },
+          { k: nova('concContatoFone'), label: 'Telefone / WhatsApp', tipo: 'telefone', req: true, show: true, seSim: se },
+          { k: nova('concContatoEmail'), label: 'E-mail', tipo: 'email', req: false, show: true, seSim: se });
+        cfg.concAdqMudou = true;
+      }
+      cfg.concContatoV1120810 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
