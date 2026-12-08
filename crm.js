@@ -27,7 +27,7 @@ const ETAPAS = [
   { id: 'contrato', nome: 'Contrato aceito' },
   { id: 'perdido', nome: 'Perdido' }
 ];
-const ORIGENS = ['Indicação', 'Site', 'Evento', 'Prospecção ativa', 'Telemetria ANP', 'Redes sociais', 'Cliente antigo', 'Proposta direta', 'Outro'];
+const ORIGENS = ['Indicação', 'Site', 'Evento', 'Prospecção ativa', 'Telemetria ANP', 'Redes sociais', 'Cliente antigo', 'Proposta direta', 'Roteiro', 'Outro'];
 const MOTIVOS = ['Preço', 'Escolheu concorrente', 'Sem interesse no momento', 'Sem retorno', 'Fora do perfil', 'Outro'];
 const TIPOS_NOTA = ['Ligação', 'WhatsApp', 'Visita', 'E-mail', 'Reunião', 'Anotação'];
 
