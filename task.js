@@ -44,7 +44,7 @@ const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 
 window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; });
+window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; revDe = {}; revNomes = null; });
 
 // Ouvintes do quadro: se o banco recusar (ex.: cota diária de leituras esgotada), o Firestore encerra o ouvinte
 // para sempre e o automático parava sem aviso até recarregar a página. Agora ele tenta de novo sozinho.
@@ -155,6 +155,8 @@ function iniciar() {
   }, () => {});
   F.getDocs(F.collection(db, 'usuarios')).then(qs => {
     todosU = qs.docs.map(d => ({ uid: d.id, nome: d.data().nome || d.data().email || '' }));
+    revDe = Object.fromEntries(qs.docs.map(d => [d.id, d.data().revenda || '']));
+    if (admin) F.getDocs(F.collection(db, 'revendas')).then(rs => { revNomes = Object.fromEntries(rs.docs.map(d => [d.id, d.data().nome || 'Sem nome'])); desenhar(); }).catch(() => {});
     // 26.12.05: vendedores com os Estados de atuação da revenda, para escolher quem acompanha o start
     vendsU = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo !== false && !u.excluido && (u.papel === 'vendedor' || (u.papeis || []).includes('vendedor'))).map(u => ({ uid: u.uid, nome: u.nome || u.email || '', ufs: (Array.isArray(u.estados) ? u.estados : []).map(x => String(x).toUpperCase()) })).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
     resps = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.ativo && !u.excluido && (u.papel === 'task' || u.papel === 'adm' || (u.papeis || []).some(x => x === 'task' || x === 'adm')))
@@ -165,10 +167,21 @@ function iniciar() {
 
 /* ---------- Lista ---------- */
 function filtrados(ignorarAba) {
-  const b = $('tkBusca').value.trim().toLowerCase(), bd = dig(b), rc = $('tkRespCad').value, rs = $('tkRespStart').value;
+  const b = $('tkBusca').value.trim().toLowerCase(), bd = dig(b), rc = $('tkRespCad').value, rs = $('tkRespStart').value, uf = $('tkUf').value, rv = $('tkRev').value;
   return vistos().filter(t => (ignorarAba || aba === 'todos' || (aba === 'prep' ? !parado(t) && !pronto(t) : aba === 'atr' ? setoresAtrasados(t).length > 0 : statusDe(t) === aba))
     && (!rc || t.respCadastro?.uid === rc) && (!rs || t.respStart?.uid === rs)
+    && (!uf || (uf === '-' ? !ufsDe(t).length : ufsDe(t).includes(uf))) && (!rv || (rv === '-' ? !revendaDe(t) : revendaDe(t) === rv))
     && (!b || [t.apelido, t.razao, t.cidade].join(' ').toLowerCase().includes(b) || (bd.length >= 3 && dig(t.cnpj).includes(bd))));
+}
+// 1.12.08: filtros de Estado (UF do cliente) e Revenda (a do vendedor dono da proposta). Os nomes das revendas só o ADM lê;
+// sem eles o filtro de Revenda fica escondido.
+let revDe = {}, revNomes = null;
+const revendaDe = t => revDe[vendUid(t)] || '';
+function opcoesContadas(sel, atual, chaves, nome, semTxt) {
+  const n = new Map(); let sem = 0; vistos().forEach(t => { const ks = chaves(t); if (!ks.length) sem++; ks.forEach(k => n.set(k, (n.get(k) || 0) + 1)); });
+  if (atual && atual !== '-' && !n.has(atual)) n.set(atual, 0);
+  const o = (v, l) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(l)}</option>`;
+  $(sel).innerHTML = o('', `Todos (${vistos().length})`) + [...n].map(([k, c]) => [k, nome(k), c]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([k, l, c]) => o(k, `${l} (${c})`)).join('') + (sem ? o('-', `${semTxt} (${sem})`) : '');
 }
 function opcoesResp(sel, atual) {
   const lista = [...resps]; vistos().forEach(t => [t.respCadastro, t.respStart].forEach(r => { if (r?.uid && !lista.some(x => x.uid === r.uid)) lista.push(r); }));
@@ -239,6 +252,9 @@ function desenhar() {
   const rcV = $('tkRespCad').value, rsV = $('tkRespStart').value, base = vistos().length;
   $('tkRespCad').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rcV);
   $('tkRespStart').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rsV);
+  opcoesContadas('tkUf', $('tkUf').value, ufsDe, k => k, 'Sem Estado');
+  $('tkRevLbl').hidden = !revNomes; if (!revNomes) $('tkRev').value = '';
+  else opcoesContadas('tkRev', $('tkRev').value, t => { const r = revendaDe(t); return r ? [r] : []; }, k => revNomes[k] || 'Revenda excluída', 'Sem revenda');
   const sem = filtrados(true);
   const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0, sus: 0, atr: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (!parado(t) && !pronto(t)) n.prep++; if (setoresAtrasados(t).length) n.atr++; });
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
@@ -1424,6 +1440,8 @@ function ligar() {
   $('tkGrid').addEventListener('click', e => { const it = e.target.closest('[data-mtid]'); if (it) formMods(it.dataset.mtid, it.dataset.mtmod); });
   $('tkRespCad').addEventListener('change', desenhar);
   $('tkRespStart').addEventListener('change', desenhar);
+  $('tkUf').addEventListener('change', desenhar);
+  $('tkRev').addEventListener('change', desenhar);
   $('tkAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; desenhar(); });
   $('tkNovo').addEventListener('click', () => formDados());
   $('tkTemplates').addEventListener('click', () => desenharTemplates());

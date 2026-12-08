@@ -381,6 +381,7 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .tkfiltros{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
 .tkfiltros label{flex-direction:row;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
 .tkfiltros select{font-size:14px;text-transform:none;letter-spacing:0}
+.tkfiltros label[hidden]{display:none}
 .tkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .tkcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .tklogobox{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center;height:84px}.tklogo{max-width:100%;max-height:100%;object-fit:contain}
@@ -2755,6 +2756,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="tkfiltros">
     <label>Resp. cadastro<select id="tkRespCad"></select></label>
     <label>Resp. start<select id="tkRespStart"></select></label>
+    <label>Estado<select id="tkUf"></select></label>
+    <label id="tkRevLbl" hidden>Revenda<select id="tkRev"></select></label>
   </div>
   <p id="tkUfs" class="hint" hidden></p>
   <p id="tkMsg" class="hint" role="status" hidden></p>
