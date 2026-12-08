@@ -1094,6 +1094,17 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 /* Itens do grid não podem crescer além da tela (a faixa de períodos rola por dentro no celular) */
 #viewFin>*,#viewLeadP>*{min-width:0}
 .plcol{display:grid;gap:16px;align-content:start;min-width:0}
+.plruak{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.plruak div{display:flex;flex-direction:column;padding:10px 12px;border-radius:10px;background:var(--surface-2)}
+.plruak b{font-family:var(--display);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.plruak small{font-size:12px;color:var(--muted)}
+.plruat{display:grid;margin-top:12px;font-size:13px;overflow-x:auto}
+.plruat>div{display:grid;grid-template-columns:minmax(120px,2fr) repeat(6,minmax(52px,1fr));gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.plruat>div span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.plruat>div span:first-child{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plruah{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border-top:0!important}
+.plruat .finav.mini{width:24px;height:24px;font-size:10px;flex:none}
+@media (max-width:760px){.plruak{grid-template-columns:repeat(2,minmax(0,1fr))}.plruat>div{grid-template-columns:minmax(110px,2fr) repeat(6,minmax(44px,1fr));min-width:520px}}
 @media (min-width:761px){.finrank.plrank li{grid-template-columns:24px 36px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}.finrank.plrank.rev li{grid-template-columns:24px 80px minmax(0,2fr) minmax(48px,1fr) minmax(36px,auto)}}
 /* Ranking de revendas (os dois painéis): logo e iniciais centralizados na mesma coluna, sem invadir a posição nem o nome */
 .finrank.rev .finav{justify-self:center}
@@ -1139,7 +1150,7 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 .pltag.atr{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
 .pltag.demo{background:var(--accent-soft);color:var(--accent-text)}
 .plmais{font-size:12px;color:var(--muted);padding:8px 4px}
-@media (max-width:760px){.plcol{display:contents}.plo1{order:1}.plo2{order:2}.plo3{order:3}.plo4{order:4}.plo5{order:5}.plo6{order:6}.plo7{order:7}.plo8{order:8}.platen{grid-template-columns:minmax(0,1fr)}.plfunil .finfet{grid-template-columns:110px minmax(0,1fr) 36px 36px}}
+@media (max-width:760px){.plcol{display:contents}.plo1{order:1}.plo2{order:2}.plo3{order:3}.plo4{order:4}.plo5{order:5}.plo6{order:6}.plo7{order:7}.plo8{order:8}.plo9{order:3}.platen{grid-template-columns:minmax(0,1fr)}.plfunil .finfet{grid-template-columns:110px minmax(0,1fr) 36px 36px}}
 /* Lista com bandeirinhas dos estados (sel-bandeiras.js): filtro de revenda dos painéis */
 .sgselnativo{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;overflow:hidden}
 .sgselb{position:relative;min-width:0}.sgselb[hidden]{display:none}
@@ -1771,6 +1782,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .rtdemos{border:1px solid var(--line);border-radius:var(--raio);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--surface-2)}
 .rtdemos h4{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;color:var(--warn-text)}
 .rtdemo{display:flex;align-items:center;justify-content:space-between;gap:8px}.rtdemo span{display:flex;flex-direction:column;min-width:0}.rtdemo small{color:var(--muted);font-size:12px}
+.rtdividir{width:100%;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;border-color:var(--warn-text);color:var(--warn-text)}
 .rtbtns .rtsugbtn{flex:none;min-height:44px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .rtsug{border:1px solid var(--accent);border-radius:var(--raio);padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--accent-soft)}
 .rtsug .hint{margin:0}
@@ -2409,6 +2421,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="fingrid plgrid">
     <div class="plcol">
       <section class="fincard plo1"><h3>Funil dos leads novos <small>onde está cada lead que entrou no período</small></h3><div id="plFunil"></div></section>
+      <section class="fincard plo9" id="plCardRua"><h3>Trabalho de rua <small>visitas registradas no Roteiro</small></h3><div id="plRua"></div></section>
       <section class="fincard plo4" id="plCardRank" hidden><h3>Ranking de vendedores <span class="finseg mini" id="plMet" role="group" aria-label="Ordenar o ranking por"></span></h3><div id="plRank"></div></section>
       <section class="fincard plo6"><h3>De onde vêm <small>origem dos leads novos</small></h3><div id="plOrigem"></div></section>
       <section class="fincard plo8"><h3>Por que perdemos <small>motivos, entre os leads novos</small></h3><div id="plPerda"></div></section>
