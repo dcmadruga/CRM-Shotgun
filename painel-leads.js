@@ -11,6 +11,9 @@
 //   Contrato enviado: dos novos leads do período, os que já têm contrato gerado e enviado ao cliente (ou aceito).
 //   Virou contrato: dos novos leads do período, os que já têm contrato aceito.
 //   Trabalhado: lead com alguma ação no período: criado, anotação no histórico ou demonstração realizada.
+//   Trabalho de rua (Roteiro, roteiro.js): visitas registradas nos roteiros com data no período (paradas[i].visita.saiu).
+//     Conversa = falou com dono, gerente ou funcionário. Leads das visitas = leads ligados às visitas (visita.leadId);
+//     proposta e contrato contam esses leads pela etapa de hoje. Km = soma dos km dos roteiros com visita no período.
 //   Atrasado: lead ainda aberto (sem proposta e não perdido) com próximo contato antes de hoje. Não depende do período.
 // Os dados só são lidos quando a tela abre pela primeira vez.
 (function () {
@@ -30,7 +33,7 @@
   const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
   let F = null, db = null, perfil = null, admin = false, gerente = false;
-  let crm = [], props = [], usuarios = {}, revendas = {}, fotos = {}, unsubs = [], carregado = false, carregando = false, okC = false, okP = false;
+  let rots = [], rotErro = false, crm = [], props = [], usuarios = {}, revendas = {}, fotos = {}, unsubs = [], carregado = false, carregando = false, okC = false, okP = false;
   let leads = [], periodo = 'mes', metrica = 'trab', fRev = '', agora = () => new Date();
 
   /* ---------- Períodos (iguais aos do Painel Financeiro) ---------- */
@@ -119,6 +122,36 @@
   const ordenar = (l, m) => l.slice().filter(x => m !== 'conv' || x.novos > 0).sort((a, b) => valor(b, m) - valor(a, m) || b.contr - a.contr || b.novos - a.novos || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
   const hojeIso = () => iso(agora());
   const atrasado = x => x.aberto && x.l.prox && x.l.prox < hojeIso();
+
+  /* ---------- Trabalho de rua (Roteiro) ---------- */
+  const FALOU = ['dono', 'gerente', 'func'];
+  function rua(lista, iv) {
+    const porId = new Map(lista.map(x => [x.id, x]));
+    const g = new Map(), tot = { visitas: 0, conversas: 0, novos: 0, leads: new Set(), km: 0, roteiros: 0 };
+    rots.filter(r => (!fRev || revDe(r.owner) === fRev) && dentro(dIso(r.data), iv)).forEach(r => {
+      const vs = (r.paradas || []).filter(p => p.visita && p.visita.saiu);
+      if (!vs.length) return;
+      if (!g.has(r.owner)) g.set(r.owner, { uid: r.owner, nome: nomeDe(r.owner, r), visitas: 0, conversas: 0, novos: 0, leads: new Set(), km: 0, roteiros: 0 });
+      [tot, g.get(r.owner)].forEach(o => {
+        o.roteiros++; o.km += Number(r.km) || 0; o.visitas += vs.length;
+        vs.forEach(p => { if (FALOU.includes(p.visita.com)) o.conversas++; if (p.visita.leadNovo) o.novos++; if (p.visita.leadId) o.leads.add(p.visita.leadId); });
+      });
+    });
+    const fecha = o => { const xs = [...o.leads].map(id => porId.get(id)).filter(Boolean); return { ...o, nLeads: o.leads.size, prop: xs.filter(x => x.enviada || ['aprovada', 'contrato'].includes(x.etapa)).length, contr: xs.filter(x => x.etapa === 'contrato').length }; };
+    return { tot: fecha(tot), vends: [...g.values()].map(fecha).sort((a, b) => b.visitas - a.visitas || String(a.nome).localeCompare(String(b.nome), 'pt-BR')) };
+  }
+  function ruaHtml(lista, iv) {
+    if (rotErro) return '<p class="finvazio">Não foi possível ler os roteiros (as regras do Roteiro já foram publicadas?).</p>';
+    const { tot: t, vends } = rua(lista, iv);
+    if (!t.visitas) return '<p class="finvazio">Nenhuma visita registrada no Roteiro neste período.</p>';
+    const fim = Math.min(Date.now(), iv[1]), semanas = Math.max(1, (fim - iv[0]) / (7 * 864e5));
+    const et = [{ n: 'Visitas', v: t.visitas }, { n: 'Conversas', v: t.conversas }, { n: 'Leads das visitas', v: t.nLeads }, { n: 'Proposta enviada', v: t.prop }, { n: 'Contrato aceito', v: t.contr }], max = t.visitas || 1;
+    const kmTxt = n => `${num(Math.round(n))} km`;
+    return `<div class="plruak"><div><b>${(t.visitas / semanas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</b><small>visitas por semana</small></div><div><b>${num(t.novos)}</b><small>leads novos na rua</small></div><div><b>${kmTxt(t.km)}</b><small>rodados em ${num(t.roteiros)} ${t.roteiros === 1 ? 'roteiro' : 'roteiros'}</small></div><div><b>${t.contr ? kmTxt(t.km / t.contr) : '–'}</b><small>por contrato fechado</small></div></div>
+      <div class="finfunil plfunil">${et.map((e, i) => `<div class="finfet"><span class="finfnome">${e.n}</span><span class="finfbar"><i style="width:${Math.max(e.v ? 6 : 0, e.v / max * 100).toFixed(1)}%"></i></span><b>${num(e.v)}</b><small>${i === 0 ? '100%' : pct(e.v / max)}</small></div>`).join('')}</div>
+      <p class="finnota">Das ${num(t.visitas)} visitas, ${pct(t.conversas / max)} tiveram conversa. ${t.nLeads === 1 ? 'O lead ligado às visitas' : `Dos ${num(t.nLeads)} leads ligados às visitas,`} ${num(t.prop)} já ${t.prop === 1 ? 'recebeu' : 'receberam'} proposta e ${num(t.contr)} ${t.contr === 1 ? 'fechou' : 'fecharam'} contrato.</p>
+      ${(admin || gerente) && vends.length ? `<div class="plruat" role="table" aria-label="Trabalho de rua por vendedor"><div class="plruah" role="row"><span role="columnheader">Vendedor</span><span role="columnheader">Visitas</span><span role="columnheader">Conversas</span><span role="columnheader" title="Leads novos criados nas visitas">Novos</span><span role="columnheader" title="Leads das visitas com proposta enviada">Prop.</span><span role="columnheader" title="Leads das visitas com contrato aceito">Contr.</span><span role="columnheader">Km</span></div>${vends.map(v => `<div role="row"><span role="cell" title="${esc(v.nome)}">${avatar(v.uid, v.nome, 'mini')}${esc(v.nome)}</span><span role="cell">${num(v.visitas)}</span><span role="cell">${num(v.conversas)}</span><span role="cell">${num(v.novos)}</span><span role="cell">${num(v.prop)}</span><span role="cell">${num(v.contr)}</span><span role="cell">${num(Math.round(v.km))}</span></div>`).join('')}</div>` : ''}`;
+  }
 
   /* ---------- Desenho ---------- */
   const iniciais = n => String(n || '?').trim().split(/\s+/).filter(Boolean).map(s => s[0]).slice(0, 2).join('').toUpperCase() || '?';
@@ -271,6 +304,7 @@
       if (admin && !fRev) $('plRev').innerHTML = ranking(porRevenda(vends), metrica, 'rev');
     }
     $('plFunil').innerHTML = funil(r);
+    if ($('plRua')) $('plRua').innerHTML = ruaHtml(lista, iv);
     $('plTend').innerHTML = tendencia(lista);
     $('plOrigem').innerHTML = origens(r);
     $('plUf').innerHTML = regiao(r);
@@ -317,8 +351,14 @@
         ouvir(F.query(cc, F.where('owner', '==', perfil.uid)), l => { crm = l; okC = true; aplicar(); });
         ouvir(F.query(pc, F.where('owner', '==', perfil.uid)), l => { props = l; okP = true; aplicar(); });
       }
+      ouvirRoteiros();
     } catch (e) { erro(e); }
     carregando = false;
+  }
+  function ouvirRoteiros() {
+    const rc = F.collection(db, 'roteiros'), desde = new Date(); desde.setMonth(desde.getMonth() - 24, 1);
+    const q = admin ? F.query(rc, F.where('data', '>=', iso(desde))) : gerente && perfil.revenda ? F.query(rc, F.where('revenda', '==', perfil.revenda)) : F.query(rc, F.where('owner', '==', perfil.uid));
+    unsubs.push(F.onSnapshot(q, s => { rots = s.docs.map(d => ({ id: d.id, ...d.data() })); rotErro = false; if (carregado) desenhar(); }, () => { rots = []; rotErro = true; if (carregado) desenhar(); }));
   }
   // Fotos (selfie do cadastro) dos vendedores do ranking, quando a regra do banco deixa ler. Sem foto, ficam as iniciais.
   const pedidas = new Set();
@@ -369,10 +409,10 @@
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    carregado = carregando = okC = okP = false; crm = []; props = []; leads = []; usuarios = {}; revendas = {}; fRev = ''; parar(); ligar();
+    carregado = carregando = okC = okP = false; crm = []; props = []; rots = []; rotErro = false; leads = []; usuarios = {}; revendas = {}; fRev = ''; parar(); ligar();
     if ($('viewLeadP') && !$('viewLeadP').hidden) carregar();
   });
-  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; crm = []; props = []; leads = []; usuarios = {}; revendas = {}; fotos = {}; pedidas.clear(); carregado = okC = okP = false; });
+  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; crm = []; props = []; rots = []; leads = []; usuarios = {}; revendas = {}; fotos = {}; pedidas.clear(); carregado = okC = okP = false; });
   document.addEventListener('DOMContentLoaded', ligar);
   new MutationObserver(() => desenhar()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   // Período e revenda escolhidos no Painel Financeiro valem aqui também (e vice-versa)
@@ -380,12 +420,12 @@
   function pegaFiltro() { const f = window.sgPainelFiltro; if (!f) return; periodo = f.periodo || periodo; if (admin) fRev = f.fRev || ''; montarRevendas(); }
   document.addEventListener('click', e => { if (e.target.closest('#tabLeadP')) setTimeout(() => { ligar(); pegaFiltro(); carregar(); desenhar(); }); });
 
-  // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgLeadsDemo({ crm, props, usuarios, revendas, fotos, admin, gerente, hoje })
+  // Prévia com dados de exemplo (capturas e testes, sem Firebase): window.sgLeadsDemo({ crm, props, rots, usuarios, revendas, fotos, admin, gerente, hoje })
   window.sgLeadsDemo = o => {
     ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo' }; admin = o.admin !== false; gerente = !!o.gerente;
     usuarios = o.usuarios || {}; revendas = o.revendas || {}; fotos = o.fotos || {}; F = null;
     if (o.hoje) agora = () => new Date(o.hoje);
-    crm = o.crm || []; props = o.props || []; okC = okP = true;
+    crm = o.crm || []; props = o.props || []; rots = o.rots || []; rotErro = false; okC = okP = true;
     montarRevendas(); aplicar();
   };
 })();

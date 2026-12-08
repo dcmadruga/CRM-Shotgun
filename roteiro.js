@@ -15,7 +15,8 @@
 //   ({ chegou, lat, lng, dist, saiu, com, res, voltarEm, motivo, obs, leadId }) ou o pulo em paradas[i].pulada ({ motivo, em }).
 // Fase 3: Sugerir paradas (postos perto do caminho: próximo contato, novos na ANP, Radar, mesma rede, sem visita há 60 dias,
 //   grandes nunca contatados); local do posto confirmado no "Cheguei" (anpCoords/{cnpj}, vale para todas as revendas);
-//   postos sem coordenada na ANP entram pela busca, no centro da cidade; o gerente monta roteiro para um vendedor da revenda.
+//   postos sem coordenada na ANP entram pela busca, no centro da cidade; o gerente monta roteiro para um vendedor da revenda;
+//   viagem de vários dias (até 60 paradas, Dividir em dias: um roteiro por dia com viagem { id, dia, de }).
 // Regras: docs/roteiros-firestore.rules. Índice dos postos: anp/uf/UF.json (scripts/anp-uf.mjs).
 (function () {
   const $ = id => document.getElementById(id);
@@ -32,7 +33,8 @@
   const paraMin = t => { const [h, m] = String(t || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
   const deMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
   const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
-  const MAX_PARADAS = 25;
+  const MAX_PARADAS = 25, MAX_VIAGEM = 60; // 25 por dia (regras do banco); na montagem de uma viagem cabem até 60, divididas em dias antes de salvar
+  const FIM_DIA = '18:00';
   const FATOR_ESTRADA = 1.3, VEL_ESTIMADA = 45; // sem o OSRM: linha reta x 1,3 a 45 km/h
   const SIT = { nunca: 'Nunca contatado', lead: 'Lead aberto', cliente: 'Cliente', perdido: 'Perdido' };
   const IC = {
@@ -160,7 +162,7 @@
       const ps = r.paradas || [], cids = [...new Set(ps.map(p => p.cidade).filter(Boolean))];
       const outro = r.owner !== perfil.uid;
       return `<button type="button" class="rtitem${r.data === h ? ' hoje' : ''}" data-abrir="${esc(r.id)}">
-        <span class="rtdata"><b>${esc(diaTxt(r.data))}</b><small>${r.status === 'concluido' ? 'Concluído' : r.status === 'andamento' ? 'Em andamento' : r.data === h ? 'Hoje' : r.data < h ? 'Passado' : 'Planejado'}</small></span>
+        <span class="rtdata"><b>${esc(diaTxt(r.data))}</b><small>${r.viagem ? `Viagem · dia ${r.viagem.dia} de ${r.viagem.de} · ` : ''}${r.status === 'concluido' ? 'Concluído' : r.status === 'andamento' ? 'Em andamento' : r.data === h ? 'Hoje' : r.data < h ? 'Passado' : 'Planejado'}</small></span>
         <span class="rtinfo"><b>${esc(cids.slice(0, 3).join(', ') || 'Sem paradas')}${cids.length > 3 ? ` +${cids.length - 3}` : ''}</b><small>${ps.length} ${ps.length === 1 ? 'parada' : 'paradas'}${r.km ? ' · ' + km1(r.km) + ' km' : ''}${r.min ? ' · ' + hm(r.min) + ' dirigindo' : ''}${outro ? ' · ' + esc(r.vendedor || nomeDe(r.owner)) : ''}</small></span>
         ${ic('rota')}</button>`;
     };
@@ -182,7 +184,7 @@
   }
   function abrir(id) {
     const r = lista.find(x => x.id === id); if (!r) return;
-    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, revenda: r.revenda || '', criadoPor: r.criadoPor || '', data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado }));
+    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, revenda: r.revenda || '', criadoPor: r.criadoPor || '', data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado, ...(r.viagem ? { viagem: r.viagem } : {}) }));
     somenteLer = r.owner !== perfil.uid && !admin && !(gerente && r.revenda && r.revenda === perfil.revenda && !r.status); sujo = false; rotaInfo = null; sug = null; abrirEditor(); // o gerente não mexe em roteiro já iniciado
   }
   function abrirEditor() {
@@ -215,7 +217,7 @@
             <label class="rtchk"><input type="checkbox" id="rtVoltar"${R.voltar ? ' checked' : ''}${ro}> Voltar ao ponto de partida no fim</label>
           </div>
           <div class="rtresumo" id="rtResumo"></div>
-          ${somenteLer ? '' : `<div class="rtbtns"><button type="button" class="primary" data-a="otimizar">Ordenar pelo menor caminho</button><button type="button" class="ghost rtsugbtn" data-a="sugerir">${ic('estrela')}Sugerir paradas</button></div>`}
+          ${somenteLer ? '' : `<div class="rtbtns"><button type="button" class="primary" data-a="otimizar">Ordenar pelo menor caminho</button><button type="button" class="ghost rtsugbtn" data-a="sugerir">${ic('estrela')}Sugerir paradas</button></div><div id="rtDividir"></div>`}
           <div id="rtSug"></div>
           <div id="rtDemos"></div>
           <ol class="rtparadas" id="rtParadas"></ol>
@@ -264,7 +266,7 @@
   }
   async function addSemCoord(cnpj, btn) {
     const p = postos.find(x => x.cnpj === cnpj); if (!p || naRota(cnpj) >= 0) return;
-    if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas. Divida em dois dias.`); return; }
+    if (R.paradas.length >= MAX_VIAGEM) { msg(`Uma viagem tem no máximo ${MAX_VIAGEM} paradas.`); return; }
     btn.disabled = true;
     const pos = await geocodificar(`${p.cidade} - ${p.uf}`).catch(() => null);
     if (!pos) { btn.disabled = false; msg('Não achei a cidade deste posto no mapa.'); return; }
@@ -329,7 +331,7 @@
     const i = naRota(cnpj);
     if (i >= 0) R.paradas.splice(i, 1);
     else {
-      if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas. Divida em dois dias.`); return; }
+      if (R.paradas.length >= MAX_VIAGEM) { msg(`Uma viagem tem no máximo ${MAX_VIAGEM} paradas.`); return; }
       const p = postos.find(x => x.cnpj === cnpj); if (!p) return;
       const s = sits.get(cnpj);
       R.paradas.push({ cnpj, nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte, lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '' });
@@ -377,7 +379,8 @@
     $('rtResumo').innerHTML = `<div><b>${R.paradas.length}</b><small>${R.paradas.length === 1 ? 'parada' : 'paradas'}</small></div><div><b>${km1(ag.km)} km</b><small>${est && R.paradas.length > 1 ? 'estimado' : 'no total'}</small></div><div><b>${hm(ag.dir)}</b><small>dirigindo</small></div><div><b>${R.paradas.length ? deMin(ag.fim) : '–'}</b><small>fim previsto</small></div>
       ${R.partida.lat == null && R.paradas.length ? '<p class="rtaviso">Sem ponto de partida localizado: os horários começam na primeira parada.</p>' : ''}
       ${atrasos ? `<p class="rtaviso">${atrasos === 1 ? 'Uma parada de horário fixo fica' : atrasos + ' paradas de horário fixo ficam'} atrasada${atrasos === 1 ? '' : 's'}. Mude a ordem ou a hora de saída.</p>` : ''}
-      ${ag.fim > 18 * 60 && R.paradas.length ? '<p class="rtaviso">O roteiro passa das 18h. Pense em levar as últimas paradas para outro dia.</p>' : ''}`;
+      ${R.paradas.length > MAX_PARADAS ? `<p class="rtaviso">${R.paradas.length} paradas não cabem em um dia (máximo ${MAX_PARADAS}). Toque em Dividir em dias.</p>` : ag.fim > paraMin(FIM_DIA) && R.paradas.length ? `<p class="rtaviso">O roteiro passa das ${FIM_DIA.slice(0, 2)}h. Toque em Dividir em dias para virar uma viagem de vários dias.</p>` : ''}`;
+    const dv = $('rtDividir'); if (dv) dv.innerHTML = !somenteLer && !R.status && R.paradas.length > 1 && (R.paradas.length > MAX_PARADAS || ag.fim > paraMin(FIM_DIA)) ? `<button type="button" class="ghost rtdividir" data-a="dividir">${ic('relogio')}Dividir em dias</button>` : '';
     if (!R.paradas.length) { ol.innerHTML = `<li class="rtvaziop">${ic('rota')}<span>Toque num posto no mapa e em <b>Adicionar ao roteiro</b>. Use os filtros para achar a cidade.</span></li>`; desenharNav(); return; }
     ol.innerHTML = R.paradas.map((p, i) => {
       const a = ag.paradas[i], s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca';
@@ -525,10 +528,10 @@
     const box = $('rtSug'); if (!box || tela !== 'editor') return;
     if (!sug && !sugCarregando) { box.innerHTML = ''; return; }
     if (sugCarregando) { box.innerHTML = '<div class="rtsug"><p class="hint">Procurando postos perto do caminho…</p></div>'; return; }
-    const grupos = Object.keys(GRUPOS).filter(g => sug.some(x => x.g === g)), cheio = R.paradas.length >= MAX_PARADAS;
+    const grupos = Object.keys(GRUPOS).filter(g => sug.some(x => x.g === g)), cheio = R.paradas.length >= MAX_VIAGEM;
     box.innerHTML = `<div class="rtsug"><div class="rtsugtopo"><h4>${ic('estrela')}Sugestões no caminho</h4><button type="button" class="linkbtn" data-a="fecharsug">Fechar</button></div>
       ${!sug.length ? `<p class="hint">Nenhum posto para sugerir a até ${RAIO_SUG} km do caminho. Tente com mais paradas ou outra cidade.</p>`
-        : `<p class="hint">${sug.length} ${sug.length === 1 ? 'posto' : 'postos'} a até ${RAIO_SUG} km do caminho.${cheio ? ` O roteiro já tem ${MAX_PARADAS} paradas.` : ''}</p>
+        : `<p class="hint">${sug.length} ${sug.length === 1 ? 'posto' : 'postos'} a até ${RAIO_SUG} km do caminho.${cheio ? ` O roteiro já tem ${MAX_VIAGEM} paradas.` : ''}</p>
         ${grupos.map(g => `<h5>${GRUPOS[g]}</h5><ul class="rtsuglista">${sug.map((x, i) => x.g !== g ? '' : `<li><button type="button" class="rtsugver" data-sugver="${i}" title="Ver no mapa"><b>${esc(x.p.nome)}</b><small>${esc(x.motivo)}</small><small>${esc(x.p.cidade)} · a ${x.d < 1 ? Math.round(x.d * 1000) + ' m' : km1(x.d) + ' km'} da rota</small></button>
           ${somenteLer ? '' : `<button type="button" class="ghost" data-sug="${i}"${cheio ? ' disabled' : ''}>Adicionar</button>`}</li>`).join('')}</ul>`).join('')}`}</div>`;
   }
@@ -544,7 +547,7 @@
   }
   function addSug(i) {
     const x = sug?.[i]; if (!x || somenteLer) return;
-    if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas. Divida em dois dias.`); return; }
+    if (R.paradas.length >= MAX_VIAGEM) { msg(`Uma viagem tem no máximo ${MAX_VIAGEM} paradas.`); return; }
     const p = x.p, s = sits.get(p.cnpj);
     R.paradas.push({ cnpj: p.cnpj || '', nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte || '', lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '', sugestao: x.g });
     sug.splice(i, 1);
@@ -666,14 +669,78 @@
     msg((est ? 'Ordem calculada pela distância em linha reta: o serviço de rotas não respondeu.' : 'Paradas em ordem pelo menor tempo de carro.') + (R.paradas.some(p => p.fixo) ? ' As demonstrações ficam no horário marcado.' : ''));
   }
 
+  /* ---------- Viagem de vários dias (fase 3) ----------
+     Ordena todas as paradas pelo menor caminho e corta em dias: cada dia sai na hora de saída, do ponto de partida (dia 1)
+     ou do pernoite (última parada do dia anterior), e termina quando a próxima visita passaria das 18h ou chegaria a 25 paradas.
+     Só o último dia volta ao ponto de partida. Os dias seguem no calendário pulando os domingos. Demonstrações de hora marcada
+     ficam no dia 1 (a data delas). Cada dia vira um roteiro com viagem { id, dia, de }. */
+  const proxDia = iso => { let d = isoSoma(iso, 1); while (new Date(d + 'T12:00:00').getDay() === 0) d = isoSoma(d, 1); return d; };
+  const isoSoma = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(y, m - 1, d + n, 12); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  const minEntre = (a, b) => linhaReta(a, b) * FATOR_ESTRADA / VEL_ESTIMADA * 60;
+  function cortarDias(ps) {
+    const dias = [], fim = paraMin(FIM_DIA), ini0 = R.partida.lat != null ? { lat: R.partida.lat, lng: R.partida.lng } : null;
+    let dia = [], t = paraMin(R.saida), ant = ini0;
+    ps.forEach(p => {
+      const ida = ant ? minEntre(ant, p) : 0, sai = t + ida + (Number(p.dur) || R.durVisita);
+      if (dia.length && (sai > fim || dia.length >= MAX_PARADAS) && !p.fixo) { dias.push(dia); dia = []; t = paraMin(R.saida); const ida2 = minEntre(ant, p); t += ida2 + (Number(p.dur) || R.durVisita); }
+      else t = sai;
+      dia.push(p); ant = p;
+    });
+    if (dia.length) dias.push(dia);
+    return dias;
+  }
+  async function dividir(btn) {
+    if (R.paradas.length < 2) return;
+    btn.disabled = true; btn.textContent = 'Dividindo…';
+    // fixas primeiro (ficam no dia 1, na data delas), depois o resto pelo menor caminho
+    const temIni = R.partida.lat != null, fixas = R.paradas.filter(p => p.fixo), soltas = R.paradas.filter(p => !p.fixo);
+    if (soltas.length > 1) {
+      const ps = (temIni ? [{ lat: R.partida.lat, lng: R.partida.lng }] : []).concat(soltas.map(p => ({ lat: p.lat, lng: p.lng })));
+      const { m } = await matriz(ps);
+      const ordem = ordenar(m, temIni, false, soltas);
+      soltas.splice(0, soltas.length, ...ordem.map(i => soltas[i]));
+    }
+    const dias = cortarDias(soltas);
+    if (fixas.length) dias[0] = [...fixas, ...(dias[0] || [])];
+    btn.disabled = false;
+    if (dias.length < 2) { btn.textContent = 'Dividir em dias'; R.paradas = dias[0] || R.paradas; mudou(); msg('Coube em um dia só depois de ordenar.'); return; }
+    const base = { ...R }, vid = R.id || 'v' + Date.now().toString(36), n = dias.length;
+    let data = R.data;
+    const planos = dias.map((ps, i) => {
+      if (i) data = proxDia(data);
+      const antes = i ? dias[i - 1][dias[i - 1].length - 1] : null;
+      return { data, partida: i ? { txt: 'Pernoite em ' + [antes.cidade, antes.uf].filter(Boolean).join(' - '), lat: antes.lat, lng: antes.lng } : base.partida, voltar: i === n - 1 ? !!base.voltar : false, paradas: ps, viagem: { id: vid, dia: i + 1, de: n } };
+    });
+    // dia 1 fica neste roteiro; os outros são roteiros novos do mesmo vendedor
+    Object.assign(R, planos[0]); rotaInfo = null;
+    if ($('rtVoltar')) $('rtVoltar').checked = R.voltar;
+    desenharParadas(); // km e tempo do dia 1 (estimados até o OSRM responder)
+    const est = ps => { let km = 0, min = 0; ps.reduce((a, p) => { if (a) { const k = linhaReta(a, p) * FATOR_ESTRADA; km += k; min += k / VEL_ESTIMADA * 60; } return p; }, null); return { km: Math.round(km * 10) / 10, min: Math.round(min) }; };
+    const fake = { disabled: false };
+    await salvar(fake);
+    if (!R.id) return; // salvar já mostrou o erro
+    const dono = R.owner || perfil.uid, u = usuarios[dono] || {};
+    try {
+      for (const pl of planos.slice(1)) {
+        const pts = (pl.partida.lat != null ? [pl.partida] : []).concat(pl.paradas, pl.voltar && base.partida.lat != null ? [base.partida] : []), e = est(pts);
+        await F.addDoc(F.collection(db, 'roteiros'), { data: pl.data, saida: base.saida, partida: { txt: pl.partida.txt, lat: pl.partida.lat ?? null, lng: pl.partida.lng ?? null }, voltar: pl.voltar, durVisita: base.durVisita, paradas: pl.paradas.map(limparP), km: e.km, min: e.min, viagem: pl.viagem,
+          owner: dono, vendedor: dono === perfil.uid ? (perfil.nome || perfil.email || '') : (u.nome || base.vendedor || ''), revenda: dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || R.revenda || ''), criado: F.serverTimestamp(), criadoPor: perfil.uid, alterado: F.serverTimestamp() });
+      }
+      msg(`Viagem dividida em ${n} dias: ${planos.map(p => fmtDC(p.data) + ' (' + p.paradas.length + ')').join(', ')}. Cada dia está em Meus roteiros.`);
+    } catch (e) { msg('O dia 1 foi salvo, mas não consegui criar os outros dias (' + (e.code || e.message) + ').'); }
+    desenharEditor(); calcular(false);
+  }
+
   /* ---------- Salvar / excluir ---------- */
+  const limparP = p => ({ cnpj: p.cnpj || '', nome: String(p.nome || '').slice(0, 120), cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: p.porte || '', lat: Number(p.lat), lng: Number(p.lng), dur: Number(p.dur) || R.durVisita, fixo: p.fixo || '', leadId: p.leadId || '', demoId: p.demoId || '', ...(p.visita ? { visita: limpaParada(p.visita) } : {}), ...(p.pulada ? { pulada: limpaParada(p.pulada) } : {}), ...(p.sugestao ? { sugestao: p.sugestao } : {}), ...(p.semLocal ? { semLocal: true } : {}) });
   async function salvar(btn) {
     lerCampos();
     if (!R.data) { msg('Escolha o dia do roteiro.'); return; }
     if (!R.paradas.length) { msg('Adicione ao menos uma parada.'); return; }
     btn.disabled = true;
-    const limpa = p => ({ cnpj: p.cnpj || '', nome: String(p.nome || '').slice(0, 120), cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: p.porte || '', lat: Number(p.lat), lng: Number(p.lng), dur: Number(p.dur) || R.durVisita, fixo: p.fixo || '', leadId: p.leadId || '', demoId: p.demoId || '', ...(p.visita ? { visita: limpaParada(p.visita) } : {}), ...(p.pulada ? { pulada: limpaParada(p.pulada) } : {}), ...(p.sugestao ? { sugestao: p.sugestao } : {}), ...(p.semLocal ? { semLocal: true } : {}) });
-    const d = { data: R.data, saida: R.saida, partida: { txt: R.partida.txt || '', lat: R.partida.lat ?? null, lng: R.partida.lng ?? null }, voltar: !!R.voltar, durVisita: R.durVisita, paradas: R.paradas.map(limpa), km: R.km || 0, min: R.min || 0, alterado: F.serverTimestamp() };
+    const limpa = limparP;
+    if (R.paradas.length > MAX_PARADAS) { btn.disabled = false; msg(`Um dia tem no máximo ${MAX_PARADAS} paradas. Toque em Dividir em dias.`); return; }
+    const d = { data: R.data, saida: R.saida, partida: { txt: R.partida.txt || '', lat: R.partida.lat ?? null, lng: R.partida.lng ?? null }, voltar: !!R.voltar, durVisita: R.durVisita, paradas: R.paradas.map(limpa), km: R.km || 0, min: R.min || 0, ...(R.viagem ? { viagem: R.viagem } : {}), alterado: F.serverTimestamp() };
     try {
       if (R.id) await F.updateDoc(F.doc(db, 'roteiros', R.id), d);
       else { const dono = R.owner || perfil.uid, u = usuarios[dono] || {}; const ref = await F.addDoc(F.collection(db, 'roteiros'), { ...d, owner: dono, vendedor: dono === perfil.uid ? (perfil.nome || perfil.email || '') : (u.nome || R.vendedor || ''), revenda: dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || ''), criado: F.serverTimestamp(), criadoPor: perfil.uid }); R.id = ref.id; R.owner = dono; R.revenda = dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || ''); R.criadoPor = perfil.uid; }
@@ -925,6 +992,7 @@
       else if (b.dataset.novolead) window.crmLeadDoPosto(b.dataset.novolead);
       else if (b.dataset.demo) incluirDemo(b.dataset.dlead, b.dataset.demo, b);
       else if (b.dataset.a === 'sugerir') { lerCampos(); sugerir(b); }
+      else if (b.dataset.a === 'dividir') { lerCampos(); dividir(b); }
       else if (b.dataset.a === 'fecharsug') { sug = null; desenharSug(); pintarSug(); }
       else if (b.dataset.sug) addSug(+b.dataset.sug);
       else if (b.dataset.semc) addSemCoord(b.dataset.semc, b);
