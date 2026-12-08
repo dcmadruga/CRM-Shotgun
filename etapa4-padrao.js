@@ -540,6 +540,25 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       }
       cfg.concAdqListaV1120810 = true;
     }
+    // 1.12.08.010: Contato do cliente na Conciliação de Cartões (como o Contato Cliente: TEF / PIX): nome e telefone obrigatórios,
+    // e-mail opcional, com a sugestão "Contatos já informados" (contatos de outras etapas) embaixo do nome. Só aparecem com Sim em
+    // "Vai ter Conciliação de Cartões?" (seSim, que também os deixa fora das linhas de adquirente). Uma vez só (marca concContatoV1120810)
+    if (!cfg.concContatoV1120810) {
+      const s = cfg.secoes.find(x => /concilia/i.test(x.titulo || '') && /cart/i.test(x.titulo || '')) || cfg.secoes.find(x => /concilia/i.test(x.titulo || ''));
+      const cs = (s && s.campos) || [], sn = cs.find(c => c.tipo === 'simnao' && /concilia/i.test(c.label || ''));
+      if (sn && !cs.some(c => /contato/i.test(c.label || '') && c.tipo !== 'simnao')) {
+        const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+        const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+        const se = [sn.k];
+        cs.push(
+          { k: nova('concContatoTit'), label: 'Contato do cliente', tipo: 'titulo', show: true, seSim: se },
+          { k: nova('concContatoNome'), label: 'Nome do contato', tipo: 'texto', req: true, show: true, seSim: se },
+          { k: nova('concContatoFone'), label: 'Telefone / WhatsApp', tipo: 'telefone', req: true, show: true, seSim: se },
+          { k: nova('concContatoEmail'), label: 'E-mail', tipo: 'email', req: false, show: true, seSim: se });
+        cfg.concAdqMudou = true;
+      }
+      cfg.concContatoV1120810 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
