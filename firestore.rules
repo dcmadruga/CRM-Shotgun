@@ -283,6 +283,19 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       }
     }
 
+    // ===== Shotgun: Centrais (Pré TASK, "Central que recebe a filial") =====
+    // Todos os usuários ativos leem a lista (busca por nome). Criar uma Central nova: ADM e gerente de revenda, no Pré TASK.
+    // O TASK (perfil task) também cria: copia para cá as Centrais dos cards, que vendedor e gerente não conseguem ler.
+    // Só o nome é obrigatório; o id do documento é o nome sem acento e com hífens, para não repetir Central.
+    match /centrais/{id} {
+      allow read: if rvAtivo();
+      allow create: if (rvAdm() || task() || rvSouGerente())
+        && request.resource.data.keys().hasOnly(['nome', 'criadoEm', 'criadoPor', 'criadoPorUid', 'origem'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 3 && request.resource.data.nome.size() <= 80
+        && request.resource.data.criadoPorUid == request.auth.uid;
+      allow update, delete: if rvAdm();
+    }
+
     // ===== Shotgun: tela Hoje do vendedor por Estado de atuação (docs/estados-firestore.rules) =====
     // Lista as propostas cujo cliente está num Estado de atuação da revenda da pessoa (campo uf). Só leitura.
 

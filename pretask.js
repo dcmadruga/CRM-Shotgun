@@ -111,7 +111,7 @@
 .ptsefaz{margin-top:6px}.ptsefaz.sobre button[data-cartao]{outline:2px dashed var(--accent-text);outline-offset:2px}
 .ptsoc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:12px}.ptsoc small{color:var(--muted);font-weight:400}.ptsoc button{font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--chip-bg);color:var(--chip-fg);cursor:pointer}
 .ptctt{align-items:flex-start}.ptctt>small{flex-basis:100%}.ptctt button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:100%;min-width:0;text-align:left;line-height:1.25;padding:5px 10px;border-radius:8px}.ptctt button b,.ptctt button small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ptctt button b{font-weight:600}.ptctt button small{font-size:11px;font-weight:400;color:var(--muted);margin:0}
-.ptbwrap{position:relative;display:block}.ptbwrap input{width:100%;box-sizing:border-box;padding-right:34px!important}.ptbseta{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);font-size:14px;cursor:pointer;padding:4px 8px;line-height:1}.ptbanco.outro .ptbseta{display:none}.ptblista{position:fixed;z-index:10000;box-sizing:border-box;max-height:260px;overflow-y:auto;margin:0;padding:4px;list-style:none;background:var(--field);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}.ptblista li{padding:8px 10px;border-radius:6px;font-size:13.5px;font-weight:400;color:var(--fg);cursor:pointer;text-align:left}.ptblista li:hover,.ptblista li.foco{background:color-mix(in srgb,#FF6A00 12%,transparent)}.ptblista li.sel{font-weight:600;color:var(--accent-text)}.ptblista li.vazio{color:var(--muted);cursor:default;background:none}
+.ptbwrap{position:relative;display:block}.ptbwrap input{width:100%;box-sizing:border-box;padding-right:34px!important}.ptbseta{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);font-size:14px;cursor:pointer;padding:4px 8px;line-height:1}.ptbanco.outro .ptbseta{display:none}.ptblista{position:fixed;z-index:10000;box-sizing:border-box;max-height:260px;overflow-y:auto;margin:0;padding:4px;list-style:none;background:var(--field);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}.ptblista li{padding:8px 10px;border-radius:6px;font-size:13.5px;font-weight:400;color:var(--fg);cursor:pointer;text-align:left}.ptblista li:hover,.ptblista li.foco{background:color-mix(in srgb,#FF6A00 12%,transparent)}.ptblista li.sel{font-weight:600;color:var(--accent-text)}.ptblista li.vazio{color:var(--muted);cursor:default;background:none}.ptblista li.ptcria{color:var(--accent-text);font-weight:600;border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}.ptblista li.ptcria:first-child{border-top:0;margin-top:0}.ptblista li.ptcria b{font-weight:700}
 .ptf .ptmesmo{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;align-self:flex-start;gap:6px;font-size:12.5px;font-weight:500;color:var(--fg);cursor:pointer;text-align:left}.ptf .ptmesmo input{accent-color:#FF6A00;width:16px!important;min-width:0;height:16px;margin:0;padding:0;flex:none}
 .ptgrid input[readonly]{opacity:.75}
 .ptbnota{background:color-mix(in srgb,var(--accent) 8%,transparent);border-left:3px solid var(--accent);border-radius:6px;padding:8px 12px;color:var(--fg);line-height:1.45}
@@ -258,6 +258,94 @@
       const ops = [...ul.querySelectorAll('[data-banco-op]')]; if (!ops.length) return; ev.preventDefault();
       let i = ops.findIndex(o => o.classList.contains('foco'));
       if (ev.key === 'Enter') { const o = ops[i < 0 ? 0 : i]; escolherBanco(inp, o.dataset.bancoOp); return; }
+      if (i < 0) i = ops.findIndex(o => o.classList.contains('sel'));
+      i = ev.key === 'ArrowDown' ? Math.min(ops.length - 1, i + 1) : Math.max(0, i - 1);
+      ops.forEach((o, j) => o.classList.toggle('foco', j === i)); ops[i].scrollIntoView({ block: 'nearest' });
+    });
+  }
+  /* ---------- Central que recebe a filial (Filial Nova em Central): busca por nome e "Criar Central" ---------- */
+  // A lista junta as Centrais dos cards do TASK e a coleção centrais (Firestore). Quem lê o TASK (ADM, TASK) copia para
+  // a coleção as que faltam, para o vendedor e o gerente, que não leem o TASK, também acharem todas.
+  // Criar uma Central nova ali mesmo: só ADM e gerente de revenda (regra em firestore.rules, match /centrais). Só o nome.
+  const chaveCentral = n => semAcento(n).replace(/[^a-z0-9]+/g, ' ').trim();
+  const idCentral = n => chaveCentral(n).replace(/ /g, '-').slice(0, 120);
+  const nomeCentralNovo = t => { const n = String(t || '').replace(/\s+/g, ' ').trim(); return !n ? '' : /^central\b/i.test(n) ? 'Central' + n.slice(7) : 'Central ' + n; };
+  function juntarCentrais(a, b) {
+    const m = new Map(); [...a, ...b].forEach(n => { n = String(n || '').trim(); const k = chaveCentral(n); if (k && !m.has(k)) m.set(k, n); });
+    return [...m.values()].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+  }
+  function copiarCentrais(F, db, nomes, ids) {
+    const falta = nomes.filter(n => n.length >= 3 && n.length <= 80 && idCentral(n) && !ids.has(idCentral(n))).slice(0, 400); if (!falta.length || !F.writeBatch) return;
+    const pf = (C && C.perfil) || {}; if (!pf.uid) return;
+    try { const b = F.writeBatch(db); falta.forEach(nome => b.set(F.doc(db, 'centrais', idCentral(nome)), { nome, criadoEm: F.serverTimestamp(), criadoPor: pf.nome || pf.email || '', criadoPorUid: pf.uid, origem: 'task' })); b.commit().catch(() => {}); } catch (e) {}
+  }
+  function podeCriarCentral() {
+    const pf = C && C.perfil, fb = window.argoFb || {}, uid = (pf && pf.uid) || '';
+    if (temPapel(pf, 'adm') || fb.admin) return true;
+    const r = fb.revenda, gs = !r ? [] : Array.isArray(r.gerentes) ? r.gerentes : r.gerente ? [r.gerente] : [];
+    return !!uid && !!(pf && pf.revenda) && gs.includes(uid);
+  }
+  const centralNaLista = v => { const k = chaveCentral(v); return !!k && (C.centrais || []).find(n => chaveCentral(n) === k) || ''; };
+  function centralHtml(P) {
+    const pode = podeCriarCentral(), v = P.centralExistente || '';
+    if (!C.centrais.length && !pode) return `<label class="ptf"><span>Central que recebe a filial <b>*</b></span><input data-hk="centralExistente" value="${esc(v)}" placeholder="Nome da Central já existente"></label>`;
+    return `<div class="ptf ptcen"><span>Central que recebe a filial <b>*</b></span><div class="ptbwrap"><input data-hk="centralExistente" data-cen value="${esc(v)}" placeholder="Digite para buscar a Central" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"><button type="button" class="ptbseta" data-censeta tabindex="-1" aria-label="Abrir lista de Centrais">▾</button><ul class="ptblista" role="listbox" hidden></ul></div><small class="ptauto">${pode ? 'Digite parte do nome para buscar. Não achou? Digite o nome e toque em Criar Central.' : 'Digite parte do nome e escolha na lista.'}</small></div>`;
+  }
+  function abrirCentrais(inp) {
+    const wrap = inp.closest('.ptbwrap'), ul = wrap.querySelector('.ptblista'), todos = C.centrais || [], v = inp.value.trim(), exato = centralNaLista(v);
+    const ws = exato ? [] : semAcento(v).split(/\s+/).filter(Boolean);
+    const itens = ws.length ? todos.filter(n => { const a = semAcento(n); return ws.every(w => a.includes(w)); }) : todos;
+    const novo = nomeCentralNovo(v), criar = podeCriarCentral() && !exato && novo.length >= 11 && novo.length <= 80 && !centralNaLista(novo);
+    ul.innerHTML = itens.map(n => `<li role="option" data-cen-op="${esc(n)}"${n === exato ? ' class="sel" aria-selected="true"' : ''}>${esc(n)}</li>`).join('')
+      + (!itens.length && !criar ? `<li class="vazio">${todos.length ? 'Nenhuma Central com esse nome.' : 'Nenhuma Central cadastrada ainda.'}${podeCriarCentral() ? ' Digite o nome para criar.' : ' Peça ao gerente da revenda ou ao ADM para criar.'}</li>` : '')
+      + (criar ? `<li role="option" class="ptcria" data-cen-novo="${esc(novo)}">+ Criar <b>${esc(novo)}</b></li>` : '');
+    ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); posCentrais(inp);
+    const sel = ul.querySelector('.sel'); ul.scrollTop = sel ? Math.max(0, sel.offsetTop - 60) : 0;
+  }
+  function posCentrais(inp) {
+    const ul = inp.closest('.ptbwrap').querySelector('.ptblista'), r = inp.getBoundingClientRect(), vh = window.innerHeight;
+    const baixo = vh - r.bottom - 8, cima = r.top - 8, alto = Math.min(260, Math.max(baixo, cima) - 4), up = baixo < 180 && cima > baixo;
+    ul.style.left = r.left + 'px'; ul.style.width = r.width + 'px'; ul.style.maxHeight = Math.max(120, alto) + 'px';
+    if (up) { ul.style.top = ''; ul.style.bottom = (vh - r.top + 4) + 'px'; } else { ul.style.bottom = ''; ul.style.top = (r.bottom + 4) + 'px'; }
+  }
+  function fecharCentrais(wrap) { const ul = wrap && wrap.querySelector('.ptblista'); if (!ul || ul.hidden) return; ul.hidden = true; const inp = wrap.querySelector('input[data-cen]'); if (inp) inp.setAttribute('aria-expanded', 'false'); }
+  function escolherCentral(inp, n) { inp.value = n; inp.classList.remove('erro', 'falta'); fecharCentrais(inp.closest('.ptbwrap')); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+  async function criarCentral(inp, nome) {
+    const ja = centralNaLista(nome); if (ja) { escolherCentral(inp, ja); return; }
+    const id = idCentral(nome), { F, db } = C, pf = C.perfil || {}; if (!id || !pf.uid) return;
+    fecharCentrais(inp.closest('.ptbwrap')); inp.disabled = true; msg('Criando ' + nome + '…');
+    try {
+      const ref = F.doc(db, 'centrais', id);
+      try { await F.setDoc(ref, { nome, criadoEm: F.serverTimestamp(), criadoPor: pf.nome || pf.email || '', criadoPorUid: pf.uid, origem: 'pretask' }); }
+      catch (e) { const r = await F.getDoc(ref).catch(() => null); if (!r || !r.exists()) throw e; nome = String(r.data().nome || nome).trim(); } // já existia (criada por outra pessoa agora há pouco)
+      C.centrais = juntarCentrais(C.centrais, [nome]);
+      inp.disabled = false; escolherCentral(inp, centralNaLista(nome) || nome);
+      msg(nome + ' criada. Ela já aparece na lista para toda a equipe.');
+    } catch (e) { inp.disabled = false; msg('Não consegui criar a Central (' + ((e && (e.code || e.message)) || 'erro') + '). Tente de novo.'); }
+  }
+  function ligarCentrais(root) {
+    const reposicionar = ev => { if (ev && ev.target && ev.target.closest && ev.target.closest('.ptblista')) return; root.querySelectorAll('.ptcen .ptblista:not([hidden])').forEach(ul => posCentrais(ul.closest('.ptbwrap').querySelector('input[data-cen]'))); };
+    window.addEventListener('scroll', reposicionar, true); window.addEventListener('resize', reposicionar);
+    const eh = el => el && el.matches && el.matches('input[data-cen]');
+    root.addEventListener('focusin', ev => { if (eh(ev.target)) abrirCentrais(ev.target); });
+    root.addEventListener('focusout', ev => { if (!eh(ev.target)) return; const wrap = ev.target.closest('.ptbwrap'); setTimeout(() => { if (!wrap.contains(document.activeElement)) fecharCentrais(wrap); }, 150); });
+    root.addEventListener('input', ev => { if (eh(ev.target) && ev.isTrusted) abrirCentrais(ev.target); });
+    root.addEventListener('mousedown', ev => {
+      const box = ev.target.closest && ev.target.closest('.ptcen'); if (!box) return; const inp = box.querySelector('input[data-cen]');
+      const op = ev.target.closest('[data-cen-op]'); if (op) { ev.preventDefault(); escolherCentral(inp, op.dataset.cenOp); return; }
+      const nv = ev.target.closest('[data-cen-novo]'); if (nv) { ev.preventDefault(); criarCentral(inp, nv.dataset.cenNovo); return; }
+      if (ev.target.closest('.ptblista')) { ev.preventDefault(); return; }
+      if (ev.target.closest('[data-censeta]')) { ev.preventDefault(); if (inp.disabled) return; if (box.querySelector('.ptblista').hidden) { inp.focus(); abrirCentrais(inp); } else fecharCentrais(inp.closest('.ptbwrap')); }
+    });
+    root.addEventListener('click', ev => { if (eh(ev.target) && ev.target.closest('.ptbwrap').querySelector('.ptblista').hidden) abrirCentrais(ev.target); });
+    root.addEventListener('keydown', ev => {
+      const inp = ev.target; if (!eh(inp)) return; const wrap = inp.closest('.ptbwrap'), ul = wrap.querySelector('.ptblista');
+      if (ev.key === 'Escape') { if (!ul.hidden) { ev.preventDefault(); ev.stopPropagation(); fecharCentrais(wrap); } return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp' && ev.key !== 'Enter') return;
+      if (ul.hidden) { if (ev.key !== 'Enter') { ev.preventDefault(); abrirCentrais(inp); } return; }
+      const ops = [...ul.querySelectorAll('[data-cen-op],[data-cen-novo]')]; if (!ops.length) return; ev.preventDefault();
+      let i = ops.findIndex(o => o.classList.contains('foco'));
+      if (ev.key === 'Enter') { const o = ops[i < 0 ? 0 : i]; if (o.dataset.cenNovo) criarCentral(inp, o.dataset.cenNovo); else escolherCentral(inp, o.dataset.cenOp); return; }
       if (i < 0) i = ops.findIndex(o => o.classList.contains('sel'));
       i = ev.key === 'ArrowDown' ? Math.min(ops.length - 1, i + 1) : Math.max(0, i - 1);
       ops.forEach((o, j) => o.classList.toggle('foco', j === i)); ops[i].scrollIntoView({ block: 'nearest' });
@@ -555,7 +643,7 @@
   }
   // Segmentos (botões de escolha) e campos condicionais
   function ligarCampos(root) {
-    if (root._segLigado) return; root._segLigado = true; ligarBancos(root); ligarListas(root);
+    if (root._segLigado) return; root._segLigado = true; ligarBancos(root); ligarCentrais(root); ligarListas(root);
     root.addEventListener('click', ev => { const b = ev.target.closest('[data-seg] > button'); if (!b) return; const g = b.parentElement; const ja = b.getAttribute('aria-pressed') === 'true'; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b && !(ja && g.dataset.limpa)))); g.classList.remove('erro'); sincronizar(root); g.dispatchEvent(new CustomEvent('pt-mudou', { bubbles: true })); });
     root.addEventListener('change', ev => {
       const bo = ev.target.closest && ev.target.closest('[data-bancooutro]');
@@ -900,12 +988,15 @@
     BAND_LOGOS = json(band);
     if (!p) { d.querySelector('#ptBody').innerHTML = '<p class="hint">Proposta não encontrada.</p>'; return; }
     // dono e centrais começam junto com os anexos (antes era um depois do outro)
-    const prDono = p.owner ? opcional(ler('usuarios', p.owner), 8000, null) : null, prTasks = opcional(F.getDocs(F.collection(db, 'tasks')), 8000, null);
+    const prDono = p.owner ? opcional(ler('usuarios', p.owner), 8000, null) : null, prTasks = opcional(F.getDocs(F.collection(db, 'tasks')), 8000, null), prCen = opcional(F.getDocs(F.collection(db, 'centrais')), 8000, null);
     let an = []; if (!direto || !ctx.novo) try { an = (await prazo(F.getDocs(F.collection(db, ...(direto ? ['tasks', tk.id] : ['propostas', pid]), 'anexos')), 20000, 'ler os anexos')).docs.map(x => ({ id: x.id, ...x.data() })); } catch (e) { if (e && e.code === ESGOTOU) throw e; }
     const dono = await prDono;
     // Centrais já cadastradas no TASK (para "Filial Nova em Central"); quem não lê o TASK digita o nome
     const qTasks = await prTasks;
     let centrais = []; try { centrais = [...new Set((qTasks ? qTasks.docs : []).map(x => x.data()).filter(t => !t.removido && t.central && t.central.tipo !== 'simples' && t.central.nome).map(t => t.central.nome.trim()))].sort((a, b) => a.localeCompare(b, 'pt-BR')); } catch (e) {}
+    // + as da coleção centrais (criadas no Pré TASK pelo ADM ou gerente, e as do TASK copiadas para quem não lê o TASK)
+    const qCen = await prCen; try { centrais = juntarCentrais(centrais, qCen ? qCen.docs.map(x => x.data()).filter(c => c && !c.removido).map(c => c.nome) : []); } catch (e) {}
+    if (qTasks && qCen) copiarCentrais(F, db, centrais, new Set(qCen.docs.map(x => x.id)));
     const task = ctx.task || null;
     const v2 = (e2 && e2.valores) || {};
     const pre = e4 && e4.pre ? copia(e4.pre) : migrar(e4, task, p, v2);
@@ -1041,6 +1132,7 @@
     const sync = ev => {
       const ce = ev.target.closest && ev.target.closest('[data-hk="centralExistente"]'); if (!ce) return;
       const nome = corpo.querySelector('[data-hk="nome"]'), v = ce.value.trim(); if (!nome || !v) return;
+      if (ce.dataset.cen != null && !centralNaLista(v)) return; // na busca, só acompanha quando escolhe uma Central da lista
       if (nomeSegueCentral(nome.value, C.centralAntes)) { nome.value = v; nome.classList.remove('erro', 'falta'); C.pre.nome = v; }
       C.centralAntes = v;
     };
@@ -1540,7 +1632,7 @@
       <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao).replace('data-v="Filial Nova em Central"', P.tipoBase === 'Central' ? 'data-v="Filial Nova em Central"' : 'data-v="Filial Nova em Central" disabled title="Só com Tipo de Base Central"')}${P.tipoBase !== 'Central' ? '<small class="ptauto">Filial Nova em Central só com Tipo de Base Central</small>' : ''}</div>
       <div class="ptf"><span>Cliente Potencial + de 5 Unidades <b>*</b></span>${seg('potencial', ['Sim', 'Não'], P.potencial)}</div>
       ${regimeHtml()}
-      ${P.inclusao === 'Filial Nova em Central' ? `<label class="ptf"><span>Central que recebe a filial <b>*</b></span>${C.centrais.length ? `<select data-hk="centralExistente"><option value="">Escolha a Central</option>${C.centrais.map(n => `<option${n === P.centralExistente ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : `<input data-hk="centralExistente" value="${esc(P.centralExistente || '')}" placeholder="Nome da Central já existente">`}</label>` : ''}
+      ${P.inclusao === 'Filial Nova em Central' ? centralHtml(P) : ''}
     </div></div>
     ${blocosBase().map(b => `<div class="ptsec"${b.band ? ' data-ptband' : ''}><h5>${esc(b.titulo)}</h5><div class="ptgrid">${camposHtml(b.campos, '', C.v, C.anx)}</div></div>`).join('')}
     ${central || simples ? `<div class="ptsec"><h5>${central ? 'Central' : 'Posto simples'}${f100 ? `<small>F100 = ${esc(f100.cod)}${f100.cidade ? ' · ' + esc(f100.cidade) : ''}</small>` : ''}</h5><div class="ptgrid">
@@ -1944,6 +2036,8 @@
     if (!P.modalidade) { faltas.push(['status', 'Modalidade']); segErro('modalidade'); }
     ['tipoBase', 'inclusao', 'potencial'].forEach(k => { if (!P[k]) { faltas.push(['base', { tipoBase: 'Tipo de Base', inclusao: 'Inclusão', potencial: 'Cliente Potencial' }[k]]); segErro(k); } });
     if (P.inclusao === 'Filial Nova em Central' && !P.centralExistente) { faltas.push(['base', 'Central que recebe a filial']); segErro('centralExistente'); }
+    // Com a lista de Centrais carregada, o nome tem que ser um da lista (busca ou Criar Central). Um nome salvo antes continua valendo
+    else if (P.inclusao === 'Filial Nova em Central' && C.centrais.length && !centralNaLista(P.centralExistente) && P.centralExistente !== ((C.e4 && C.e4.pre && C.e4.pre.centralExistente) || '')) { faltas.push(['base', 'Central que recebe a filial (escolha uma da lista)']); segErro('centralExistente'); }
     if ((C.e2 || C.direto) && campoRegime() && regAtual() && !regConfOk()) { faltas.push(['base', 'confirmar o Regime Tributário']); if (marcar) { const b = corpo.querySelector('[data-regconf]'); if (b) b.classList.add('erro'); } }
     if (P.tipoBase) {
       if (!P.nome) { faltas.push(['base', central ? 'Nome da Central' : 'Nome do Posto']); segErro('nome'); }
