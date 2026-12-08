@@ -16,8 +16,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // Card finalizado na mão antes da 1.13.6 (sem a marca stAuto) continua Finalizado até alguém mudar um processo dele.
 const legadoFin = t => !t.stAuto && (t.status === 'fin' || (!STATUS[t.status] && !!t.finalizado));
 // 1.13.7: Suspenso (ADM, com motivo): congela o TASK até alguém retomar. Fica fora de Minhas tarefas
-const statusCalc = t => t.suspenso ? 'sus' : statusAuto(t);
-const statusDe = t => t.suspenso ? 'sus' : legadoFin(t) ? 'fin' : statusAuto(t);
+// 1.12.08.005: Finalizado pelo ADM (menu ... do card): tasks/{id}.finManual = { por, uid, em }. Vale por cima do automático
+// até o ADM reabrir. Só o ADM grava esse campo (firestore.rules).
+const finMan = t => !!(t.finManual && t.finManual.em);
+const statusCalc = t => t.suspenso ? 'sus' : finMan(t) ? 'fin' : statusAuto(t);
+const statusDe = t => t.suspenso ? 'sus' : finMan(t) || legadoFin(t) ? 'fin' : statusAuto(t);
 const STATUS = { and: 'Em andamento', fut: 'Aguardando início', fin: 'Finalizado', sus: 'Suspenso' };
 const parado = t => ['fin', 'sus'].includes(statusDe(t));
 const progresso = t => { const it = (t.checklists || []).flatMap(c => c.itens || []); return { feitos: it.filter(i => i.ok).length, total: it.length }; };
@@ -300,7 +303,7 @@ function nomeCard(t) {
 }
 function menuCard(t) {
   const p = propostaDe(t), fs = (t.central && t.central.filiais) || [], lk = linkBaseDe(t);
-  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
+  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
   return `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações">${ICO.mais}</summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small>${itens}</div></details>`;
 }
 function baseFaixa(t) {
@@ -341,7 +344,7 @@ function cartao(t) {
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
   return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
     <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}</div>${menuCard(t)}</div>
-    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}">${prep ? 'Em preparação' : STATUS[st]}</span>${meta ? `<span class="tkc-meta">${meta}</span>` : ''}</div>
+    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta">${meta}</span>` : ''}</div>
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
     ${baseFaixa(t)}
     ${setoresCard(t)}
@@ -1289,6 +1292,22 @@ async function removerTask(id) {
   return t;
 }
 let armadoCard = null;
+// 1.12.08.005: o ADM marca o TASK como Finalizado (ou reabre) pelo menu ... do card. Finalizar tira a suspensão;
+// reabrir devolve o status ao automático dos setores (se todos já estiverem concluídos, continua Finalizado).
+async function marcarFinalizado(id, fin) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  if (!admin) { msg('Só o ADM marca o TASK como finalizado.'); return; }
+  const nome = t.apelido || t.razao || 'cliente';
+  const novo = { ...t, stAuto: true, finManual: fin ? { por: quemSou(), uid: perfil.uid, em: Date.now() } : null, suspenso: fin ? null : t.suspenso }, st = statusCalc(novo);
+  const up = { finManual: novo.finManual, status: st, finalizado: st === 'fin', stAuto: true, alteradoEm: F.serverTimestamp(), alteradoPor: quemSou() };
+  if (fin && t.suspenso) up.suspenso = null;
+  if (st === 'fin' && !t.finalizado) up.finalizadoEm = F.serverTimestamp(); else if (st !== 'fin' && t.finalizado) up.finalizadoEm = null;
+  try {
+    await F.updateDoc(F.doc(db, 'tasks', id), up); Object.assign(t, up, { finalizadoEm: st === 'fin' ? (t.finalizadoEm || { seconds: Date.now() / 1000 }) : null }); desenhar();
+    if (fin) { avisarVendedor(t, 'TASK finalizado', `${quemSou()} marcou o TASK como finalizado.`); msg(`TASK ${nome} marcado como Finalizado. Para desfazer, use Reabrir TASK no menu … do card.`); }
+    else msg(st === 'fin' ? `TASK ${nome} reaberto, mas todos os setores já estão concluídos: continua Finalizado.` : `TASK ${nome} reaberto: ${STATUS[st]}.`);
+  } catch (er) { msg('Não foi possível salvar (' + (er.code || 'erro') + ').'); }
+}
 async function cliqueRemover(b, id) {
   if (!admin) return;
   if (armadoCard !== id) { armadoCard = id; b.textContent = 'Confirmar remoção'; b.classList.add('armado'); setTimeout(() => { if (armadoCard === id) { armadoCard = null; b.textContent = 'Remover'; b.classList.remove('armado'); } }, 5000); return; }
@@ -1412,6 +1431,7 @@ function ligar() {
   $('tkGrid').addEventListener('click', e => {
     const b = e.target.closest('[data-tk]'); if (!b) return; const id = b.closest('[data-id]').dataset.id;
     if (b.dataset.tk === 'remover') return cliqueRemover(b, id);
+    if (b.dataset.tk === 'finalizar' || b.dataset.tk === 'reabrir') { const d = b.closest('details'); if (d) d.open = false; return marcarFinalizado(id, b.dataset.tk === 'finalizar'); }
     if (b.dataset.tk === 'pdf') return verProposta(b.dataset.pid, b);
     if (b.dataset.tk === 'e2') return verDados(b.dataset.pid);
     if (b.dataset.tk === 'ct') return verContrato(b.dataset.pid, b);
