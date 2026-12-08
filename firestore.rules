@@ -290,10 +290,14 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     match /centrais/{id} {
       allow read: if rvAtivo();
       allow create: if (rvAdm() || task() || rvSouGerente())
+        && id.matches('central-[a-z0-9]+(-[a-z0-9]+)*')
         && request.resource.data.keys().hasOnly(['nome', 'criadoEm', 'criadoPor', 'criadoPorUid', 'origem'])
         && request.resource.data.nome is string && request.resource.data.nome.size() >= 3 && request.resource.data.nome.size() <= 80
         && request.resource.data.criadoPorUid == request.auth.uid;
-      allow update, delete: if rvAdm();
+      // O id é o nome normalizado (sem acento, maiúsculas e o "Central" do começo): criar de novo com o mesmo nome cai no mesmo
+      // documento e é recusado. Nem o ADM troca o nome por aqui, para não sobrescrever uma Central existente sem querer.
+      allow update: if rvAdm() && request.resource.data.nome == resource.data.nome;
+      allow delete: if rvAdm();
     }
 
     // ===== Shotgun: tela Hoje do vendedor por Estado de atuação (docs/estados-firestore.rules) =====

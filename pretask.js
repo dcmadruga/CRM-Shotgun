@@ -267,8 +267,10 @@
   // A lista junta as Centrais dos cards do TASK e a coleção centrais (Firestore). Quem lê o TASK (ADM, TASK) copia para
   // a coleção as que faltam, para o vendedor e o gerente, que não leem o TASK, também acharem todas.
   // Criar uma Central nova ali mesmo: só ADM e gerente de revenda (regra em firestore.rules, match /centrais). Só o nome.
-  const chaveCentral = n => semAcento(n).replace(/[^a-z0-9]+/g, ' ').trim();
-  const idCentral = n => chaveCentral(n).replace(/ /g, '-').slice(0, 120);
+  // Mesma Central = mesmo nome sem acento, maiúsculas, pontuação e sem o "Central" do começo ("Central Dal Ri" = "dal-ri" = "DAL RI").
+  // O id do documento sai dessa chave (central-dal-ri), então o banco também não aceita duas com o mesmo nome.
+  const chaveCentral = n => { const k = semAcento(n).replace(/[^a-z0-9]+/g, ' ').trim(), s = k.replace(/^central\b\s*/, ''); return s || k; };
+  const idCentral = n => { const k = chaveCentral(n); return k ? ('central-' + k.replace(/ /g, '-')).slice(0, 120) : ''; };
   const nomeCentralNovo = t => { const n = String(t || '').replace(/\s+/g, ' ').trim(); return !n ? '' : /^central\b/i.test(n) ? 'Central' + n.slice(7) : 'Central ' + n; };
   function juntarCentrais(a, b) {
     const m = new Map(); [...a, ...b].forEach(n => { n = String(n || '').trim(); const k = chaveCentral(n); if (k && !m.has(k)) m.set(k, n); });
@@ -294,9 +296,10 @@
   function abrirCentrais(inp) {
     const wrap = inp.closest('.ptbwrap'), ul = wrap.querySelector('.ptblista'), todos = C.centrais || [], v = inp.value.trim(), exato = centralNaLista(v);
     const ws = exato ? [] : semAcento(v).split(/\s+/).filter(Boolean);
-    const itens = ws.length ? todos.filter(n => { const a = semAcento(n); return ws.every(w => a.includes(w)); }) : todos;
+    const repete = exato && exato !== v; // digitou o nome de uma que já existe (outro jeito de escrever): mostra só ela
+    const itens = repete ? [exato] : ws.length ? todos.filter(n => { const a = semAcento(n); return ws.every(w => a.includes(w)); }) : todos;
     const novo = nomeCentralNovo(v), criar = podeCriarCentral() && !exato && novo.length >= 11 && novo.length <= 80 && !centralNaLista(novo);
-    ul.innerHTML = itens.map(n => `<li role="option" data-cen-op="${esc(n)}"${n === exato ? ' class="sel" aria-selected="true"' : ''}>${esc(n)}</li>`).join('')
+    ul.innerHTML = (repete && podeCriarCentral() ? '<li class="vazio">Já existe uma Central com esse nome. Escolha ela:</li>' : '') + itens.map(n => `<li role="option" data-cen-op="${esc(n)}"${n === exato ? ' class="sel" aria-selected="true"' : ''}>${esc(n)}</li>`).join('')
       + (!itens.length && !criar ? `<li class="vazio">${todos.length ? 'Nenhuma Central com esse nome.' : 'Nenhuma Central cadastrada ainda.'}${podeCriarCentral() ? ' Digite o nome para criar.' : ' Peça ao gerente da revenda ou ao ADM para criar.'}</li>` : '')
       + (criar ? `<li role="option" class="ptcria" data-cen-novo="${esc(novo)}">+ Criar <b>${esc(novo)}</b></li>` : '');
     ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); posCentrais(inp);
@@ -316,6 +319,9 @@
     fecharCentrais(inp.closest('.ptbwrap')); inp.disabled = true; msg('Criando ' + nome + '…');
     try {
       const ref = F.doc(db, 'centrais', id);
+      // Já existe uma com esse nome (criada por outra pessoa e ainda fora da lista desta tela)? Usa a existente, não cria outra
+      const antes = await F.getDoc(ref).catch(() => null);
+      if (antes && antes.exists()) { const n = String(antes.data().nome || nome).trim(); C.centrais = juntarCentrais(C.centrais, [n]); inp.disabled = false; escolherCentral(inp, centralNaLista(n) || n); msg('Já existe a ' + n + '. Ela foi escolhida, sem criar outra.'); return; }
       try { await F.setDoc(ref, { nome, criadoEm: F.serverTimestamp(), criadoPor: pf.nome || pf.email || '', criadoPorUid: pf.uid, origem: 'pretask' }); }
       catch (e) { const r = await F.getDoc(ref).catch(() => null); if (!r || !r.exists()) throw e; nome = String(r.data().nome || nome).trim(); } // já existia (criada por outra pessoa agora há pouco)
       C.centrais = juntarCentrais(C.centrais, [nome]);
@@ -1005,7 +1011,7 @@
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
     if (!direto && ctx.origem === 'proposta' && !p.ctAceitoEm) d.querySelector('#ptSalvar').textContent = 'Salvar final';
-    Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: json(pub2) || window.ETAPA2_PADRAO || { secoes: [] }, an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
+    Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: completarE2(json(pub2) || copia(window.ETAPA2_PADRAO || { secoes: [] })), an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
     if (window.pretaskJuntarValores) window.pretaskJuntarValores(C.cfg4, C.v); // Cartões Frota: Adquirente 1/2/3 viraram linhas de um campo só (1.12.33)
     { // Tipo de cliente da proposta sugere Tipo de Base e Inclusão, só quando ainda estão vazios (dá para trocar, como num clique)
       const tc = p.tipoCli || (p.dados && p.dados.tipoCli) || '', P = C.pre;
@@ -1069,6 +1075,19 @@
   const secs2 = () => (C.cfg2.secoes || []).map(s => ({ ...s, campos: (s.campos || []).filter(c => (c.show !== false || c.fixo) && c.tipo !== 'arquivo').map(c => ehRegime(c) ? { ...c, req: true } : c) })).filter(s => s.campos.length);
   // Campos do Pré-Contrato marcados "Pré TASK": o cliente não vê, o vendedor completa aqui (gravados junto com o Pré-Contrato)
   // O Regime Tributário também conta como campo do Pré TASK, mas aparece na Implantação (não nos blocos complementares)
+  // 1.12.08.008: Homologação de Boleto ganha "Observação" (texto livre, não obrigatório), sempre visível, sem depender do
+  // "Vai gerar boletos…?" (solto: fora do grupo do Sim/Não). Entra só no Pré TASK, no fim do bloco, se ainda não houver uma
+  // Observação ali. Campo do Pré TASK (pretask): o cliente não vê e não entra no contrato
+  function completarE2(cfg) {
+    (cfg && Array.isArray(cfg.secoes) ? cfg.secoes : []).forEach(sc => {
+      if (!/homologa/i.test(sc.titulo || '') || !/boleto/i.test(sc.titulo || '')) return;
+      const cs = sc.campos = Array.isArray(sc.campos) ? sc.campos : [];
+      if (cs.some(c => /^\s*observa/i.test(c.label || ''))) return;
+      const chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k))); let k = 'boletoObs', n = 2; while (chaves.has(k)) k = 'boletoObs' + n++;
+      cs.push({ k, label: 'Observação', tipo: 'textolongo', req: false, show: true, pretask: true, solto: true, abre: true });
+    });
+    return cfg;
+  }
   const ehComp = c => (!!c.pretask && !c.fixo) || ehRegime(c);
   const secs2Cli = () => secs2().map(s => ({ ...s, campos: s.campos.filter(c => !ehComp(c)) })).filter(s => s.campos.length);
   const secs2Comp = () => secs2().map(s => ({ ...s, campos: s.campos.filter(c => ehComp(c) && !ehRegime(c)) })).filter(s => s.campos.length);
