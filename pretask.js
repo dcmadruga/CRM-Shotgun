@@ -267,8 +267,10 @@
   // A lista junta as Centrais dos cards do TASK e a coleção centrais (Firestore). Quem lê o TASK (ADM, TASK) copia para
   // a coleção as que faltam, para o vendedor e o gerente, que não leem o TASK, também acharem todas.
   // Criar uma Central nova ali mesmo: só ADM e gerente de revenda (regra em firestore.rules, match /centrais). Só o nome.
-  const chaveCentral = n => semAcento(n).replace(/[^a-z0-9]+/g, ' ').trim();
-  const idCentral = n => chaveCentral(n).replace(/ /g, '-').slice(0, 120);
+  // Mesma Central = mesmo nome sem acento, maiúsculas, pontuação e sem o "Central" do começo ("Central Dal Ri" = "dal-ri" = "DAL RI").
+  // O id do documento sai dessa chave (central-dal-ri), então o banco também não aceita duas com o mesmo nome.
+  const chaveCentral = n => { const k = semAcento(n).replace(/[^a-z0-9]+/g, ' ').trim(), s = k.replace(/^central\b\s*/, ''); return s || k; };
+  const idCentral = n => { const k = chaveCentral(n); return k ? ('central-' + k.replace(/ /g, '-')).slice(0, 120) : ''; };
   const nomeCentralNovo = t => { const n = String(t || '').replace(/\s+/g, ' ').trim(); return !n ? '' : /^central\b/i.test(n) ? 'Central' + n.slice(7) : 'Central ' + n; };
   function juntarCentrais(a, b) {
     const m = new Map(); [...a, ...b].forEach(n => { n = String(n || '').trim(); const k = chaveCentral(n); if (k && !m.has(k)) m.set(k, n); });
@@ -294,9 +296,10 @@
   function abrirCentrais(inp) {
     const wrap = inp.closest('.ptbwrap'), ul = wrap.querySelector('.ptblista'), todos = C.centrais || [], v = inp.value.trim(), exato = centralNaLista(v);
     const ws = exato ? [] : semAcento(v).split(/\s+/).filter(Boolean);
-    const itens = ws.length ? todos.filter(n => { const a = semAcento(n); return ws.every(w => a.includes(w)); }) : todos;
+    const repete = exato && exato !== v; // digitou o nome de uma que já existe (outro jeito de escrever): mostra só ela
+    const itens = repete ? [exato] : ws.length ? todos.filter(n => { const a = semAcento(n); return ws.every(w => a.includes(w)); }) : todos;
     const novo = nomeCentralNovo(v), criar = podeCriarCentral() && !exato && novo.length >= 11 && novo.length <= 80 && !centralNaLista(novo);
-    ul.innerHTML = itens.map(n => `<li role="option" data-cen-op="${esc(n)}"${n === exato ? ' class="sel" aria-selected="true"' : ''}>${esc(n)}</li>`).join('')
+    ul.innerHTML = (repete && podeCriarCentral() ? '<li class="vazio">Já existe uma Central com esse nome. Escolha ela:</li>' : '') + itens.map(n => `<li role="option" data-cen-op="${esc(n)}"${n === exato ? ' class="sel" aria-selected="true"' : ''}>${esc(n)}</li>`).join('')
       + (!itens.length && !criar ? `<li class="vazio">${todos.length ? 'Nenhuma Central com esse nome.' : 'Nenhuma Central cadastrada ainda.'}${podeCriarCentral() ? ' Digite o nome para criar.' : ' Peça ao gerente da revenda ou ao ADM para criar.'}</li>` : '')
       + (criar ? `<li role="option" class="ptcria" data-cen-novo="${esc(novo)}">+ Criar <b>${esc(novo)}</b></li>` : '');
     ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); posCentrais(inp);
@@ -316,6 +319,9 @@
     fecharCentrais(inp.closest('.ptbwrap')); inp.disabled = true; msg('Criando ' + nome + '…');
     try {
       const ref = F.doc(db, 'centrais', id);
+      // Já existe uma com esse nome (criada por outra pessoa e ainda fora da lista desta tela)? Usa a existente, não cria outra
+      const antes = await F.getDoc(ref).catch(() => null);
+      if (antes && antes.exists()) { const n = String(antes.data().nome || nome).trim(); C.centrais = juntarCentrais(C.centrais, [n]); inp.disabled = false; escolherCentral(inp, centralNaLista(n) || n); msg('Já existe a ' + n + '. Ela foi escolhida, sem criar outra.'); return; }
       try { await F.setDoc(ref, { nome, criadoEm: F.serverTimestamp(), criadoPor: pf.nome || pf.email || '', criadoPorUid: pf.uid, origem: 'pretask' }); }
       catch (e) { const r = await F.getDoc(ref).catch(() => null); if (!r || !r.exists()) throw e; nome = String(r.data().nome || nome).trim(); } // já existia (criada por outra pessoa agora há pouco)
       C.centrais = juntarCentrais(C.centrais, [nome]);
