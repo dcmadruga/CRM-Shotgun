@@ -520,7 +520,7 @@
   }
   // Conta preenchidos e obrigatórios de uma lista de campos, para o marcador do menu
   function contar(campos, pref, v) {
-    let ok = 0, tot = 0, algum = 0; // algum: campos visíveis respondidos (obrigatórios ou não)
+    let ok = 0, tot = 0, algum = 0, vis = 0; // algum: campos visíveis respondidos (obrigatórios ou não); vis: campos à mostra
     // Mesma regra da tela: campo que depende de um Sim/Não só conta quando a resposta é Sim (e o de "Outros" só quando escolheu Outros)
     let dep = null;
     campos.forEach((c, i) => {
@@ -528,10 +528,11 @@
       if (c.solto || abre) dep = null;
       const oculto = (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.seNao && c.seNao.length && ![].concat(c.seNao).some(k => v[pref + k] === 'Não')) || (c.naoBranca && ehBranca(v[pref + c.naoBranca])) || (c.seOpcao && ![].concat(c.seOpcao[1]).includes(String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim()));
       if (abre) dep = c.k;
-      if (oculto) return; const x = v[pref + c.k], tem = Array.isArray(x) ? x.length : String(x || '').trim(); if (tem) algum++;
+      if (oculto) return; if (c.tipo !== 'titulo' && c.tipo !== 'nota') vis++; const x = v[pref + c.k], tem = Array.isArray(x) ? x.length : String(x || '').trim(); if (tem) algum++;
       if (!c.req) return; tot++; if (tem) ok++;
     });
-    return { ok, tot, algum };
+    // 1.12.08.013: nenhum campo à mostra (ex.: Contato Cliente: Conciliação de Cartões com Não) = nada a pedir, conta como completo
+    return { ok, tot, algum, vis };
   }
   // Anexos: lista, remover, um certificado por campo e senha conferida no aparelho
   let forgeP = null;
@@ -1108,11 +1109,11 @@
     const base = [P.tipoBase, P.inclusao, P.potencial, P.nome].filter(Boolean).length + (P.filiais.length && P.filiais.every(f => dig(f.cnpj).length === 14 && f.tipo) ? 1 : 0) + (P.tipoBase !== 'Central' || P.f100 || P.inclusao === 'Filial Nova em Central' ? 1 : 0);
     const rg = (C.e2 || C.direto) && campoRegime();
     const m = { status: marca(nStatus, 4), base: rg ? marca(base + (C.v2[rg.k] && regConfOk() ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
-    const conta2 = ss => { let ok = 0, tot = 0, al = 0; ss.forEach(s => { const r = contar(s.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; }); return marca(ok, tot, al); };
+    const conta2 = ss => { let ok = 0, tot = 0, al = 0, vi = 0; ss.forEach(s => { const r = contar(s.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); return marca(ok, tot, vi ? al : undefined); };
     // cadastro direto: sem a aba Pré-Contrato; os complementares (que ficam nas outras abas) continuam valendo
     m.e2 = C.e2 && !C.direto ? conta2(secs2Cli()) : marca(0, 1); secs2Comp().forEach((sc, i) => { m['e2c' + i] = C.e2 ? conta2([sc]) : marca(0, 1); });
     const vv = { ...C.v }; Object.entries(C.anx || {}).forEach(([k, st]) => { if (st && st.salvos) vv[k] = st.salvos.concat(st.novos || []); }); // anexos escolhidos e ainda não salvos também contam
-    secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } const r = contar(sc.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; }); const prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; }); m['p' + i] = marca(ok, tot, al); });
+    secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0, vi = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } const r = contar(sc.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); const prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); m['p' + i] = marca(ok, tot, vi ? al : undefined); });
     m.anexos = marca(1, 1);
     // a aba Base e posto também mostra pendência das seções de anexos que estão dentro dela
     const psM = secoesParam(C.cfg4), pend = (dest, mk) => { const k = typeof dest === 'number' ? 'p' + dest : dest; if (k !== 'proprio' && !/dgm ok/.test(mk) && /dgm ok/.test(m[k] || '')) m[k] = marca(0, 1).replace('falta', 'parcial'); };
