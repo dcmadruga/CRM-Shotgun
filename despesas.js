@@ -68,6 +68,7 @@
   let F = null, db = null, perfil = null, admin = false, gerente = false, ligadoUid = '', unsub = null;
   let lista = [], carregou = false, erroLista = '', leads = [], mes = hoje().slice(0, 7), ver = 'minhas', busca = '';
   let D = null; // despesa aberta no formulário
+  let aoLancar = null; // retorno de window.sgDespNovaKm (roteiro.js), chamado depois de gravar
 
   /* ---------- Servidor (leitura automática) ---------- */
   let fns = null;
@@ -191,6 +192,15 @@
       && (ids.has(d.vincId) || (c.length === 14 && dig(d.vinc.cnpj) === c)))
       .map(d => ({ id: d.id, tipo: d.tipo || 'Despesa', estab: d.estab || '', data: d.data || '', valor: Number(d.valor) || 0, nome: d.nome || '' }));
   };
+  // Roteiro (roteiro.js): abre o lançamento de Km rodado já preenchido. o: { km, data, origem, destino, obs }.
+  // O km do roteiro já inclui a volta, então vai sem "Ida e volta". onDone(id) roda depois de gravar.
+  window.sgDespNovaKm = (o = {}, onDone) => {
+    if (!perfil) return false;
+    const cfg = window.sgCfgKm ? window.sgCfgKm() : { vkm: 0 }, d = novaDespesa();
+    Object.assign(d, { origem: 'km', tipo: 'Km rodado', data: o.data && o.data <= hoje() ? o.data : hoje(), obs: String(o.obs || '').slice(0, 500),
+      km: { origem: String(o.origem || '').slice(0, 120), destino: String(o.destino || '').slice(0, 120), idaVolta: false, km: Math.round((Number(o.km) || 0) * 10) / 10, valorKm: Number(cfg.vkm) || 0, estimado: false } });
+    abrir(d, onDone); return true;
+  };
   window.sgDespBloco = (tipo, id, ctx = {}) => {
     if (!perfil || (tipo !== 'cliente' && !id)) return '';
     const dados = esc(JSON.stringify({ tipo, id, ...ctx }));
@@ -209,8 +219,8 @@
     const v = c.tipo === 'lead' || c.tipo === 'task' ? { tipo: c.tipo, id: c.id, nome: c.nome || '', cidade: c.cidade || '', cnpj: dig(c.cnpj), ...(c.mod ? { mod: c.mod, modNome: c.modNome || '' } : {}) } : null;
     return { id: '', novo: true, data: hoje(), tipo: '', valor: 0, cnpj: '', estab: '', cidade: '', obs: '', quemPaga: 'reembolso', vinc: v, origem: '', ia: null, nfce: null, km: null, arq: null, temArq: false, iaCampos: [], fixoVinc: !!v };
   }
-  function abrir(desp) {
-    D = desp; vincAberto = false; vincAba = D.vinc ? D.vinc.tipo : (leadsMeus().length ? 'lead' : tasks().length ? 'task' : 'lead'); vincBusca = '';
+  function abrir(desp, cb) {
+    aoLancar = cb || null; D = desp; vincAberto = false; vincAba = D.vinc ? D.vinc.tipo : (leadsMeus().length ? 'lead' : tasks().length ? 'task' : 'lead'); vincBusca = '';
     $('dpDlgTit').textContent = D.novo ? 'Nova despesa' : 'Despesa';
     desenharForm(); msgDlg('');
     if (!dlg().open) dlg().showModal();
@@ -593,6 +603,7 @@
       if (D.arq && D.arqNovo) lote.set(F.doc(db, 'despesas', ref.id, 'arquivo', 'comp'), { b64: D.arq.b64, midia: D.arq.midia, nome: String(D.arq.nome || '').slice(0, 120), w: D.arq.w || 0, h: D.arq.h || 0, uid: novo ? perfil.uid : D.uid });
       await lote.commit();
       dlg().close(); D = null;
+      if (aoLancar) { const f = aoLancar; aoLancar = null; try { f(ref.id); } catch (e) {} }
       const m = $('dpMsgTela'); if (m) { m.textContent = novo ? 'Despesa lançada.' : 'Despesa salva.'; m.hidden = false; clearTimeout(m.t); m.t = setTimeout(() => { m.hidden = true; }, 4000); }
     } catch (err) {
       msgDlg(err.code === 'permission-denied' ? (novo && D.nfce ? 'Esta nota já foi lançada por outra pessoa, ou as regras do banco ainda não liberam as despesas.' : 'O banco não deixou gravar. As regras das despesas já foram publicadas? (docs/despesas-firestore.rules)')

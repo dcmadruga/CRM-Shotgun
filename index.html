@@ -1809,6 +1809,58 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .rtpop button{min-height:40px;margin-top:4px}
 @media (max-width:720px){.rtlado{max-width:none}.rtmapawrap{position:static;order:-1}.rtmapa{height:52vh;min-height:300px}.rtcfg{grid-template-columns:repeat(2,minmax(0,1fr))}.rtfil select,.rtfil input{max-width:none;flex:1 1 140px}.rtcont{margin-left:0;flex-basis:100%}.rtdata{width:96px}}
 
+/* Roteiro · modo do dia (fase 2): uma parada por vez, alvos grandes para usar no celular */
+.rthoje{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border-color:var(--accent);background:var(--accent-soft)}
+.rthoje div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rthoje small{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--accent-text)}
+.rthoje small+b+small{letter-spacing:0;font-weight:400;color:var(--muted);font-size:12px}
+.rthoje b{font-size:16px;font-weight:700}
+.rthoje .primary{min-height:48px;padding:0 18px;flex:none}
+.rtdia{display:flex;flex-direction:column;gap:14px;max-width:640px}
+.rtdprog{font-size:13px;color:var(--muted)}.rtdprog b{color:var(--fg);font-variant-numeric:tabular-nums}
+.rtdbar{height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.rtdbar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .3s}
+.rtdcard{display:flex;flex-direction:column;gap:12px;border-top:3px solid var(--accent)}
+.rtdtopo{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.rtdlbl{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--accent-text)}
+.rtdhora{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rtdhora.fixo{color:var(--warn-text);background:var(--warn-soft);padding:2px 8px;border-radius:999px;font-weight:600}
+.rtdnome{margin:0;font-family:var(--display);font-size:20px;font-weight:700;line-height:1.25;letter-spacing:-.01em}
+.rtdsub{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.rtdult{margin:0;font-size:13px;color:var(--muted);padding:8px 10px;border-radius:8px;background:var(--surface-2)}
+.rtdbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rtdbtns a.ghost{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 16px;text-decoration:none}
+.rtdbtns .rtcheguei{flex:1 1 160px}
+.rtcheguei{min-height:52px;font-size:16px;font-weight:700;border-radius:12px;width:100%}
+.rtdbtns .ghost:not(a){min-height:48px;display:inline-flex;align-items:center;gap:6px}
+.rtpular{align-self:flex-start;font-size:13px;min-height:40px}
+.rtpulo{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px}
+.rtpulo small{font-size:12px;color:var(--muted)}.rtpulo .linkbtn{align-self:flex-start;font-size:13px}
+.rtpills{display:flex;flex-wrap:wrap;gap:8px}
+.rtpills button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.rtpills button:hover{border-color:var(--accent)}
+.rtpills button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700}
+.rtpills button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rtdok{margin:0;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ok-text)}
+.rtdfs{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rtdfs legend{padding:0;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--fg)}
+.rtdcampo{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--fg)}
+.rtdcampo input,.rtdcampo select,.rtdcampo textarea{font-weight:400;min-height:44px}
+.rtdcampo .ditst{font-weight:400}
+.rtdcrm{margin:0;font-size:12.5px;color:var(--muted);padding:8px 10px;border-left:3px solid var(--accent);background:var(--surface-2);border-radius:0 8px 8px 0}
+.rtdlista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.rtdl{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px;border-radius:10px}
+.rtdl.agora{background:var(--accent-soft)}
+.rtdl.feita .rtnum{background:var(--ok-text);color:var(--bg)}
+.rtdl.feita b{color:var(--muted);font-weight:500}
+.rtdl.pulada .rtnum{background:var(--surface-2);color:var(--muted);border:1px dashed var(--line)}
+.rtdl.pulada b{color:var(--muted);text-decoration:line-through;font-weight:500}
+.rtdl.pend .rtnum{background:var(--surface-2);color:var(--fg);border:1px solid var(--line)}
+.rtdl .linkbtn{font-size:12px;min-height:36px}
+.rtfim h3{margin:0;font-family:var(--display);font-size:20px}
+.rtfimlista{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.rtfim .rtdbtns .primary{flex:1 1 180px;min-height:48px}
+@media (max-width:720px){.rtdbtns a.ghost{flex:1 1 0}.rtdnome{font-size:18px}.rthoje{flex-direction:column;align-items:stretch}.rtresumo{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Agenda (agenda.js): demonstrações ligadas ao lead e próximos contatos */
 .agic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .agtools #agNova{margin-left:auto}

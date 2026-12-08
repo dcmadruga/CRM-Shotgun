@@ -5,7 +5,14 @@
 //   (o mesmo serviço do km da proposta) + vizinho mais próximo e 2-opt, aqui no aparelho. Sem o OSRM, linha reta x 1,3 (estimativa).
 // - Demonstrações presenciais da Agenda no dia entram como parada de horário fixo.
 // - Navegar: abre o Google Maps (rota inteira, em trechos de até 9 paradas) ou o Waze (uma parada).
-// Dados: roteiros/{id} (owner, vendedor, revenda, data, saida, partida, voltar, durVisita, paradas, km, min, criado, alterado).
+// Fase 2 (na rua): no dia do roteiro, "Iniciar roteiro" mostra uma parada por vez. Cheguei grava hora e GPS (só nesse toque, sem
+//   rastrear); o resultado da visita sai em 3 toques e vai para o CRM: lead novo com os dados da ANP (origem Roteiro) quando falou
+//   com alguém num posto sem lead, ou anotação "Visita" no histórico do lead, com etapa, motivo da perda e próximo contato.
+//   Agendar demonstração abre a Agenda já no lead. Finalizar mostra o resumo e lança o km em Despesas (window.sgDespNovaKm).
+//   Sem sinal, tudo fica no aparelho (cache do Firestore) e sobe quando a conexão volta.
+// Dados: roteiros/{id} (owner, vendedor, revenda, data, saida, partida, voltar, durVisita, paradas, km, min, criado, alterado,
+//   status 'andamento' | 'concluido', iniciado, concluido, kmLancado). Cada parada guarda a visita em paradas[i].visita
+//   ({ chegou, lat, lng, dist, saiu, com, res, voltarEm, motivo, obs, leadId }) ou o pulo em paradas[i].pulada ({ motivo, em }).
 // Regras: docs/roteiros-firestore.rules. Índice dos postos: anp/uf/UF.json (scripts/anp-uf.mjs).
 (function () {
   const $ = id => document.getElementById(id);
@@ -36,6 +43,7 @@
   let F, db, perfil, admin = false, gerente = false, ligado = false, ligadoUid = '';
   let lista = [], carregou = false, erroLista = '', unsub = null, leads = [], usuarios = {}, fUser = '';
   let tela = 'lista', R = null, somenteLer = false, sujo = false;
+  let atual = 0, etapaDia = 'parada', V = null, pulando = false; // modo do dia: parada aberta, passo e formulário do resultado
   let postos = [], ufAtual = '', sits = new Map();
   const fil = { cid: '', band: '', porte: '', sit: '', q: '' };
   let mapa = null, camadaPostos = null, camadaRota = null, renderer = null, linhaRota = null, rotaInfo = null, calcSeq = 0;
@@ -133,14 +141,16 @@
       const ps = r.paradas || [], cids = [...new Set(ps.map(p => p.cidade).filter(Boolean))];
       const outro = r.owner !== perfil.uid;
       return `<button type="button" class="rtitem${r.data === h ? ' hoje' : ''}" data-abrir="${esc(r.id)}">
-        <span class="rtdata"><b>${esc(diaTxt(r.data))}</b><small>${r.data === h ? 'Hoje' : r.data < h ? 'Passado' : 'Planejado'}</small></span>
+        <span class="rtdata"><b>${esc(diaTxt(r.data))}</b><small>${r.status === 'concluido' ? 'Concluído' : r.status === 'andamento' ? 'Em andamento' : r.data === h ? 'Hoje' : r.data < h ? 'Passado' : 'Planejado'}</small></span>
         <span class="rtinfo"><b>${esc(cids.slice(0, 3).join(', ') || 'Sem paradas')}${cids.length > 3 ? ` +${cids.length - 3}` : ''}</b><small>${ps.length} ${ps.length === 1 ? 'parada' : 'paradas'}${r.km ? ' · ' + km1(r.km) + ' km' : ''}${r.min ? ' · ' + hm(r.min) + ' dirigindo' : ''}${outro ? ' · ' + esc(r.vendedor || nomeDe(r.owner)) : ''}</small></span>
         ${ic('rota')}</button>`;
     };
+    const deHoje = lista.filter(r => r.owner === perfil.uid && r.data === h && r.status !== 'concluido' && (r.paradas || []).length);
+    const cardHoje = deHoje.map(r => { const ps = r.paradas || [], feitas = ps.filter(p => p.visita?.saiu || p.pulada).length; return `<section class="fincard rthoje"><div><small>ROTEIRO DE HOJE</small><b>${ps.length} ${ps.length === 1 ? 'parada' : 'paradas'}${r.km ? ' · ' + km1(r.km) + ' km' : ''}</b>${feitas ? `<small>${feitas} de ${ps.length} feitas</small>` : ''}</div><button type="button" class="primary" data-dia="${esc(r.id)}">${r.status === 'andamento' ? 'Continuar roteiro' : 'Iniciar roteiro'}</button></section>`; }).join('');
     const futuros = vis.filter(r => r.data >= h).sort((a, b) => a.data.localeCompare(b.data)), passados = vis.filter(r => r.data < h);
     area.innerHTML = erroLista ? `<p class="crmmsg">${esc(erroLista)}</p>` : !carregou ? '<p class="hint">Carregando os roteiros…</p>'
       : !vis.length ? `<div class="fincard rtvazio">${ic('rota', 'grande')}<h3>Nenhum roteiro ainda</h3><p class="hint">Escolha os postos no mapa, deixe o app ordenar pelo menor caminho e abra a rota no Google Maps ou no Waze.</p><button type="button" class="primary" data-a="novo">+ Novo roteiro</button></div>`
-        : `${futuros.length ? `<section class="fincard"><h3>Próximos<small>${futuros.length}</small></h3><div class="rtlista">${futuros.map(linha).join('')}</div></section>` : ''}
+        : `${cardHoje}${futuros.length ? `<section class="fincard"><h3>Próximos<small>${futuros.length}</small></h3><div class="rtlista">${futuros.map(linha).join('')}</div></section>` : ''}
            ${passados.length ? `<section class="fincard"><h3>Anteriores<small>${passados.length}</small></h3><div class="rtlista">${passados.slice(0, 60).map(linha).join('')}</div></section>` : ''}`;
   }
 
@@ -152,7 +162,7 @@
   }
   function abrir(id) {
     const r = lista.find(x => x.id === id); if (!r) return;
-    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0 }));
+    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado }));
     somenteLer = r.owner !== perfil.uid && !admin; sujo = false; rotaInfo = null; abrirEditor();
   }
   function abrirEditor() {
@@ -170,7 +180,7 @@
     const bases = window.sgCfgKm ? (window.sgCfgKm().bases || []) : [];
     const ro = somenteLer ? ' disabled' : '';
     area.innerHTML = `<div class="rtbarra"><button type="button" class="linkbtn" data-a="voltar">‹ Meus roteiros</button>
-        <span class="rtacoes">${R.id && !somenteLer ? '<button type="button" class="ghost rtdel" data-a="excluir">Excluir</button>' : ''}${somenteLer ? '' : '<button type="button" class="primary" data-a="salvar">Salvar roteiro</button>'}</span></div>
+        <span class="rtacoes">${R.id && !somenteLer ? '<button type="button" class="ghost rtdel" data-a="excluir">Excluir</button>' : ''}${R.id && !somenteLer && R.owner === perfil.uid && R.data === hoje() && R.paradas.length ? `<button type="button" class="ghost" data-a="iniciar">${R.status === 'andamento' ? 'Continuar roteiro' : 'Iniciar roteiro'}</button>` : ''}${somenteLer ? '' : '<button type="button" class="primary" data-a="salvar">Salvar roteiro</button>'}</span></div>
       <div class="rtgrid">
         <section class="fincard rtlado">
           <div class="rtcfg">
@@ -538,7 +548,181 @@
     tela = 'lista'; R = null; sujo = false; if (mapa) { mapa.remove(); mapa = null; } desenhar();
   }
 
-  function desenhar() { if (!perfil || !$('rtArea')) return; if (tela === 'editor' && R) desenharEditor(); else desenharLista(); }
+
+  /* ---------- Fase 2: modo do dia (na rua) ---------- */
+  const COM = { dono: 'Dono', gerente: 'Gerente', func: 'Funcionário', naoestava: 'Não estava', fechado: 'Fechado' };
+  const RES = { interessado: 'Interessado', proposta: 'Pediu proposta', demo: 'Agendar demonstração', voltar: 'Voltar em…', sem: 'Sem interesse' };
+  const MOTIVOS = ['Preço', 'Escolheu concorrente', 'Sem interesse no momento', 'Sem retorno', 'Fora do perfil', 'Outro'];
+  const PULOS = ['Fechado', 'Sem tempo', 'Mudança de plano', 'Outro'];
+  const falou = com => ['dono', 'gerente', 'func'].includes(com);
+  const feita = p => !!(p.visita && p.visita.saiu) || !!p.pulada;
+  const horaDe = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const fmtDC = iso => { const [, m, d] = String(iso || '').split('-'); return d ? `${d}/${m}` : ''; };
+  const daqui = n => { const d = new Date(Date.now() + n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  // Grava sem travar a tela: com o cache do Firestore a gravação vale na hora no aparelho e sobe quando houver sinal
+  function gravar(pr, oque) {
+    pr.catch(e => msg(`Não consegui gravar ${oque} (${e.code || e.message}).` + (e.code === 'permission-denied' ? ' Confira as regras do banco.' : '')));
+    return Promise.race([pr.then(() => true), new Promise(r => setTimeout(() => r(false), 2500))]);
+  }
+  const limpaParada = p => JSON.parse(JSON.stringify(p));
+  function salvarDia(extra) {
+    const d = { paradas: R.paradas.map(limpaParada), status: R.status || 'andamento', alterado: F.serverTimestamp(), ...(extra || {}) };
+    return gravar(F.updateDoc(F.doc(db, 'roteiros', R.id), d), 'o roteiro').then(ok => { if (!ok && navigator.onLine === false) msg('Sem sinal: a visita ficou guardada no aparelho e sobe quando a conexão voltar.'); return ok; });
+  }
+  function iniciarDia(id) {
+    if (id) { const r = lista.find(x => x.id === id); if (!r) return; abrir(id); }
+    if (!R || !R.id) return;
+    if (mapa) { mapa.remove(); mapa = null; }
+    tela = 'dia'; pulando = false;
+    const i = R.paradas.findIndex(p => !feita(p));
+    atual = i < 0 ? R.paradas.length : i;
+    etapaDia = i < 0 ? 'fim' : R.paradas[i].visita?.chegou ? 'resultado' : 'parada';
+    V = etapaDia === 'resultado' ? { com: '', res: '', voltarEm: daqui(7), motivo: '', obs: '' } : null;
+    if (R.status !== 'andamento' && R.status !== 'concluido') { R.status = 'andamento'; salvarDia({ iniciado: F.serverTimestamp() }); }
+    desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function ultimoContato(p) {
+    const s = sits.get(p.cnpj), l = leads.find(x => x.id === (p.leadId || s?.leadId));
+    const n = (l?.notas || []).slice(-1)[0];
+    if (!n) return '';
+    const d = new Date(n.em);
+    return `Último contato${isNaN(d) ? '' : ' em ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}: ${n.texto}`;
+  }
+  function crmTexto(p, v) {
+    if (!falou(v.com)) return (p.leadId || sits.get(p.cnpj)?.leadId) ? 'Vai para o histórico do lead como visita sem conversa.' : 'Fica só no roteiro (sem conversa, não cria lead).';
+    const tem = !!(p.leadId || sits.get(p.cnpj)?.leadId);
+    const et = v.res === 'proposta' ? ', etapa Qualificado' : v.res === 'sem' ? ', etapa Perdido' : '';
+    const pr = v.res === 'voltar' && v.voltarEm ? `, próximo contato em ${fmtDC(v.voltarEm)}` : '';
+    return (tem ? 'Vai para o histórico do lead' : 'Cria o lead com os dados da ANP') + et + pr + (v.res === 'demo' ? '. Depois abre a Agenda para marcar a demonstração.' : '.');
+  }
+  function desenharDia() {
+    const area = $('rtArea'); if (!area) return;
+    $('rtUsuario').hidden = true; $('rtNovo').hidden = true;
+    $('rtSub').textContent = `Roteiro de ${diaTxt(R.data)}`;
+    const ag = agenda(), n = R.paradas.length, feitas = R.paradas.filter(feita).length;
+    let card = '';
+    if (etapaDia === 'fim') card = cardFim();
+    else {
+      const p = R.paradas[atual], a = ag.paradas[atual] || {}, s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca', uc = ultimoContato(p);
+      const topo = `<div class="rtdtopo"><span class="rtdlbl">${etapaDia === 'resultado' ? 'VISITA' : 'PRÓXIMA'} · PARADA ${atual + 1}</span>${p.fixo ? `<span class="rtdhora fixo">${esc(p.fixo)} · horário fixo</span>` : a.chega != null ? `<span class="rtdhora">prevista ${deMin(a.chega)}</span>` : ''}</div>
+        <div><h3 class="rtdnome">${esc(p.nome)}</h3><small class="rtdsub">${esc([p.bandeira, p.cidade && p.cidade + (p.uf ? ' - ' + p.uf : '')].filter(Boolean).join(' · '))}</small></div>
+        <span class="rtchips"><span class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}</span>${p.porte ? `<span>${esc(p.porte)}</span>` : ''}</span>
+        ${uc ? `<p class="rtdult">${esc(uc)}</p>` : ''}`;
+      if (etapaDia === 'parada') card = `<section class="fincard rtdcard">${topo}
+        <div class="rtdbtns"><a class="ghost" href="${gmaps(p)}" target="_blank" rel="noopener">${ic('nav')}Navegar</a><a class="ghost" href="https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes" target="_blank" rel="noopener">Waze</a>
+          <button type="button" class="primary rtcheguei" data-a="cheguei">Cheguei</button></div>
+        ${pulando ? `<div class="rtpulo"><small>Por que pular?</small><div class="rtpills">${PULOS.map(m => `<button type="button" data-pulo="${esc(m)}">${esc(m)}</button>`).join('')}</div><button type="button" class="linkbtn" data-a="naopular">Cancelar</button></div>`
+          : `<button type="button" class="linkbtn rtpular" data-a="pular">Pular esta parada</button>`}</section>`;
+      else {
+        const v = V, vis = p.visita || {};
+        const pills = (grupo, obj, val) => `<div class="rtpills" role="group">${Object.entries(obj).map(([k, t]) => `<button type="button" data-${grupo}="${k}" aria-pressed="${val === k}">${t}</button>`).join('')}</div>`;
+        const ultima = R.paradas.every((x, j) => j === atual || feita(x));
+        card = `<section class="fincard rtdcard">${topo}
+          <p class="rtdok">${ic('relogio')}Chegou às ${esc(horaDe(vis.chegou))}${vis.dist != null ? (vis.dist > 300 ? ` · a ${vis.dist >= 1000 ? km1(vis.dist / 1000) + ' km' : vis.dist + ' m'} do ponto da ANP` : ' · GPS confere com o posto') : ' · sem GPS'}</p>
+          <fieldset class="rtdfs"><legend>1 · Com quem falou?</legend>${pills('com', COM, v.com)}</fieldset>
+          ${falou(v.com) ? `<fieldset class="rtdfs"><legend>2 · Como foi?</legend>${pills('res', RES, v.res)}
+            ${v.res === 'voltar' ? `<label class="rtdcampo">Voltar em<input type="date" id="rtVoltarEm" value="${esc(v.voltarEm)}" min="${daqui(1)}"></label>` : ''}
+            ${v.res === 'sem' ? `<label class="rtdcampo">Motivo<select id="rtMotivo"><option value="">Escolha…</option>${MOTIVOS.map(m => `<option${m === v.motivo ? ' selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}</fieldset>` : ''}
+          <label class="rtdcampo">${falou(v.com) ? '3 · ' : ''}Observação<textarea id="rtObs" rows="2" maxlength="1000" placeholder="O que conversaram, próximos passos…">${esc(v.obs)}</textarea></label>
+          <p class="rtdcrm">${esc(v.com ? crmTexto(p, v) : 'Escolha com quem falou.')}</p>
+          <button type="button" class="primary rtcheguei" data-a="registrar">${ultima ? 'Salvar e finalizar' : 'Salvar e ir para a próxima'}</button></section>`;
+      }
+    }
+    const linhas = R.paradas.map((p, i) => {
+      const v = p.visita, st = p.pulada ? 'pulada' : v?.saiu ? 'feita' : i === atual && etapaDia !== 'fim' ? 'agora' : 'pend';
+      const sub = p.pulada ? `Pulada · ${p.pulada.motivo}` : v?.saiu ? [COM[v.com], falou(v.com) && RES[v.res] ? RES[v.res].replace('…', ' ' + fmtDC(v.voltarEm)) : ''].filter(Boolean).join(' · ') : st === 'agora' ? (etapaDia === 'resultado' ? 'No posto agora' : 'Próxima') : (ag.paradas[i] ? 'prevista ' + deMin(ag.paradas[i].chega) : '');
+      return `<li class="rtdl ${st}"><span class="rtnum">${st === 'feita' ? '✓' : i + 1}</span><span class="rttxt"><b>${esc(p.nome)}</b><small>${esc(sub)}</small></span>${st === 'pend' || st === 'pulada' ? `<button type="button" class="linkbtn" data-ir="${i}">Ir agora</button>` : ''}</li>`;
+    }).join('');
+    area.innerHTML = `<div class="rtbarra"><button type="button" class="linkbtn" data-a="sairdia">‹ Ver o roteiro</button><span class="rtdprog"><b>${feitas} de ${n}</b> feitas</span></div>
+      <div class="rtdia"><div class="rtdbar" aria-hidden="true"><i style="width:${n ? Math.round(feitas / n * 100) : 0}%"></i></div>${card}
+        <section class="fincard"><h3>Paradas<small>${n}</small></h3><ol class="rtdlista">${linhas}</ol></section></div>`;
+  }
+  function cardFim() {
+    const ps = R.paradas, vis = ps.filter(p => p.visita?.saiu), conv = vis.filter(p => falou(p.visita.com));
+    const c = k => conv.filter(p => p.visita.res === k).length, novos = vis.filter(p => p.visita.leadNovo).length;
+    const podeKm = R.km > 0 && R.data <= hoje() && window.sgDespNovaKm, pul = ps.filter(p => p.pulada).length;
+    return `<section class="fincard rtdcard rtfim"><h3>${R.status === 'concluido' ? 'Roteiro concluído' : 'Todas as paradas feitas'}</h3>
+      <div class="rtresumo"><div><b>${vis.length}</b><small>visitas</small></div><div><b>${conv.length}</b><small>conversas</small></div><div><b>${novos}</b><small>leads novos</small></div><div><b>${km1(R.km)} km</b><small>no roteiro</small></div></div>
+      <ul class="rtfimlista">${c('proposta') ? `<li>${c('proposta')} ${c('proposta') === 1 ? 'pediu' : 'pediram'} proposta</li>` : ''}${c('demo') ? `<li>${c('demo')} para agendar demonstração</li>` : ''}${c('voltar') ? `<li>${c('voltar')} para voltar depois</li>` : ''}${c('sem') ? `<li>${c('sem')} sem interesse</li>` : ''}${pul ? `<li>${pul} ${pul === 1 ? 'parada pulada' : 'paradas puladas'}</li>` : ''}</ul>
+      <div class="rtdbtns">${podeKm ? (R.kmLancado ? '<span class="s-cliente">Km já lançado em Despesas</span>' : `<button type="button" class="ghost" data-a="lancarkm">${ic('nav')}Lançar ${km1(R.km)} km em Despesas</button>`) : ''}
+        ${R.status === 'concluido' ? '' : '<button type="button" class="primary" data-a="concluir">Concluir roteiro</button>'}</div></section>`;
+  }
+  function cheguei(btn) {
+    const p = R.paradas[atual]; btn.disabled = true; btn.textContent = 'Pegando a localização…';
+    const marcar = pos => {
+      p.visita = { chegou: new Date().toISOString(), ...(pos ? { lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lng: Math.round(pos.coords.longitude * 1e5) / 1e5, dist: Math.round(linhaReta({ lat: pos.coords.latitude, lng: pos.coords.longitude }, p) * 1000) } : {}) };
+      delete p.pulada;
+      etapaDia = 'resultado'; V = { com: '', res: '', voltarEm: daqui(7), motivo: '', obs: '' };
+      salvarDia(); desenhar();
+    };
+    if (!navigator.geolocation) { marcar(null); return; }
+    navigator.geolocation.getCurrentPosition(marcar, () => { msg('Sem localização: a chegada foi registrada sem GPS.'); marcar(null); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  }
+  function proxima() {
+    const depois = R.paradas.findIndex((p, j) => j > atual && !feita(p)), antes = R.paradas.findIndex(p => !feita(p));
+    const i = depois >= 0 ? depois : antes;
+    pulando = false;
+    if (i < 0) { etapaDia = 'fim'; atual = R.paradas.length; } else { atual = i; etapaDia = R.paradas[i].visita?.chegou ? 'resultado' : 'parada'; V = etapaDia === 'resultado' ? { com: '', res: '', voltarEm: daqui(7), motivo: '', obs: '' } : null; }
+    desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function lerV() { if (!V) return; const o = $('rtObs'); if (o) V.obs = o.value; const ve = $('rtVoltarEm'); if (ve) V.voltarEm = ve.value; const mo = $('rtMotivo'); if (mo) V.motivo = mo.value; }
+  async function registrar(btn) {
+    lerV();
+    const p = R.paradas[atual], v = V;
+    if (!v.com) { msg('Escolha com quem falou.'); return; }
+    if (falou(v.com) && !v.res) { msg('Escolha como foi a visita.'); return; }
+    if (v.res === 'voltar' && !v.voltarEm) { msg('Escolha o dia para voltar.'); return; }
+    btn.disabled = true;
+    let leadId = '', novo = false;
+    try { ({ leadId, novo } = await registrarCrm(p, v)); } catch (e) { msg('A visita ficou no roteiro, mas não consegui gravar no CRM (' + (e.code || e.message) + ').'); }
+    Object.assign(p.visita, { saiu: new Date().toISOString(), com: v.com, res: falou(v.com) ? v.res : '', voltarEm: v.res === 'voltar' ? v.voltarEm : '', motivo: v.res === 'sem' ? v.motivo : '', obs: v.obs.trim().slice(0, 1000), leadId, leadNovo: novo });
+    if (leadId && !p.leadId) p.leadId = leadId;
+    salvarDia();
+    msg(novo ? 'Visita salva. Lead criado no CRM.' : leadId ? 'Visita salva no histórico do lead.' : 'Visita salva no roteiro.');
+    if (v.res === 'demo' && leadId && window.agendaNova) setTimeout(() => window.agendaNova(leadId), 700);
+    proxima();
+  }
+  // CRM: anotação "Visita" no lead (ou lead novo com os dados da ANP quando falou com alguém num posto sem lead)
+  async function registrarCrm(p, v) {
+    const s = sits.get(p.cnpj), leadId = p.leadId || s?.leadId || '', lead = leads.find(l => l.id === leadId);
+    const conversa = falou(v.com);
+    if (!lead && !conversa) return { leadId: '', novo: false };
+    const det = conversa ? `. ${v.res === 'voltar' ? 'Voltar em ' + fmtDC(v.voltarEm) : RES[v.res]}${v.res === 'sem' && v.motivo ? ' (' + v.motivo + ')' : ''}` : '';
+    const nota = { tipo: 'Visita', texto: `Visita presencial (roteiro de ${fmtDC(R.data)}): ${conversa ? 'falou com ' + COM[v.com].toLowerCase() : COM[v.com].toLowerCase()}${det}${v.obs.trim() ? '. ' + v.obs.trim() : ''}`.slice(0, 1000), ...(conversa && v.com !== 'func' ? { contato: COM[v.com] } : {}), em: new Date().toISOString(), por: perfil.nome || perfil.email || '' };
+    const mud = {};
+    if (conversa && v.res === 'proposta' && (!lead || ['lead', ''].includes(lead.etapa || 'lead'))) mud.etapa = 'qualificado';
+    if (conversa && v.res === 'sem') { mud.etapa = 'perdido'; mud.motivo = v.motivo || 'Sem interesse no momento'; }
+    if (conversa && v.res === 'voltar' && v.voltarEm) mud.prox = v.voltarEm;
+    if (lead) {
+      gravar(F.updateDoc(F.doc(db, 'crm', lead.id), { notas: F.arrayUnion(nota), ...mud, alterado: F.serverTimestamp(), alteradoPor: perfil.nome || perfil.email || '' }), 'no CRM');
+      return { leadId: lead.id, novo: false };
+    }
+    let anp = null; try { const a = p.cnpj && window.anpPosto ? await window.anpPosto(p.cnpj) : null; anp = a && window.anpResumo ? window.anpResumo(a) : null; } catch (e) { /* sem ANP */ }
+    const ref = F.doc(F.collection(db, 'crm'));
+    const d = { tipo: 'lead', empresa: (anp && anp.razao) || p.nome, cnpj: p.cnpj || '', cidade: p.cidade ? p.cidade + (p.uf ? ' - ' + p.uf : '') : '', origem: 'Roteiro', etapa: mud.etapa || 'lead', motivo: mud.motivo || '', prox: mud.prox || '',
+      contato: '', fone: '', email: '', contatos: [], obs: '', ...(anp ? { anp } : {}), notas: [nota], owner: perfil.uid, vendedor: perfil.nome || perfil.email || '', criado: F.serverTimestamp(), criadoPor: 'Roteiro' };
+    gravar(F.setDoc(ref, d), 'o lead no CRM');
+    return { leadId: ref.id, novo: true };
+  }
+  function pular(motivo) {
+    const p = R.paradas[atual];
+    p.pulada = { motivo, em: new Date().toISOString() }; delete p.visita;
+    salvarDia(); msg('Parada pulada.'); proxima();
+  }
+  function irPara(i) {
+    const p = R.paradas[i]; if (!p) return;
+    delete p.pulada; if (p.visita && !p.visita.saiu) { /* continua a visita aberta */ } else delete p.visita;
+    atual = i; etapaDia = p.visita?.chegou ? 'resultado' : 'parada'; V = etapaDia === 'resultado' ? { com: '', res: '', voltarEm: daqui(7), motivo: '', obs: '' } : null; pulando = false;
+    salvarDia(); desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function lancarKm() {
+    const ini = R.partida.txt && R.partida.txt !== 'Minha localização' ? R.partida.txt : (R.paradas[0]?.cidade || '');
+    const cids = [...new Set(R.paradas.map(p => p.cidade ? p.cidade + (p.uf ? ' - ' + p.uf : '') : '').filter(Boolean))];
+    window.sgDespNovaKm({ km: R.km, data: R.data, origem: ini, destino: cids.join(', ').slice(0, 120), obs: `Roteiro de ${fmtDC(R.data)}: ${R.paradas.length} paradas` }, () => { R.kmLancado = true; salvarDia({ kmLancado: true }); if (tela === 'dia') desenhar(); });
+  }
+  function concluir() { R.status = 'concluido'; salvarDia({ status: 'concluido', concluido: F.serverTimestamp() }); msg('Roteiro concluído.'); desenhar(); }
+
+  function desenhar() { if (!perfil || !$('rtArea')) return; if (tela === 'dia' && R) desenharDia(); else if (tela === 'editor' && R) desenharEditor(); else desenharLista(); }
 
   /* ---------- Eventos ---------- */
   function ligar() {
@@ -549,6 +733,23 @@
     area.addEventListener('click', e => {
       const ab = e.target.closest('[data-abrir]'); if (ab) { abrir(ab.dataset.abrir); return; }
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.dia) { iniciarDia(b.dataset.dia); return; }
+      if (tela === 'dia') {
+        const a = b.dataset.a;
+        if (a === 'cheguei') cheguei(b);
+        else if (a === 'registrar') registrar(b);
+        else if (a === 'pular') { pulando = true; desenhar(); }
+        else if (a === 'naopular') { pulando = false; desenhar(); }
+        else if (b.dataset.pulo) pular(b.dataset.pulo);
+        else if (b.dataset.ir) irPara(+b.dataset.ir);
+        else if (b.dataset.com) { lerV(); V.com = b.dataset.com; if (!falou(V.com)) V.res = ''; desenhar(); }
+        else if (b.dataset.res) { lerV(); V.res = b.dataset.res; desenhar(); }
+        else if (a === 'lancarkm') lancarKm();
+        else if (a === 'concluir') concluir();
+        else if (a === 'sairdia') { tela = 'editor'; desenhar(); calcular(false); }
+        return;
+      }
+      if (b.dataset.a === 'iniciar') { iniciarDia(); return; }
       if (b.dataset.a === 'novo') novo();
       else if (b.dataset.a === 'voltar') voltar();
       else if (b.dataset.a === 'salvar') salvar(b);
