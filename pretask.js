@@ -83,6 +83,8 @@
 .ptanp .anpacao{margin-top:0}.ptanp .anpbusca{margin:10px 0 0}
 .pttabs{display:flex;gap:6px;flex-wrap:wrap}
 .ptemb{display:flex;flex-direction:column;gap:8px;scroll-margin-top:12px}
+/* bloco embutido sem nenhum campo à mostra na filial aberta (ex.: Contato Cliente: Conciliação de Cartões com Não) some inteiro, com as abas */
+.ptemb:not(:has(.ptsec:not([hidden]) > .ptgrid > :not([hidden]))){display:none}
 .pttabs button{border-radius:999px;padding:6px 12px;font-size:13px}
 .pttabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .ptanx{display:flex;flex-direction:column;gap:6px}
