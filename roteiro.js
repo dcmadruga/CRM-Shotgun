@@ -13,6 +13,9 @@
 // Dados: roteiros/{id} (owner, vendedor, revenda, data, saida, partida, voltar, durVisita, paradas, km, min, criado, alterado,
 //   status 'andamento' | 'concluido', iniciado, concluido, kmLancado). Cada parada guarda a visita em paradas[i].visita
 //   ({ chegou, lat, lng, dist, saiu, com, res, voltarEm, motivo, obs, leadId }) ou o pulo em paradas[i].pulada ({ motivo, em }).
+// Fase 3: Sugerir paradas (postos perto do caminho: próximo contato, novos na ANP, Radar, mesma rede, sem visita há 60 dias,
+//   grandes nunca contatados); local do posto confirmado no "Cheguei" (anpCoords/{cnpj}, vale para todas as revendas);
+//   postos sem coordenada na ANP entram pela busca, no centro da cidade; o gerente monta roteiro para um vendedor da revenda.
 // Regras: docs/roteiros-firestore.rules. Índice dos postos: anp/uf/UF.json (scripts/anp-uf.mjs).
 (function () {
   const $ = id => document.getElementById(id);
@@ -36,7 +39,8 @@
     nav: '<path d="M3 11l19-9-9 19-2-8-8-2z"/>', cima: '<path d="m18 15-6-6-6 6"/>', baixo: '<path d="m6 9 6 6 6-6"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', mira: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>',
     rota: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
-    relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
+    relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    estrela: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>'
   };
   const ic = (n, c) => `<svg class="rtic${c ? ' ' + c : ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
@@ -73,9 +77,18 @@
       const l = await window.anpUf(uf);
       if (ufAtual !== uf) return;
       postos = l.map(x => ({ cnpj: x[0], nome: tit(x[1]), cidade: tit(x[2]), cidN: norm(x[2]), band: x[3] || '', uf, lat: x[4] ?? null, lng: x[5] ?? null, tanc: x[6] || 0, bicos: x[7] || 0, porte: porteDe(x[6] || 0) }));
+      await aplicarPinos(uf);
       if (!postos.some(p => p.lat != null)) msg('O índice da ANP deste Estado ainda não tem coordenadas. Ele é atualizado todo dia às 5h.');
     } catch (e) { msg('Não consegui baixar os postos da ANP deste Estado (sem internet?).'); }
     desenharFiltros(); pintarPostos(true);
+  }
+  // Pinos confirmados no posto (anpCoords/{cnpj}, gravados no "Cheguei"): valem antes da coordenada da ANP, para todas as revendas
+  async function aplicarPinos(uf) {
+    try {
+      const qs = await Promise.race([F.getDocs(F.query(F.collection(db, 'anpCoords'), F.where('uf', '==', uf))), new Promise((_, n) => setTimeout(() => n(new Error('tempo')), 6000))]);
+      const m = new Map(qs.docs.map(d => [d.id, d.data()]));
+      postos.forEach(p => { const c = m.get(p.cnpj); if (c && typeof c.lat === 'number') { p.lat = c.lat; p.lng = c.lng; p.conf = true; } });
+    } catch (e) { /* sem as regras ou sem rede: fica a coordenada da ANP */ }
   }
   const sitDe = cnpj => (sits.get(cnpj) || {}).sit || 'nunca';
   function filtrados() {
@@ -121,6 +134,12 @@
     if (mapa) { mapa.remove(); mapa = null; }
   });
 
+  // equipe para o gerente (mesma revenda) e para o ADM (todos os ativos); usuarios vem do crm.js
+  const equipe = () => {
+    const l = Object.entries(usuarios).filter(([uid, u]) => u.ativo !== false && (admin || (u.revenda && u.revenda === perfil.revenda))).map(([uid, u]) => ({ uid, nome: u.nome || uid }));
+    if (!l.some(u => u.uid === perfil.uid)) l.push({ uid: perfil.uid, nome: perfil.nome || '' });
+    return l.sort((a, b) => (a.uid === perfil.uid ? -1 : b.uid === perfil.uid ? 1 : a.nome.localeCompare(b.nome, 'pt-BR')));
+  };
   const msg = t => { const el = $('rtMsg'); if (!el) return; el.textContent = t || ''; el.hidden = !t; clearTimeout(msg.t); if (t) msg.t = setTimeout(() => { el.hidden = true; }, 7000); };
   const nomeDe = uid => usuarios[uid]?.nome || lista.find(r => r.owner === uid)?.vendedor || '';
 
@@ -130,7 +149,7 @@
     const sel = $('rtUsuario');
     if (sel) {
       sel.hidden = !(admin || gerente);
-      const donos = [...new Set(lista.map(r => r.owner))].filter(u => u && u !== perfil.uid);
+      const donos = [...new Set([...lista.map(r => r.owner), ...((admin || gerente) ? equipe().map(u => u.uid) : [])])].filter(u => u && u !== perfil.uid);
       sel.innerHTML = `<option value="">Meus roteiros</option><option value="*"${fUser === '*' ? ' selected' : ''}>Toda a equipe</option>` + donos.map(u => `<option value="${esc(u)}"${fUser === u ? ' selected' : ''}>${esc(nomeDe(u) || u)}</option>`).join('');
     }
     $('rtNovo').hidden = false;
@@ -157,13 +176,14 @@
   /* ---------- Editor ---------- */
   function novo() {
     const bases = window.sgCfgKm ? (window.sgCfgKm().bases || []) : [];
-    R = { id: '', data: amanha(), saida: '08:00', partida: { txt: bases[0] || '', lat: null, lng: null }, voltar: true, durVisita: 30, paradas: [], km: 0, min: 0 };
-    somenteLer = false; sujo = false; rotaInfo = null; abrirEditor();
+    R = { id: '', owner: (admin || gerente) && fUser && fUser !== '*' ? fUser : perfil.uid, data: amanha(), saida: '08:00', partida: { txt: bases[0] || '', lat: null, lng: null }, voltar: true, durVisita: 30, paradas: [], km: 0, min: 0 };
+    R.vendedor = R.owner === perfil.uid ? (perfil.nome || '') : nomeDe(R.owner);
+    somenteLer = false; sujo = false; rotaInfo = null; sug = null; abrirEditor();
   }
   function abrir(id) {
     const r = lista.find(x => x.id === id); if (!r) return;
-    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado }));
-    somenteLer = r.owner !== perfil.uid && !admin; sujo = false; rotaInfo = null; abrirEditor();
+    R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, revenda: r.revenda || '', criadoPor: r.criadoPor || '', data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado }));
+    somenteLer = r.owner !== perfil.uid && !admin && !(gerente && r.revenda && r.revenda === perfil.revenda && !r.status); sujo = false; rotaInfo = null; sug = null; abrirEditor(); // o gerente não mexe em roteiro já iniciado
   }
   function abrirEditor() {
     tela = 'editor';
@@ -176,11 +196,11 @@
   function desenharEditor() {
     const area = $('rtArea'); if (!area) return;
     $('rtUsuario').hidden = true; $('rtNovo').hidden = true;
-    $('rtSub').textContent = somenteLer ? `Roteiro de ${R.vendedor || 'outro usuário'} (só leitura)` : 'Escolha os postos no mapa e toque em Adicionar. O app calcula os horários.';
+    $('rtSub').textContent = somenteLer ? `Roteiro de ${R.vendedor || 'outro usuário'} (só leitura)` : R.owner && R.owner !== perfil.uid ? `Montando o roteiro de ${R.vendedor || nomeDe(R.owner) || 'outro vendedor'}. Ele vê o roteiro no celular dele.` : 'Escolha os postos no mapa e toque em Adicionar. O app calcula os horários.';
     const bases = window.sgCfgKm ? (window.sgCfgKm().bases || []) : [];
     const ro = somenteLer ? ' disabled' : '';
     area.innerHTML = `<div class="rtbarra"><button type="button" class="linkbtn" data-a="voltar">‹ Meus roteiros</button>
-        <span class="rtacoes">${R.id && !somenteLer ? '<button type="button" class="ghost rtdel" data-a="excluir">Excluir</button>' : ''}${R.id && !somenteLer && R.owner === perfil.uid && R.data === hoje() && R.paradas.length ? `<button type="button" class="ghost" data-a="iniciar">${R.status === 'andamento' ? 'Continuar roteiro' : 'Iniciar roteiro'}</button>` : ''}${somenteLer ? '' : '<button type="button" class="primary" data-a="salvar">Salvar roteiro</button>'}</span></div>
+        <span class="rtacoes">${R.id && !somenteLer && (admin || R.owner === perfil.uid || R.criadoPor === perfil.uid) ? '<button type="button" class="ghost rtdel" data-a="excluir">Excluir</button>' : ''}${R.id && !somenteLer && R.owner === perfil.uid && R.data === hoje() && R.paradas.length ? `<button type="button" class="ghost" data-a="iniciar">${R.status === 'andamento' ? 'Continuar roteiro' : 'Iniciar roteiro'}</button>` : ''}${somenteLer ? '' : '<button type="button" class="primary" data-a="salvar">Salvar roteiro</button>'}</span></div>
       <div class="rtgrid">
         <section class="fincard rtlado">
           <div class="rtcfg">
@@ -190,21 +210,25 @@
             <label class="rtpart">Ponto de partida<span class="rtpartl"><input id="rtPartida" list="rtBases" value="${esc(R.partida.txt || '')}" placeholder="Cidade, endereço ou hotel" autocomplete="off"${ro}>
               ${somenteLer ? '' : `<button type="button" class="ghost rtgps" data-a="gps" title="Usar minha localização" aria-label="Usar minha localização">${ic('mira')}</button>`}</span>
               <datalist id="rtBases">${bases.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
+            ${(admin || gerente) && !R.id ? `<label class="rtpart">Vendedor<select id="rtDono">${equipe().map(u => `<option value="${esc(u.uid)}"${u.uid === R.owner ? ' selected' : ''}>${esc(u.uid === perfil.uid ? 'Eu (' + (u.nome || 'meu roteiro') + ')' : u.nome)}</option>`).join('')}</select></label>`
+              : R.owner && R.owner !== perfil.uid ? `<p class="rtpara rtpart">Roteiro de <b>${esc(R.vendedor || nomeDe(R.owner) || 'outro usuário')}</b>${R.criadoPor === perfil.uid ? ', montado por você' : ''}</p>` : ''}
             <label class="rtchk"><input type="checkbox" id="rtVoltar"${R.voltar ? ' checked' : ''}${ro}> Voltar ao ponto de partida no fim</label>
           </div>
           <div class="rtresumo" id="rtResumo"></div>
-          ${somenteLer ? '' : `<div class="rtbtns"><button type="button" class="primary" data-a="otimizar">Ordenar pelo menor caminho</button></div>`}
+          ${somenteLer ? '' : `<div class="rtbtns"><button type="button" class="primary" data-a="otimizar">Ordenar pelo menor caminho</button><button type="button" class="ghost rtsugbtn" data-a="sugerir">${ic('estrela')}Sugerir paradas</button></div>`}
+          <div id="rtSug"></div>
           <div id="rtDemos"></div>
           <ol class="rtparadas" id="rtParadas"></ol>
           <div class="rtnav" id="rtNav"></div>
         </section>
         <section class="rtmapawrap">
           <div class="rtfil" id="rtFil"></div>
+          <div id="rtSemCoord"></div>
           <div id="rtMapa" class="rtmapa" role="region" aria-label="Mapa dos postos"></div>
           <div class="rtleg" aria-hidden="true"><span><i class="s-nunca"></i>Nunca contatado</span><span><i class="s-lead"></i>Lead aberto</span><span><i class="s-cliente"></i>Cliente</span><span><i class="s-perdido"></i>Perdido</span><span><i class="s-parada">1</i>No roteiro</span></div>
         </section>
       </div>`;
-    filUf = null; desenharFiltros(); desenharDemos(); desenharParadas(); montarMapa();
+    filUf = null; camadaSug = null; desenharFiltros(); desenharSug(); desenharDemos(); desenharParadas(); montarMapa();
   }
   // Filtros: a caixa é montada uma vez por Estado; depois só trocam as bandeiras e a contagem (sem perder o foco de quem digita)
   let filUf = null;
@@ -218,6 +242,7 @@
     const n = filtrados().length, semCoord = postos.filter(p => p.lat == null && (!cq || p.cidN === cq)).length;
     const cont = !ufAtual ? '' : !postos.length ? 'Carregando postos…' : `${n} ${n === 1 ? 'posto' : 'postos'} no mapa${semCoord ? ` · ${semCoord} sem coordenada na ANP` : ''}`;
     const chave = ufAtual + ':' + postos.length;
+    desenharSemCoord();
     if (box.querySelector('#rtQ') && filUf === chave) { $('rtBand').innerHTML = bandHtml; box.querySelector('.rtcont').textContent = cont; return; }
     filUf = chave;
     const ufs = meusEstados();
@@ -231,6 +256,23 @@
       <span class="rtcont" role="status">${cont}</span>`;
   }
 
+  function desenharSemCoord() {
+    const box = $('rtSemCoord'); if (!box) return;
+    const q = norm(fil.q), cid = norm(fil.cid);
+    const l = (q.length >= 3 || dig(fil.q).length >= 4) ? postos.filter(p => p.lat == null && (!cid || p.cidN === cid) && (norm(p.nome).includes(q) || p.cnpj.startsWith(dig(fil.q) || '#'))).slice(0, 5) : [];
+    box.innerHTML = l.length && !somenteLer ? `<div class="rtsemc"><small>Sem localização na ANP: entra no centro da cidade e você confirma o local no "Cheguei".</small>${l.map(p => `<div><span><b>${esc(p.nome)}</b><small>${esc(p.cidade)} · ${esc(bandTxt(p.band) || 'Sem bandeira')}</small></span>${naRota(p.cnpj) >= 0 ? '<small class="s-cliente">No roteiro</small>' : `<button type="button" class="ghost" data-semc="${p.cnpj}">Adicionar</button>`}</div>`).join('')}</div>` : '';
+  }
+  async function addSemCoord(cnpj, btn) {
+    const p = postos.find(x => x.cnpj === cnpj); if (!p || naRota(cnpj) >= 0) return;
+    if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas. Divida em dois dias.`); return; }
+    btn.disabled = true;
+    const pos = await geocodificar(`${p.cidade} - ${p.uf}`).catch(() => null);
+    if (!pos) { btn.disabled = false; msg('Não achei a cidade deste posto no mapa.'); return; }
+    const s = sits.get(cnpj);
+    R.paradas.push({ cnpj, nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte, lat: pos.lat, lng: pos.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '', semLocal: true });
+    mudou(); desenharSemCoord();
+  }
+
   /* ---------- Mapa ---------- */
   function montarMapa() {
     leaflet().then(L => {
@@ -240,15 +282,15 @@
       mapa = L.map('rtMapa', { scrollWheelZoom: true }).setView([-13.5, -55.5], 6);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap · postos: ANP' }).addTo(mapa);
       camadaPostos = L.layerGroup().addTo(mapa); camadaRota = L.layerGroup().addTo(mapa);
-      pintarPostos(true); pintarRota(true);
-      mapa.on('popupopen', e => { const b = e.popup.getElement()?.querySelector('[data-pop]'); if (b) b.addEventListener('click', () => { alternar(b.dataset.pop); mapa.closePopup(); }); });
+      pintarPostos(true); pintarRota(true); pintarSug();
+      mapa.on('popupopen', e => { const b = e.popup.getElement()?.querySelector('[data-pop]'); if (b) b.addEventListener('click', () => { alternar(b.dataset.pop); mapa.closePopup(); }); }); // [data-sug] do popup cai no clique da área (o mapa fica dentro de #rtArea)
     }).catch(() => { const m = $('rtMapa'); if (m) m.innerHTML = '<p class="hint rtsemmapa">Não consegui carregar o mapa (sem internet?). A lista de paradas continua funcionando.</p>'; });
   }
   const naRota = cnpj => R && R.paradas.findIndex(p => p.cnpj === cnpj);
   function popup(p) {
     const s = sits.get(p.cnpj), i = naRota(p.cnpj);
     return `<div class="rtpop"><b>${esc(p.nome)}</b><small>${esc(p.cidade)} - ${esc(p.uf)}</small>
-      <span class="rtchips"><span>${esc(bandTxt(p.band) || 'Sem bandeira')}</span>${p.porte ? `<span>${p.porte}${p.bicos ? ' · ' + p.bicos + ' bicos' : ''}</span>` : p.bicos ? `<span>${p.bicos} bicos</span>` : ''}<span class="s-${s ? s.sit : 'nunca'}">${esc(s ? s.etapa : SIT.nunca)}</span></span>
+      <span class="rtchips"><span>${esc(bandTxt(p.band) || 'Sem bandeira')}</span>${p.porte ? `<span>${p.porte}${p.bicos ? ' · ' + p.bicos + ' bicos' : ''}</span>` : p.bicos ? `<span>${p.bicos} bicos</span>` : ''}<span class="s-${s ? s.sit : 'nunca'}">${esc(s ? s.etapa : SIT.nunca)}</span>${p.conf ? '<span class="s-cliente">Local confirmado</span>' : ''}</span>
       ${somenteLer ? '' : `<button type="button" class="${i >= 0 ? 'ghost' : 'primary'}" data-pop="${p.cnpj}">${i >= 0 ? 'Tirar do roteiro' : 'Adicionar ao roteiro'}</button>`}</div>`;
   }
   function pintarPostos(enquadrar) {
@@ -341,7 +383,7 @@
       const a = ag.paradas[i], s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca';
       return `<li class="rtp${p.fixo ? ' fixo' : ''}">
         <span class="rtnum">${i + 1}</span>
-        <span class="rttxt"><b>${esc(p.nome)}</b><small>${esc([p.bandeira, p.cidade].filter(Boolean).join(' · '))}${p.fixo ? '' : ` · <span class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}</span>`}</small>
+        <span class="rttxt"><b>${esc(p.nome)}</b><small>${esc([p.bandeira, p.cidade].filter(Boolean).join(' · '))}${p.semLocal ? ' · <span class="rtfixo">local a confirmar no posto</span>' : ''}${p.fixo ? '' : ` · <span class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}</span>`}</small>
           ${p.fixo ? `<small class="rtfixo">${ic('relogio')}Demonstração às ${esc(p.fixo)}${a.atraso ? ` · chega ${hm(a.atraso)} atrasado` : a.espera > 10 ? ` · espera ${hm(a.espera)}` : ''}</small>` : ''}</span>
         <span class="rthora"><b>${deMin(a.chega)}</b><small>${a.leg && a.leg.km ? km1(a.leg.km) + ' km' : ''}</small></span>
         <span class="rtpbtns">
@@ -398,6 +440,116 @@
     if (!pos) { btn.disabled = false; msg('Não achei onde fica essa demonstração: o lead não tem CNPJ na ANP nem endereço que o mapa reconheça.'); return; }
     R.paradas.push({ cnpj: dig(l.cnpj), nome: 'Demonstração · ' + (l.fantasia || l.empresa || ''), cidade: pos.cidade || '', uf: pos.uf || '', bandeira: pos.bandeira || '', lat: pos.lat, lng: pos.lng, dur: Number(d.dur) || 60, fixo: d.hora || '', leadId: l.id, demoId: d.id });
     mudou();
+  }
+
+  /* ---------- Sugerir paradas (fase 3) ----------
+     Postos a até RAIO_SUG km do caminho (traçado do OSRM ou linha entre as paradas), por ordem de prioridade:
+     próximo contato do lead vencido ou na semana, novo na ANP (anp/novos.json, 15 dias), em construção no Radar
+     (radar_empreendimentos do Estado), filial da mesma rede (raiz do CNPJ) de uma parada, lead/cliente sem visita
+     há 60 dias e, por último, postos grandes nunca contatados. A última visita vem dos roteiros (visita.saiu)
+     e das notas "Visita" do lead. */
+  const RAIO_SUG = 5, DIAS_SEM_VISITA = 60, DIAS_NOVO = 15;
+  const GRUPOS = { prox: 'Próximo contato do lead', novo: 'Novos na ANP', radar: 'Em construção (Radar)', rede: 'Mesma rede de uma parada', semvisita: 'Sem visita há 60 dias ou mais', nunca: 'Grandes, nunca contatados' };
+  let sug = null, sugCarregando = false, camadaSug = null;
+  const isoMais = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(y, m - 1, d + n, 12); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a.slice(0, 10) + 'T12:00:00')) / 864e5);
+  const dm = iso => { const [, m, d] = String(iso || '').split('-'); return d ? `${d.slice(0, 2)}/${m}` : ''; };
+  // distância (km) de um ponto até a linha, numa projeção plana local (boa para alguns km)
+  function distLinha(p, linha) {
+    const kx = 111.32 * Math.cos(p.lat * Math.PI / 180), ky = 110.57;
+    if (linha.length === 1) return Math.hypot((linha[0][1] - p.lng) * kx, (linha[0][0] - p.lat) * ky);
+    let min = Infinity;
+    for (let i = 0; i < linha.length - 1; i++) {
+      const ax = (linha[i][1] - p.lng) * kx, ay = (linha[i][0] - p.lat) * ky;
+      const bx = (linha[i + 1][1] - p.lng) * kx, by = (linha[i + 1][0] - p.lat) * ky, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      min = Math.min(min, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    return min;
+  }
+  function visitasPorCnpj() {
+    const m = new Map(), marca = (c, iso) => { c = dig(c); if (c.length !== 14 || !iso) return; const d = String(iso).slice(0, 10); if (!m.has(c) || m.get(c) < d) m.set(c, d); };
+    lista.forEach(r => (r.paradas || []).forEach(p => { if (p.visita?.saiu) marca(p.cnpj, p.visita.saiu); }));
+    leads.forEach(l => (l.notas || []).forEach(n => { if (n.tipo === 'Visita') marca(l.cnpj, n.em); }));
+    return m;
+  }
+  async function extrasSug(uf) {
+    const out = { novos: [], radar: [] };
+    try {
+      const j = await fetch('anp/novos.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { postos: [] });
+      const lim = isoMais(hoje(), -DIAS_NOVO);
+      out.novos = (j.postos || []).filter(x => x.uf === uf && x.la != null && [x.v || '', x.at || ''].sort().pop() >= lim)
+        .map(x => ({ cnpj: x.c, nome: tit(x.r), cidade: tit(x.m), uf, band: x.b || '', lat: x.la, lng: x.lo, desde: [x.v || '', x.at || ''].sort().pop() }));
+    } catch (e) { /* sem a lista de novos */ }
+    try {
+      const qs = await Promise.race([F.getDocs(F.query(F.collection(db, 'radar_empreendimentos'), F.where('uf', '==', uf))), new Promise((_, n) => setTimeout(() => n(new Error('tempo')), 6000))]);
+      out.radar = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(e => e.lat && e.lng && e.revisao?.status !== 'descartado')
+        .map(e => ({ cnpj: dig(e.cnpj), nome: tit(e.razao || e.fantasia || e.nome || 'Empreendimento do Radar'), cidade: tit(e.municipio || ''), uf, band: '', lat: e.lat, lng: e.lng, radar: e.id }));
+    } catch (e) { /* Radar sem permissão ou sem rede */ }
+    return out;
+  }
+  async function sugerir(btn) {
+    const linha0 = rotaInfo?.geo || pontos().map(p => [p.lat, p.lng]);
+    if (!linha0.length) { msg('Adicione uma parada ou o ponto de partida para o app sugerir postos no caminho.'); return; }
+    if (!postos.length) { msg('Espere os postos do Estado carregarem.'); return; }
+    if (btn) btn.disabled = true;
+    sugCarregando = true; desenharSug();
+    // traçado longo: no máximo ~800 pontos bastam para medir a distância
+    const passo = Math.max(1, Math.floor(linha0.length / 800)), linha = linha0.filter((_, i) => i % passo === 0 || i === linha0.length - 1);
+    const lat = linha.map(x => x[0]), lng = linha.map(x => x[1]), mg = RAIO_SUG / 100;
+    const caixa = { la0: Math.min(...lat) - mg, la1: Math.max(...lat) + mg, lo0: Math.min(...lng) - mg, lo1: Math.max(...lng) + mg };
+    const perto = p => p.lat != null && p.lat >= caixa.la0 && p.lat <= caixa.la1 && p.lng >= caixa.lo0 && p.lng <= caixa.lo1 && (!p.cnpj || naRota(p.cnpj) < 0);
+    const ext = await extrasSug(ufAtual);
+    const vis = visitasPorCnpj(), dia = R.data || hoje(), fimSemana = isoMais(dia, 6 - new Date(dia + 'T12:00:00').getDay());
+    const leadPor = new Map(); leads.forEach(l => { const c = dig(l.cnpj); if (c.length === 14 && (!l.owner || l.owner === R.owner)) leadPor.set(c, l); });
+    const raizes = new Set(R.paradas.map(p => dig(p.cnpj).slice(0, 8)).filter(r => r.length === 8));
+    const usados = new Set(), out = [];
+    const por = (g, p, motivo) => {
+      const k = p.cnpj || p.radar; if (!k || usados.has(k)) return;
+      const d = distLinha(p, linha); if (d > RAIO_SUG) return;
+      usados.add(k); out.push({ g, p, motivo, d });
+    };
+    const cand = postos.filter(perto);
+    cand.forEach(p => { const l = leadPor.get(p.cnpj); if (l && l.prox && l.prox <= fimSemana && l.etapa !== 'perdido' && sitDe(p.cnpj) !== 'cliente') por('prox', p, l.prox < dia ? `Próximo contato venceu em ${dm(l.prox)}` : `Próximo contato em ${dm(l.prox)}`); });
+    ext.novos.filter(perto).forEach(n => { const p = postos.find(x => x.cnpj === n.cnpj) || { ...n, tanc: 0, bicos: 0, porte: '' }; por('novo', p, `Novo na ANP desde ${dm(n.desde)}`); });
+    ext.radar.filter(perto).forEach(e => por('radar', e, 'Posto em construção encontrado pelo Radar'));
+    if (raizes.size) cand.filter(p => raizes.has(p.cnpj.slice(0, 8))).forEach(p => { const irm = R.paradas.find(x => dig(x.cnpj).slice(0, 8) === p.cnpj.slice(0, 8)); por('rede', p, `Mesma rede de ${irm ? irm.nome : 'uma parada'}`); });
+    cand.forEach(p => { const s = sits.get(p.cnpj); if (!s || s.sit === 'perdido') return; const u = vis.get(p.cnpj); if (u && diasEntre(u, dia) < DIAS_SEM_VISITA) return; por('semvisita', p, `${s.sit === 'cliente' ? 'Cliente' : 'Lead'} ${u ? 'sem visita desde ' + dm(u) : 'sem visita registrada'}`); });
+    cand.filter(p => !sits.get(p.cnpj) && p.porte === 'Grande').sort((a, b) => b.tanc - a.tanc).slice(0, 12).forEach(p => por('nunca', p, `Nunca contatado · ${km1(p.tanc)} m³ de tancagem${p.bicos ? ', ' + p.bicos + ' bicos' : ''}`));
+    const ordem = Object.keys(GRUPOS), n = {};
+    sug = out.sort((a, b) => ordem.indexOf(a.g) - ordem.indexOf(b.g) || a.d - b.d).filter(x => (n[x.g] = (n[x.g] || 0) + 1) <= 8);
+    sugCarregando = false; if (btn) btn.disabled = false;
+    desenharSug(); pintarSug(true);
+  }
+  function desenharSug() {
+    const box = $('rtSug'); if (!box || tela !== 'editor') return;
+    if (!sug && !sugCarregando) { box.innerHTML = ''; return; }
+    if (sugCarregando) { box.innerHTML = '<div class="rtsug"><p class="hint">Procurando postos perto do caminho…</p></div>'; return; }
+    const grupos = Object.keys(GRUPOS).filter(g => sug.some(x => x.g === g)), cheio = R.paradas.length >= MAX_PARADAS;
+    box.innerHTML = `<div class="rtsug"><div class="rtsugtopo"><h4>${ic('estrela')}Sugestões no caminho</h4><button type="button" class="linkbtn" data-a="fecharsug">Fechar</button></div>
+      ${!sug.length ? `<p class="hint">Nenhum posto para sugerir a até ${RAIO_SUG} km do caminho. Tente com mais paradas ou outra cidade.</p>`
+        : `<p class="hint">${sug.length} ${sug.length === 1 ? 'posto' : 'postos'} a até ${RAIO_SUG} km do caminho.${cheio ? ` O roteiro já tem ${MAX_PARADAS} paradas.` : ''}</p>
+        ${grupos.map(g => `<h5>${GRUPOS[g]}</h5><ul class="rtsuglista">${sug.map((x, i) => x.g !== g ? '' : `<li><button type="button" class="rtsugver" data-sugver="${i}" title="Ver no mapa"><b>${esc(x.p.nome)}</b><small>${esc(x.motivo)}</small><small>${esc(x.p.cidade)} · a ${x.d < 1 ? Math.round(x.d * 1000) + ' m' : km1(x.d) + ' km'} da rota</small></button>
+          ${somenteLer ? '' : `<button type="button" class="ghost" data-sug="${i}"${cheio ? ' disabled' : ''}>Adicionar</button>`}</li>`).join('')}</ul>`).join('')}`}</div>`;
+  }
+  function pintarSug(enquadrar) {
+    if (!mapa || !window.L) return;
+    if (!camadaSug) camadaSug = window.L.layerGroup().addTo(mapa);
+    camadaSug.clearLayers();
+    (sug || []).forEach((x, i) => {
+      window.L.marker([x.p.lat, x.p.lng], { icon: window.L.divIcon({ className: 'rtpin rtpin-sug', html: `<span><svg viewBox="0 0 24 24" aria-hidden="true">${IC.estrela}</svg></span>`, iconSize: [26, 26] }), title: x.p.nome, zIndexOffset: 300 })
+        .bindPopup(() => `<div class="rtpop"><b>${esc(x.p.nome)}</b><small>${esc(x.p.cidade)}${x.p.uf ? ' - ' + esc(x.p.uf) : ''}</small><small>${esc(x.motivo)}</small>${somenteLer ? '' : `<button type="button" class="primary" data-sug="${i}">Adicionar ao roteiro</button>`}</div>`, { minWidth: 220 }).addTo(camadaSug);
+    });
+    if (enquadrar && sug?.length) mapa.fitBounds([...sug.map(x => [x.p.lat, x.p.lng]), ...R.paradas.map(p => [p.lat, p.lng])], { padding: [30, 30], maxZoom: 13 });
+  }
+  function addSug(i) {
+    const x = sug?.[i]; if (!x || somenteLer) return;
+    if (R.paradas.length >= MAX_PARADAS) { msg(`Um roteiro tem no máximo ${MAX_PARADAS} paradas. Divida em dois dias.`); return; }
+    const p = x.p, s = sits.get(p.cnpj);
+    R.paradas.push({ cnpj: p.cnpj || '', nome: p.nome, cidade: p.cidade, uf: p.uf, bandeira: bandTxt(p.band), porte: p.porte || '', lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: s?.leadId || '', demoId: '', sugestao: x.g });
+    sug.splice(i, 1);
+    if (mapa) mapa.closePopup();
+    mudou(); desenharSug(); pintarSug();
   }
 
   /* ---------- Partida: endereço (OpenStreetMap) ou GPS ---------- */
@@ -520,11 +672,11 @@
     if (!R.data) { msg('Escolha o dia do roteiro.'); return; }
     if (!R.paradas.length) { msg('Adicione ao menos uma parada.'); return; }
     btn.disabled = true;
-    const limpa = p => ({ cnpj: p.cnpj || '', nome: String(p.nome || '').slice(0, 120), cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: p.porte || '', lat: Number(p.lat), lng: Number(p.lng), dur: Number(p.dur) || R.durVisita, fixo: p.fixo || '', leadId: p.leadId || '', demoId: p.demoId || '' });
+    const limpa = p => ({ cnpj: p.cnpj || '', nome: String(p.nome || '').slice(0, 120), cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: p.porte || '', lat: Number(p.lat), lng: Number(p.lng), dur: Number(p.dur) || R.durVisita, fixo: p.fixo || '', leadId: p.leadId || '', demoId: p.demoId || '', ...(p.visita ? { visita: limpaParada(p.visita) } : {}), ...(p.pulada ? { pulada: limpaParada(p.pulada) } : {}), ...(p.sugestao ? { sugestao: p.sugestao } : {}), ...(p.semLocal ? { semLocal: true } : {}) });
     const d = { data: R.data, saida: R.saida, partida: { txt: R.partida.txt || '', lat: R.partida.lat ?? null, lng: R.partida.lng ?? null }, voltar: !!R.voltar, durVisita: R.durVisita, paradas: R.paradas.map(limpa), km: R.km || 0, min: R.min || 0, alterado: F.serverTimestamp() };
     try {
       if (R.id) await F.updateDoc(F.doc(db, 'roteiros', R.id), d);
-      else { const ref = await F.addDoc(F.collection(db, 'roteiros'), { ...d, owner: perfil.uid, vendedor: perfil.nome || perfil.email || '', revenda: perfil.revenda || '', criado: F.serverTimestamp() }); R.id = ref.id; R.owner = perfil.uid; }
+      else { const dono = R.owner || perfil.uid, u = usuarios[dono] || {}; const ref = await F.addDoc(F.collection(db, 'roteiros'), { ...d, owner: dono, vendedor: dono === perfil.uid ? (perfil.nome || perfil.email || '') : (u.nome || R.vendedor || ''), revenda: dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || ''), criado: F.serverTimestamp(), criadoPor: perfil.uid }); R.id = ref.id; R.owner = dono; R.revenda = dono === perfil.uid ? (perfil.revenda || '') : (u.revenda || ''); R.criadoPor = perfil.uid; }
       sujo = false; msg('Roteiro salvo.'); desenharEditor();
     } catch (e) { btn.disabled = false; msg(e.code === 'permission-denied' ? 'O banco ainda não libera os roteiros: publique as regras de docs/roteiros-firestore.rules.' : 'Não consegui salvar (' + (e.code || e.message) + ').'); }
   }
@@ -618,7 +770,8 @@
         const pills = (grupo, obj, val) => `<div class="rtpills" role="group">${Object.entries(obj).map(([k, t]) => `<button type="button" data-${grupo}="${k}" aria-pressed="${val === k}">${t}</button>`).join('')}</div>`;
         const ultima = R.paradas.every((x, j) => j === atual || feita(x));
         card = `<section class="fincard rtdcard">${topo}
-          <p class="rtdok">${ic('relogio')}Chegou às ${esc(horaDe(vis.chegou))}${vis.dist != null ? (vis.dist > 300 ? ` · a ${vis.dist >= 1000 ? km1(vis.dist / 1000) + ' km' : vis.dist + ' m'} do ponto da ANP` : ' · GPS confere com o posto') : ' · sem GPS'}</p>
+          <p class="rtdok">${ic('relogio')}Chegou às ${esc(horaDe(vis.chegou))}${vis.pino ? ' · local do posto confirmado' : p.semLocal && vis.lat != null ? '' : vis.dist != null ? (vis.dist > 300 ? ` · a ${vis.dist >= 1000 ? km1(vis.dist / 1000) + ' km' : vis.dist + ' m'} do ponto da ANP` : ' · GPS confere com o posto') : ' · sem GPS'}</p>
+          ${vis.lat != null && !vis.pino && dig(p.cnpj).length === 14 && (p.semLocal || vis.dist > 300) ? `<div class="rtpino"><span>${p.semLocal ? 'Este posto não tem localização na ANP.' : 'O pino do mapa está longe de você.'} Está no posto agora?</span><button type="button" class="ghost" data-a="pino">${ic('mira')}Usar minha posição para este posto</button></div>` : ''}
           <fieldset class="rtdfs"><legend>1 · Com quem falou?</legend>${pills('com', COM, v.com)}</fieldset>
           ${falou(v.com) ? `<fieldset class="rtdfs"><legend>2 · Como foi?</legend>${pills('res', RES, v.res)}
             ${v.res === 'voltar' ? `<label class="rtdcampo">Voltar em<input type="date" id="rtVoltarEm" value="${esc(v.voltarEm)}" min="${daqui(1)}"></label>` : ''}
@@ -657,6 +810,14 @@
     };
     if (!navigator.geolocation) { marcar(null); return; }
     navigator.geolocation.getCurrentPosition(marcar, () => { msg('Sem localização: a chegada foi registrada sem GPS.'); marcar(null); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  }
+  function corrigirPino() {
+    const p = R.paradas[atual], v = p.visita; if (!v || v.lat == null) return;
+    const antes = p.semLocal ? null : { lat: p.lat, lng: p.lng };
+    gravar(F.setDoc(F.doc(db, 'anpCoords', dig(p.cnpj)), { lat: v.lat, lng: v.lng, uf: p.uf || '', uid: perfil.uid, nome: perfil.nome || '', em: F.serverTimestamp(), antes, roteiro: R.id }), 'o local do posto');
+    p.lat = v.lat; p.lng = v.lng; v.pino = true; v.dist = 0; delete p.semLocal;
+    const q = postos.find(x => x.cnpj === p.cnpj); if (q) { q.lat = v.lat; q.lng = v.lng; q.conf = true; }
+    salvarDia(); msg('Local do posto corrigido. O mapa passa a usar a sua posição para ele.'); desenhar();
   }
   function proxima() {
     const depois = R.paradas.findIndex((p, j) => j > atual && !feita(p)), antes = R.paradas.findIndex(p => !feita(p));
@@ -745,6 +906,7 @@
         else if (b.dataset.com) { lerV(); V.com = b.dataset.com; if (!falou(V.com)) V.res = ''; desenhar(); }
         else if (b.dataset.res) { lerV(); V.res = b.dataset.res; desenhar(); }
         else if (a === 'lancarkm') lancarKm();
+        else if (a === 'pino') { lerV(); corrigirPino(); }
         else if (a === 'concluir') concluir();
         else if (a === 'sairdia') { tela = 'editor'; desenhar(); calcular(false); }
         return;
@@ -762,6 +924,11 @@
       else if (b.dataset.lead) window.crmAbrirLead(b.dataset.lead);
       else if (b.dataset.novolead) window.crmLeadDoPosto(b.dataset.novolead);
       else if (b.dataset.demo) incluirDemo(b.dataset.dlead, b.dataset.demo, b);
+      else if (b.dataset.a === 'sugerir') { lerCampos(); sugerir(b); }
+      else if (b.dataset.a === 'fecharsug') { sug = null; desenharSug(); pintarSug(); }
+      else if (b.dataset.sug) addSug(+b.dataset.sug);
+      else if (b.dataset.semc) addSemCoord(b.dataset.semc, b);
+      else if (b.dataset.sugver) { const x = sug?.[+b.dataset.sugver]; if (x && mapa) { mapa.setView([x.p.lat, x.p.lng], Math.max(mapa.getZoom(), 14)); camadaSug?.eachLayer(m => { const ll = m.getLatLng(); if (ll.lat === x.p.lat && ll.lng === x.p.lng) m.openPopup(); }); if (innerWidth < 720) $('rtMapa')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
     });
     area.addEventListener('change', e => {
       const id = e.target.id;
@@ -771,6 +938,7 @@
       else if (id === 'rtPorte') { fil.porte = e.target.value; pintarPostos(true); }
       else if (id === 'rtSit') { fil.sit = e.target.value; pintarPostos(true); }
       else if (id === 'rtPartida') localizarPartida();
+      else if (id === 'rtDono') { R.owner = e.target.value; R.vendedor = R.owner === perfil.uid ? (perfil.nome || '') : nomeDe(R.owner); sujo = true; $('rtSub').textContent = R.owner !== perfil.uid ? `Montando o roteiro de ${R.vendedor}. Ele vê o roteiro no celular dele.` : 'Escolha os postos no mapa e toque em Adicionar. O app calcula os horários.'; }
       else if (id === 'rtData') { lerCampos(); sujo = true; desenharDemos(); }
       else if (['rtSaida', 'rtDur', 'rtVoltar'].includes(id)) { lerCampos(); sujo = true; if (id === 'rtVoltar') { rotaInfo = null; calcular(false); } else desenharParadas(); }
     });
