@@ -1313,7 +1313,12 @@
     return { conv: cv, legado: lv, curto: cv === 'Não' || (cv === 'Sim' && !!lv && !ehOutro(lv.split(':')[0])) };
   }
   const diasStart = () => convStart().curto ? DIAS_START_CURTO : DIAS_START_LONGO;
+  // 1.12.08.012: cards importados do TASK antigo (cadastro direto que veio com os checklists antigos) têm Data da Base e Data do
+  // Start livres: sem o mínimo de hoje, sem os 3/7 dias depois da Base e sem mover o Start sozinho (pedido do Diego).
+  // Cadastro direto criado no app começa com checklists vazios, então segue a regra
+  const datasLivres = () => !!(C && C.direto && C.task && ((Array.isArray(C.task.checklists) && C.task.checklists.length) || C.task.importado));
   function notaStart() {
+    if (datasLivres()) return 'Card importado do TASK antigo: Data da Base e Data do Start livres, sem a regra de dias';
     const s = convStart(), n = s.curto ? DIAS_START_CURTO : DIAS_START_LONGO;
     const pq = s.conv === 'Não' ? 'sem conversão de dados' : s.curto ? 'conversão de um sistema da lista' : s.conv === 'Sim' && s.legado ? 'conversão de sistema Outros' : s.conv === 'Sim' ? 'escolha o Sistema Legado: com um da lista cai para ' + DIAS_START_CURTO + ' dias' : 'com Conversão Não, ou Sim com um Sistema Legado da lista, cai para ' + DIAS_START_CURTO + ' dias';
     return `A partir de ${n} dias corridos depois da Data da Base (${pq})`;
@@ -1909,7 +1914,7 @@
     // Data do Start: pode ser escolhida, mas o calendário só aceita a partir de N dias corridos depois da Base
     // (N = 3 ou 7 pela Conversão de Dados, ver diasStart; sem Base, a partir de hoje). Start vazio com Base preenchida recebe a sugestão Base + N.
     // Um Start já salvo antes continua como está até alguém trocar a Base.
-    { const h = new Date(), hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+    if (!datasLivres()) { const h = new Date(), hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
       const br = d => d.split('-').reverse().join('/');
       const base = corpo.querySelector('[data-hk="dataBase"]'), st = corpo.querySelector('[data-hk="start"]');
       const avisa = (i, t) => { i.classList.add('erro'); setTimeout(() => i.classList.remove('erro'), 2500); msg(t); };
