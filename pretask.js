@@ -1106,10 +1106,10 @@
   const soLeitura = () => {
     if (!C || !C.p || C.novo) return false;
     if (C.direto) return !podeAlterarLancado(C.perfil) && finalSalvo();
-    return !(temPapel(C.perfil, 'adm') || (souDono() && !finalSalvo()));
+    return !(temPapel(C.perfil, 'adm') || ((souDono() || C.daRevenda) && !finalSalvo())); // daRevenda: proposta de um colega da mesma revenda (regra em firestore.rules)
   };
   const leituraTxt = () => finalSalvo() ? 'Somente leitura: o Pré TASK já foi lançado no TASK. Para alterar algum dado, fale com um ADM.'
-    : 'Somente leitura: o Pré TASK é preenchido pelo vendedor da proposta (ou por um ADM).';
+    : 'Somente leitura: o Pré TASK é preenchido pelo vendedor da proposta, por alguém da mesma revenda ou por um ADM.';
   // 1.12.57: depois de lançado, quem é só TASK e tem setor (Usuários → Setor no TASK) altera só os blocos do seu setor. Sem setor, altera tudo.
   // Cada bloco do Pré TASK vai para o módulo do TASK de mesmo nome (TEF / PIX, Integração, Homologação de Boleto, Conciliação…);
   // Status, Implantação e os passos anteriores ficam com o módulo Implantação

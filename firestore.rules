@@ -260,6 +260,29 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       allow read: if rvDaEquipe(resource.data.owner);
     }
 
+    // ===== Shotgun: quem é da mesma revenda (vendedor ou gerente) preenche o Pré TASK das propostas dos colegas =====
+    // Lê o Pré-Contrato, os anexos e o Pré TASK; grava o Pré TASK (depois do contrato aceito, como o vendedor) e marca o passo 4 na proposta.
+    function pgMesmaRev(uid) { return rvAtivo() && rvEu().get('revenda', '') != '' && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', '') == rvEu().get('revenda', ''); }
+    function pgEquipe(id) { return pgMesmaRev(get(/databases/$(database)/documents/propostas/$(id)).data.owner); }
+    match /propostas/{id} {
+      allow update: if pgMesmaRev(resource.data.owner)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['e4Em', 'e4Por', 'e4PorUid'])
+        && request.resource.data.e4PorUid == request.auth.uid;
+      match /etapa4/{doc} {
+        allow read: if pgEquipe(id);
+        allow write: if pgEquipe(id) && get(/databases/$(database)/documents/propostas/$(id)).data.get('ctAceitoEm', null) != null;
+      }
+      match /etapa2/{doc} {
+        allow read: if pgEquipe(id);
+      }
+      match /anexos/{aid} {
+        allow read: if pgEquipe(id);
+        match /partes/{n} {
+          allow read: if pgEquipe(id);
+        }
+      }
+    }
+
     // ===== Shotgun: tela Hoje do vendedor por Estado de atuação (docs/estados-firestore.rules) =====
     // Lista as propostas cujo cliente está num Estado de atuação da revenda da pessoa (campo uf). Só leitura.
 
