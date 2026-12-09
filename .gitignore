@@ -1,3 +1,6 @@
 radar-saida/
 functions/node_modules/
 *.local
+importacao-argo-saida/
+scripts/importar-argo/de-para.json
+*conta-servico*.json
