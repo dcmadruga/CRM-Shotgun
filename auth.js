@@ -1220,11 +1220,52 @@ async function iniciar() {
     const c = passoAtual(p), ven = p.status !== 'aprovada' && p.validade && p.validade < hojeIso();
     return [ehPend(p) ? ['salva', 'pendente de envio'] : ven ? ['exp', 'vencida'] : ['wait', 'aguardando aprovação'], ['wait', 'aguardando dados'], p.ctEm ? ['wait', 'aguardando aceite'] : ['', 'gerar contrato'], (cr => cr ? [cr.cls, cr.txt] : ['', 'com o vendedor'])(compResumo(p)), ['ok', 'no TASK']][c];
   }
+  // Cada coluna mostra ~10 cards (altura medida) com rolagem própria; com muitas propostas monta P_LOTE por vez ao rolar
+  const P_LOTE = 30, P_VISIVEIS = 10;
+  let pQtd = {}, pCols = [];
+  function miniHtml(p, ci) { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : p._equipe ? `<small class="pvend">${esc(nomeEq(p))}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }
+  const pMais = (n, tot) => n < tot ? `<p class="pmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
   function desenharQuadro(vis) {
+    const rol = [...$('pBoard').querySelectorAll('.pcol')].map(c => { const l = c.querySelector('.plista'); return l ? l.scrollTop : 0; });
+    pCols = COLS.map((t, ci) => vis.filter(p => passoAtual(p) === ci));
     $('pBoard').innerHTML = COLS.map((t, ci) => {
-      const cs = vis.filter(p => passoAtual(p) === ci);
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.map(p => { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : p._equipe ? `<small class="pvend">${esc(nomeEq(p))}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }).join('') || '<span class="vazio">Nenhuma</span>'}</div>`;
+      const cs = pCols[ci], fi = foco ? cs.findIndex(p => p.id === foco) + 1 : 0; // card selecionado sempre montado
+      const n = Math.min(cs.length, Math.max(P_LOTE, pQtd[ci] || 0, fi));
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.length ? `<div class="plista">${cs.slice(0, n).map(p => miniHtml(p, ci)).join('')}${pMais(n, cs.length)}</div>` : `<span class="vazio">${$('pPer').value ? 'Nenhuma neste período' : 'Nenhuma'}</span>`}</div>`;
     }).join('');
+    $('pBoard').querySelectorAll('.pcol').forEach((c, ci) => {
+      const l = c.querySelector('.plista'); if (!l) return;
+      alturaPCol(l); if (rol[ci]) l.scrollTop = rol[ci];
+      l.addEventListener('scroll', () => maisPCol(l, ci), { passive: true });
+    });
+  }
+  function alturaPCol(l) {
+    const cs = l.querySelectorAll('.pmini');
+    if (cs.length <= P_VISIVEIS) { l.style.maxHeight = ''; return; }
+    const alt = cs[P_VISIVEIS].offsetTop + 28;
+    if (alt > 40) l.style.maxHeight = alt + 'px';
+  }
+  function maisPCol(l, ci) {
+    const cs = pCols[ci] || [], ja = l.querySelectorAll('.pmini').length;
+    if (ja >= cs.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
+    const n = Math.min(cs.length, ja + P_LOTE); pQtd[ci] = n;
+    const av = l.querySelector('.pmais'); if (av) av.remove();
+    l.insertAdjacentHTML('beforeend', cs.slice(ja, n).map(p => miniHtml(p, ci)).join('') + pMais(n, cs.length));
+  }
+  let pLarg = 0;
+  if (window.ResizeObserver) new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (!w || w === pLarg) return; pLarg = w; $('pBoard').querySelectorAll('.plista').forEach(alturaPCol); alturaPLista(); }).observe($('pBoard').parentElement);
+  function alturaPLista() {
+    const pl = $('pList'), cs = pl.querySelectorAll(':scope > .pcard');
+    if (!pl.classList.contains('prol') || cs.length <= P_VISIVEIS) { pl.style.maxHeight = ''; return; }
+    const alt = cs[P_VISIVEIS].offsetTop + 40;
+    if (alt > 60) pl.style.maxHeight = alt + 'px';
+  }
+  // Período: pela data de criação da proposta. '10'/'15' = últimos N dias contando hoje, 'mes' = mês corrente, '' = todo o período. Abre em 10 dias.
+  function noPeriodo(p) {
+    const v = $('pPer').value; if (!v) return true;
+    const s = p.criado?.seconds ?? (p.criado ? Date.parse(p.criado) / 1000 : NaN); if (!(s >= 0)) return true; // sem data (gravando agora): conta como hoje
+    const d = new Date(); d.setHours(0, 0, 0, 0); if (v === 'mes') d.setDate(1); else d.setDate(d.getDate() - (+v - 1));
+    return s >= d.getTime() / 1000;
   }
   function aplicarModo2() { $('pModoQuadro').setAttribute('aria-pressed', String(modoQuadro)); $('pModoLista').setAttribute('aria-pressed', String(!modoQuadro)); $('pBoard').hidden = !modoQuadro; }
   $('pModoQuadro').addEventListener('click', () => { modoQuadro = true; try { localStorage.setItem('argo-pmodo', 'quadro'); } catch (_) {} desenharPropostas(); });
@@ -1235,7 +1276,7 @@ async function iniciar() {
   window.shotgunAbrirPropostas = () => { if (abrirPropostas()) setTimeout(() => { const s = $('secPropostas'); if (s) s.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 0); };
   function abrirJornada(id, passo) {
     if (!props.some(p => p.id === id)) { const v = props.find(p => (p._viasIds || []).includes(id)); if (v) id = v.id; } // via repetida: abre a que ficou
-    passoSel[id] = passo; foco = id; $('pBusca').value = ''; $('pFiltro').value = '';
+    passoSel[id] = passo; foco = id; $('pBusca').value = ''; $('pFiltro').value = ''; $('pPer').value = '';
     abrirPropostas(); desenharPropostas();
     setTimeout(() => { const c = $('pList').querySelector(`.pcard[data-id="${CSS.escape(id)}"]`); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 0);
   }
@@ -1321,14 +1362,15 @@ async function iniciar() {
     const props = propsQuadro();
     const busca = $('pBusca').value.trim().toLowerCase(), filtro = $('pFiltro').value;
     const passa = p => !filtro || (filtro === 'ctok' ? !!p.ctAceitoEm : filtro === 'ctenv' ? (!!p.ctEm && !p.ctAceitoEm) : filtro === 'pendente' ? ehPend(p) : filtro === 'enviada' ? p.status === 'enviada' && !ehPend(p) : p.status === filtro);
-    const vis = props.filter(p => passa(p) &&
+    const vis = props.filter(p => passa(p) && noPeriodo(p) &&
       (!busca || [p.cliente, p.fantasia, p.cnpj, p.numero, p.cidade, p.vendedor].join(' ').toLowerCase().includes(busca)));
     const ap = props.filter(p => p.status === 'aprovada').length, pe = props.filter(p => ehPend(p)).length;
     $('pCount').textContent = `${props.length} no total · ${ap} aprovada${ap === 1 ? '' : 's'}${pe ? ` · ${pe} pendente${pe === 1 ? '' : 's'} de envio` : ''}`;
     desenharHoje(); aplicarModo2();
     if (modoQuadro) desenharQuadro(vis);
     const lista = modoQuadro ? vis.filter(p => p.id === foco) : vis;
-    if (modoQuadro && !lista.length) { $('pList').innerHTML = vis.length ? '<p class="hint">Clique em um card do quadro para abrir os passos da proposta.</p>' : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Use "+ Nova proposta".'}</p>`; return; }
+    $('pList').classList.toggle('prol', !modoQuadro); if (modoQuadro) $('pList').style.maxHeight = '';
+    if (modoQuadro && !lista.length) { $('pList').innerHTML = vis.length ? '<p class="hint">Clique em um card do quadro para abrir os passos da proposta.</p>' : `<p class="hint">${props.length ? ($('pPer').value ? 'Nenhuma proposta neste período.' : 'Nenhuma proposta encontrada com esse filtro.') : 'Nenhuma proposta enviada ainda. Use "+ Nova proposta".'}</p>`; return; }
     $('pList').innerHTML = lista.length ? lista.map(p => {
       if (p.legado) return cardLegado(p);
       if (p._equipe) return cardEquipe(p);
@@ -1394,7 +1436,9 @@ async function iniciar() {
         <div class="etapa${noTask(p) ? '' : ' bloq'}" data-passo="4"${oc(4)}><div class="etit">Passo 5 · TASK ${noTask(p) ? '<span class="pill ok">NO TASK</span>' : ''}</div>
           <div class="acts">${noTask(p) ? `<span class="hint">O card desta proposta foi para o quadro do TASK, onde a equipe de implantação acompanha os checklists.</span>${fb.admin || fb.temTask ? '<button type="button" data-a="irtask">Abrir o TASK</button>' : ''}` : `<span class="hint">${p.e4Em ? 'Pré TASK salvo. O card entra sozinho no TASK quando o cliente aceitar o contrato.' : p.ctAceitoEm ? 'O card entra sozinho no TASK quando o passo 4 for salvo.' : 'O card entra sozinho no TASK quando o contrato estiver aceito e o passo 4 salvo.'}</span>`}</div></div>
         </div>`;
-    }).join('') : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Clique em "+ Nova proposta" para criar a primeira.'}</p>`;
+    }).join('') : `<p class="hint">${props.length ? ($('pPer').value ? 'Nenhuma proposta neste período.' : 'Nenhuma proposta encontrada com esse filtro.') : 'Nenhuma proposta enviada ainda. Clique em "+ Nova proposta" para criar a primeira.'}</p>`;
+    // Modo Lista: ~10 propostas à vista e rolagem própria (no Quadro a lista mostra só o card escolhido)
+    if (!modoQuadro) alturaPLista();
   }
   /* ---------- Etapa 4: dados de referência para a implantação (vendedor) ---------- */
   const e4Visiveis = () => (cfgE4().secoes || []).map(sc => ({ ...sc, campos: (sc.campos || []).filter(c => c.show !== false && c.tipo !== 'arquivo') })).filter(sc => sc.campos.length);
@@ -1718,6 +1762,7 @@ async function iniciar() {
   }
   $('pBusca').addEventListener('input', desenharPropostas);
   $('pFiltro').addEventListener('change', desenharPropostas);
+  $('pPer').addEventListener('change', () => { pQtd = {}; desenharPropostas(); });
   $('pList').addEventListener('click', async e => {
     { const v = e.target.closest('.peq [data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } }
     { const b = e.target.closest('.peq [data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } }

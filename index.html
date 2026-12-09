@@ -786,6 +786,12 @@ table.users{min-width:640px}
 .pmini[aria-pressed="true"]{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
 .pmini .pill{justify-self:start;font-size:10px}
 .pcol .vazio{font-size:12px;color:var(--muted);padding:4px}
+/* Coluna do quadro de Propostas: cerca de 10 cards à vista (o JS mede) e rolagem própria, como no funil do CRM */
+.plista{position:relative;display:flex;flex-direction:column;gap:6px;max-height:1000px;overflow-y:auto;margin:0 -4px;padding:0 4px 2px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.plista::-webkit-scrollbar{width:6px}.plista::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}.plista::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+.plista>.pmini{flex:none}
+@media (hover:hover){.plista{overscroll-behavior:contain}}
+.pmais{font-size:11.5px;color:var(--muted);text-align:center;margin:2px 0 4px}
 /* Card compacto do quadro: nome em uma linha, nº e Posto/Central, vendedor em linha própria; o status aparece só no card tocado (selecionado) */
 .pmini{grid-template-columns:minmax(0,1fr);min-width:0;padding:6px 8px}
 .pmini b,.pmini .pvend,.pmini .prazao{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
@@ -1369,6 +1375,11 @@ body.fb #tabProp{display:none!important}
 .crmlista::-webkit-scrollbar{width:6px}.crmlista::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}.crmlista::-webkit-scrollbar-thumb:hover{background:var(--muted)}
 .crmlista>.crmc{flex:none}
 @media (hover:hover){.crmlista{overscroll-behavior:contain}}
+/* Abas Leads (CRM) e Propostas em lista: cerca de 10 itens à vista e rolagem própria (o JS mede a altura) */
+.crmlist.crmrol,.plist.prol{position:relative;max-height:1200px;overflow-y:auto;padding:2px 4px 2px 2px;margin:-2px -4px -2px -2px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.crmlist.crmrol>*,.plist.prol>*{flex:none}
+.crmrol::-webkit-scrollbar,.prol::-webkit-scrollbar{width:6px}.crmrol::-webkit-scrollbar-thumb,.prol::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+@media (hover:hover){.crmrol,.prol{overscroll-behavior:contain}}
 .crmmais{font-size:11.5px;color:var(--muted);text-align:center;margin:2px 0 4px}
 .crmc{font:inherit;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px;display:grid;gap:2px;cursor:grab;color:var(--fg);border-left:3px solid var(--sg-comercial)}
 .crmc.lead{border-left-color:var(--accent)}
@@ -2589,6 +2600,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <input id="pBusca" placeholder="Buscar por cliente, CNPJ ou número" autocomplete="off">
       <span class="pmodo" role="group" aria-label="Modo de exibição"><button type="button" id="pModoQuadro" aria-pressed="true">Quadro</button><button type="button" id="pModoLista" aria-pressed="false">Lista</button></span>
       <select id="pFiltro" aria-label="Filtrar por status"><option value="">Todas</option><option value="pendente">Pendentes de envio</option><option value="enviada">Aguardando aprovação</option><option value="aprovada">Aprovadas</option><option value="ctenv">Contrato aguardando aceite</option><option value="ctok">Contrato aceito</option></select>
+      <select id="pPer" aria-label="Período (data em que a proposta foi criada)" title="Período: pela data em que a proposta foi criada"><option value="10" selected>Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
     </div>
     <div id="pBoard" class="pboard"></div>
     <div id="pList" class="plist"></div>

@@ -330,18 +330,21 @@ function desenharFunil() {
   });
 }
 // Altura da lista = topo do 11º card (os 10 primeiros inteiros e um pedaço do próximo, sinal de que dá para rolar)
-function alturaFunil(l) {
-  const cs = l.querySelectorAll('.crmc');
+function alturaLista(l, sel) {
+  const cs = l.querySelectorAll(sel);
   if (cs.length <= FUN_VISIVEIS) { l.style.maxHeight = ''; return; }
   const alt = cs[FUN_VISIVEIS].offsetTop + 28;
   if (alt > 40) l.style.maxHeight = alt + 'px'; // tela escondida (sem medidas): fica a altura máxima do CSS
 }
+const alturaFunil = l => alturaLista(l, '.crmc');
+let leadsQtd = 0;
 // A largura muda a altura dos cards (nomes em mais linhas): recalcula ao redimensionar e quando o quadro aparece
 let funLarg = 0;
 if (window.ResizeObserver) new ResizeObserver(es => {
   const w = Math.round(es[0].contentRect.width); if (!w || w === funLarg) return; funLarg = w;
   $('crm-funil').querySelectorAll('.crmlista').forEach(alturaFunil);
-}).observe($('crm-funil'));
+  const ll = document.querySelector('#crm-leads .crmrol'); if (ll) alturaLista(ll, '.crmrow');
+}).observe($('crm-funil').parentElement);
 function maisFunil(l, et) {
   const lista = funListas[et] || [], ja = l.querySelectorAll('.crmc').length;
   if (ja >= lista.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
@@ -355,13 +358,26 @@ function desenharLeads() {
   const q = norm($('crmBusca').value), h = hoje();
   const ls = leads().filter(l => !q || norm([l.empresa, l.fantasia, l.contato, l.cnpj, l.cidade].join(' ')).includes(q))
     .sort((a, b) => (a.prox || '9999') .localeCompare(b.prox || '9999'));
-  $('crm-leads').innerHTML = ls.length ? `<div class="crmlist">${ls.map(l => {
+  const linha = l => {
     const p = propDoLead(l), et = p ? ETAPAS.find(e => e.id === etapaProp(p)).nome : (ETAPAS.find(e => e.id === l.etapa) || ETAPAS[0]).nome;
     return `<button type="button" class="crmrow${l.prox && l.prox < h && !p && l.etapa !== 'perdido' ? ' atras' : ''}" data-tipo="lead" data-id="${esc(l.id)}">
       <span><b>${l.anp?.bandeira && window.anpSeloBandeira ? window.anpSeloBandeira(l.anp.bandeira, false, true) : ''}${esc(fantasiaDe(l.fantasia, l.empresa) || l.empresa || '(sem nome)')}</b>${fantasiaDe(l.fantasia, l.empresa) ? `<small class="crmraz">${esc(l.empresa)}</small>` : ''}<small>${esc([l.contato, l.fone, cidadeUf(l), l.anp?.bandeira, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '))}</small></span>
       <span><small>${esc(l.origem || '')}</small>${verEquipe() && l.vendedor && (admin || l.owner !== perfil.uid) ? `<small>${esc(l.vendedor)}</small>` : ''}</span>
       <span><small>${l.prox ? 'Próx.: ' + fmtD(l.prox) : 'Sem próximo contato'}</small>${window.agendaProxima && window.agendaProxima(l) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(l)))}</small>` : ''}<span class="pill">${esc(et)}</span></span>
-    </button>`; }).join('')}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
+    </button>`; };
+  // Lista com ~10 leads à vista e rolagem própria; monta FUN_LOTE linhas por vez conforme rola (milhares de leads)
+  const box = $('crm-leads'), rolAnt = (box.querySelector('.crmlist') || {}).scrollTop || 0;
+  const n = Math.min(ls.length, Math.max(FUN_LOTE, leadsQtd));
+  box.innerHTML = ls.length ? `<div class="crmlist crmrol">${ls.slice(0, n).map(linha).join('')}${funMais(n, ls.length)}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
+  const l = box.querySelector('.crmlist'); if (!l) return;
+  alturaLista(l, '.crmrow'); if (rolAnt) l.scrollTop = rolAnt;
+  l.addEventListener('scroll', () => {
+    const ja = l.querySelectorAll('.crmrow').length;
+    if (ja >= ls.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
+    const m = Math.min(ls.length, ja + FUN_LOTE); leadsQtd = m;
+    const av = l.querySelector('.crmmais'); if (av) av.remove();
+    l.insertAdjacentHTML('beforeend', ls.slice(ja, m).map(linha).join('') + funMais(m, ls.length));
+  }, { passive: true });
 }
 
 function desenharClientes() {
@@ -802,7 +818,7 @@ async function mover(tipo, id, destino) {
 function ligar() {
   if (!$('viewCrm')) return;
   $('crmNav').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (!b) return; aba = b.dataset.aba; $('crmBusca').value = ''; desenhar(); });
-  $('crmBusca').addEventListener('input', desenhar);
+  $('crmBusca').addEventListener('input', () => { leadsQtd = 0; const l = document.querySelector('#crm-leads .crmlist'); if (l) l.scrollTop = 0; desenhar(); });
   $('crmUsuario').addEventListener('change', e => { fUser = e.target.value; desenhar(); });
   $('crmUf').addEventListener('change', e => { fUf = e.target.value; desenhar(); });
   $('crmPer').addEventListener('change', e => { fPer = e.target.value; funQtd = {}; desenhar(); });
