@@ -178,7 +178,9 @@ function iniciar() {
 /* ---------- Lista ---------- */
 function filtrados(ignorarAba) {
   const b = $('tkBusca').value.trim().toLowerCase(), bd = dig(b), rc = $('tkRespCad').value, rs = $('tkRespStart').value, uf = $('tkUf').value, rv = $('tkRev').value;
-  return vistos().filter(t => (ignorarAba || aba === 'todos' || (aba === 'prep' ? !parado(t) && !pronto(t) : aba === 'atr' ? setoresAtrasados(t).length > 0 : statusDe(t) === aba))
+  const sf = setorFiltro();
+  return vistos().filter(t => (!sf || (k => k && (!setorSit || setorSit === k))(sitSetor(t, sf)))
+    && (ignorarAba || aba === 'todos' || (aba === 'prep' ? !parado(t) && !pronto(t) : aba === 'atr' ? setoresAtrasados(t).length > 0 : statusDe(t) === aba))
     && (!rc || t.respCadastro?.uid === rc) && (!rs || t.respStart?.uid === rs)
     && (!uf || (uf === '-' ? !ufsDe(t).length : ufsDe(t).includes(uf))) && (!rv || (rv === '-' ? !revendaDe(t) : revendaDe(t) === rv))
     && (!b || [t.apelido, t.razao, t.cidade].join(' ').toLowerCase().includes(b) || (bd.length >= 3 && dig(t.cnpj).includes(bd))));
@@ -196,6 +198,64 @@ function opcoesContadas(sel, atual, chaves, nome, semTxt) {
 function opcoesResp(sel, atual) {
   const lista = [...resps]; vistos().forEach(t => [t.respCadastro, t.respStart].forEach(r => { if (r?.uid && !lista.some(x => x.uid === r.uid)) lista.push(r); }));
   return lista.map(r => `<option value="${esc(r.uid)}"${r.uid === atual ? ' selected' : ''}>${esc(r.nome)}</option>`).join('');
+}
+/* 1.12.09: Pendências do setor. Para a equipe de TEF / PIX, Homologação de Boletos, Integração e Conciliação ver o que está
+   em aberto no seu setor: cards com o setor contratado (não marcado Não se aplica) e ainda não concluído. Só lê os cards. */
+const SETORES_F = [['tef', /tef|pix/i], ['boletos', /boleto/i], ['integ', /integra/i], ['conc', /concilia/i]];
+const ICO_SETOR = {
+  tef: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+  boletos: '<path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"/>',
+  integ: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/>',
+  conc: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>'
+};
+const icoSetor = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO_SETOR[k] || ''}</svg>`;
+const SIT_SETOR = { pe: 'Com pendência', at: 'Atrasado', an: 'Em andamento', li: 'A iniciar', ag: 'Aguardando liberação' };
+const SIT_ORD = { at: 0, pe: 1, an: 2, li: 3, ag: 4 };
+let setorF = null, setorSit = ''; // setorF: null = ainda não escolhido (abre no setor da pessoa), '' = todos
+window.addEventListener('argo-sair', () => { setorF = null; setorSit = ''; });
+// Módulos principais que entram no filtro (pelo id de fábrica ou pelo nome, se o ADM renomeou/recriou)
+function setoresF() {
+  const top = topos(), out = [];
+  SETORES_F.forEach(([id, re]) => { const m = top.find(x => x.id === id) || top.find(x => re.test(String(x.titulo || '')) && !out.some(o => o.m === x)); if (m && !out.some(o => o.m === m)) out.push({ k: id, m }); });
+  return out;
+}
+const setorFiltro = () => { if (!setorF) return null; const x = setoresF().find(o => o.m.id === setorF); return x ? x.m : null; };
+// Situação do setor no card. null = fora do filtro (card finalizado/suspenso, setor Não se aplica, sem processos ou concluído)
+function sitSetor(t, m) {
+  if (parado(t) || naDe(t, m.id) || !contaMod(t, filhosDe(m)).tot || setorConcluido(t, m)) return null;
+  if (atrasoSetor(t, m)) return 'at';
+  const e = estadoMod(t, m).k; return SIT_SETOR[e] ? e : null;
+}
+function faixaSetor() {
+  const box = $('tkSetorF'); if (!box) return; const L = setoresF();
+  box.hidden = !L.length; if (!L.length) { setorF = ''; return; }
+  if (setorF === null && perfil) { const meu = L.find(o => meusSetores().includes(o.m.id)); setorF = meu ? meu.m.id : ''; if (setorF) aba = 'todos'; }
+  if (setorF && !setorFiltro()) { setorF = ''; setorSit = ''; }
+  const base = vistos();
+  $('tkSetorCh').innerHTML = `<button type="button" data-setorf="" aria-pressed="${!setorF}">Todos os setores</button>` + L.map(({ k, m }) => {
+    const sit = base.map(t => sitSetor(t, m)).filter(Boolean), at = sit.filter(x => x === 'at').length;
+    return `<button type="button" data-setorf="${esc(m.id)}" aria-pressed="${setorF === m.id}" title="${esc('Clientes com ' + m.titulo + ' contratado e ainda não concluído')}">${icoSetor(k)}${esc(m.titulo)}${meusSetores().includes(m.id) ? ' <span class="tksetor-meu">meu</span>' : ''}<i>${sit.length}</i>${at ? `<i class="atr" title="${at} atrasado${at > 1 ? 's' : ''}">${at} atr.</i>` : ''}</button>`;
+  }).join('');
+  const m = setorFiltro(), sub = $('tkSetorSub'); sub.hidden = !m; if (!m) { sub.innerHTML = ''; return; }
+  const sit = base.map(t => sitSetor(t, m)).filter(Boolean), n = k => sit.filter(x => x === k).length;
+  if (setorSit && !n(setorSit)) setorSit = '';
+  sub.innerHTML = `<small><b>${sit.length} cliente${sit.length === 1 ? '' : 's'}</b> com ${esc(m.titulo)} contratado e em aberto${sit.length ? ':' : '.'}</small>` + (sit.length ? `<button type="button" data-setorsit="" aria-pressed="${!setorSit}">Todos <b>${sit.length}</b></button>` + Object.keys(SIT_SETOR).map(k => n(k) ? `<button type="button" data-setorsit="${k}" aria-pressed="${setorSit === k}"><span class="d ${k}" aria-hidden="true"></span>${SIT_SETOR[k]} <b>${n(k)}</b></button>` : '').join('') : '');
+}
+// Quadro do setor no topo do card, quando o filtro está ligado
+function blocoSetor(t, m) {
+  const k = sitSetor(t, m); if (!k) return '';
+  const c = contaMod(t, filhosDe(m)), feito = c.f + c.ne, pct = c.tot ? Math.round(feito * 100 / c.tot) : 0, ico = (setoresF().find(o => o.m === m) || {}).k;
+  let det = '';
+  if (k === 'at') { const hj = hoje(); let ac = null; filhosDe(m).forEach(mm => (mm.processos || []).forEach(p => { const s = procDe(t, mm.id, p.id); if (s && ['fi', 'ne'].includes(s.st)) return; const pz = prazoDe(t, p); if (pz && pz < hj && (!ac || pz < ac.pz)) ac = { p, pz }; })); if (ac) det = `Prazo era <b>${esc(fmtDC(ac.pz))}</b>: "${esc(ac.p.t)}"`; }
+  const pd = pendAbertas(t, filhosDe(m))[0];
+  if (!det && pd) det = `Pendência com ${esc(pd.com || 'equipe')}: ${esc(pd.txt || '')}`;
+  if (!det && k === 'ag') det = `<small>${esc(liberacao(t, m).txt)}</small>`;
+  if (!det && k === 'li') det = '<small>Liberado. Nenhum processo iniciado ainda.</small>';
+  if (!det) { const q = quemCuida(t, m); if (q) det = `<small>Com ${esc(q.nome)}</small>`; }
+  const ed = podeEditar(t, m);
+  return `<div class="tkc-setor k-${k}"><div class="tkc-setor-1">${icoSetor(ico)}<b>${esc(m.titulo)}</b><span class="tag ${k}">${k === 'ag' ? 'Aguardando' : SIT_SETOR[k]}</span><em>${feito}/${c.tot} proc.</em></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>${det ? `<p>${det}</p>` : ''}
+    <button type="button"${ed ? ' class="primary"' : ''} data-tk="mods" data-mid="${esc(m.id)}">${ed ? 'Abrir' : 'Ver'} ${esc(m.titulo)}</button></div>`;
 }
 // Minhas tarefas: processos ainda não finalizados dos módulos do meu setor, em todos os cards que não estão finalizados
 function minhasTarefas() {
@@ -255,7 +315,7 @@ function painelHtml() {
 function desenhar() {
   if (!$('tkGrid')) return;
   const so = minhas || painelOn;
-  $('tkMinhas').setAttribute('aria-pressed', String(minhas)); if ($('tkPainel')) $('tkPainel').setAttribute('aria-pressed', String(painelOn)); $('tkAbas').hidden = so; document.querySelector('.tkfiltros').hidden = so;
+  $('tkMinhas').setAttribute('aria-pressed', String(minhas)); if ($('tkPainel')) $('tkPainel').setAttribute('aria-pressed', String(painelOn)); $('tkAbas').hidden = so; document.querySelector('.tkfiltros').hidden = so; if ($('tkSetorF')) $('tkSetorF').hidden = so;
   avisoUfs();
   if (minhas) { $('tkGrid').innerHTML = minhasTarefas(); return; }
   if (painelOn) { $('tkGrid').innerHTML = painelHtml(); return; }
@@ -265,11 +325,13 @@ function desenhar() {
   opcoesContadas('tkUf', $('tkUf').value, ufsDe, k => k, 'Sem Estado');
   $('tkRevLbl').hidden = !revNomes; if (!revNomes) $('tkRev').value = '';
   else opcoesContadas('tkRev', $('tkRev').value, t => { const r = revendaDe(t); return r ? [r] : []; }, k => revNomes[k] || 'Revenda excluída', 'Sem revenda');
+  faixaSetor();
   const sem = filtrados(true);
   const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0, sus: 0, atr: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (!parado(t) && !pronto(t)) n.prep++; if (setoresAtrasados(t).length) n.atr++; });
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
-  const vis = filtrados().sort((a, b) => statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9')));
-  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
+  const sfm = setorFiltro();
+  const vis = filtrados().sort((a, b) => (sfm ? SIT_ORD[sitSetor(a, sfm)] - SIT_ORD[sitSetor(b, sfm)] : 0) || (statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9'))));
+  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base && sfm ? 'Nenhum cliente em aberto em ' + esc(sfm.titulo) + ' com esse filtro.' : base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
 }
 // Linha acima dos cards dizendo que a lista está limitada aos Estados de atuação
 function avisoUfs() {
@@ -371,6 +433,7 @@ function cartao(t) {
   return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
     <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}</div>${menuCard(t)}</div>
     <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta">${meta}</span>` : ''}</div>
+    ${setorFiltro() ? blocoSetor(t, setorFiltro()) : ''}
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
     ${baseFaixa(t)}
     ${setoresCard(t)}
@@ -1452,6 +1515,8 @@ function ligar() {
   $('tkRespStart').addEventListener('change', desenhar);
   $('tkUf').addEventListener('change', desenhar);
   $('tkRev').addEventListener('change', desenhar);
+  $('tkSetorCh').addEventListener('click', e => { const b = e.target.closest('[data-setorf]'); if (!b) return; setorF = b.dataset.setorf; setorSit = ''; if (setorF) aba = 'todos'; desenhar(); });
+  $('tkSetorSub').addEventListener('click', e => { const b = e.target.closest('[data-setorsit]'); if (!b) return; setorSit = b.dataset.setorsit; desenhar(); });
   $('tkAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; desenhar(); });
   $('tkNovo').addEventListener('click', () => formDados());
   $('tkTemplates').addEventListener('click', () => desenharTemplates());
