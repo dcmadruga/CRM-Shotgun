@@ -416,6 +416,39 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .tkfiltros label{flex-direction:row;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
 .tkfiltros select{font-size:14px;text-transform:none;letter-spacing:0}
 .tkfiltros label[hidden]{display:none}
+/* 1.12.09: Pendências do setor (TEF / PIX, Boletos, Integração, Conciliação) */
+.tksetor{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tksetor[hidden]{display:none}
+.tksetor-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tksetor-h>span{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.tksetor-ch{display:flex;gap:8px;flex-wrap:wrap}
+.tksetor-ch button{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 14px;min-height:36px}
+.tksetor-ch button i{font-style:normal;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:0 7px}
+.tksetor-ch button i.atr{color:var(--danger)}
+.tksetor-ch button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.tksetor-ch button[aria-pressed=true] i{background:rgba(16,16,16,.14);border-color:transparent;color:var(--accent-fg)}
+.tksetor-ch svg{width:16px;height:16px;flex:none}
+.tksetor-meu{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1px solid currentColor;border-radius:99px;padding:0 6px;opacity:.8}
+.tksetor-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px}
+.tksetor-sub[hidden]{display:none}
+.tksetor-sub small{font-size:12.5px;color:var(--muted);margin-right:4px}.tksetor-sub small b{color:var(--fg)}
+.tksetor-sub button{font-size:12.5px;padding:4px 10px;border-radius:8px;min-height:30px;display:inline-flex;gap:6px;align-items:center}
+.tksetor-sub button b{font-variant-numeric:tabular-nums}
+.tksetor-sub button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text);background:var(--accent-soft)}
+.tksetor-sub .d{width:8px;height:8px;border-radius:50%;display:inline-block}
+.tksetor-sub .d.pe{background:var(--warn-text)}.tksetor-sub .d.at{background:var(--danger)}.tksetor-sub .d.an{background:var(--accent)}.tksetor-sub .d.li{background:var(--fg)}.tksetor-sub .d.ag{background:var(--muted)}
+.tkc-setor{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--surface-2)}
+.tkc-setor.k-pe{border-left-color:var(--warn-text)}.tkc-setor.k-at{border-left-color:var(--danger)}.tkc-setor.k-ag{border-left-color:var(--muted)}.tkc-setor.k-li{border-left-color:var(--fg)}
+.tkc-setor-1{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.tkc-setor-1 svg{width:16px;height:16px;flex:none}
+.tkc-setor-1 b{font-weight:700}
+.tkc-setor-1 .tag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:99px;padding:2px 8px}
+.tkc-setor .tag.pe{background:var(--warn-soft);color:var(--warn-text)}.tkc-setor .tag.at{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}.tkc-setor .tag.an{background:var(--accent-soft);color:var(--accent-text)}.tkc-setor .tag.li{background:var(--chip-bg);color:var(--fg)}.tkc-setor .tag.ag{background:var(--chip-bg);color:var(--muted)}
+.tkc-setor-1 em{margin-left:auto;font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px}
+.tkc-setor p{margin:0;font-size:12.5px;line-height:1.4}.tkc-setor p small{color:var(--muted);font-size:12.5px}
+.tkc-setor .bar{height:5px;border-radius:4px;background:var(--chip-bg);overflow:hidden}.tkc-setor .bar i{display:block;height:100%;background:var(--accent)}
+.tkc-setor>button{align-self:flex-start;font-size:12.5px;padding:5px 12px;margin-top:2px}
+@media (max-width:640px){.tksetor-ch{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px;padding:0 14px 2px}.tksetor-ch button,.tksetor-sub button,.tksetor-sub small{flex:none}.tksetor-sub{flex-wrap:nowrap;overflow-x:auto}}
 .tkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .tkcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .tklogobox{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center;height:84px}.tklogo{max-width:100%;max-height:100%;object-fit:contain}
@@ -2820,6 +2853,10 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <label>Resp. start<select id="tkRespStart"></select></label>
     <label>Estado<select id="tkUf"></select></label>
     <label id="tkRevLbl" hidden>Revenda<select id="tkRev"></select></label>
+  </div>
+  <div class="tksetor" id="tkSetorF" hidden>
+    <div class="tksetor-h"><span>Pendências do setor</span><div class="tksetor-ch" id="tkSetorCh" role="group" aria-label="Setor"></div></div>
+    <div class="tksetor-sub" id="tkSetorSub" role="group" aria-label="Situação no setor" hidden></div>
   </div>
   <p id="tkUfs" class="hint" hidden></p>
   <p id="tkMsg" class="hint" role="status" hidden></p>
