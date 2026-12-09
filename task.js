@@ -352,7 +352,7 @@ function avisoUfs() {
 // Etapas da venda: proposta vinculada pelo id ou, nos cadastros manuais, pelo CNPJ
 function propostaDe(t) {
   const ps = aprovadas || [];
-  return ps.find(p => p.id === (t.propostaId || t.propostaVinc || t.id)) || (dig(t.cnpj).length === 14 ? ps.filter(p => dig(p.cnpj) === dig(t.cnpj)).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0))[0] : null);
+  return ps.find(p => p.id === (t.propostaId || t.propostaVinc || t.id)) || (dig(t.cnpj).length === 14 ? ps.filter(p => !p.legado && dig(p.cnpj) === dig(t.cnpj)).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0))[0] : null);
 }
 function etapas(t) {
   const p = propostaDe(t);
@@ -1163,7 +1163,7 @@ function formDados(t) {
     if (dlg().open) dlg().close();
     const novo = !t, tk = t || { id: F.doc(F.collection(db, 'tasks')).id, respCadastro: { uid: perfil.uid, nome: perfil.nome || perfil.email } };
     const usadas = new Set(tasks.flatMap(x => [x.propostaId, x.propostaVinc]).filter(Boolean));
-    const propostasLivres = (window.sgViaUnica ? window.sgViaUnica(aprovadas || []) : aprovadas || []).filter(p => ![p.id, ...(p._viasIds || [])].some(id => usadas.has(id) && id !== tk.propostaVinc) || p.id === tk.propostaVinc).map(p => ({ id: p.id, numero: p.numero || '', cliente: p.cliente || '' }));
+    const propostasLivres = (window.sgViaUnica ? window.sgViaUnica(aprovadas || []) : aprovadas || []).filter(p => !p.legado && ![p.id, ...(p._viasIds || [])].some(id => usadas.has(id) && id !== tk.propostaVinc) || p.id === tk.propostaVinc).map(p => ({ id: p.id, numero: p.numero || '', cliente: p.cliente || '' }));
     return window.PreTask.abrir({ F, db, perfil, origem: 'task', task: tk, novo, podeTask: true, propostasLivres, propostaVinc: tk.propostaVinc || '' });
   }
   t = t || { respCadastro: { uid: perfil.uid, nome: perfil.nome || perfil.email } };
@@ -1336,7 +1336,7 @@ async function formImportar() {
     const qs = await F.getDocs(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')));
     const ja = new Set(tasks.map(t => t.propostaId).filter(Boolean));
     const todas = qs.docs.map(d => ({ id: d.id, ...d.data() }));
-    const ps = (window.sgViaUnica ? window.sgViaUnica(todas) : todas).filter(p => p.ctAceitoEm && ![p.id, ...(p._viasIds || [])].some(id => ja.has(id)) && (!meusUfs || meusUfs.includes(String(p.uf || '').toUpperCase()) || meusUfs.includes(ufCidade(p.cidade)))).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0));
+    const ps = (window.sgViaUnica ? window.sgViaUnica(todas) : todas).filter(p => p.ctAceitoEm && !p.legado && ![p.id, ...(p._viasIds || [])].some(id => ja.has(id)) && (!meusUfs || meusUfs.includes(String(p.uf || '').toUpperCase()) || meusUfs.includes(ufCidade(p.cidade)))).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0));
     $('tkDlgBody').innerHTML = ps.length ? `<p class="hint">Quando o vendedor conclui a Etapa 4 (Dados Referência Implantação), o cadastro é criado sozinho. Aqui aparecem só os clientes com contrato assinado: use para trazer antes quem ainda não chegou nessa fase, ou para trazer de volta um card removido.</p>
       <ul class="tkimp">${ps.map(p => `<li><div><b>${esc(p.cliente)}</b><small>Nº ${esc(p.numero)} · ${esc(p.cidade || '')} · ${esc(p.vendedor || '')}${' · Contrato assinado' + (p.ctAceitoEm && p.ctAceitoEm.toDate ? ' em ' + p.ctAceitoEm.toDate().toLocaleDateString('pt-BR') : '')}</small></div><button type="button" data-imp="${esc(p.id)}">Importar</button></li>`).join('')}</ul>`
       : '<p class="hint">Nenhum cliente com contrato assinado pendente de importação.</p>';

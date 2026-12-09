@@ -1,0 +1,24 @@
+{
+  "_comentario": "Copie para de-para.json (fica fora do git) e preencha com o e-mail de login no Shotgun. Usuários: dono das propostas e dos cards em que a pessoa era membro. Quadros: dono dos demais cards do quadro. Padrão: quem fica com o resto (um ADM). quadrosPorEstado: quadros cujos cards vão para o dono do Estado do cliente (estados), achado pela base ANP (CNPJ), pela sigla ou pela cidade no título.",
+  "padrao": "email-do-adm@exemplo.com",
+  "usuarios": {
+    "Nome Como Está No Sistema Antigo": "email-no-shotgun@exemplo.com"
+  },
+  "quadros": {
+    "ARGO - SC": "email-gerente-sc@exemplo.com",
+    "Argo - PR": "email-gerente-pr@exemplo.com",
+    "Vendas Geral": "email-do-adm@exemplo.com",
+    "Vendas - MT": "",
+    "Vendas - SP": "",
+    "Vendas - SE": "",
+    "Vendas - GO": "",
+    "Vendas - Alexandre": ""
+  },
+  "quadrosPorEstado": [
+    "Vendas Geral"
+  ],
+  "estados": {
+    "SC": "email-gerente-sc@exemplo.com",
+    "PR": "email-gerente-pr@exemplo.com"
+  }
+}

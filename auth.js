@@ -1189,9 +1189,10 @@ async function iniciar() {
   const PASSOS = ['Proposta', 'Pré-Contrato', 'Contrato', 'Pré TASK', 'TASK'];
   // 1.12.07.012: o Pré TASK libera junto com o Contrato (dados do Pré-Contrato recebidos), sem esperar o aceite. O card só entra no TASK
   // depois do aceite do contrato (task.js continua exigindo ctAceitoEm).
-  const libE4 = p => !!(p.e2Em || p.ctAceitoEm);
+  // Proposta legado (contrato importado do sistema antigo, Argo Sistemas): só registro, sem Pré-Contrato, Pré TASK nem TASK
+  const libE4 = p => !p.legado && !!(p.e2Em || p.ctAceitoEm);
   const noTask = p => !!(p.e4Em && p.ctAceitoEm);
-  const feitosDe = p => [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
+  const feitosDe = p => p.legado ? [true, true, true, true, true] : [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
   const passoAtual = p => { const i = feitosDe(p).indexOf(false); return i < 0 ? 4 : i; };
   const passoSel = {};
   // 1.12.50: passo em aberto da última vez que o card foi desenhado. Se a proposta avança (ex.: dados do Pré-Contrato chegam depois de
@@ -1215,6 +1216,7 @@ async function iniciar() {
   try { modoQuadro = localStorage.getItem('argo-pmodo') !== 'lista'; } catch (_) {}
   const COLS = ['Proposta', 'Pré-Contrato', 'Contrato', 'Pré TASK', 'No TASK'];
   function miniStatus(p) {
+    if (p.legado) return ['', 'sistema antigo'];
     const c = passoAtual(p), ven = p.status !== 'aprovada' && p.validade && p.validade < hojeIso();
     return [ehPend(p) ? ['salva', 'pendente de envio'] : ven ? ['exp', 'vencida'] : ['wait', 'aguardando aprovação'], ['wait', 'aguardando dados'], p.ctEm ? ['wait', 'aguardando aceite'] : ['', 'gerar contrato'], (cr => cr ? [cr.cls, cr.txt] : ['', 'com o vendedor'])(compResumo(p)), ['ok', 'no TASK']][c];
   }
@@ -1243,6 +1245,7 @@ async function iniciar() {
   // Dúvida enviada pelo cliente na página da proposta e ainda não lida
   const duvNova = p => !!p.duvidaEm && (!p.duvidaLidaEm || (p.duvidaLidaEm.seconds || 0) < (p.duvidaEm.seconds || 0));
   function pendencia(p) {
+    if (p.legado) return null;
     if (duvNova(p)) return { t: 'Cliente enviou uma dúvida', d: `Recebida em ${fmtTs(p.duvidaEm)}. Leia e responda o cliente.`, passo: 0, b: 'Ver dúvida' };
     const ven = p.validade && p.validade < hojeIso();
     if (ehPend(p)) return { t: 'Enviar a proposta ao cliente', d: `Salva em ${fmtTs(p.criado) || fmtD(p.data)} e ainda não enviada.${ven ? ' A validade já passou: revise antes de enviar.' : ''}`, passo: 0, b: 'Enviar proposta' };
@@ -1304,6 +1307,16 @@ async function iniciar() {
         <div class="acts"><button type="button" data-ver="${esc(linkAprov(p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>${libE4(p) ? `<button type="button"${p.e4Em ? '' : ' class="primary"'} data-eqe4="${esc(p.id)}">${p.e4Em ? 'Ver Pré TASK' : 'Preencher Pré TASK'}</button>` : ''}<span class="pill ${st.cls}">${st.txt}</span></div>
       </div>`;
   }
+  // Contrato importado do sistema antigo (Argo Sistemas): mostra os dados e nada mais (sem PDF, link do cliente, Pré TASK ou TASK)
+  function cardLegado(p) {
+    return `<div class="pcard peq" data-id="${esc(p.id)}">
+        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)} · ${esc(p.cidade || '')}${fb.admin || p.owner !== perfil?.uid ? ' · ' + esc(p.vendedor || '') : ''}</div></div>
+          ${fb.admin && !p._equipe ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
+        <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}</div>
+        <div class="meta">Contrato aceito em ${esc(fmtTs(p.ctAceitoEm) || '')}</div>
+        <p class="meta peqaviso">Contrato do sistema antigo (Argo Sistemas), trazido para o Shotgun como histórico. O PDF e o aceite do cliente ficam no backup do sistema antigo.</p>
+      </div>`;
+  }
   function desenharPropostas() {
     const props = propsQuadro();
     const busca = $('pBusca').value.trim().toLowerCase(), filtro = $('pFiltro').value;
@@ -1317,6 +1330,7 @@ async function iniciar() {
     const lista = modoQuadro ? vis.filter(p => p.id === foco) : vis;
     if (modoQuadro && !lista.length) { $('pList').innerHTML = vis.length ? '<p class="hint">Clique em um card do quadro para abrir os passos da proposta.</p>' : `<p class="hint">${props.length ? 'Nenhuma proposta encontrada com esse filtro.' : 'Nenhuma proposta enviada ainda. Use "+ Nova proposta".'}</p>`; return; }
     $('pList').innerHTML = lista.length ? lista.map(p => {
+      if (p.legado) return cardLegado(p);
       if (p._equipe) return cardEquipe(p);
       // contrato a gerar: já busca o endereço da sede pelo CNPJ, para o botão Gerar responder na hora
       if (p.e2Em && !p.ctAceitoEm && dig(p.cnpj).length === 14) setTimeout(() => { try { sedeCnpj(dig(p.cnpj)); } catch (_) {} }, 0);
@@ -1709,6 +1723,7 @@ async function iniciar() {
     { const b = e.target.closest('.peq [data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } }
     const bt = e.target.closest('[data-a]'), a = bt && bt.dataset.a, card = e.target.closest('.pcard'); if (!a || !card) return;
     const p = props.find(x => x.id === card.dataset.id); if (!p) return;
+    if (p.legado && a !== 'excluirp') return;
     // 26.12.05.003: proposta já no TASK: clicar na etapa TASK abre direto o card dela no quadro do TASK (quem tem acesso ao TASK)
     if (a === 'passo' && +bt.dataset.i === 4 && p.e4Em && (fb.admin || fb.temTask)) return irTask(p);
     if (a === 'passo') return mostrarPasso(card, +bt.dataset.i);

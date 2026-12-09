@@ -135,7 +135,7 @@ async function leadsAutomaticos() {
   if (!docsOk || !propsOk || !perfil) return;
   const chaves = new Set(docs.filter(d => d.tipo === 'lead' && (admin || d.owner === perfil.uid)).map(l => chave(l.cnpj, l.empresa)));
   const ids = new Set(docs.map(d => d.id));
-  const faltam = props.filter(p => p.owner === perfil.uid && !p.leadId && String(p.cliente || '').trim()
+  const faltam = props.filter(p => p.owner === perfil.uid && !p.leadId && !p.legado && String(p.cliente || '').trim()
     && !ids.has('auto-' + p.id) && !criandoLead.has(p.id) && !chaves.has(chave(p.cnpj, p.cliente)));
   const vistas = new Set();
   for (const p of faltam) {

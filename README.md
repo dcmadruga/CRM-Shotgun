@@ -112,6 +112,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - O valor mensal e os dados fiscais ficam no cadastro da revenda (`revendas/{rid}.nfse`, Administração > Revendas). O certificado A1 vai cifrado para `nfseCofre/{rid}`; o histórico fica em `notasFiscais/{id}`.
 - A emissão roda em funções do Firebase (`functions/`), porque a API exige mTLS com o certificado. Ativação (plano Blaze, chave mestra, deploy e regras): `docs/nfse.md`.
 
+## Importação do sistema antigo (Argo Sistemas)
+
+- `scripts/importar-argo/importar.mjs` lê o backup em .csv do sistema antigo no computador do ADM (os arquivos não saem dele) e traz: cards do funil como leads do CRM (`crm`, com os comentários em `notas`) e contratos assinados como propostas legado (`propostas/{argo-q-…}`, `status: 'aprovada'`, `ctAceitoEm`). Propostas em aberto viram nota no lead. Selfies, documentos, CPF/RG, IP, logs e anexos ficam só no backup.
+- Sempre simula antes: sem `--gravar` só gera as planilhas de conferência (`importacao-argo-saida/`). Com `--chave` (conta de serviço) compara com o Firestore, só lendo. Dono de cada lead/proposta pelo `de-para.json` (modelo em `de-para.exemplo.json`). `--desfazer` apaga o que o import criou e tira as notas acrescentadas.
+- Deduplicação pela mesma chave do CRM (CNPJ com 14 números; sem CNPJ, o nome normalizado). Lead que já existe no Shotgun só ganha as notas antigas (`legadoJuntado`); etapa, dono e próximo contato não mudam. Contrato de cliente que já tem contrato aceito no Shotgun não entra.
+- Tudo leva `legado: 'argo-sistemas'`. No app, a proposta legado aparece no quadro na coluna No TASK com "sistema antigo", sem passos, PDF, link do cliente, Pré TASK ou TASK; não entra no Hoje, na importação do TASK, no vínculo por CNPJ dos cards do TASK nem no lead automático. Conta como cliente no CRM, no Roteiro e no Painel Financeiro (mês do aceite). Leads importados vêm com `fantasia` vazio para o app não consultar a Receita um por um.
+
 ## Exclusão total de propostas
 
 - Administração > Excluir propostas (só ADM, `excluir.js`): lista todas as propostas, inclusive versões substituídas e vias iguais aprovadas, com busca por número, cliente, CNPJ ou vendedor e filtros de situação e vendedor. Marca uma ou mais e confirma digitando EXCLUIR.
