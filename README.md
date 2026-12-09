@@ -42,6 +42,18 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Colunas: E-mail (login), Nome, Telefone / WhatsApp, Perfil, Setor no TASK, Revenda, Gerente da revenda, Estados de atuação, Situação e Senha inicial. A exportação nunca traz senha; Gerente e Estados só informam (mudam em Revendas).
 - Importar: o e-mail é a chave. E-mail já cadastrado altera o cadastro (célula vazia mantém o valor); e-mail novo cria a conta no Firebase Auth com a senha inicial (mín. 6, `trocarSenha: true`), como o Cadastrar usuário. E-mail de alguém excluído é reativado e recebe e-mail de nova senha. Antes de gravar aparece a prévia (novos, alterações, sem alteração e erros por linha); linhas com erro ficam de fora.
 
+## Setores no TASK (Parâmetros Pré TASK)
+
+- Cada campo dos Parâmetros Pré TASK tem a coluna Setores no TASK: para quais módulos do TASK o dado vai (`setores`, ids de Parâmetros Módulos TASK) e quem altera depois que o Pré TASK é lançado (`altera`: id do módulo ou `adm`). Fica no formulário publicado (`config/etapa4`).
+- Campo sem ligação recebe a sugestão do app (`setores-pretask.js`): o módulo do bloco em que o campo aparece (pelo nome do bloco ou do Setor de Validação) mais os módulos que têm um campo com o mesmo nome. Vem marcado "sugerido" (`setoresAuto`) até o ADM publicar. "Sugerir setores de novo" refaz para todos.
+- A coluna usa os módulos publicados (não o rascunho).
+
+## Ficha do cliente no card (TASK)
+
+- `tasks/{id}.ficha = { v, l, fil, central, em, por, origem }`: os dados do salvar final do Pré TASK guardados no card. `v` = valores pela chave do campo (`f0__`, `f1__`… na Central), `l` = textos legíveis pelo rótulo ("F1 - Rótulo" na Central), `fil` = filiais. Anexos ficam só no Pré TASK. `alt` fica reservado para as alterações dos setores (próxima etapa) e é mantido quando a ficha é refeita.
+- Gravada no salvar final do Pré TASK por quem pode mexer no TASK (`pretask.js`), na criação do card (`criarDaProposta`) e, para cards sem ficha ou com Pré TASK mais novo que ela (`preSync` > `ficha.em`), pelo `completarDatas` do quadro do TASK. O vendedor não grava no card (regras): o card dele recebe a ficha quando alguém do TASK abre o quadro.
+- Nos Módulos, o bloco Dados do Pré TASK mostra os campos ligados ao setor (`sgSetoresPre.camposDoSetor`, com a sugestão enquanto a coluna não foi publicada), lidos da ficha. Rótulo repetido no Pré TASK (ex.: "Nome do contato" em dois blocos) usa só o valor pela chave. Só leitura nesta etapa; os campos do módulo continuam puxando pelo nome (`doPreTask`).
+
 ## Planilha de processos (Módulos TASK)
 
 - Parâmetros Módulos TASK (só ADM): Exportar processos, Importar processos e Baixar modelo, em Excel (.xlsx), com o mesmo `lib/planilha.js` da planilha de usuários.
