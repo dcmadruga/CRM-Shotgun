@@ -5,6 +5,8 @@ let F, db, perfil, admin = false, gerente = false, temTask = false, unsubC = nul
 let docs = [], props = [], tasksCache = null, aba = 'funil', docsOk = false, propsOk = false;
 // Filtros da lista: usuário responsável (o ADM vê de todos; o gerente, os da equipe da revenda) e estado (UF da cidade do lead ou da proposta)
 let fUser = '', fUf = '', usuarios = {}, nomesRev = {};
+// Período do funil: '10' e '15' (últimos N dias, contando hoje), 'mes' (mês corrente) ou '' (todo o período). Abre sempre em 10 dias.
+let fPer = '10';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dig = v => String(v || '').replace(/\D/g, '');
@@ -36,7 +38,7 @@ const MOTIVOS = ['Preço', 'Escolheu concorrente', 'Sem interesse no momento', '
 const TIPOS_NOTA = ['Ligação', 'WhatsApp', 'Visita', 'E-mail', 'Reunião', 'Anotação'];
 
 window.addEventListener('shotgun-crm', e => { ({ F, db, perfil, admin, temTask } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; usuarios = {}; });
+window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; fPer = '10'; usuarios = {}; });
 
 function iniciar() {
   // Logos das Bandeiras publicados pelo ADM: usados no cartão da ANP e na lista de leads
@@ -63,7 +65,7 @@ function iniciar() {
   };
   if (gerente) ouvirEquipeCrm(col, pc, aoLerP, erroCrm, sohMeus); else sohMeus();
   $('crmUsuario').hidden = !verEquipe();
-  fUser = fUf = ''; if (!gerente) usuarios = {};
+  fUser = fUf = ''; fPer = '10'; if (!gerente) usuarios = {};
   // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads).
   // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
   if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
@@ -277,6 +279,7 @@ function desenhar() {
   document.querySelectorAll('#crmNav button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aba === aba)));
   ['funil', 'leads', 'clientes'].forEach(a => { $('crm-' + a).hidden = a !== aba; });
   $('crmBusca').hidden = aba === 'funil';
+  $('crmPer').hidden = aba !== 'funil'; $('crmPer').value = fPer; $('crmPer').classList.toggle('on', fPer !== '10');
   $('crmBusca').placeholder = aba === 'leads' ? 'Buscar lead por empresa, contato ou CNPJ' : 'Buscar cliente por nome ou CNPJ';
   if (aba === 'funil') desenharFunil(); else if (aba === 'leads') desenharLeads(); else desenharClientes();
   const ls = leads().filter(l => !propDoLead(l) && l.etapa !== 'perdido');
@@ -298,8 +301,15 @@ function cardFunil(c, h) {
       </button>`;
 }
 const funMais = (n, tot) => n < tot ? `<p class="crmmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
+// Início do período escolhido, em segundos (data de entrada no CRM: criado do lead ou da proposta). Sem data (gravando agora) conta como hoje.
+function inicioPer() {
+  if (!fPer) return 0;
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  if (fPer === 'mes') d.setDate(1); else d.setDate(d.getDate() - (+fPer - 1));
+  return d.getTime() / 1000;
+}
 function desenharFunil() {
-  const cs = cards(), h = hoje(), box = $('crm-funil');
+  const ini = inicioPer(), cs = cards().filter(c => !ini || recente(c) >= ini), h = hoje(), box = $('crm-funil');
   // Guarda a rolagem de cada coluna: o quadro é redesenhado a cada mudança no banco
   const rol = {}; box.querySelectorAll('.crmcol').forEach(col => { const l = col.querySelector('.crmlista'); if (l) rol[col.dataset.etapa] = l.scrollTop; });
   funListas = {};
@@ -310,7 +320,7 @@ function desenharFunil() {
     const n = Math.min(lista.length, Math.max(FUN_LOTE, funQtd[e.id] || 0));
     return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
       <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
-      ${lista.length ? `<div class="crmlista" tabindex="-1">${lista.slice(0, n).map(c => cardFunil(c, h)).join('')}${funMais(n, lista.length)}</div>` : '<p class="vazio">Nada aqui</p>'}</div>`;
+      ${lista.length ? `<div class="crmlista" tabindex="-1">${lista.slice(0, n).map(c => cardFunil(c, h)).join('')}${funMais(n, lista.length)}</div>` : `<p class="vazio">${fPer ? 'Nada neste período' : 'Nada aqui'}</p>`}</div>`;
   }).join('');
   box.querySelectorAll('.crmlista').forEach(l => {
     const et = l.closest('.crmcol').dataset.etapa;
@@ -795,6 +805,7 @@ function ligar() {
   $('crmBusca').addEventListener('input', desenhar);
   $('crmUsuario').addEventListener('change', e => { fUser = e.target.value; desenhar(); });
   $('crmUf').addEventListener('change', e => { fUf = e.target.value; desenhar(); });
+  $('crmPer').addEventListener('change', e => { fPer = e.target.value; funQtd = {}; desenhar(); });
   $('crmFiltro').addEventListener('click', e => { if (e.target.closest('[data-a=limparfiltro]')) { fUser = fUf = ''; desenhar(); } });
   $('crmNovo').addEventListener('click', () => formLead());
   // Telemetria ANP: abre o Novo lead com o CNPJ do posto e já busca os dados (Receita e ANP)
