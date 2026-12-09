@@ -2092,12 +2092,13 @@ async function iniciar() {
           <button type="button" data-sa="up" ${si === 0 ? 'disabled' : ''} aria-label="Subir seção">↑</button>
           <button type="button" data-sa="down" ${si === E2.secoes.length - 1 ? 'disabled' : ''} aria-label="Descer seção">↓</button>
           ${s.campos.some(c => c.fixo) ? '' : '<button type="button" data-sa="del">Remover seção</button>'}</div>
-        <div class="refwrap"><table class="e2tab"><thead><tr><th>Campo (como ${quem} vê)</th><th>Tipo</th><th class="c">Mostrar</th><th class="c">Obrigatório</th>${quem === 'o cliente' ? '<th class="c" title="O cliente não vê o campo: o vendedor completa na Pré TASK">Pré TASK</th>' : ''}<th>Opções / exemplo</th><th><span class="sr">Ações</span></th></tr></thead><tbody>
+        <div class="refwrap"><table class="e2tab"><thead><tr><th>Campo (como ${quem} vê)</th><th>Tipo</th><th class="c">Mostrar</th><th class="c">Obrigatório</th>${quem === 'o cliente' ? '<th class="c" title="O cliente não vê o campo: o vendedor completa na Pré TASK">Pré TASK</th>' : ''}${quem === 'o vendedor' ? '<th title="Setores do TASK que recebem este dado e quem altera depois do lançamento">Setores no TASK</th>' : ''}<th>Opções / exemplo</th><th><span class="sr">Ações</span></th></tr></thead><tbody>
         ${s.campos.map((c, ci) => `<tr data-ci="${ci}" class="${c.show === false && !c.fixo ? 'off' : ''}">
           <td><input data-f="label" value="${esc(c.label)}" aria-label="Nome do campo"></td>
           <td class="t"><select data-f="tipo" ${c.custom ? '' : 'disabled'} aria-label="Tipo">${Object.entries(TIP).map(([k, v]) => `<option value="${k}"${c.tipo === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
           <td class="c"><input type="checkbox" data-f="show" ${c.show !== false || c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Mostrar"></td>
           <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Obrigatório"></td>
+          ${quem === 'o vendedor' ? `<td class="st">${setoresCelula(c)}</td>` : ''}
           ${quem === 'o cliente' ? `<td class="c"><input type="checkbox" data-f="pretask" ${c.pretask && !c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Pedir na Pré TASK" title="O cliente não vê o campo: o vendedor completa na Pré TASK">${c.pretask && !c.fixo && ctUsa.has(c.k) ? '<span class="hint" style="display:block;color:var(--danger)">usado no contrato</span>' : ''}</td>` : ''}
           <td class="o">${c.tipo === 'simnao' ? `<label class="chk"><input type="checkbox" data-f="abre" ${abreSim(s, ci) ? 'checked' : ''}> Só mostrar os campos abaixo desta seção se responder Sim</label>${quem === 'o vendedor' ? `<label class="chk"><input type="checkbox" data-f="lista" ${c.lista ? 'checked' : ''}> Com Sim, permitir vários itens (os campos logo abaixo viram linhas, com "+ Adicionar")</label>` : ''}` : c.tipo === 'multicond' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><span class="hint">Configure abaixo os campos de cada opção.</span>` : c.tipo === 'opcoes' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><label class="chk"><input type="checkbox" data-f="outros" ${c.outros ? 'checked' : ''}> Incluir "Outros" com campo "Qual?"</label>${quem === 'o vendedor' ? `<input data-f="detalhe" value="${esc(c.detalhe || '')}" placeholder="Ao escolher, abrir texto longo com esta descrição (vazio = não abre)" aria-label="Descrição do texto longo">${c.filiaisOp ? `<input data-f="filiaisOp" value="${esc(c.filiaisOp)}" placeholder="Opção que pede filiais" aria-label="Opção que pede filiais">` : ''}` : ''}` : `<input data-f="ph" value="${esc(c.ph || '')}" placeholder="Texto de exemplo" aria-label="Exemplo">`}${c.tipo !== 'simnao' && s.campos.slice(0, ci).some((x, xi) => x.tipo === 'simnao' && abreSim(s, xi)) ? `<label class="chk"><input type="checkbox" data-f="solto" ${c.solto ? 'checked' : ''}> Fora do Sim/Não acima (sempre visível)</label>` : ''}</td>
           <td class="a"><button type="button" data-ca="up" ${ci === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" data-ca="down" ${ci === s.campos.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button>${c.fixo ? '' : '<button type="button" data-ca="del" aria-label="Excluir campo" title="Excluir campo">✕</button>'}</td>
@@ -2106,6 +2107,47 @@ async function iniciar() {
         <div class="tools"><button type="button" data-sa="add">+ Campo nesta seção</button></div>
       </div></section>`).join('');
   }
+  /* ---------- Setores no TASK (Parâmetros Pré TASK): para quais módulos vai cada campo e quem altera depois do lançamento ----------
+     Etapa 1 do fluxo "um dado só" (setores-pretask.js). Usa os módulos publicados em Parâmetros Módulos TASK (não o rascunho). */
+  const SP = () => window.sgSetoresPre;
+  const modsE4 = () => modPub;
+  function setoresCelula(c) {
+    const L = SP() ? SP().topos(modsE4()) : [];
+    if (!L.length) return '<span class="hint">Carregando os módulos…</span>';
+    const sel = SP().validos(c, modsE4()), nome = id => (L.find(m => m.id === id) || {}).titulo || id;
+    const alt = c.altera === 'adm' || sel.includes(c.altera) ? c.altera : (sel[0] || 'adm');
+    return `<details class="setsel"><summary><span class="setchips">${sel.length ? sel.map(id => `<span class="setchip">${esc(nome(id))}</span>`).join('') : '<span class="hint">Nenhum setor</span>'}</span>
+      <span class="setalt">Altera: <b>${esc(alt === 'adm' ? 'só ADM' : nome(alt))}</b>${c.setoresAuto ? ' · <em class="setauto" title="Sugerido pelo app a partir dos nomes. Confira e publique.">sugerido</em>' : ''}</span></summary>
+      <div class="setpop"><span class="setlbl">Vai para os setores</span>${L.map(m => `<label class="chk"><input type="checkbox" data-setm="${esc(m.id)}"${sel.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}
+      <label class="setlbl">Quem altera depois do lançamento<select data-setalt aria-label="Quem altera depois do lançamento"><option value="adm"${alt === 'adm' ? ' selected' : ''}>Só o Administrador</option>${sel.map(id => `<option value="${esc(id)}"${alt === id ? ' selected' : ''}>${esc(nome(id))}</option>`).join('')}</select></label></div></details>`;
+  }
+  // Campos sem ligação ganham a sugestão (pelo bloco em que aparecem e pelos nomes dos campos dos módulos)
+  function ligarSetoresE4(todos) {
+    if (!E4 || !fb.admin || !SP() || !modsE4()) return 0;
+    const n = SP().completar(E4, modsE4(), todos);
+    if (n) { marcarE4(); e4Status(`Setores no TASK: ${n} ${n > 1 ? 'campos receberam' : 'campo recebeu'} uma sugestão de setor (marcados "sugerido"). Confira a coluna Setores no TASK e publique.`); }
+    return n;
+  }
+  $('e4Secoes').addEventListener('change', e => {
+    const box = e.target.closest('.setsel'); if (!box || !E4) return;
+    const sec = e.target.closest('[data-si]'), tr = e.target.closest('tr[data-ci]'); if (!sec || !tr) return;
+    const c = E4.secoes[+sec.dataset.si].campos[+tr.dataset.ci]; if (!c) return;
+    if (e.target.matches('[data-setm]')) {
+      const marcados = new Set([...box.querySelectorAll('[data-setm]:checked')].map(x => x.dataset.setm));
+      c.setores = SP().topos(modsE4()).map(m => m.id).filter(id => marcados.has(id));
+      if (c.altera !== 'adm' && !c.setores.includes(c.altera)) c.altera = c.setores[0] || 'adm';
+    } else if (e.target.matches('[data-setalt]')) c.altera = e.target.value;
+    else return;
+    delete c.setoresAuto; marcarE4();
+    const td = box.parentElement; td.innerHTML = setoresCelula(c); td.querySelector('.setsel').open = true;
+  });
+  let e4SetT = 0;
+  $('btnE4Setores').addEventListener('click', () => {
+    if (!E4 || !fb.admin) return;
+    if (!modsE4()) { e4Status('Os módulos ainda estão carregando. Tente de novo em instantes.'); return; }
+    if (Date.now() - e4SetT > 4000) { e4SetT = Date.now(); e4Status('Clique de novo para confirmar: todos os campos voltam para a sugestão do app (o que você marcou à mão é trocado).'); return; }
+    e4SetT = 0; ligarSetoresE4(true); desenharE4();
+  });
   function previewMsg() {
     if (!perfil) return;
     $('e2MsgPrev').textContent = 'Exemplo: ' + msgEtapa2({ contato: 'Pedro', cliente: 'POSTO EXEMPLO LTDA', numero: '261118-AB12' }, baseUrl('dados.html') + '#d=…');
@@ -2178,6 +2220,7 @@ async function iniciar() {
     if (E4 && E4.pixIntSeMudou) { delete E4.pixIntSeMudou; marcarE4(); e4Status('Pré TASK: no bloco PIX, o Integrador Pix do Pix TEF Fixo agora se chama "Integrador PIX (Software Express)", com a lista nova de integradores. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.pixMudou) { delete E4.pixMudou; marcarE4(); e4Status('Pré TASK: no bloco PIX, "PIX integrado ao PDV" agora é "Pix TEF Fixo (software Express)". Com Sim, o campo Integrador Pix tem a lista de integradores aceitos (Banco do Brasil, Bradesco, GerenciaNet (Efí Bank), Itaú, Mercado Pago, Santander, Senff, Sicoob, Sicredi, Verdecard). Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (ligarSetoresE4()) desenharE4();
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }
   function marcarE4() { e4Sujo = true; e4Status('Alterações ainda não publicadas.'); }
@@ -2357,6 +2400,7 @@ async function iniciar() {
   /* ---------- Módulos do TASK (ADM) ---------- */
   const MODDOC = F.doc(db, 'config', 'modulos');
   const TIPOSM = Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo'));
+  let modPub = null; // módulos publicados (sem o rascunho), para a coluna Setores no TASK dos Parâmetros Pré TASK
   let MOD = null, modSujo = false, modFiltro = '', modRasc = null, modVer = '', modForcaT = 0; // modVer: data da publicação que esta tela carregou // modRasc: { por, em } quando há rascunho salvo (Salvar parcial) // modFiltro: id do módulo escolhido no filtro ('' = todos)
   // O aviso aparece no topo e também no rodapé de cada módulo (perto do Salvar parcial), para quem está rolado no fim da tela
   const modStatus = t => { $('modStatus').textContent = t; document.querySelectorAll('#modSecoes [data-mparcialst]').forEach(x => { x.textContent = t; }); };
@@ -2366,6 +2410,7 @@ async function iniciar() {
   const lerModServidor = async () => { let erro; for (let i = 0; i < 3; i++) { try { return await (F.getDocFromServer || F.getDoc)(MODDOC); } catch (e) { erro = e; await new Promise(r => setTimeout(r, 800 * (i + 1))); } } throw erro; };
   function aplicarSnapMod(snap) {
     MOD = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.MODULOS_PADRAO); if (window.modulosCompletar) window.modulosCompletar(MOD);
+    modPub = copia(MOD); if (E4) { ligarSetoresE4(); desenharE4(); } // Setores no TASK (Parâmetros Pré TASK) usam os módulos publicados
     if (fb.admin) modStatus(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando os módulos padrão. Ajuste e publique.');
     // Rascunho (Salvar parcial): fica no mesmo documento, no campo rascunho, e só vale para o ADM até publicar
     modVer = snap.exists() ? (snap.data().em || '') : '';
@@ -2569,6 +2614,7 @@ async function iniciar() {
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).length && !String(g.bandeira || '').trim())) { e4Status('Informe o nome da bandeira em Perguntas por bandeira.'); return; }
     if ((E4.perguntasBandeira || []).some(g => (g.campos || []).some(c => !String(c.label || '').trim()))) { e4Status('Toda pergunta da bandeira precisa de um texto.'); return; }
     delete E4.bandPergMudou; delete E4.appTerceirosMudou; delete E4.concCartoesMudou; delete E4.concAdqMudou; delete E4.imgLinhaMudou; delete E4.legadoMudou; delete E4.pixMudou; delete E4.pixGposMudou; delete E4.app99Mudou; delete E4.pixColMudou; delete E4.pixArgoMudou;
+    E4.secoes.forEach(s => (s.campos || []).forEach(c => { delete c.setoresAuto; })); // publicar = o ADM conferiu os setores sugeridos
     const btn = $('btnE4Salvar'); btn.disabled = true; e4Status('Publicando…');
     try {
       const em = new Date().toISOString();

@@ -2228,6 +2228,9 @@
           const tid = (C.task && C.task.id) || pid;
           const up = { preOk: true, preFaltas: [], dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
           const ref = F.doc(db, 'tasks', tid), ex = await F.getDoc(ref);
+          // Ficha do cliente (Etapa 2): os dados do Pré TASK passam a morar também no card (o que os setores leem)
+          const SPf = window.sgSetoresPre, fichaNova = SPf ? SPf.fichaDe(doc, 'proposta', up.preSync) : null;
+          if (fichaNova) up.ficha = SPf.juntarFicha(fichaNova, ex.exists() ? ex.data().ficha : null);
           if (ex.exists() && !ex.data().removido) { await F.updateDoc(ref, up); taskOk = true; if (ex.data().preOk !== true && window.TK_aoPronto) window.TK_aoPronto(tid, ex.data().apelido || C.p.cliente || ''); }
           // Card ainda não existe (primeiro salvar final): cria agora, sem depender de alguém estar com o quadro do TASK aberto
           // 1.12.07.012: o Pré TASK pode ser salvo antes do aceite do contrato; o card só nasce no TASK depois do aceite
@@ -2270,6 +2273,8 @@
     if (C.novo) Object.assign(card, { criado: F.serverTimestamp(), criadoPor: por, checklists: [], respStart: null, obs: '', status: 'fut', finalizado: false, stAuto: true });
     const jaPronto = !!(C.task && C.task.preOk === true);
     await F.setDoc(ref, card, { merge: true });
+    // Ficha do cliente (Etapa 2): updateDoc troca o campo inteiro (o setDoc com merge manteria chaves que saíram)
+    if (!parcial && window.sgSetoresPre) { const f = window.sgSetoresPre.juntarFicha(window.sgSetoresPre.fichaDe(doc, 'direto', card.preSync), C.task && C.task.ficha); if (f) { await F.updateDoc(ref, { ficha: f }); card.ficha = f; } }
     if (!parcial && !jaPronto && window.TK_aoPronto) window.TK_aoPronto(C.tid, card.apelido);
     C.novo = false; C.task = { ...(C.task || {}), ...card, id: C.tid };
     C.e4 = { ...doc, em: { toDate: () => new Date() } }; C.v2 = v2;
