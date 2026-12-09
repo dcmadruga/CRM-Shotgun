@@ -1525,6 +1525,23 @@ button.wa:not(.primary):not(:disabled):hover{border-color:#25D366;box-shadow:0 4
 .e2tab{width:100%;border-collapse:collapse;min-width:640px}
 .e2tab th{font-size:11.5px;font-weight:600;color:var(--muted);text-align:left;padding:0 4px 6px}
 .e2tab td{padding:3px 4px;border-top:1px dashed var(--line);vertical-align:middle}
+/* Setores no TASK (Parâmetros Pré TASK): para quais módulos vai o campo e quem altera depois do lançamento */
+#e4Secoes .e2tab{min-width:1060px}#e4Secoes .e2tab td:first-child{min-width:200px}#e4Secoes .e2tab td.t{min-width:130px}
+.e2tab td.st{width:190px;min-width:170px}
+.setsel{position:relative}
+.setsel>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);min-height:40px;justify-content:center}
+.setsel>summary::-webkit-details-marker{display:none}
+.setsel>summary:hover,.setsel[open]>summary{border-color:var(--accent)}
+.setsel>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.setchips{display:flex;flex-wrap:wrap;gap:4px}
+.setchip{font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);white-space:nowrap}
+.setalt{font-size:11.5px;color:var(--muted)}.setalt b{font-weight:600;color:var(--fg)}
+.setauto{font-style:normal;font-size:11px;font-weight:600;color:var(--warn-text,#F3B45C)}
+.setpop{margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px}
+.setpop .chk{display:flex;gap:8px;align-items:center;font-size:13px;min-height:30px}
+.setpop .setlbl+.chk{margin-top:2px}.setpop label.setlbl{margin-top:6px}
+.setlbl{font-size:12px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.setpop select{width:100%}
 .e2tab td.c{text-align:center;width:70px} .e2tab td.c input{width:auto}
 .e2tab tr.condrow td{border-top:0;padding:0 4px 10px 24px}
 .condop{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:6px;display:grid;gap:6px}
@@ -2655,6 +2672,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="savebar">
     <button type="button" class="primary" id="btnE4Salvar">Salvar e publicar formulário</button>
     <button type="button" id="btnE4Padrao" class="admin">Restaurar padrão</button>
+    <button type="button" id="btnE4Setores" class="admin" title="Refaz a sugestão da coluna Setores no TASK para todos os campos, pelos nomes">Sugerir setores de novo</button>
     <span id="e4Status" class="hint"></span>
   </div>
   <p class="hint">Formulário da Etapa 4, preenchido pelo vendedor no cartão da proposta depois que o cliente aceita o contrato. Os dados aparecem para a equipe no módulo TASK.</p>
@@ -2990,6 +3008,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 })();
 </script>
 <script src="modulos-padrao.js"></script>
+<script src="setores-pretask.js"></script>
 <script src="sefaz.js"></script>
 <script src="lib/bancos.js"></script>
 <script src="olho-senha.js"></script>

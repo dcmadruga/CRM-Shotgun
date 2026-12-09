@@ -42,6 +42,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Colunas: E-mail (login), Nome, Telefone / WhatsApp, Perfil, Setor no TASK, Revenda, Gerente da revenda, Estados de atuação, Situação e Senha inicial. A exportação nunca traz senha; Gerente e Estados só informam (mudam em Revendas).
 - Importar: o e-mail é a chave. E-mail já cadastrado altera o cadastro (célula vazia mantém o valor); e-mail novo cria a conta no Firebase Auth com a senha inicial (mín. 6, `trocarSenha: true`), como o Cadastrar usuário. E-mail de alguém excluído é reativado e recebe e-mail de nova senha. Antes de gravar aparece a prévia (novos, alterações, sem alteração e erros por linha); linhas com erro ficam de fora.
 
+## Setores no TASK (Parâmetros Pré TASK)
+
+- Cada campo dos Parâmetros Pré TASK tem a coluna Setores no TASK: para quais módulos do TASK o dado vai (`setores`, ids de Parâmetros Módulos TASK) e quem altera depois que o Pré TASK é lançado (`altera`: id do módulo ou `adm`). Fica no formulário publicado (`config/etapa4`).
+- Campo sem ligação recebe a sugestão do app (`setores-pretask.js`): o módulo do bloco em que o campo aparece (pelo nome do bloco ou do Setor de Validação) mais os módulos que têm um campo com o mesmo nome. Vem marcado "sugerido" (`setoresAuto`) até o ADM publicar. "Sugerir setores de novo" refaz para todos.
+- A coluna usa os módulos publicados (não o rascunho). Etapa 1 do fluxo "um dado só": os módulos ainda puxam o dado pelo nome (`task.js`, `doPreTask`); as próximas etapas passam a ler esta ligação.
+
 ## Planilha de processos (Módulos TASK)
 
 - Parâmetros Módulos TASK (só ADM): Exportar processos, Importar processos e Baixar modelo, em Excel (.xlsx), com o mesmo `lib/planilha.js` da planilha de usuários.
