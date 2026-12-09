@@ -5,6 +5,8 @@ let F, db, perfil, admin = false, gerente = false, temTask = false, unsubC = nul
 let docs = [], props = [], tasksCache = null, aba = 'funil', docsOk = false, propsOk = false;
 // Filtros da lista: usuário responsável (o ADM vê de todos; o gerente, os da equipe da revenda) e estado (UF da cidade do lead ou da proposta)
 let fUser = '', fUf = '', usuarios = {}, nomesRev = {};
+// Período do funil: '10' e '15' (últimos N dias, contando hoje), 'mes' (mês corrente) ou '' (todo o período). Abre sempre em 10 dias.
+let fPer = '10';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dig = v => String(v || '').replace(/\D/g, '');
@@ -36,7 +38,7 @@ const MOTIVOS = ['Preço', 'Escolheu concorrente', 'Sem interesse no momento', '
 const TIPOS_NOTA = ['Ligação', 'WhatsApp', 'Visita', 'E-mail', 'Reunião', 'Anotação'];
 
 window.addEventListener('shotgun-crm', e => { ({ F, db, perfil, admin, temTask } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; usuarios = {}; });
+window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; fPer = '10'; usuarios = {}; });
 
 function iniciar() {
   // Logos das Bandeiras publicados pelo ADM: usados no cartão da ANP e na lista de leads
@@ -63,7 +65,7 @@ function iniciar() {
   };
   if (gerente) ouvirEquipeCrm(col, pc, aoLerP, erroCrm, sohMeus); else sohMeus();
   $('crmUsuario').hidden = !verEquipe();
-  fUser = fUf = ''; if (!gerente) usuarios = {};
+  fUser = fUf = ''; fPer = '10'; if (!gerente) usuarios = {};
   // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads).
   // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
   if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
@@ -277,6 +279,7 @@ function desenhar() {
   document.querySelectorAll('#crmNav button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aba === aba)));
   ['funil', 'leads', 'clientes'].forEach(a => { $('crm-' + a).hidden = a !== aba; });
   $('crmBusca').hidden = aba === 'funil';
+  $('crmPer').hidden = aba !== 'funil'; $('crmPer').value = fPer; $('crmPer').classList.toggle('on', fPer !== '10');
   $('crmBusca').placeholder = aba === 'leads' ? 'Buscar lead por empresa, contato ou CNPJ' : 'Buscar cliente por nome ou CNPJ';
   if (aba === 'funil') desenharFunil(); else if (aba === 'leads') desenharLeads(); else desenharClientes();
   const ls = leads().filter(l => !propDoLead(l) && l.etapa !== 'perdido');
@@ -298,8 +301,15 @@ function cardFunil(c, h) {
       </button>`;
 }
 const funMais = (n, tot) => n < tot ? `<p class="crmmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
+// Início do período escolhido, em segundos (data de entrada no CRM: criado do lead ou da proposta). Sem data (gravando agora) conta como hoje.
+function inicioPer() {
+  if (!fPer) return 0;
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  if (fPer === 'mes') d.setDate(1); else d.setDate(d.getDate() - (+fPer - 1));
+  return d.getTime() / 1000;
+}
 function desenharFunil() {
-  const cs = cards(), h = hoje(), box = $('crm-funil');
+  const ini = inicioPer(), cs = cards().filter(c => !ini || recente(c) >= ini), h = hoje(), box = $('crm-funil');
   // Guarda a rolagem de cada coluna: o quadro é redesenhado a cada mudança no banco
   const rol = {}; box.querySelectorAll('.crmcol').forEach(col => { const l = col.querySelector('.crmlista'); if (l) rol[col.dataset.etapa] = l.scrollTop; });
   funListas = {};
@@ -310,7 +320,7 @@ function desenharFunil() {
     const n = Math.min(lista.length, Math.max(FUN_LOTE, funQtd[e.id] || 0));
     return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
       <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
-      ${lista.length ? `<div class="crmlista" tabindex="-1">${lista.slice(0, n).map(c => cardFunil(c, h)).join('')}${funMais(n, lista.length)}</div>` : '<p class="vazio">Nada aqui</p>'}</div>`;
+      ${lista.length ? `<div class="crmlista" tabindex="-1">${lista.slice(0, n).map(c => cardFunil(c, h)).join('')}${funMais(n, lista.length)}</div>` : `<p class="vazio">${fPer ? 'Nada neste período' : 'Nada aqui'}</p>`}</div>`;
   }).join('');
   box.querySelectorAll('.crmlista').forEach(l => {
     const et = l.closest('.crmcol').dataset.etapa;
@@ -320,18 +330,21 @@ function desenharFunil() {
   });
 }
 // Altura da lista = topo do 11º card (os 10 primeiros inteiros e um pedaço do próximo, sinal de que dá para rolar)
-function alturaFunil(l) {
-  const cs = l.querySelectorAll('.crmc');
+function alturaLista(l, sel) {
+  const cs = l.querySelectorAll(sel);
   if (cs.length <= FUN_VISIVEIS) { l.style.maxHeight = ''; return; }
   const alt = cs[FUN_VISIVEIS].offsetTop + 28;
   if (alt > 40) l.style.maxHeight = alt + 'px'; // tela escondida (sem medidas): fica a altura máxima do CSS
 }
+const alturaFunil = l => alturaLista(l, '.crmc');
+let leadsQtd = 0;
 // A largura muda a altura dos cards (nomes em mais linhas): recalcula ao redimensionar e quando o quadro aparece
 let funLarg = 0;
 if (window.ResizeObserver) new ResizeObserver(es => {
   const w = Math.round(es[0].contentRect.width); if (!w || w === funLarg) return; funLarg = w;
   $('crm-funil').querySelectorAll('.crmlista').forEach(alturaFunil);
-}).observe($('crm-funil'));
+  const ll = document.querySelector('#crm-leads .crmrol'); if (ll) alturaLista(ll, '.crmrow');
+}).observe($('crm-funil').parentElement);
 function maisFunil(l, et) {
   const lista = funListas[et] || [], ja = l.querySelectorAll('.crmc').length;
   if (ja >= lista.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
@@ -344,14 +357,27 @@ function maisFunil(l, et) {
 function desenharLeads() {
   const q = norm($('crmBusca').value), h = hoje();
   const ls = leads().filter(l => !q || norm([l.empresa, l.fantasia, l.contato, l.cnpj, l.cidade].join(' ')).includes(q))
-    .sort((a, b) => (a.prox || '9999') .localeCompare(b.prox || '9999'));
-  $('crm-leads').innerHTML = ls.length ? `<div class="crmlist">${ls.map(l => {
+    .sort((a, b) => recente({ ref: b }) - recente({ ref: a })); // mais recentes primeiro (data de entrada no CRM)
+  const linha = l => {
     const p = propDoLead(l), et = p ? ETAPAS.find(e => e.id === etapaProp(p)).nome : (ETAPAS.find(e => e.id === l.etapa) || ETAPAS[0]).nome;
     return `<button type="button" class="crmrow${l.prox && l.prox < h && !p && l.etapa !== 'perdido' ? ' atras' : ''}" data-tipo="lead" data-id="${esc(l.id)}">
       <span><b>${l.anp?.bandeira && window.anpSeloBandeira ? window.anpSeloBandeira(l.anp.bandeira, false, true) : ''}${esc(fantasiaDe(l.fantasia, l.empresa) || l.empresa || '(sem nome)')}</b>${fantasiaDe(l.fantasia, l.empresa) ? `<small class="crmraz">${esc(l.empresa)}</small>` : ''}<small>${esc([l.contato, l.fone, cidadeUf(l), l.anp?.bandeira, l.anp?.porte && 'Porte ' + l.anp.porte].filter(Boolean).join(' · '))}</small></span>
       <span><small>${esc(l.origem || '')}</small>${verEquipe() && l.vendedor && (admin || l.owner !== perfil.uid) ? `<small>${esc(l.vendedor)}</small>` : ''}</span>
       <span><small>${l.prox ? 'Próx.: ' + fmtD(l.prox) : 'Sem próximo contato'}</small>${window.agendaProxima && window.agendaProxima(l) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(l)))}</small>` : ''}<span class="pill">${esc(et)}</span></span>
-    </button>`; }).join('')}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
+    </button>`; };
+  // Lista com ~10 leads à vista e rolagem própria; monta FUN_LOTE linhas por vez conforme rola (milhares de leads)
+  const box = $('crm-leads'), rolAnt = (box.querySelector('.crmlist') || {}).scrollTop || 0;
+  const n = Math.min(ls.length, Math.max(FUN_LOTE, leadsQtd));
+  box.innerHTML = ls.length ? `<div class="crmlist crmrol">${ls.slice(0, n).map(linha).join('')}${funMais(n, ls.length)}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
+  const l = box.querySelector('.crmlist'); if (!l) return;
+  alturaLista(l, '.crmrow'); if (rolAnt) l.scrollTop = rolAnt;
+  l.addEventListener('scroll', () => {
+    const ja = l.querySelectorAll('.crmrow').length;
+    if (ja >= ls.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
+    const m = Math.min(ls.length, ja + FUN_LOTE); leadsQtd = m;
+    const av = l.querySelector('.crmmais'); if (av) av.remove();
+    l.insertAdjacentHTML('beforeend', ls.slice(ja, m).map(linha).join('') + funMais(m, ls.length));
+  }, { passive: true });
 }
 
 function desenharClientes() {
@@ -792,9 +818,10 @@ async function mover(tipo, id, destino) {
 function ligar() {
   if (!$('viewCrm')) return;
   $('crmNav').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (!b) return; aba = b.dataset.aba; $('crmBusca').value = ''; desenhar(); });
-  $('crmBusca').addEventListener('input', desenhar);
+  $('crmBusca').addEventListener('input', () => { leadsQtd = 0; const l = document.querySelector('#crm-leads .crmlist'); if (l) l.scrollTop = 0; desenhar(); });
   $('crmUsuario').addEventListener('change', e => { fUser = e.target.value; desenhar(); });
   $('crmUf').addEventListener('change', e => { fUf = e.target.value; desenhar(); });
+  $('crmPer').addEventListener('change', e => { fPer = e.target.value; funQtd = {}; desenhar(); });
   $('crmFiltro').addEventListener('click', e => { if (e.target.closest('[data-a=limparfiltro]')) { fUser = fUf = ''; desenhar(); } });
   $('crmNovo').addEventListener('click', () => formLead());
   // Telemetria ANP: abre o Novo lead com o CNPJ do posto e já busca os dados (Receita e ANP)
