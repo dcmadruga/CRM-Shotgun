@@ -63,5 +63,53 @@
   }
   // Ids que não existem mais nos módulos ficam de fora (módulo excluído ou renomeado de id)
   const validos = (c, mods) => { const ids = new Set(topos(mods).map(m => m.id)); return (c.setores || []).filter(id => ids.has(id)); };
-  window.sgSetoresPre = { nz, topos, sugerir, completar, validos };
+  // Setores do campo: os publicados nos Parâmetros Pré TASK ou, enquanto o ADM não publicou a coluna, a sugestão
+  const setoresDoCampo = (c, s, cfg, mods) => Array.isArray(c.setores) ? validos(c, mods) : sugerir(c, s, cfg, mods).setores;
+  const alteraDoCampo = (c, s, cfg, mods) => { const st = setoresDoCampo(c, s, cfg, mods); return c.altera === 'adm' || st.includes(c.altera) ? c.altera : (st[0] || 'adm'); };
+
+  /* ---------- Ficha do cliente (Etapa 2): os dados do Pré TASK guardados no próprio card do TASK ----------
+     tasks/{id}.ficha = { v: {chave: valor}, l: {rótulo legível: valor}, fil: [{cod, razao}], em, por, origem }
+     v e l vêm do salvar final do Pré TASK (propostas/{id}/etapa4/dados ou, no cadastro direto, tasks/{id}.pre4).
+     Anexos (listas de arquivos) ficam de fora: continuam no Pré TASK. "alt" fica reservado para as alterações dos setores (Etapa 3). */
+  const simples = x => x != null && typeof x !== 'object';
+  function fichaDe(doc, origem, emMs) {
+    if (!doc || doc.parcial) return null;
+    const v = {}, l = {};
+    Object.entries(doc.valores || {}).forEach(([k, x]) => { if (simples(x) && String(x).trim() !== '') v[k] = x; });
+    Object.entries(doc.campos || {}).forEach(([k, x]) => { if (simples(x) && String(x).trim() !== '') l[k] = String(x); });
+    const fil = ((doc.pre && doc.pre.filiais) || []).map(f => ({ cod: f.cod || '', razao: f.razao || '' }));
+    const em = emMs || (doc.em && doc.em.toMillis ? doc.em.toMillis() : doc.em && doc.em.seconds ? doc.em.seconds * 1000 : Date.now());
+    return { v, l, fil, central: !!(doc.pre && doc.pre.tipoBase === 'Central'), em, por: doc.por || '', origem: origem || 'proposta' };
+  }
+  // Mantém as alterações feitas pelos setores (Etapa 3) quando a ficha é refeita a partir do Pré TASK
+  const juntarFicha = (nova, velha) => nova && velha && velha.alt ? { ...nova, alt: velha.alt } : nova;
+  // Campos do Pré TASK que vão para o módulo mid (pela coluna Setores no TASK), na ordem dos Parâmetros
+  function camposDoSetor(cfg, mods, mid) {
+    const out = [], n = {};
+    ((cfg && cfg.secoes) || []).forEach(s => (s.campos || []).forEach(c => { const r = nz(c.label); n[r] = (n[r] || 0) + 1; }));
+    ((cfg && cfg.secoes) || []).forEach(s => (s.campos || []).forEach(c => {
+      if (c.show === false || ['nota', 'titulo', 'anexo', 'arquivo'].includes(c.tipo)) return;
+      // dup: outro campo do Pré TASK tem o mesmo rótulo (ex.: "Nome do contato" em dois blocos): o texto legível, que é
+      // guardado pelo rótulo, não diz de qual bloco é; usa só o valor gravado pela chave do campo
+      if (setoresDoCampo(c, s, cfg, mods).includes(mid)) out.push({ c, s, altera: alteraDoCampo(c, s, cfg, mods), dup: n[nz(c.label)] > 1 });
+    }));
+    return out;
+  }
+  // Valores de um campo na ficha: um por filial na Central (rótulo "F1 - Campo"), senão um só.
+  // Usa o texto legível (o mesmo que o Pré TASK mostra); sem ele, o valor gravado pela chave.
+  function valoresNaFicha(ficha, c, dup) {
+    if (!ficha) return [];
+    const l = dup ? {} : (ficha.l || {}), v = ficha.v || {}, out = [];
+    const rotulos = [c.label].concat(c.tipo === 'multicond' ? Object.values(c.cond || {}).flatMap(x => (x || []).map(y => y.label)) : []);
+    rotulos.forEach((r, i) => {
+      if (l[r] != null) out.push({ rot: i ? r : '', val: l[r] });
+      (ficha.fil || []).forEach(f => { const k = f.cod + ' - ' + r; if (f.cod && l[k] != null) out.push({ rot: (i ? r + ' · ' : '') + f.cod, val: l[k] }); });
+    });
+    if (!out.length) {
+      if (simples(v[c.k]) && v[c.k] !== '') out.push({ rot: '', val: String(v[c.k]) });
+      (ficha.fil || []).forEach((f, j) => { const x = v['f' + j + '__' + c.k]; if (simples(x) && x !== '') out.push({ rot: f.cod, val: String(x) }); });
+    }
+    return out;
+  }
+  window.sgSetoresPre = { nz, topos, sugerir, completar, validos, setoresDoCampo, alteraDoCampo, fichaDe, juntarFicha, camposDoSetor, valoresNaFicha };
 })();

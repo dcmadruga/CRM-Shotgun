@@ -44,7 +44,7 @@ const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 
 window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); unsubT = unsubM = unsubP = unsubMod = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; revDe = {}; revNomes = null; });
+window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); if (unsubCfg4) unsubCfg4(); unsubT = unsubM = unsubP = unsubMod = unsubCfg4 = null; CFG4 = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; revDe = {}; revNomes = null; });
 
 // Ouvintes do quadro: se o banco recusar (ex.: cota diária de leituras esgotada), o Firestore encerra o ouvinte
 // para sempre e o automático parava sem aviso até recarregar a página. Agora ele tenta de novo sozinho.
@@ -130,6 +130,16 @@ function ouvirMods() {
     if (perfil) religMod = setTimeout(() => { if (perfil && !unsubMod) ouvirMods(); }, 60000);
   });
 }
+// Formulário publicado do Pré TASK (Parâmetros Pré TASK): diz quais campos vão para cada módulo (coluna Setores no TASK)
+let CFG4 = null, unsubCfg4 = null;
+function ouvirCfg4() {
+  if (unsubCfg4) unsubCfg4();
+  unsubCfg4 = F.onSnapshot(F.doc(db, 'config', 'etapa4'), d => {
+    try { const j = d && d.exists && d.exists() && d.data().json; CFG4 = (window.pretaskCompletar || (x => x))(j ? JSON.parse(j) : JSON.parse(JSON.stringify(window.ETAPA4_PADRAO || { secoes: [] }))); }
+    catch (e) { console.warn('TASK: formulário do Pré TASK', e); return; }
+    redesenharMods();
+  }, e => { console.warn('TASK: formulário do Pré TASK', e); unsubCfg4 = null; });
+}
 function ouvirAprovadas() {
   if (unsubP) unsubP(); clearTimeout(religP);
   unsubP = F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')), qs => {
@@ -148,7 +158,7 @@ function iniciar() {
   tasksOk = false; aprovadas = null; modsOk = false;
   ouvirTasks(); ouvirAprovadas();
   if (unsubMod) unsubMod();
-  ouvirMods();
+  ouvirMods(); ouvirCfg4();
   unsubM = F.onSnapshot(F.collection(db, 'taskTemplates'), qs => {
     templates = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     if ($('tkDlg').open && $('tkDlg').dataset.modo === 'templates') desenharTemplates();
@@ -832,6 +842,25 @@ function resumoHtml(t, m) {
   const ok = u => u && /^https?:\/\//i.test(u);
   return `<div class="mdres"><b class="mdres-t">Resumo para esta etapa</b><dl>${it.map(x => `<div class="mdres-i${x.vazio ? ' vazio' : ''}"><dt>${esc(x.l)}</dt><dd><span>${ok(x.link) && !x.vazio ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.v)}</a>` : esc(x.v)}</span>${ok(x.link) && !x.vazio ? `<a class="tkc-ib" href="${esc(x.link)}" target="_blank" rel="noopener" title="Abrir" aria-label="Abrir ${esc(x.l)}">${ICO_ABRIR}</a>` : ''}${x.copia && !x.vazio ? `<button type="button" class="tkc-ib" data-mdcopia="${esc(x.copia)}" title="Copiar" aria-label="Copiar ${esc(x.l)}">${ICO_COPIAR}</button>` : ''}</dd></div>`).join('')}</dl></div>`;
 }
+/* ---------- Ficha do cliente no módulo (Etapa 2 do fluxo "um dado só") ----------
+   Os campos do Pré TASK ligados a este setor (Parâmetros Pré TASK → Setores no TASK) aparecem lidos da ficha do card
+   (tasks/{id}.ficha), que acompanha o último salvar final do Pré TASK. Só leitura nesta etapa: altera-se pelo Pré TASK (DADOS). */
+const SP = () => window.sgSetoresPre;
+function fichaLista(t, m) {
+  if (!SP() || !CFG4) return null;
+  const top = topDe(m) || m, L = SP().camposDoSetor(CFG4, MODS, top.id); if (!L.length) return null;
+  return L.map(x => ({ ...x, vals: SP().valoresNaFicha(t.ficha, x.c, x.dup) }));
+}
+function fichaHtml(t, m) {
+  const L = fichaLista(t, m); if (!L) return '';
+  const top = topDe(m) || m, cheios = L.filter(x => x.vals.length), vazios = L.length - cheios.length;
+  const nomeSetor = id => id === 'adm' ? 'só o Administrador' : ((MODS.secoes || []).find(x => x.id === id) || {}).titulo || id;
+  const corpo = !t.ficha ? `<p class="hint">${pronto(t) ? 'A ficha deste card ainda está sendo montada a partir do Pré TASK. Abra de novo em instantes.' : 'O Pré TASK ainda não foi lançado: os dados chegam aqui no salvar final.'}</p>`
+    : !cheios.length ? '<p class="hint">Nenhum dos campos deste setor foi preenchido no Pré TASK.</p>'
+    : `<dl class="mdficha">${cheios.map(x => `<div class="mdfi"><dt>${esc(x.c.label)}</dt>${x.vals.map(v => `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span>${esc(v.val)}</span></dd>`).join('')}${x.altera !== top.id ? `<em class="mdfialt" title="Quem altera depois do lançamento (Parâmetros Pré TASK)">altera: ${esc(nomeSetor(x.altera))}</em>` : ''}</div>`).join('')}</dl>`;
+  const quando = t.ficha && t.ficha.em ? new Date(t.ficha.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}${t.ficha && vazios ? `<p class="hint mdfivaz">${vazios} ${vazios > 1 ? 'campos ligados a este setor estão vazios ou não se aplicam' : 'campo ligado a este setor está vazio ou não se aplica'} neste cliente.</p>` : ''}</div>`;
+}
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
@@ -858,7 +887,8 @@ function formMods(id, mid) {
       ${naHtml(t, m)}
       ${startHtml(t, m, pode)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
-      ${(m.campos || []).filter(x => x.show !== false).length ? `<div class="ptsec"><h5>Dados</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml((m.campos || []).filter(x => x.show !== false), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
+      ${fichaHtml(t, m)}
+      ${(m.campos || []).filter(x => x.show !== false).length ? `<div class="ptsec"><h5>${fichaLista(t, m) ? 'Dados do setor' : 'Dados'}</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml((m.campos || []).filter(x => x.show !== false), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
       <div class="ptsec"><h5>Processos</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${acessoHtml(t, m, p, s, pode)}${pergHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Por que não se aplica" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Por que não se aplica" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não se aplica</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}${st === 'ne' ? '<div class="mdneloc">Não se aplica: este processo não pode mais ser finalizado.' + (admin ? ' Como administrador, você pode reabrir (Não iniciado, Iniciado ou Parado).' : '') + '</div>' : ''}${st === 'fi' && s.ress && !(pedeFr && pedeFr.pid === p.id) ? `<div class="mdmot"><input data-ress="${esc(p.id)}" value="${esc(s.ress)}" placeholder="Ressalva" aria-label="Ressalva" maxlength="300"><button type="button" data-ressok="${esc(p.id)}">Salvar ressalva</button></div>` : ''}${st === 'fi' && !s.ress && pode && !(pedeFr && pedeFr.pid === p.id) ? `<button type="button" class="linkbtn mdaddress" data-pst="fr" data-pid="${esc(p.id)}">Adicionar ressalva</button>` : ''}${pedeFr && pedeFr.id === t.id && pedeFr.mid === m.id && pedeFr.pid === p.id ? `<div class="mdmot mdfrbox"><input data-frmot="${esc(p.id)}" value="${esc((s && s.ress) || '')}" placeholder="Qual é a ressalva? (obrigatório)" aria-label="Ressalva" maxlength="300"><button type="button" class="primary" data-frok="${esc(p.id)}">Salvar como Finalizado com ressalvas</button><button type="button" data-frcanc="1">Cancelar</button><small>A ressalva é obrigatória e fica registrada no processo.</small></div>` : ''}</div>
         <div class="ptseg ps" role="group" aria-label="Status de ${esc(p.t)}">${Object.entries(PST).filter(([k]) => k !== 'fr').map(([k, n]) => `<button type="button" data-pst="${k}" data-pid="${esc(p.id)}" aria-pressed="${stTela(s) === k || (k === 'fi' && stTela(s) === 'fr')}"${!pode || (st === 'ne' && k !== 'ne' && (k === 'fi' || k === 'fr' || !admin)) ? ' disabled' : ''}${st === 'ne' && (k === 'fi' || k === 'fr') ? ' title="Processo marcado como Não se aplica não pode ser finalizado"' : ''}>${n}</button>`).join('')}</div></div>`; }; const G = window.procGrupos ? window.procGrupos(m) : [{ id: '', t: '', procs: m.processos || [] }]; if (G.length === 1 && !G[0].t) return G[0].procs.map(linha).join(''); return G.map(g => { const cg = contaProcs(t, m, g.procs), pg = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st) && !semFoto(t, m.id, p)).length, pctg = cg.tot ? cg.f * 100 / cg.tot : 0, pedeG = pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.top === g.id; return `<div class="mdtopg" data-top="${esc(g.id)}"><div class="mdtopcab"><b>${esc(g.t)}</b><i aria-hidden="true"><b style="width:${pctg}%"></b>${cg.ne ? `<b class="ne" style="width:${cg.ne * 100 / cg.tot}%"></b>` : ''}</i><span class="mdtopn${cg.tot && cg.f === cg.tot ? ' ok' : ''}" title="${cg.f} de ${cg.tot} processos finalizados neste tópico">${cg.f}/${cg.tot}</span>${cg.ne ? `<span class="mdnetxt">${txtNe(cg.ne)}</span>` : ''}${(() => { const falta = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)), enc = topEncDe(t, m, g); if (!g.procs.length) return '</div>';
           if (enc) return `<span class="mdtopfim" title="Tópico finalizado: todos os processos acabaram">Tópico finalizado${enc.por ? ' · ' + esc(enc.por) : ''}${enc.em ? ' · ' + esc(fmtQ(enc.em)) : ''}</span></div>`;
@@ -1259,6 +1289,11 @@ function completarDatas() {
     completando.add(t.id);
     logoDe(['tasks', t.id]).then(lg => { if (lg !== (t.logo || '') || t.logoV !== 3) return F.updateDoc(F.doc(db, 'tasks', t.id), { logo: lg, logoV: 3 }); }).catch(() => {});
   });
+  // Ficha do cliente (Etapa 2): cadastro direto lançado sem ficha, ou com o Pré TASK salvo depois dela
+  if (SP()) tasks.filter(t => t.origem === 'direto' && t.pre4 && !t.pre4.parcial && t.preOk !== false && (!t.ficha || (t.preSync || 0) > (t.ficha.em || 0)) && !completando.has('ficha:' + t.id)).forEach(t => {
+    completando.add('ficha:' + t.id);
+    const f = SP().juntarFicha(SP().fichaDe(t.pre4, 'direto', t.preSync || 0), t.ficha); if (f) F.updateDoc(F.doc(db, 'tasks', t.id), { ficha: f }).catch(() => {});
+  });
   // A Central é conferida uma vez por sessão, para refletir alterações feitas depois na Etapa 4
   tasks.filter(t => t.propostaId && !completando.has(t.id)).forEach(t => {
     completando.add(t.id);
@@ -1270,9 +1305,15 @@ function completarDatas() {
       if (!t.dataBase && !up.preSync) { const d = await datasE4(t.propostaId); if (d && d.dataBase) up.dataBase = d.dataBase; else if (t.dataBase === undefined) up.dataBase = ''; if (!t.start && d && d.start) up.start = d.start; }
       // Logo: refaz se é de versão antiga ou se ainda não tinha (o anexo pode ter chegado depois)
       if (t.logoV !== 3 || !t.logo) { const lg = await logoDe(t.propostaId); if (lg !== (t.logo || '') || t.logoV !== 3) { up.logo = lg; up.logoV = 3; } }
+      // Ficha do cliente (Etapa 2): card lançado sem ficha, ou Pré TASK salvo depois da ficha
+      if (SP() && (!t.ficha || (up.preSync || t.preSync || 0) > (t.ficha.em || 0))) { const f = SP().juntarFicha(await fichaDaProposta(t.propostaId), t.ficha); if (f) up.ficha = f; }
       if (Object.keys(up).length) await F.updateDoc(F.doc(db, 'tasks', t.id), up);
     })().catch(() => {});
   });
+}
+// Ficha a partir do salvar final do Pré TASK da proposta (null se não há ou se está só no salvar parcial)
+async function fichaDaProposta(pid) {
+  try { const r = await F.getDoc(F.doc(db, 'propostas', pid, 'etapa4', 'dados')); return r.exists() && SP() ? SP().fichaDe(r.data(), 'proposta') : null; } catch (e) { return null; }
 }
 const limite = (pr, ms, padrao) => Promise.race([Promise.resolve(pr).catch(() => padrao), new Promise(ok => setTimeout(() => ok(padrao), ms))]);
 // Cria o cadastro a partir da proposta (id do cadastro = id da proposta, para não duplicar)
@@ -1289,7 +1330,7 @@ async function criarDaProposta(pid, auto) {
   // (site de CNPJ sem responder, PDF do logo que não abre), o card nunca era criado (nem no automático, nem no Importar).
   // O que ficar faltando o completarDatas() refaz depois, com o card já no quadro.
   if (d4.central) await limite(razoesFiliais(d4.central), 15000, null);
-  const logo = await limite(logoDe(pid), 15000, '');
+  const logo = await limite(logoDe(pid), 15000, ''), ficha = await fichaDaProposta(pid);
   const novo = { dataBase: d4.dataBase || '', central: d4.central || null, logo, logoV: 3,
     apelido: v.fantasia || p.cliente || '', razao: v.razao || p.cliente || '', cnpj: dig(v.cnpj || p.cnpj), cidade: v.cidade || sc.cidade, uf: (v.uf || sc.uf || '').toUpperCase(),
     email: v.respEmail || v.finEmail || '', contato: v.respNome || p.ctAceitoNome || p.contato || '', fone: v.respFone || p.fone || '',
@@ -1297,6 +1338,7 @@ async function criarDaProposta(pid, auto) {
     propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', finalizado: false, status: 'fut', stAuto: true, modalidade: d4.modalidade || '', preSync: d4.emMs || 0, checklists: [],
     criado: F.serverTimestamp(), criadoPor: auto ? 'Automático (Etapa 4 concluída)' : (perfil.nome || perfil.email), auto: !!auto
   };
+  if (ficha) novo.ficha = ficha;
   await F.setDoc(ref, novo);
   window.TK_aoPronto(pid, novo.apelido); // card nasce pronto (Pré TASK salvo): avisa quem é liberado pelo TASK pronto
   return novo;
