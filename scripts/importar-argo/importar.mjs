@@ -110,6 +110,39 @@ function etapaDe(lista) {
 const origemDe = lista => /feira|expo|convencao|ipiranga20|mt20/.test(norm(lista)) ? 'Evento' : 'Prospecção ativa';
 const FORA_QUADRO = new Set(['Teste']), FORA_LISTA = /template/i;
 
+/* ---------- Estado (UF) do cliente: base ANP pelo CNPJ, "Cidade - UF" no texto ou nome de município ---------- */
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const anpCache = {};
+function anp(cnpj) {
+  if (dig(cnpj).length !== 14) return null; const f = dig(cnpj).slice(0, 3);
+  if (!(f in anpCache)) { try { anpCache[f] = JSON.parse(fs.readFileSync(path.join(RAIZ, 'anp/postos', f + '.json'), 'utf8')); } catch (e) { anpCache[f] = {}; } }
+  return anpCache[f][dig(cnpj)] || null;
+}
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+const municipios = {}; // nome normalizado -> Set de UFs
+try {
+  const m = JSON.parse(fs.readFileSync(path.join(RAIZ, 'lib/municipios.js'), 'utf8').replace(/^[\s\S]*?=\s*/, '').replace(/;\s*$/, ''));
+  Object.entries(m).forEach(([uf, nomes]) => nomes.split('|').forEach(n => { const k = norm(n); (municipios[k] ||= new Set()).add(uf); }));
+} catch (e) { log('Aviso: não li lib/municipios.js', e.message); }
+const NOME_UF = { 'santacatarina': 'SC', 'parana': 'PR', 'riograndedosul': 'RS', 'saopaulo': 'SP', 'matogrosso': 'MT', 'matogrossodosul': 'MS', 'goias': 'GO', 'sergipe': 'SE', 'bahia': 'BA', 'minasgerais': 'MG', 'piaui': 'PI', 'maranhao': 'MA', 'para': 'PA', 'pernambuco': 'PE', 'tocantins': 'TO', 'rondonia': 'RO' };
+function ufDoTexto(...textos) {
+  for (const t of textos) {
+    const s = String(t || '');
+    const m = s.match(/(?:[-–\/,]\s*|\(|\s)(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)(?:\)|\s*$|\s*[-–,.\n])/);
+    if (m) return { uf: m[1], como: 'sigla no texto' };
+  }
+  for (const t of textos) {
+    // pedaços separados por " - " (padrão "Posto X - Cidade"): nome de município que só existe num Estado
+    const partes = String(t || '').split(/\s[-–]\s|\n|,/).map(p => p.replace(/^\s*(cidade|endereco|endereço)\s*:\s*/i, '').trim());
+    for (const p of partes.reverse()) {
+      const k = norm(p); if (k.length < 4) continue;
+      if (NOME_UF[k]) return { uf: NOME_UF[k], como: 'Estado no texto' };
+      const ufs = municipios[k]; if (ufs && ufs.size === 1) return { uf: [...ufs][0], cidade: p, como: 'cidade no texto' };
+    }
+  }
+  return null;
+}
+
 /* ---------- Leads a partir dos cards ---------- */
 const nomeCampo = Object.fromEntries(campos.map(c => [c.id, c.name]));
 const cfv = {}; valores.forEach(v => { (cfv[v.card_id] ||= {})[nomeCampo[v.field_id]] = v.value; });
@@ -132,14 +165,18 @@ for (const c of cards) {
   const empresa = String(c.title || '').replace(RE_CNPJ, '').replace(/\s*-\s*$/, '').trim() || cf.Nome || '(sem nome)';
   const k = chave(cnpj, empresa);
   const et = etapaDe(lista);
-  const dono = (membroDe[c.id] || []).map(donoUsuario).find(Boolean) || pessoa(cfg.quadros?.[quadro]) || (db ? PADRAO : { uid: '(dono do quadro ' + quadro + ')', nome: '(dono do quadro ' + quadro + ')' });
+  const posto = anp(cnpj);
+  const local = posto ? { uf: posto.uf, cidade: posto.m, como: 'base ANP' } : ufDoTexto(c.title, cf.Endereço, c.description.slice(0, 400));
+  const porEstado = (cfg.quadrosPorEstado || []).includes(quadro) && local && cfg.estados?.[local.uf];
+  const dono = (membroDe[c.id] || []).map(donoUsuario).find(Boolean) || (porEstado ? pessoa(cfg.estados[local.uf]) : null) || pessoa(cfg.quadros?.[quadro]) || (db ? PADRAO : { uid: '(dono do quadro ' + quadro + ')', nome: '(dono do quadro ' + quadro + ')' });
   const coms = (comDe[c.id] || []).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const criado = data(coms[0]?.created_at) && data(coms[0].created_at) < data(c.created_at) ? data(coms[0].created_at) : data(c.created_at);
   const obs = [limpar(c.description), ['Sistema atual', 'Automação', 'Bandeira', 'Número de Postos', 'Endereço'].filter(x => cf[x]).map(x => `${x}: ${cf[x]}`).join('\n')].filter(Boolean).join('\n\n');
   let l = lead(k);
   if (!l) {
     const fone = dig(cf.Telefone), contato = cf.Proprietário || '';
-    l = { id: id('argo-l-', k), k, tipo: 'lead', empresa, fantasia: '', cnpj, cidade: '', contato, fone, email: '',
+    const nomeCid = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/\s(Da|De|Do|Das|Dos|E)\s/g, m => m.toLowerCase());
+    l = { id: id('argo-l-', k), k, tipo: 'lead', empresa, fantasia: '', cnpj, cidade: local?.cidade ? nomeCid(local.cidade) + ' - ' + local.uf : '', contato, fone, email: '', _uf: local?.uf || '', _ufComo: local?.como || '',
       contatos: contato || fone ? [{ nome: contato, fone, email: '', cargo: contato ? 'Proprietário' : '' }] : [],
       origem: origemDe(lista), etapa: et.etapa, motivo: et.motivo || '', prox: c.due_date && c.due_date.slice(0, 10) > HOJE ? c.due_date.slice(0, 10) : '',
       obs, notas: [], owner: dono.uid, vendedor: dono.nome, criado, criadoPor: 'Importado do sistema antigo (Argo Sistemas)',
@@ -233,8 +270,8 @@ leads.forEach(l => l.notas.sort((a, b) => String(a.em).localeCompare(String(b.em
 fs.mkdirSync(SAIDA, { recursive: true });
 const csvCel = v => { const s = v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const escrever = (nome, cab, linhas) => fs.writeFileSync(path.join(SAIDA, nome), '\uFEFF' + [cab.join(','), ...linhas.map(r => r.map(csvCel).join(','))].join('\r\n'));
-escrever('conferencia-leads.csv', ['Ação', 'Empresa', 'CNPJ', 'Cidade', 'Etapa', 'Fechado no antigo', 'Origem', 'Dono', 'Cards', 'Notas', 'Próximo contato', 'Criado', 'Quadro', 'Lista', 'Lead que já existe no Shotgun'],
-  acoesLead.map(({ l, acao, ja }) => [acao, l.empresa, l.cnpj, l.cidade, l.etapa, l._fechado ? 'sim' : '', l.origem, l.vendedor, l._cards, l.notas.length, l.prox, l.criado, l.legadoQuadro || '', l.legadoLista || '', ja ? `${ja.empresa} (${ja.vendedor || ''})` : '']));
+escrever('conferencia-leads.csv', ['Ação', 'Empresa', 'CNPJ', 'Cidade', 'Etapa', 'Fechado no antigo', 'Origem', 'Dono', 'Cards', 'Notas', 'Próximo contato', 'Criado', 'Quadro', 'Lista', 'UF', 'UF achada por', 'Lead que já existe no Shotgun'],
+  acoesLead.map(({ l, acao, ja }) => [acao, l.empresa, l.cnpj, l.cidade, l.etapa, l._fechado ? 'sim' : '', l.origem, l.vendedor, l._cards, l.notas.length, l.prox, l.criado, l.legadoQuadro || '', l.legadoLista || '', l._uf || (l.cidade.match(/ - ([A-Z]{2})$/) || [])[1] || '', l._ufComo || '', ja ? `${ja.empresa} (${ja.vendedor || ''})` : '']));
 escrever('conferencia-propostas.csv', ['Ação', 'Número', 'Cliente', 'CNPJ', 'Cidade', 'Vendedor', 'Contrato aceito em', 'Mensalidade', 'Licenças', 'Título no antigo'],
   propsLegado.map(p => [p._acao, p.numero, p.cliente, p.cnpj, p.cidade, p.vendedor, p.ctAceitoEm, p.totMen.toFixed(2).replace('.', ','), p.totLic.toFixed(2).replace('.', ','), p.legadoTitulo]));
 escrever('ignorados.csv', ['Tipo', 'Nome', 'Motivo', 'Id antigo'], ignorados.map(i => [i.tipo, i.nome, i.motivo, i.id]));
