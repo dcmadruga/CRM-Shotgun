@@ -283,21 +283,62 @@ function desenhar() {
   $('crmCount').textContent = `${ls.length} lead${ls.length === 1 ? '' : 's'} em aberto · ${clientes().length} cliente${clientes().length === 1 ? '' : 's'}`;
 }
 
-function desenharFunil() {
-  const cs = cards(), h = hoje();
-  $('crm-funil').innerHTML = ETAPAS.map(e => {
-    const lista = cs.filter(c => c.etapa === e.id);
-    const men = lista.reduce((s, c) => s + (c.valor || 0), 0);
-    return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
-      <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
-      ${lista.map(c => `<button type="button" class="crmc ${c.tipo}${c.prox && c.prox < h && c.etapa !== 'perdido' ? ' atras' : ''}${alheio(c.ref) ? ' alheio' : ''}" draggable="${!alheio(c.ref)}" data-tipo="${c.tipo}" data-id="${esc(c.id)}">
+// Funil: cada coluna tem altura de cerca de 10 cards e barra de rolagem própria, com os mais recentes no topo.
+// Com milhares de leads, a coluna monta os cards aos poucos (FUN_LOTE por vez) conforme a pessoa rola.
+const FUN_LOTE = 30, FUN_VISIVEIS = 10;
+let funQtd = {}, funListas = {};
+const recente = c => c.ref.criado?.seconds ?? (c.ref.criado ? Date.parse(c.ref.criado) / 1000 || 0 : 9e9); // sem data (gravando agora) vai para o topo
+function cardFunil(c, h) {
+  return `<button type="button" class="crmc ${c.tipo}${c.prox && c.prox < h && c.etapa !== 'perdido' ? ' atras' : ''}${alheio(c.ref) ? ' alheio' : ''}" draggable="${!alheio(c.ref)}" data-tipo="${c.tipo}" data-id="${esc(c.id)}">
         ${nomeHtml(c.fantasia, c.titulo, 'crmraz')}${cidadeUf(c.ref) ? `<small class="crmcid">${esc(cidadeUf(c.ref))}</small>` : ''}<small class="crmsub">${esc(c.sub)}</small>
         ${c.tipo === 'lead' && c.prox ? `<small class="crmprox">Próximo contato: ${fmtD(c.prox)}</small>` : ''}
         ${c.tipo === 'lead' && window.agendaProxima && window.agendaProxima(c.ref) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(c.ref)))}</small>` : ''}
         ${c.tipo === 'prop' && c.etapa === 'perdido' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
         ${verEquipe() && c.dono && (admin || c.ref.owner !== perfil.uid) ? `<small class="crmdono" title="${esc(c.dono)}">${esc(c.dono)}</small>` : ''}
-      </button>`).join('') || '<p class="vazio">Nada aqui</p>'}</div>`;
+      </button>`;
+}
+const funMais = (n, tot) => n < tot ? `<p class="crmmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
+function desenharFunil() {
+  const cs = cards(), h = hoje(), box = $('crm-funil');
+  // Guarda a rolagem de cada coluna: o quadro é redesenhado a cada mudança no banco
+  const rol = {}; box.querySelectorAll('.crmcol').forEach(col => { const l = col.querySelector('.crmlista'); if (l) rol[col.dataset.etapa] = l.scrollTop; });
+  funListas = {};
+  box.innerHTML = ETAPAS.map(e => {
+    const lista = cs.filter(c => c.etapa === e.id).sort((a, b) => recente(b) - recente(a));
+    funListas[e.id] = lista;
+    const men = lista.reduce((s, c) => s + (c.valor || 0), 0);
+    const n = Math.min(lista.length, Math.max(FUN_LOTE, funQtd[e.id] || 0));
+    return `<div class="crmcol" data-etapa="${e.id}"><h4><span>${e.nome}</span><b>${lista.length}</b></h4>
+      <small class="crmtot">${men ? brl(men) + '/mês' : '&nbsp;'}</small>
+      ${lista.length ? `<div class="crmlista" tabindex="-1">${lista.slice(0, n).map(c => cardFunil(c, h)).join('')}${funMais(n, lista.length)}</div>` : '<p class="vazio">Nada aqui</p>'}</div>`;
   }).join('');
+  box.querySelectorAll('.crmlista').forEach(l => {
+    const et = l.closest('.crmcol').dataset.etapa;
+    alturaFunil(l);
+    if (rol[et]) l.scrollTop = rol[et];
+    l.addEventListener('scroll', () => maisFunil(l, et), { passive: true });
+  });
+}
+// Altura da lista = topo do 11º card (os 10 primeiros inteiros e um pedaço do próximo, sinal de que dá para rolar)
+function alturaFunil(l) {
+  const cs = l.querySelectorAll('.crmc');
+  if (cs.length <= FUN_VISIVEIS) { l.style.maxHeight = ''; return; }
+  const alt = cs[FUN_VISIVEIS].offsetTop + 28;
+  if (alt > 40) l.style.maxHeight = alt + 'px'; // tela escondida (sem medidas): fica a altura máxima do CSS
+}
+// A largura muda a altura dos cards (nomes em mais linhas): recalcula ao redimensionar e quando o quadro aparece
+let funLarg = 0;
+if (window.ResizeObserver) new ResizeObserver(es => {
+  const w = Math.round(es[0].contentRect.width); if (!w || w === funLarg) return; funLarg = w;
+  $('crm-funil').querySelectorAll('.crmlista').forEach(alturaFunil);
+}).observe($('crm-funil'));
+function maisFunil(l, et) {
+  const lista = funListas[et] || [], ja = l.querySelectorAll('.crmc').length;
+  if (ja >= lista.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
+  const n = Math.min(lista.length, ja + FUN_LOTE), h = hoje();
+  funQtd[et] = n;
+  const aviso = l.querySelector('.crmmais'); if (aviso) aviso.remove();
+  l.insertAdjacentHTML('beforeend', lista.slice(ja, n).map(c => cardFunil(c, h)).join('') + funMais(n, lista.length));
 }
 
 function desenharLeads() {
