@@ -279,7 +279,7 @@ function desenhar() {
   document.querySelectorAll('#crmNav button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aba === aba)));
   ['funil', 'leads', 'clientes'].forEach(a => { $('crm-' + a).hidden = a !== aba; });
   $('crmBusca').hidden = aba === 'funil';
-  $('crmPer').hidden = aba !== 'funil'; $('crmPer').value = fPer; $('crmPer').classList.toggle('on', fPer !== '10');
+  $('crmPer').hidden = aba === 'clientes'; // período: funil e Leads (mesma escolha nas duas abas) $('crmPer').value = fPer; $('crmPer').classList.toggle('on', fPer !== '10');
   $('crmBusca').placeholder = aba === 'leads' ? 'Buscar lead por empresa, contato ou CNPJ' : 'Buscar cliente por nome ou CNPJ';
   if (aba === 'funil') desenharFunil(); else if (aba === 'leads') desenharLeads(); else desenharClientes();
   const ls = leads().filter(l => !propDoLead(l) && l.etapa !== 'perdido');
@@ -356,7 +356,8 @@ function maisFunil(l, et) {
 
 function desenharLeads() {
   const q = norm($('crmBusca').value), h = hoje();
-  const ls = leads().filter(l => !q || norm([l.empresa, l.fantasia, l.contato, l.cnpj, l.cidade].join(' ')).includes(q))
+  const ini = inicioPer();
+  const ls = leads().filter(l => (!ini || recente({ ref: l }) >= ini) && (!q || norm([l.empresa, l.fantasia, l.contato, l.cnpj, l.cidade].join(' ')).includes(q)))
     .sort((a, b) => recente({ ref: b }) - recente({ ref: a })); // mais recentes primeiro (data de entrada no CRM)
   const linha = l => {
     const p = propDoLead(l), et = p ? ETAPAS.find(e => e.id === etapaProp(p)).nome : (ETAPAS.find(e => e.id === l.etapa) || ETAPAS[0]).nome;
@@ -368,7 +369,7 @@ function desenharLeads() {
   // Lista com ~10 leads à vista e rolagem própria; monta FUN_LOTE linhas por vez conforme rola (milhares de leads)
   const box = $('crm-leads'), rolAnt = (box.querySelector('.crmlist') || {}).scrollTop || 0;
   const n = Math.min(ls.length, Math.max(FUN_LOTE, leadsQtd));
-  box.innerHTML = ls.length ? `<div class="crmlist crmrol">${ls.slice(0, n).map(linha).join('')}${funMais(n, ls.length)}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
+  box.innerHTML = ls.length ? `<div class="crmlist crmrol">${ls.slice(0, n).map(linha).join('')}${funMais(n, ls.length)}</div>` : `<p class="hint">${q ? 'Nenhum lead encontrado.' : fUser || fUf ? 'Nenhum lead com esses filtros.' : fPer && leads().length ? 'Nenhum lead neste período. Escolha outro período para ver os mais antigos.' : 'Nenhum lead ainda. Clique em "+ Novo lead" para cadastrar o primeiro contato.'}</p>`;
   const l = box.querySelector('.crmlist'); if (!l) return;
   alturaLista(l, '.crmrow'); if (rolAnt) l.scrollTop = rolAnt;
   l.addEventListener('scroll', () => {
@@ -821,7 +822,7 @@ function ligar() {
   $('crmBusca').addEventListener('input', () => { leadsQtd = 0; const l = document.querySelector('#crm-leads .crmlist'); if (l) l.scrollTop = 0; desenhar(); });
   $('crmUsuario').addEventListener('change', e => { fUser = e.target.value; desenhar(); });
   $('crmUf').addEventListener('change', e => { fUf = e.target.value; desenhar(); });
-  $('crmPer').addEventListener('change', e => { fPer = e.target.value; funQtd = {}; desenhar(); });
+  $('crmPer').addEventListener('change', e => { fPer = e.target.value; funQtd = {}; leadsQtd = 0; const l = document.querySelector('#crm-leads .crmlist'); if (l) l.scrollTop = 0; desenhar(); });
   $('crmFiltro').addEventListener('click', e => { if (e.target.closest('[data-a=limparfiltro]')) { fUser = fUf = ''; desenhar(); } });
   $('crmNovo').addEventListener('click', () => formLead());
   // Telemetria ANP: abre o Novo lead com o CNPJ do posto e já busca os dados (Receita e ANP)
