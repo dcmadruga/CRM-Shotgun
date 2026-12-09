@@ -909,27 +909,68 @@ function resumoHtml(t, m) {
    Os campos do Pré TASK ligados a este setor (Parâmetros Pré TASK → Setores no TASK) aparecem lidos da ficha do card
    (tasks/{id}.ficha), que acompanha o último salvar final do Pré TASK. Só leitura nesta etapa: altera-se pelo Pré TASK (DADOS). */
 const SP = () => window.sgSetoresPre;
+let pedeFi = null; // { id, mid, k } enquanto o setor altera um dado do Pré TASK no módulo
+let fiVazios = false; // mostra também os campos vazios do Pré TASK que o setor pode preencher (escondidos por padrão: muitos não se aplicam)
 function fichaLista(t, m) {
   if (!SP() || !CFG4) return null;
   const top = topDe(m) || m, L = SP().camposDoSetor(CFG4, MODS, top.id); if (!L.length) return null;
-  return L.map(x => ({ ...x, vals: SP().valoresNaFicha(t.ficha, x.c, x.dup) }));
+  return L.map(x => ({ ...x, vals: SP().valoresNaFicha(t.ficha, x.c, x.dup, x.s) }));
+}
+const nomeSetorFi = id => id === 'adm' ? 'Administrador' : ((MODS.secoes || []).find(x => x.id === id) || {}).titulo || id;
+// Quem altera o dado do Pré TASK no módulo (Etapa 3): o setor marcado em "Quem altera depois" (Parâmetros Pré TASK), com o
+// módulo liberado e o usuário do setor (podeEditar); o ADM altera todos. Listas e multi condicional continuam pelo Pré TASK.
+const podeFi = (t, m, x) => !!t.ficha && SP().editavel(x.c) && (admin || (x.altera === (topDe(m) || m).id && podeEditar(t, m)));
+const isoFi = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/) || String(v || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return !m ? '' : m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2]}-${m[1]}`; };
+const mostraFi = (c, v) => c.tipo === 'data' && /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? fmtD(v) : String(v ?? '');
+function campoFi(c, v) {
+  const at = 'data-fival aria-label="' + esc(c.label) + '"';
+  if (c.tipo === 'simnao') return `<select ${at}>${['', 'Sim', 'Não'].map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+  if (c.tipo === 'opcoes') { const ops = String(c.opcoes || '').split(/[,;\n]/).map(o => o.trim()).filter(Boolean); if (v && !ops.includes(v)) ops.unshift(v); return `<select ${at}><option value=""></option>${ops.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`; }
+  if (c.tipo === 'textolongo') return `<textarea rows="3" ${at}>${esc(v)}</textarea>`;
+  if (c.tipo === 'data') return `<input type="date" ${at} value="${esc(isoFi(v))}">`;
+  return `<input ${at} value="${esc(v)}"${c.tipo === 'numero' ? ' inputmode="decimal"' : ''}>`;
 }
 function fichaHtml(t, m) {
   const L = fichaLista(t, m); if (!L) return '';
-  const top = topDe(m) || m, cheios = L.filter(x => x.vals.length), vazios = L.length - cheios.length;
-  const nomeSetor = id => id === 'adm' ? 'só o Administrador' : ((MODS.secoes || []).find(x => x.id === id) || {}).titulo || id;
+  const top = topDe(m) || m, fmtQ2 = ms => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  const aberto = v => pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
+  const mostra = (x, v) => !v.vazio || (v.k && podeFi(t, m, x) && (fiVazios || aberto(v)));
+  const vis = L.filter(x => x.vals.some(v => mostra(x, v))), vazios = L.length - vis.length;
+  const preenchiveis = L.filter(x => podeFi(t, m, x) && x.vals.some(v => v.vazio && v.k)).length;
+  const dd = (x, v) => {
+    const ed = v.k && podeFi(t, m, x), aqui = ed && pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
+    if (aqui) return `<dd class="mdfied" data-fik="${esc(v.k)}">${v.rot ? `<small>${esc(v.rot)}</small>` : ''}${campoFi(x.c, v.val)}<span class="mdfibt"><button type="button" class="primary" data-fiok="${esc(v.k)}">Salvar</button><button type="button" data-ficanc="1">Cancelar</button></span><em class="mdfialt">Vale para todos os setores e para o Pré TASK. O valor de antes fica no diário.</em></dd>`;
+    const a = v.alt ? `<em class="mdfimud">Alterado por ${esc(v.alt.por || '')}${v.alt.setor ? ' (' + esc(nomeSetorFi(v.alt.setor)) + ')' : ''}${v.alt.em ? ' em ' + esc(fmtQ2(v.alt.em)) : ''} · antes: ${esc(mostraFi(x.c, v.alt.antes) || 'vazio')}</em>` : '';
+    return `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span${v.vazio ? ' class="mdfivazio"' : ''}>${v.vazio ? 'Não preenchido' : esc(mostraFi(x.c, v.val))}</span>${ed ? `<button type="button" class="mdfibtalt" data-fialt="${esc(v.k)}" aria-label="${v.vazio ? 'Preencher' : 'Alterar'} ${esc(x.c.label)}${v.rot ? ' ' + esc(v.rot) : ''}">${v.vazio ? 'Preencher' : 'Alterar'}</button>` : ''}${a}</dd>`;
+  };
   const corpo = !t.ficha ? `<p class="hint">${pronto(t) ? 'A ficha deste card ainda está sendo montada a partir do Pré TASK. Abra de novo em instantes.' : 'O Pré TASK ainda não foi lançado: os dados chegam aqui no salvar final.'}</p>`
-    : !cheios.length ? '<p class="hint">Nenhum dos campos deste setor foi preenchido no Pré TASK.</p>'
-    : `<dl class="mdficha">${cheios.map(x => `<div class="mdfi"><dt>${esc(x.c.label)}</dt>${x.vals.map(v => `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span>${esc(v.val)}</span></dd>`).join('')}${x.altera !== top.id ? `<em class="mdfialt" title="Quem altera depois do lançamento (Parâmetros Pré TASK)">altera: ${esc(nomeSetor(x.altera))}</em>` : ''}</div>`).join('')}</dl>`;
-  const quando = t.ficha && t.ficha.em ? new Date(t.ficha.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
-  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}${t.ficha && vazios ? `<p class="hint mdfivaz">${vazios} ${vazios > 1 ? 'campos ligados a este setor estão vazios ou não se aplicam' : 'campo ligado a este setor está vazio ou não se aplica'} neste cliente.</p>` : ''}</div>`;
+    : !vis.length ? '<p class="hint">Nenhum dos campos deste setor foi preenchido no Pré TASK.</p>'
+    : `<dl class="mdficha">${vis.map(x => `<div class="mdfi"><dt>${esc(x.c.label)}</dt>${x.vals.filter(v => mostra(x, v)).map(v => dd(x, v)).join('')}${x.altera !== top.id ? `<em class="mdfialt" title="Quem altera depois do lançamento (Parâmetros Pré TASK)">altera: ${esc(x.altera === 'adm' ? 'só o Administrador' : nomeSetorFi(x.altera))}</em>` : ''}</div>`).join('')}</dl>`;
+  const quando = t.ficha && t.ficha.em ? fmtQ2(t.ficha.em) : '';
+  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}${t.ficha && (vazios || preenchiveis) ? `<p class="hint mdfivaz">${vazios ? `${vazios} ${vazios > 1 ? 'campos ligados a este setor estão vazios ou não se aplicam' : 'campo ligado a este setor está vazio ou não se aplica'} neste cliente.` : ''}${preenchiveis ? ` <button type="button" class="mdfibtalt" data-fivaz="1">${fiVazios ? 'Esconder os campos vazios' : `Preencher campos vazios (${preenchiveis})`}</button>` : ''}</p>` : ''}</div>`;
+}
+// Setor alterou um dado do Pré TASK no módulo: grava na ficha do card (vale para todos) e anota no diário do módulo
+async function salvarFi(k) {
+  const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, t = tasks.find(x => x.id === id), m = (MODS.secoes || []).find(x => x.id === mid);
+  if (!t || !m || !t.ficha) return;
+  const x = (fichaLista(t, m) || []).find(y => y.vals.some(v => v.k === k)), v = x && x.vals.find(y => y.k === k);
+  if (!x || !v || !podeFi(t, m, x)) { dmsg('Só o setor responsável altera este dado.'); return; }
+  const el = document.querySelector('#tkMods [data-fival]'); let novo = el ? String(el.value || '').trim() : '';
+  if (!novo) { dmsg('Preencha o valor.'); if (el) sgFalta(el); return; }
+  if (novo === String(v.val || '')) { pedeFi = null; return formMods(id, mid); }
+  const top = topDe(m) || m, por = perfil.nome || perfil.email;
+  const ficha = SP().alterarFicha(t.ficha, v, novo, { por, uid: perfil.uid, setor: top.id });
+  const nota = `alterou ${x.c.label}${v.rot ? ' (' + v.rot + ')' : ''} do Pré TASK: ${mostraFi(x.c, v.val) || 'vazio'} → ${mostraFi(x.c, novo)}.`;
+  pedeFi = null;
+  const ok = await salvarMods(id, () => {}, mid, nota, { ficha });
+  if (ok) dmsg('Dado alterado. Vale para todos os setores e aparece no Pré TASK.');
 }
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
   if (modsFonte === 'padrao') { abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(mid || '')}"><p class="hint" style="padding:16px">Carregando os processos publicados em Parâmetros Módulos TASK…</p></div>`); return; }
   const L = MODS.secoes || [], ordem = []; L.filter(m => !m.pai).forEach(m => { ordem.push(m); L.filter(x => x.pai === m.id).forEach(x => ordem.push(x)); });
-  const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (pedeFoto && (pedeFoto.id !== id || !m || pedeFoto.mid !== m.id)) pedeFoto = null; if (pedeNe && (pedeNe.id !== id || !m || pedeNe.mid !== m.id)) pedeNe = null; if (pedeFr && (pedeFr.id !== id || !m || pedeFr.mid !== m.id)) pedeFr = null; if (pedePerg && (pedePerg.id !== id || !m || pedePerg.mid !== m.id)) pedePerg = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
+  const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (pedeFoto && (pedeFoto.id !== id || !m || pedeFoto.mid !== m.id)) pedeFoto = null; if (pedeNe && (pedeNe.id !== id || !m || pedeNe.mid !== m.id)) pedeNe = null; if (pedeFr && (pedeFr.id !== id || !m || pedeFr.mid !== m.id)) pedeFr = null; if (pedePerg && (pedePerg.id !== id || !m || pedePerg.mid !== m.id)) pedePerg = null; if (pedeFi && (pedeFi.id !== id || !m || pedeFi.mid !== m.id)) pedeFi = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
   const d = dlg(), top = d.open ? d.scrollTop : 0;
   const nav = x => { const c = contaMod(t, [x]), e = x.pai ? null : estadoMod(t, x); return `<button type="button" class="dgnav${x.pai ? ' sub' : ''}" data-md="${esc(x.id)}" aria-selected="${x.id === m.id}">${iconeDe(x.titulo)}<span>${esc(x.titulo)}${e ? `<em class="mdest ${e.k}">${esc(e.txt)}</em>` : ''}</span><small class="mdn${c.pa.length ? ' pa' : c.ne ? ' ne' : c.tot && c.f === c.tot ? ' ok' : ''}"${c.ne ? ` title="${esc(txtNe(c.ne))}"` : ''}>${c.f}/${c.tot}${c.ne ? ' +' + c.ne : ''}</small></button>`; };
   const c = contaMod(t, [m]), pct = c.tot ? Math.round(c.f * 100 / c.tot) : 0, dados = ((t.mods || {})[m.id] || {}).dados || {};
@@ -1792,6 +1833,13 @@ function ligar() {
     }
     const mk = e.target.closest('[data-motok]');
     if (mk) { const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, pid = mk.dataset.motok, inp = document.querySelector(`[data-mot="${CSS.escape(pid)}"]`), v = inp.value.trim(), ne = !!inp.dataset.motreq; if (ne && !v) { dmsg('O motivo do Não se aplica é obrigatório.'); sgFalta(inp, { msg: 'Falta preencher: motivo.' }); return; } return salvarMods(id, mods => { const p = ((mods[mid] || {}).proc || {})[pid]; if (p) p.motivo = v; }, mid, v ? (ne ? 'alterou o motivo do Não se aplica: ' : 'informou o motivo da parada: ') + v : '').then(ok => { if (ok) dmsg('Motivo salvo.'); }); }
+    // Dados do Pré TASK no módulo (Etapa 3): Alterar / Salvar / Cancelar
+    const fa = e.target.closest('[data-fialt]');
+    if (fa && $('tkMods')) { pedeFi = { id: $('tkMods').dataset.id, mid: $('tkMods').dataset.mid, k: fa.dataset.fialt }; formMods(pedeFi.id, pedeFi.mid); const el = document.querySelector('#tkMods [data-fival]'); if (el) el.focus(); return; }
+    if (e.target.closest('[data-fivaz]') && $('tkMods')) { fiVazios = !fiVazios; return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
+    if (e.target.closest('[data-ficanc]') && $('tkMods')) { pedeFi = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
+    const fo = e.target.closest('[data-fiok]');
+    if (fo && $('tkMods')) return salvarFi(fo.dataset.fiok);
     const ms = e.target.closest('[data-mdsalvar]');
     if (ms) {
       const id = $('tkMods').dataset.id, mid = $('tkMods').dataset.mid, m = (MODS.secoes || []).find(x => x.id === mid), root = $('mdDados');
