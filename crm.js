@@ -357,7 +357,7 @@ function maisFunil(l, et) {
 function desenharLeads() {
   const q = norm($('crmBusca').value), h = hoje();
   const ls = leads().filter(l => !q || norm([l.empresa, l.fantasia, l.contato, l.cnpj, l.cidade].join(' ')).includes(q))
-    .sort((a, b) => (a.prox || '9999') .localeCompare(b.prox || '9999'));
+    .sort((a, b) => recente({ ref: b }) - recente({ ref: a })); // mais recentes primeiro (data de entrada no CRM)
   const linha = l => {
     const p = propDoLead(l), et = p ? ETAPAS.find(e => e.id === etapaProp(p)).nome : (ETAPAS.find(e => e.id === l.etapa) || ETAPAS[0]).nome;
     return `<button type="button" class="crmrow${l.prox && l.prox < h && !p && l.etapa !== 'perdido' ? ' atras' : ''}" data-tipo="lead" data-id="${esc(l.id)}">
