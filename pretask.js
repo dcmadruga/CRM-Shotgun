@@ -1021,6 +1021,10 @@
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
     if (!direto && ctx.origem === 'proposta' && !p.ctAceitoEm) d.querySelector('#ptSalvar').textContent = 'Salvar final';
     Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: completarE2(json(pub2) || copia(window.ETAPA2_PADRAO || { secoes: [] })), an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
+    // Etapa 3: o que os setores alteraram no TASK (ficha do card, alt) aparece aqui no lugar do valor antigo, para o próximo
+    // salvar do Pré TASK levar o valor novo em vez de desfazer. Só a alteração mais nova que o último salvar deste Pré TASK.
+    { const alt = task && task.ficha && task.ficha.alt, em4 = e4 && e4.em ? (e4.em.toMillis ? e4.em.toMillis() : e4.em.seconds ? e4.em.seconds * 1000 : 0) : 0;
+      if (alt) Object.entries(alt).forEach(([k, a]) => { if (a && a.por && (a.em || 0) > em4) C.v[k] = a.val; }); }
     if (window.pretaskJuntarValores) window.pretaskJuntarValores(C.cfg4, C.v); // Cartões Frota: Adquirente 1/2/3 viraram linhas de um campo só (1.12.33)
     { // Tipo de cliente da proposta sugere Tipo de Base e Inclusão, só quando ainda estão vazios (dá para trocar, como num clique)
       const tc = p.tipoCli || (p.dados && p.dados.tipoCli) || '', P = C.pre;

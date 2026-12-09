@@ -70,7 +70,7 @@
   /* ---------- Ficha do cliente (Etapa 2): os dados do Pré TASK guardados no próprio card do TASK ----------
      tasks/{id}.ficha = { v: {chave: valor}, l: {rótulo legível: valor}, fil: [{cod, razao}], em, por, origem }
      v e l vêm do salvar final do Pré TASK (propostas/{id}/etapa4/dados ou, no cadastro direto, tasks/{id}.pre4).
-     Anexos (listas de arquivos) ficam de fora: continuam no Pré TASK. "alt" fica reservado para as alterações dos setores (Etapa 3). */
+     Anexos (listas de arquivos) ficam de fora: continuam no Pré TASK. alt = { chave: { val, antes, por, uid, setor, em } }: as alterações feitas pelos setores no módulo (Etapa 3). */
   const simples = x => x != null && typeof x !== 'object';
   function fichaDe(doc, origem, emMs) {
     if (!doc || doc.parcial) return null;
@@ -82,7 +82,6 @@
     return { v, l, fil, central: !!(doc.pre && doc.pre.tipoBase === 'Central'), em, por: doc.por || '', origem: origem || 'proposta' };
   }
   // Mantém as alterações feitas pelos setores (Etapa 3) quando a ficha é refeita a partir do Pré TASK
-  const juntarFicha = (nova, velha) => nova && velha && velha.alt ? { ...nova, alt: velha.alt } : nova;
   // Campos do Pré TASK que vão para o módulo mid (pela coluna Setores no TASK), na ordem dos Parâmetros
   function camposDoSetor(cfg, mods, mid) {
     const out = [], n = {};
@@ -95,21 +94,53 @@
     }));
     return out;
   }
-  // Valores de um campo na ficha: um por filial na Central (rótulo "F1 - Campo"), senão um só.
-  // Usa o texto legível (o mesmo que o Pré TASK mostra); sem ele, o valor gravado pela chave.
-  function valoresNaFicha(ficha, c, dup) {
+  // Valores de um campo na ficha. Uma "vaga" por filial quando o bloco é preenchido filial por filial na Central
+  // (chave f0__campo, rótulo "F1 - Campo"), senão uma só (chave do campo). Cada item: { k, rot, val, vazio, alt }.
+  // val: a alteração do setor (ficha.alt[k]), senão o texto legível (o mesmo que o Pré TASK mostra), senão o valor pela chave.
+  // dup: o rótulo se repete no Pré TASK, então o texto legível (guardado pelo rótulo) não serve: só o valor pela chave.
+  function valoresNaFicha(ficha, c, dup, s) {
     if (!ficha) return [];
-    const l = dup ? {} : (ficha.l || {}), v = ficha.v || {}, out = [];
-    const rotulos = [c.label].concat(c.tipo === 'multicond' ? Object.values(c.cond || {}).flatMap(x => (x || []).map(y => y.label)) : []);
-    rotulos.forEach((r, i) => {
-      if (l[r] != null) out.push({ rot: i ? r : '', val: l[r] });
-      (ficha.fil || []).forEach(f => { const k = f.cod + ' - ' + r; if (f.cod && l[k] != null) out.push({ rot: (i ? r + ' · ' : '') + f.cod, val: l[k] }); });
+    const l = dup ? {} : (ficha.l || {}), v = ficha.v || {}, alt = ficha.alt || {}, fil = ficha.fil || [], out = [];
+    const txt = x => simples(x) && String(x).trim() !== '' ? String(x) : '';
+    const porFil = ficha.central && fil.length && (!s || s.porFilial !== false);
+    const vagas = porFil ? fil.map((f, j) => ({ k: 'f' + j + '__' + c.k, rot: f.cod, lk: f.cod + ' - ' + c.label })) : [{ k: c.k, rot: '', lk: c.label }];
+    // Central com bloco por filial, mas o valor veio sem prefixo (ou o contrário): mostra o que houver
+    if (porFil && !vagas.some(x => txt(l[x.lk]) || txt(v[x.k]) || alt[x.k]) && (txt(l[c.label]) || txt(v[c.k]))) vagas.splice(0, vagas.length, { k: c.k, rot: '', lk: c.label });
+    vagas.forEach(x => {
+      const a = alt[x.k] && alt[x.k].por ? alt[x.k] : null, val = a ? txt(a.val) : (txt(l[x.lk]) || txt(v[x.k]));
+      out.push({ k: x.k, rot: x.rot, val, vazio: !val, alt: a });
     });
-    if (!out.length) {
-      if (simples(v[c.k]) && v[c.k] !== '') out.push({ rot: '', val: String(v[c.k]) });
-      (ficha.fil || []).forEach((f, j) => { const x = v['f' + j + '__' + c.k]; if (simples(x) && x !== '') out.push({ rot: f.cod, val: String(x) }); });
-    }
+    // Multi condicional: os campos de cada opção aparecem embaixo (só leitura)
+    if (c.tipo === 'multicond') Object.values(c.cond || {}).flatMap(x => x || []).forEach(y => {
+      if (txt(l[y.label])) out.push({ k: null, rot: y.label, val: l[y.label] });
+      fil.forEach(f => { if (txt(l[f.cod + ' - ' + y.label])) out.push({ k: null, rot: y.label + ' · ' + f.cod, val: l[f.cod + ' - ' + y.label] }); });
+    });
     return out;
   }
-  window.sgSetoresPre = { nz, topos, sugerir, completar, validos, setoresDoCampo, alteraDoCampo, fichaDe, juntarFicha, camposDoSetor, valoresNaFicha };
+  // Tipos que o setor altera no módulo (os outros, como listas e multi condicional, continuam pelo Pré TASK)
+  const EDITAVEL = ['texto', 'textolongo', 'numero', 'data', 'email', 'telefone', 'cpf', 'rg', 'cnpj', 'cep', 'simnao', 'opcoes'];
+  const editavel = c => EDITAVEL.includes(c.tipo || 'texto') && !c.lista;
+  // Alteração de um setor: devolve a ficha nova (não mexe na velha). O valor antigo fica em alt[k].antes, para o histórico.
+  function alterarFicha(ficha, x, novo, quem) {
+    const f = JSON.parse(JSON.stringify(ficha || { v: {}, l: {}, fil: [] }));
+    f.v = f.v || {}; f.l = f.l || {}; f.alt = f.alt || {};
+    const ant = f.alt[x.k] ? f.alt[x.k].antes : x.val; // o "antes" é sempre o valor do Pré TASK
+    f.alt[x.k] = { val: String(novo), antes: ant == null ? '' : String(ant), por: quem.por, uid: quem.uid || '', setor: quem.setor || '', em: Date.now() };
+    f.v[x.k] = String(novo);
+    return f;
+  }
+  // Ficha refeita a partir do Pré TASK: a alteração do setor continua valendo quando é mais nova que o salvar do Pré TASK
+  // ou quando o Pré TASK já traz o mesmo valor (ex.: o ADM salvou o Pré TASK com o valor que o setor tinha posto).
+  // Pré TASK mais novo com outro valor: vale o Pré TASK (a alteração sai da ficha; o diário do módulo guarda o histórico).
+  function juntarFicha2(nova, velha) {
+    if (!nova || !velha || !velha.alt) return nova;
+    const alt = {};
+    Object.entries(velha.alt).forEach(([k, a]) => {
+      if (!a) return;
+      const atual = simples(nova.v && nova.v[k]) ? String(nova.v[k]) : '';
+      if ((a.em || 0) > (nova.em || 0) || atual === String(a.val)) { alt[k] = a; if (nova.v) nova.v[k] = a.val; }
+    });
+    return Object.keys(alt).length ? { ...nova, alt } : nova;
+  }
+  window.sgSetoresPre = { nz, topos, sugerir, completar, validos, setoresDoCampo, alteraDoCampo, fichaDe, juntarFicha: juntarFicha2, camposDoSetor, valoresNaFicha, editavel, alterarFicha };
 })();
