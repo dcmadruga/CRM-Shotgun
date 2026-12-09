@@ -2092,13 +2092,14 @@ async function iniciar() {
           <button type="button" data-sa="up" ${si === 0 ? 'disabled' : ''} aria-label="Subir seção">↑</button>
           <button type="button" data-sa="down" ${si === E2.secoes.length - 1 ? 'disabled' : ''} aria-label="Descer seção">↓</button>
           ${s.campos.some(c => c.fixo) ? '' : '<button type="button" data-sa="del">Remover seção</button>'}</div>
-        <div class="refwrap"><table class="e2tab"><thead><tr><th>Campo (como ${quem} vê)</th><th>Tipo</th><th class="c">Mostrar</th><th class="c">Obrigatório</th>${quem === 'o cliente' ? '<th class="c" title="O cliente não vê o campo: o vendedor completa na Pré TASK">Pré TASK</th>' : ''}${quem === 'o vendedor' ? '<th title="Setores do TASK que recebem este dado e quem altera depois do lançamento">Setores no TASK</th>' : ''}<th>Opções / exemplo</th><th><span class="sr">Ações</span></th></tr></thead><tbody>
+        <div class="refwrap"><table class="e2tab"><thead><tr><th>Campo (como ${quem} vê)</th><th>Tipo</th><th class="c">Mostrar</th><th class="c">Obrigatório</th>${quem === 'o cliente' ? '<th class="c" title="O cliente não vê o campo: o vendedor completa na Pré TASK">Pré TASK</th>' : ''}${quem === 'o vendedor' ? '<th title="Setores do TASK que recebem este dado e quem altera depois do lançamento">Setores no TASK</th>' : ''}${quem === 'a equipe' ? '<th title="O processo deste módulo que só finaliza com este campo preenchido">Exigido para</th>' : ''}<th>Opções / exemplo</th><th><span class="sr">Ações</span></th></tr></thead><tbody>
         ${s.campos.map((c, ci) => `<tr data-ci="${ci}" class="${c.show === false && !c.fixo ? 'off' : ''}">
           <td><input data-f="label" value="${esc(c.label)}" aria-label="Nome do campo"></td>
           <td class="t"><select data-f="tipo" ${c.custom ? '' : 'disabled'} aria-label="Tipo">${Object.entries(TIP).map(([k, v]) => `<option value="${k}"${c.tipo === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
           <td class="c"><input type="checkbox" data-f="show" ${c.show !== false || c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Mostrar"></td>
           <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Obrigatório"></td>
           ${quem === 'o vendedor' ? `<td class="st">${setoresCelula(c)}</td>` : ''}
+          ${quem === 'a equipe' ? `<td class="ex">${exigeCelula(s, c)}</td>` : ''}
           ${quem === 'o cliente' ? `<td class="c"><input type="checkbox" data-f="pretask" ${c.pretask && !c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Pedir na Pré TASK" title="O cliente não vê o campo: o vendedor completa na Pré TASK">${c.pretask && !c.fixo && ctUsa.has(c.k) ? '<span class="hint" style="display:block;color:var(--danger)">usado no contrato</span>' : ''}</td>` : ''}
           <td class="o">${c.tipo === 'simnao' ? `<label class="chk"><input type="checkbox" data-f="abre" ${abreSim(s, ci) ? 'checked' : ''}> Só mostrar os campos abaixo desta seção se responder Sim</label>${quem === 'o vendedor' ? `<label class="chk"><input type="checkbox" data-f="lista" ${c.lista ? 'checked' : ''}> Com Sim, permitir vários itens (os campos logo abaixo viram linhas, com "+ Adicionar")</label>` : ''}` : c.tipo === 'multicond' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><span class="hint">Configure abaixo os campos de cada opção.</span>` : c.tipo === 'opcoes' ? `<input data-f="opcoes" value="${esc(c.opcoes || '')}" placeholder="Separe por vírgula" aria-label="Opções"><label class="chk"><input type="checkbox" data-f="outros" ${c.outros ? 'checked' : ''}> Incluir "Outros" com campo "Qual?"</label>${quem === 'o vendedor' ? `<input data-f="detalhe" value="${esc(c.detalhe || '')}" placeholder="Ao escolher, abrir texto longo com esta descrição (vazio = não abre)" aria-label="Descrição do texto longo">${c.filiaisOp ? `<input data-f="filiaisOp" value="${esc(c.filiaisOp)}" placeholder="Opção que pede filiais" aria-label="Opção que pede filiais">` : ''}` : ''}` : `<input data-f="ph" value="${esc(c.ph || '')}" placeholder="Texto de exemplo" aria-label="Exemplo">`}${c.tipo !== 'simnao' && s.campos.slice(0, ci).some((x, xi) => x.tipo === 'simnao' && abreSim(s, xi)) ? `<label class="chk"><input type="checkbox" data-f="solto" ${c.solto ? 'checked' : ''}> Fora do Sim/Não acima (sempre visível)</label>` : ''}</td>
           <td class="a"><button type="button" data-ca="up" ${ci === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" data-ca="down" ${ci === s.campos.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button>${c.fixo ? '' : '<button type="button" data-ca="del" aria-label="Excluir campo" title="Excluir campo">✕</button>'}</td>
@@ -2106,6 +2107,16 @@ async function iniciar() {
         </tbody></table></div>
         <div class="tools"><button type="button" data-sa="add">+ Campo nesta seção</button></div>
       </div></section>`).join('');
+  }
+  /* ---------- Exigido para (Parâmetros Módulos TASK), Etapa 4 do fluxo "um dado só" ----------
+     c.exige = id do processo deste módulo (ou '*' = todos) que só finaliza com o campo preenchido. Campo que repete um campo do
+     Pré TASK ligado ao setor (mesmo nome) some do card: o dado vem da ficha do cliente (task.js, camposModVis). */
+  let exCache = {}; // campos do Pré TASK de cada setor, refeito a cada desenho da tela
+  function exigeCelula(s, c) {
+    if (['nota', 'titulo'].includes(c.tipo)) return '';
+    const P = s.processos || [], cur = c.exige === '*' || P.some(p => p.id === c.exige) ? c.exige : '';
+    const mid = s.pai || s.id, L = exCache[mid] || (exCache[mid] = window.sgSetoresPre ? window.sgSetoresPre.camposDoSetor(E4 || window.ETAPA4_PADRAO, MOD, mid) : []), r = L.length && window.sgSetoresPre.repete(c, L);
+    return `<select data-f="exige" aria-label="Exigido para finalizar"><option value=""${cur ? '' : ' selected'}>Não trava</option><option value="*"${cur === '*' ? ' selected' : ''}>Todos os processos</option>${P.map(p => `<option value="${esc(p.id)}"${cur === p.id ? ' selected' : ''}>${esc(p.t || 'Processo')}</option>`).join('')}</select>${r ? `<span class="hint exrep" title="No card o campo some e vale o dado do Pré TASK (ficha do cliente)">Repete o Pré TASK (${esc(r.s.titulo || '')}): no card vale a ficha</span>` : ''}`;
   }
   /* ---------- Setores no TASK (Parâmetros Pré TASK): para quais módulos vai cada campo e quem altera depois do lançamento ----------
      Etapa 1 do fluxo "um dado só" (setores-pretask.js). Usa os módulos publicados em Parâmetros Módulos TASK (não o rascunho). */
@@ -2454,6 +2465,7 @@ async function iniciar() {
   function desenharMod() {
     if (!MOD || !fb.admin) return;
     MOD.secoes.forEach(s => { s.processos = s.processos || []; s.campos = s.campos || []; });
+    exCache = {};
     $('modSecoes').innerHTML = htmlSecoes(MOD, TIPOSM, 'a equipe').replace(/<h2>Seção (\d+) /g, '<h2>Módulo $1 ');
     $('modSecoes').querySelectorAll('.sec[data-si]').forEach(sec => {
       const si = +sec.dataset.si, s = MOD.secoes[si], body = sec.querySelector('.body');

@@ -3,7 +3,6 @@
 //   setores: [mid, ...]  módulos do TASK que recebem o dado (ids de Parâmetros Módulos TASK)
 //   altera:  mid | 'adm' quem altera o dado depois que o Pré TASK é lançado no TASK ('adm' = só o Administrador)
 //   setoresAuto: true    a ligação foi sugerida pelo app e o ADM ainda não conferiu (some ao publicar)
-// Por enquanto só a tela de Parâmetros usa: os módulos continuam com o casamento pelo nome (task.js, doPreTask).
 // As próximas etapas (ficha do cliente no card, setor altera, campos que travam) leem daqui.
 (function () {
   const nz = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')
@@ -142,5 +141,14 @@
     });
     return Object.keys(alt).length ? { ...nova, alt } : nova;
   }
-  window.sgSetoresPre = { nz, topos, sugerir, completar, validos, setoresDoCampo, alteraDoCampo, fichaDe, juntarFicha: juntarFicha2, camposDoSetor, valoresNaFicha, editavel, alterarFicha };
+  // Etapa 4: campo do módulo (Parâmetros Módulos TASK) que repete um campo do Pré TASK ligado ao setor (mesmo nome ou apelido
+  // de task.js doPreTask). lista = camposDoSetor(...). Devolve o item da lista (ou null): no card o campo do módulo some e vale a ficha.
+  const PROT = /contato|fone|telefone|whats/;
+  function repete(mc, lista) {
+    if (!mc || !lista || !lista.length || ['nota', 'titulo', 'anexo', 'arquivo', 'filiais'].includes(mc.tipo)) return null;
+    const a = nz(mc.label); if (!a) return null;
+    const al = ALIAS.find(([re]) => re.test(a));
+    return lista.find(x => nz(x.c.label) === a) || (al && lista.find(x => { const b = nz(x.c.label); return al[1].test(b) && PROT.test(b) === PROT.test(a); })) || null;
+  }
+  window.sgSetoresPre = { nz, topos, sugerir, completar, validos, setoresDoCampo, alteraDoCampo, fichaDe, juntarFicha: juntarFicha2, camposDoSetor, valoresNaFicha, editavel, alterarFicha, repete };
 })();
