@@ -147,6 +147,7 @@ function ouvirAprovadas() {
   }, e => { console.warn('TASK: propostas aprovadas', e); unsubP = null; if (perfil) religP = setTimeout(() => { if (perfil && !unsubP) ouvirAprovadas(); }, 60000); });
 }
 function iniciar() {
+  linkPublicado(); // link de anexo/contrato/card vindo da mensagem do Publicar
   const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
   meusUfs = admin || !papeis.includes('vendedor') ? null : (Array.isArray(perfil.estados) ? perfil.estados : []).map(u => String(u).toUpperCase());
   // Importar das propostas e + Novo cadastro: só perfis Administrador e TASK
@@ -452,7 +453,7 @@ function cartao(t) {
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
   return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
     <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}</div>${menuCard(t)}</div>
-    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta">${meta}</span>` : ''}</div>
+    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta tkc-datas">${meta}</span>` : ''}${pronto(t) && !t.removido ? pubBtn(t) : ''}</div>
     ${setorFiltro() ? blocoSetor(t, setorFiltro()) : ''}
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
     ${baseFaixa(t)}
@@ -1643,6 +1644,142 @@ async function baixarAnexo(pid, aid, bt) {
   finally { bt.disabled = false; }
 }
 
+/* ---------- 1.12.10.028: Publicar (card do TASK) ----------
+   Monta a mensagem para o grupo dos setores no WhatsApp: saudação pela hora, cidade e Estado do cliente, os dados do Pré TASK,
+   os anexos como links e o agradecimento com o nome do vendedor. O WhatsApp não anexa arquivo por link: cada anexo vai como um
+   link do próprio Shotgun (?sga=...), que só abre com login de quem já pode ver o card (TASK, ADM ou o vendedor dono).
+   O certificado digital e a senha dele nunca entram na mensagem: ficam no card. tasks/{id}.publicado = { em, por, uid } */
+const UF_NOME = { AC: 'do Acre', AL: 'de Alagoas', AP: 'do Amapá', AM: 'do Amazonas', BA: 'da Bahia', CE: 'do Ceará', DF: 'do Distrito Federal', ES: 'do Espírito Santo', GO: 'de Goiás', MA: 'do Maranhão', MT: 'de Mato Grosso', MS: 'de Mato Grosso do Sul', MG: 'de Minas Gerais', PA: 'do Pará', PB: 'da Paraíba', PR: 'do Paraná', PE: 'de Pernambuco', PI: 'do Piauí', RJ: 'do Rio de Janeiro', RN: 'do Rio Grande do Norte', RS: 'do Rio Grande do Sul', RO: 'de Rondônia', RR: 'de Roraima', SC: 'de Santa Catarina', SP: 'de São Paulo', SE: 'de Sergipe', TO: 'do Tocantins' };
+const pubBase = () => location.href.split('#')[0].split('?')[0];
+const pubLink = q => pubBase() + '?' + new URLSearchParams(q).toString();
+const saudacao = (d = new Date()) => { const h = d.getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
+const pubBtn = t => { const p = t.publicado, quando = p && p.em ? new Date(p.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+  return `<button type="button" class="tkpub${p ? ' ok' : ''}" data-tk="publicar" title="${esc(p ? `Publicado em ${quando}${p.por ? ' por ' + p.por : ''}. Toque para publicar de novo.` : 'Gerar a mensagem com os dados e anexos do cliente para o grupo dos setores no WhatsApp')}">${p ? ICO.ok : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>'}${p ? 'Publicado' : 'Publicar'}</button>`; };
+// Cidade e UF do cliente: F100 / primeira filial, depois o card, depois a proposta ("Cuiabá - MT")
+function cidadeUf(t, p) {
+  const fs = (t.central && t.central.filiais) || [], f = fs.find(x => x.f100) || fs[0] || {}, inf = f.info || {};
+  const [pc, pu] = String((p && p.cidade) || '').split(/\s+-\s+/);
+  const [tc, tu] = String(t.cidade || '').split(/\s+-\s+/);
+  const cid = f.cidade || inf.municipio || tc || pc || '', uf = String(f.uf || inf.uf || t.uf || tu || (p && p.uf) || pu || '').trim().toUpperCase();
+  return { cid: String(cid).trim(), uf: UFS_BR.has(uf) ? uf : '' };
+}
+const tipoAnexo = a => { const s = (a.campo || '') + ' ' + (a.nome || '');
+  if (/certificad/i.test(a.campo || '') || /\.(pfx|p12)$/i.test(a.nome || '')) return 'cert';
+  if (/contrato\s*social/i.test(s)) return 'cs';
+  if (/logo|marca/i.test(s)) return 'logo';
+  return ''; };
+const tsMs = x => x && x.toMillis ? x.toMillis() : x && x.seconds ? x.seconds * 1000 : 0;
+async function dadosPublicar(t) {
+  const p = propostaDe(t), R = p ? ['propostas', p.id] : ['tasks', t.id];
+  const ler = async (...c) => { try { const r = await F.getDoc(F.doc(db, ...c)); return r.exists() ? r.data() : null; } catch (e) { return null; } };
+  const lista = async R2 => { try { return (await F.getDocs(F.collection(db, ...R2, 'anexos'))).docs.map(d => ({ id: d.id, R: R2, ...d.data() })); } catch (e) { return []; } };
+  const termos = async pref => { try { return (await F.getDocs(F.query(F.collection(db, 'termosPix'), F.where('origem', '>=', pref), F.where('origem', '<', pref + '')))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { return []; } };
+  const [e4, an1, an2, tp1, tp2] = await Promise.all([p ? ler('propostas', p.id, 'etapa4', 'dados') : Promise.resolve(t.pre4 || null), lista(R), p ? lista(['tasks', t.id]) : Promise.resolve([]), termos((p ? 'p_' + p.id : 't_' + t.id) + '|'), p ? termos('t_' + t.id + '|') : Promise.resolve([])]);
+  const anexos = an1.concat(an2), ult = tp => anexos.filter(a => tipoAnexo(a) === tp).sort((a, b) => tsMs(b.em) - tsMs(a.em))[0] || null;
+  return { p, e4: e4 || {}, anexos, cs: ult('cs'), logo: ult('logo'), cert: ult('cert'), termos: tp1.concat(tp2) };
+}
+// Texto da mensagem (negrito do WhatsApp: *texto*)
+function textoPublicar(t, D, sel) {
+  const { p, e4 } = D, nc = nomeCard(t), { cid, uf } = cidadeUf(t, p);
+  const [art, ...un] = String(UF_NOME[uf] || '').split(' ');
+  const onde = [cid ? `na cidade de *${cid}*` : '', uf ? `no estado ${art} *${un.join(' ')} (${uf})*` : ''].filter(Boolean).join(', ');
+  const L = [`${saudacao()}! Venho por meio desta informar mais um cliente${onde ? ' ' + onde : ''}, segue dados e informações:`];
+  // Cliente
+  const fs = (t.central && t.central.filiais) || [], f = fs.find(x => x.f100) || fs[0] || {}, inf = f.info || {};
+  const razao = f.razao || inf.razao || t.razao || (p && p.cliente) || '', cnpj = fmtCnpj(f.cnpj || t.cnpj || (p && p.cnpj) || '');
+  const end = [[inf.endereco || inf.rua, inf.numero].filter(Boolean).join(', '), inf.bairro].filter(Boolean).join(' · ');
+  const cli = [nc.nome, razao && razao !== nc.nome ? 'Razão social: ' + razao : '', cnpj ? 'CNPJ: ' + cnpj : '', t.central ? (t.central.tipo === 'simples' ? 'Posto simples' : nc.sub) : '', end ? 'Endereço: ' + end : '', cid || uf ? 'Cidade: ' + [cid, uf].filter(Boolean).join('/') : ''].filter(Boolean);
+  L.push('', '*🏢 CLIENTE*', ...cli);
+  // Dados do Pré TASK, na ordem das seções. Fora: senhas, anexos (nomes de arquivo) e o que já foi no bloco do cliente
+  const campos = e4.campos || {}, anxLab = new Set(D.anexos.map(a => String(a.campo || '').trim()).filter(Boolean));
+  const ehArq = v => String(v).split('\n').every(x => /\.[a-z0-9]{2,4}$/i.test(x.trim()));
+  const fora = (k, v) => /senha/i.test(k) || /\.(pfx|p12)\b/i.test(String(v)) || anxLab.has(k) || anxLab.has(k.replace(/^F\d+\s*-\s*/, ''));
+  const usados = new Set(), linhaDe = (rot, v) => { const s = String(v).trim(); return s.includes('\n') ? [rot + ':', ...s.split('\n').map(x => '• ' + x.trim()).filter(x => x !== '• ')] : [rot + ': ' + s]; };
+  const secoes = Array.isArray(e4.secoes) && e4.secoes.length ? e4.secoes : [{ titulo: 'Dados', labels: Object.keys(campos) }];
+  secoes.forEach(s => {
+    const out = [];
+    (s.labels || []).forEach(lab => {
+      if (!lab || / - $/.test(lab)) return;
+      const ks = [lab, ...Object.keys(campos).filter(k => k.endsWith(' - ' + lab) && /^F\d+ - /.test(k))];
+      ks.forEach(k => { const v = campos[k]; if (usados.has(k) || v == null || typeof v === 'object' || !String(v).trim() || fora(k, v) || ehArq(v)) return; usados.add(k); out.push(...linhaDe(k.replace(/^(F\d+) - (.+)$/, '$1 · $2'), v)); });
+    });
+    if (out.length) L.push('', `*${String(s.titulo || '').toUpperCase()}*`, ...out);
+  });
+  // Anexos
+  const ax = [];
+  if (sel.cs && D.cs) ax.push('Contrato social: ' + pubLink({ sga: 'anexo', r: D.cs.R[0] === 'tasks' ? 't' : 'p', id: D.cs.R[1], a: D.cs.id }));
+  if (sel.ct && p && p.ctEm) ax.push('Contrato Argo' + (p.ctAceitoEm ? '' : ' (aguardando aceite)') + ': ' + pubLink({ sga: 'contrato', p: p.id }));
+  if (sel.pix) D.termos.forEach(x => ax.push((window.TermoPix ? window.TermoPix.nomeTermo({ tipo: /\|gpos$/.test(x.origem || '') ? 'gpos' : 'tef' }) : 'Termo do PIX') + (/\|f\d+__/.test(x.origem || '') ? ' (' + ((fs[+((x.origem || '').match(/\|f(\d+)__/) || [])[1]] || {}).cod || '') + ')' : '') + ': ' + (x.aceitoEm ? new URL('termo-pix.html', pubBase()).href + '#' + x.id : 'aguardando assinatura do cliente')));
+  if (sel.logo && D.logo) ax.push('Logo: ' + pubLink({ sga: 'anexo', r: D.logo.R[0] === 'tasks' ? 't' : 'p', id: D.logo.R[1], a: D.logo.id }));
+  if (sel.cert && D.cert) ax.push('Certificado digital: no card do TASK (acesso restrito) 🔒');
+  if (ax.length) L.push('', '*📎 ANEXOS*', ...ax);
+  L.push('', '*🔗 Card no Shotgun:* ' + pubLink({ sga: 'card', t: t.id }));
+  const vend = (p && p.vendedor) || (t.respCadastro && t.respCadastro.nome) || perfil.nome || '';
+  L.push('', 'Desde já agradeço a todos os envolvidos, fico à disposição para maiores esclarecimentos caso necessário.');
+  if (vend) L.push('', '*' + vend + '*');
+  return L.join('\n');
+}
+async function formPublicar(id) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  abrirDlg('publicar', 'Publicar cliente · ' + nomeCard(t).nome, '<p class="hint">Montando a mensagem…</p>');
+  let D; try { D = await dadosPublicar(t); } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível montar a mensagem (${esc(e.code || e.message)}).</p>`; return; }
+  if (dlg().dataset.modo !== 'publicar') return;
+  const p = D.p, kb = a => a && a.tamanho ? (a.tamanho > 1048576 ? (a.tamanho / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(a.tamanho / 1024)) + ' KB') : '';
+  const assin = D.termos.filter(x => x.aceitoEm).length;
+  const itens = [
+    { k: 'cs', nome: 'Contrato social', ok: !!D.cs, info: D.cs ? kb(D.cs) : 'não encontrado' },
+    { k: 'ct', nome: 'Contrato Argo', ok: !!(p && p.ctEm), info: !p ? 'cadastro direto: não se aplica' : p.ctAceitoEm ? 'aceito, PDF' : p.ctEm ? 'aguardando aceite' : 'não gerado' },
+    { k: 'pix', nome: 'Termo do PIX', ok: D.termos.length > 0, info: D.termos.length ? (assin === D.termos.length ? 'assinado' : assin ? assin + ' de ' + D.termos.length + ' assinados' : 'aguardando assinatura') : 'não há termo' },
+    { k: 'logo', nome: 'Logo', ok: !!D.logo, info: D.logo ? kb(D.logo) : 'não encontrado' }
+  ];
+  $('tkDlgBody').innerHTML = `<div class="tkpubw">
+    <p class="hint">Os links abrem no Shotgun e só funcionam com login de quem já vê este card. Confira o texto, toque em <b>Abrir no WhatsApp</b> e escolha o grupo.</p>
+    <div class="tkpubanx"><b>Anexos que vão como link</b>${itens.map(x => `<label class="tkpubax${x.ok ? '' : ' off'}"><input type="checkbox" data-pubsel="${x.k}"${x.ok ? ' checked' : ' disabled'}><span>${esc(x.nome)}</span><small>${esc(x.info)}</small></label>`).join('')}
+      ${D.cert ? `<label class="tkpubax lock"><input type="checkbox" data-pubsel="cert" checked><span>Certificado digital<small>O arquivo e a senha não vão no WhatsApp: a mensagem só avisa que está no card do TASK.</small></span></label>` : '<div class="tkpubax off"><span>Certificado digital</span><small>não encontrado</small></div>'}</div>
+    <label class="tkpubtx"><b>Mensagem</b><small>Dá para editar antes de enviar. Marcar ou desmarcar um anexo monta o texto de novo.</small><textarea id="tkPubTxt" rows="16" spellcheck="true"></textarea></label>
+    <div class="tkacts"><button type="button" id="tkPubCopiar">Copiar texto</button><button type="button" class="primary" id="tkPubWa">Abrir no WhatsApp</button></div>
+    ${t.publicado && t.publicado.em ? `<p class="hint">Já publicado em ${esc(new Date(t.publicado.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}${t.publicado.por ? ' por ' + esc(t.publicado.por) : ''}.</p>` : ''}</div>`;
+  const box = $('tkDlgBody'), sel = () => Object.fromEntries([...box.querySelectorAll('[data-pubsel]')].map(x => [x.dataset.pubsel, x.checked]));
+  const montar = () => { $('tkPubTxt').value = textoPublicar(t, D, sel()); };
+  montar(); box.querySelectorAll('[data-pubsel]').forEach(x => x.addEventListener('change', montar));
+  const marcar = async () => { const por = perfil.nome || perfil.email || ''; try { await F.updateDoc(F.doc(db, 'tasks', t.id), { publicado: { em: Date.now(), por, uid: perfil.uid || '' } }); } catch (e) { console.warn('Publicar: marca no card', e); } };
+  $('tkPubCopiar').addEventListener('click', async () => { const tx = $('tkPubTxt').value; try { await navigator.clipboard.writeText(tx); dmsg('Texto copiado. Cole no grupo do WhatsApp.'); marcar(); } catch (e) { $('tkPubTxt').select(); dmsg('Não foi possível copiar pelo botão. O texto ficou selecionado: use Ctrl+C.'); } });
+  $('tkPubWa').addEventListener('click', () => { window.open('https://wa.me/?text=' + encodeURIComponent($('tkPubTxt').value), '_blank', 'noopener'); dmsg('WhatsApp aberto com a mensagem. Escolha o grupo dos setores e envie.'); marcar(); });
+}
+// Links da mensagem (?sga=anexo|contrato|card): abrem depois do login, numa janela com o botão para baixar (o navegador
+// bloqueia download e janela nova sem um toque da pessoa)
+let sgaFeito = false;
+function linkPublicado() {
+  if (sgaFeito) return; const q = new URLSearchParams(location.search), a = q.get('sga'); if (!a) return; sgaFeito = true;
+  try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+  setTimeout(async () => {
+    if ($('tabTask')) $('tabTask').click();
+    if (a === 'card') { const tid = q.get('t'); for (let i = 0; i < 40 && !tasks.find(x => x.id === tid); i++) await new Promise(r => setTimeout(r, 250)); const t = tasks.find(x => x.id === tid); if (t) formDados(t); else msg('Card do TASK não encontrado ou sem acesso.'); return; }
+    if (a === 'contrato') { const pid = q.get('p'); abrirDlg('sga', 'Contrato Argo', `<p>Contrato do cliente, em PDF.</p><div class="tkacts"><button type="button" class="primary" id="tkSgaBt">Abrir contrato (PDF)</button></div>`); $('tkSgaBt').addEventListener('click', e => verContrato(pid, e.currentTarget)); return; }
+    if (a === 'anexo') {
+      const R = [q.get('r') === 't' ? 'tasks' : 'propostas', q.get('id') || ''], aid = q.get('a') || '';
+      abrirDlg('sga', 'Anexo do cliente', '<p class="hint">Carregando…</p>');
+      try { const r = await F.getDoc(F.doc(db, ...R, 'anexos', aid)); if (!r.exists()) throw new Error('anexo não encontrado'); const m = r.data();
+        if (tipoAnexo(m) === 'cert') throw new Error('o certificado digital só abre pelo card do TASK');
+        $('tkDlgBody').innerHTML = `<p>${esc(m.campo || 'Anexo')}</p><div class="tkacts"><button type="button" class="primary" id="tkSgaBt">⬇ Baixar ${esc(m.nome || 'arquivo')}</button></div>`;
+        $('tkSgaBt').addEventListener('click', e => baixarDe(R, aid, m, e.currentTarget));
+      } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível abrir o anexo (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; }
+    }
+  }, 900);
+}
+async function baixarDe(R, aid, meta, bt) {
+  bt.disabled = true;
+  try {
+    const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
+    const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, '');
+    const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type: meta.tipo || 'application/octet-stream' }));
+    const l = document.createElement('a'); l.href = url; l.download = meta.nome || 'anexo'; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { dmsg('Não foi possível baixar o anexo (' + (e.code || e.message) + ').'); }
+  finally { bt.disabled = false; }
+}
+
 /* ---------- Eventos ---------- */
 let ligado = false;
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
@@ -1669,6 +1806,7 @@ function ligar() {
     const b = e.target.closest('[data-tk]'); if (!b) return; const id = b.closest('[data-id]').dataset.id;
     if (b.dataset.tk === 'remover') return cliqueRemover(b, id);
     if (b.dataset.tk === 'finalizar' || b.dataset.tk === 'reabrir') { const d = b.closest('details'); if (d) d.open = false; return marcarFinalizado(id, b.dataset.tk === 'finalizar'); }
+    if (b.dataset.tk === 'publicar') return formPublicar(id);
     if (b.dataset.tk === 'pdf') return verProposta(b.dataset.pid, b);
     if (b.dataset.tk === 'e2') return verDados(b.dataset.pid);
     if (b.dataset.tk === 'ct') return verContrato(b.dataset.pid, b);
