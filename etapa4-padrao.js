@@ -605,6 +605,30 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       });
       cfg.imgLinhaFrotaPdvV1120812 = true;
     }
+    // 1.12.09.013: TEF Argo Link (pedido do Diego), logo depois do grupo do PDV Móvel, com as mesmas informações: Sim / Não
+    // obrigatório e, com Sim, linhas com Quantos, Adquirente GPOS e Imagem (+ Adicionar). É cópia do grupo do PDV Móvel como
+    // está publicado (mesmos rótulos, listas e obrigatórios), com chaves próprias. Uma vez só (marca tefArgoLinkV1120913):
+    // se o ADM mudar ou apagar e publicar, fica como ele deixou
+    if (!cfg.tefArgoLinkV1120913) {
+      const copia = o => JSON.parse(JSON.stringify(o)), chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(c => c.k)));
+      const nova = base => { let k = base, n = 2; while (chaves.has(k)) k = base + n++; chaves.add(k); return k; };
+      const ehPdv = c => /pdv\s*m[oó]vel|tef\s*m[oó]vel/i.test(c.label || ''), ehLink = c => /argo\s*link/i.test(c.label || '');
+      const quebra = x => x.solto || x.tipo === 'simnao' || ((x.tipo === 'anexo' || x.tipo === 'arquivo') && !x.naLinha) || ['nota', 'titulo', 'multicond'].includes(x.tipo) || x.seSim || x.seNao || x.seOpcao || x.naoBranca || x.bandTit;
+      const base = d => d.tipo === 'anexo' || d.tipo === 'arquivo' ? 'argoLinkImg' : d.tipo === 'numero' || /quant|qtd/i.test(d.label || '') ? 'argoLinkQtd' : /adquirente/i.test(d.label || '') ? 'argoLinkAdq' : 'argoLinkCampo';
+      if (!cfg.secoes.some(x => (x.campos || []).some(ehLink))) {
+        const x = cfg.secoes.find(s => (s.campos || []).some(c => c.tipo === 'simnao' && ehPdv(c)));
+        if (x) {
+          const cs = x.campos, i = cs.findIndex(c => c.tipo === 'simnao' && ehPdv(c));
+          let fim = i + 1; if (cs[i].lista) while (fim < cs.length && !quebra(cs[fim])) fim++;
+          const sn = { ...copia(cs[i]), k: nova('tefArgoLink'), label: 'TEF Argo Link', abre: true };
+          delete sn.simSeTem; delete sn.seSim; delete sn.seNao; delete sn.seOpcao;
+          const deps = cs.slice(i + 1, fim).map(d => ({ ...copia(d), k: nova(base(d)) }));
+          cs.splice(fim, 0, sn, ...deps);
+          cfg.argoLinkMudou = true;
+        }
+      }
+      cfg.tefArgoLinkV1120913 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
@@ -651,6 +675,7 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
   window.ETAPA4_PADRAO.adqFrotaV11233 = true;
   window.ETAPA4_PADRAO.pixTefV11234 = true;
   window.ETAPA4_PADRAO.pixGposV11235 = true;
+  window.ETAPA4_PADRAO.tefArgoLinkV1120913 = true;
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia
