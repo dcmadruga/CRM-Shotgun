@@ -4183,6 +4183,13 @@ function vcDestinos(k, r, fs){
   if(k==='men' && ehPdvAdic(r)){ const l=tf.map(x=>({i:x.i, qty:cenPdv(x.f)-1})).filter(x=>x.qty>0); if(l.length) return l }
   const regra=(CEN_REGRAS[k]?CEN_REGRAS[k].regras:[]).find(([ini])=> ini==='mensalidade tef' ? ehTef(r) : vcChave(r).startsWith(ini));
   if(regra){ const l=tf.filter(x=>regra[1]==='Todos'||x.f.tipo===regra[1]).map(x=>({i:x.i, qty:1})); if(l.length) return l }
+  // Nomes de catálogo fora do padrão das regras (ex.: "Sistema de Gestão Argo - Posto", "TEF Fixo"): reconhece pelas palavras.
+  // Posto só nos postos, Loja só nas lojas, TEF e NFE/NFC-e em todas. PDV Móvel, espelho e PIX ficam na F1.
+  const t=vcChave(r);
+  if(!/m[oó]vel|espelho|\bpix\b/.test(t)){
+    const po=/\bpostos?\b/.test(t), lo=/\blojas?\b/.test(t), alvo=/\btef\b|\bnf-?c?-?e\b|\bnfce\b/.test(t) ? 'Todos' : po&&!lo ? 'Posto' : lo&&!po ? 'Loja' : '';
+    if(alvo){ const l=tf.filter(x=>alvo==='Todos'||x.f.tipo===alvo).map(x=>({i:x.i, qty:1})); if(l.length) return l }
+  }
   return [{i:0, qty:r.qty}];
 }
 const vcPreco = (f,k,r,base) => { const v=f&&f.precos&&f.precos[k]&&f.precos[k][vcChave(r)]; return (v!==undefined && v!==null && String(v).trim()!=='') ? num(v) : num(base) };
