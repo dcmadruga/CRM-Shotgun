@@ -39,3 +39,19 @@ Ninguém consegue gravar nada no instante em que o app cai. Por isso:
 ## Custo
 
 Cada evento é uma gravação no Firestore. Uma equipe de 10 pessoas gera alguns milhares por dia, bem dentro da cota gratuita diária (20 mil gravações). A tela do ADM lê só quando abre ou em Recarregar (até 1.000 eventos por vez).
+
+## Aba Inconsistências
+
+Código: `inconsistencias.js`. Lê `usuarios`, `revendas`, `propostas`, `crm` (leads) e `tasks` inteiras quando a aba abre pela primeira vez ou em **Verificar agora** e aponta referências órfãs:
+
+| Gravidade | O quê |
+|---|---|
+| Grave | Proposta, contrato ou lead sem dono, com dono que não existe mais em `usuarios` ou com `excluido: true` (não aparece para o gerente) |
+| Grave | Versão `substituida` cujo `substituidaPor` não existe (some de todos os quadros). Correção: Voltar ao quadro |
+| Grave | Usuário com `revenda` que não existe; gerente da revenda (`gerentes`) que não existe ou foi excluído |
+| Atenção | Dono desativado (`desativado: true`) ou bloqueado (só registros em aberto); gerente desativado |
+| Atenção | Proposta refeita (`substitui`) sem a original; duas versões ativas (a anterior não ficou `substituida`); `leadId` apagado; proposta sem cliente |
+| Atenção | Card do TASK com `propostaId` apagado ou de versão substituída, `propostaVinc`/`leadId` apagado, responsável (`respCadastro`, `respStart`, `startVends`) sem conta ativa, dois cards para a mesma proposta, Central sem filiais |
+| Atenção | Vendedor sem revenda com registros em aberto (nenhum gerente vê) |
+
+Correções: abrir o registro, **Transferir registros** (chama `window.sgTransferirRegistros({ deUid })` da tela Usuários), atribuir dono, remover vínculo, marcar a anterior como substituída, tirar gerente da revenda. As que gravam pedem confirmação e entram no log como ação. **Ignorar** guarda o item no aparelho (`sg-inc-ignorar`). Prévia sem Firebase: `window.sgIncDemo({ usuarios, revendas, props, leads, tasks })`.
