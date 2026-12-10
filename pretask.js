@@ -432,10 +432,12 @@
   function camposHtml(campos, pref, v, anx) {
     let dep = null, depC = null; const G = gruposLista(campos);
     // 1.12.95: o quadro do termo PIX entra logo depois do último campo do grupo do Sim / Não (TEF Fixo ou GPOS), em linha inteira
-    const fecha = () => { const t = depC ? termoPainel(depC, pref) : ''; depC = null; return t; };
+    // 1.12.10.003: "seTem" (ex.: Vai ter TEF / PIX?): o campo só aparece com Sim nessa pergunta, por cima das outras regras
+    const tem = (c, h) => c && c.seTem ? `<div class="ptdw" data-dep="${esc(pref + c.seTem)}">${h}</div>` : h;
+    const fecha = () => { const t = depC ? tem(depC, termoPainel(depC, pref)) : ''; depC = null; return t; };
     return campos.map((c, i) => {
       const gl = G.dep.get(c.k);
-      if (gl) { if (gl.deps[0] !== c) return ''; let h = listaHtml(gl, pref, v, anx); if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`; return h; }
+      if (gl) { if (gl.deps[0] !== c) return ''; let h = listaHtml(gl, pref, v, anx); if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`; return tem(gl.deps[0], h); }
       let h = campoHtml(c, pref + c.k, v, anx);
       if (c.tipo === 'simnao' && c.abre && i > 0) h = h.replace('class="ptf', 'class="ptf ptnova');
       if (c.naoBranca) h = `<div class="ptdw" data-naobranca="${esc(pref + c.naoBranca)}">${h}</div>`;
@@ -449,7 +451,7 @@
       if (c.solto || abre) { dep = null; antes = fecha(); }
       if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`;
       if (abre) { dep = pref + c.k; depC = c; }
-      return antes + h;
+      return antes + tem(c, h);
     }).join('') + fecha();
   }
   function sincronizar(root) {
@@ -528,7 +530,7 @@
     campos.forEach((c, i) => {
       const abre = c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0) && i < campos.length - 1;
       if (c.solto || abre) dep = null;
-      const oculto = (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.seNao && c.seNao.length && ![].concat(c.seNao).some(k => v[pref + k] === 'Não')) || (c.naoBranca && ehBranca(v[pref + c.naoBranca])) || (c.seOpcao && ![].concat(c.seOpcao[1]).includes(String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim()));
+      const oculto = (c.seTem && v[pref + c.seTem] !== 'Sim') || (dep && v[pref + dep] !== 'Sim') || (c.seSim && c.seSim.length && ![].concat(c.seSim).some(k => v[pref + k] === 'Sim')) || (c.seNao && c.seNao.length && ![].concat(c.seNao).some(k => v[pref + k] === 'Não')) || (c.naoBranca && ehBranca(v[pref + c.naoBranca])) || (c.seOpcao && ![].concat(c.seOpcao[1]).includes(String(v[pref + c.seOpcao[0]] || '').split(':')[0].trim()));
       if (abre) dep = c.k;
       if (oculto) return; if (c.tipo !== 'titulo' && c.tipo !== 'nota') vis++; const x = v[pref + c.k], tem = Array.isArray(x) ? x.length : String(x || '').trim(); if (tem) algum++;
       if (!c.req) return; tot++; if (tem) ok++;

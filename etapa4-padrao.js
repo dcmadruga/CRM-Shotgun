@@ -643,6 +643,25 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       });
       cfg.pixDadosOpcV1121001 = true;
     }
+    // 1.12.10.003: TEF / PIX começa com "Vai ter TEF / PIX?" (Sim / Não, obrigatória, pedido do Diego). Com Não, os campos dos blocos
+    // TEF e PIX (os do item TEF / PIX, fora APP de terceiros) não aparecem nem contam, e o cliente sai da lista de pendências do
+    // setor TEF / PIX no TASK. "seTem": o campo só aparece com Sim nessa pergunta. "simSeTem": Pré TASK já salvo com o TEF Fixo
+    // respondido conta como Sim. Uma vez só (marca tefPixTemV1121003): se o ADM mudar ou apagar e publicar, fica como ele deixou
+    if (!cfg.tefPixTemV1121003) {
+      const L = cfg.secoes, ehTem = c => c.tipo === 'simnao' && /^\s*vai\s+ter\s+tef/i.test(c.label || '');
+      const tef = L.find(x => x.id === 'tef') || L.find(x => /\btef\b/i.test(x.titulo || '') && !/^\s*pix\s*$/i.test(x.titulo || ''));
+      if (tef && (tef.campos || []).length && !L.some(x => (x.campos || []).some(ehTem))) {
+        const chaves = new Set(L.flatMap(x => (x.campos || []).map(c => c.k)));
+        let k = 'tefPixTem', n = 2; while (chaves.has(k)) k = 'tefPixTem' + n++;
+        const alvo = [tef.id, String(tef.titulo || '').trim()].filter(Boolean), mesmoPref = s => (s.porFilial === false) === (tef.porFilial === false);
+        const doItem = s => s === tef || (s.setor && alvo.includes(s.setor) && s.id !== 'appTerceiros' && !/\bapp\b|integra|concilia|boleto/i.test(s.titulo || '') && mesmoPref(s));
+        L.filter(doItem).forEach(s => (s.campos || []).forEach(c => { c.seTem = k; }));
+        const fixo = tef.campos.find(c => c.tipo === 'simnao' && /tef/i.test(c.label || '')) || tef.campos.find(c => c.tipo === 'simnao');
+        tef.campos.unshift({ k, label: 'Vai ter TEF / PIX?', tipo: 'simnao', req: true, show: true, abre: false, ...(fixo ? { simSeTem: fixo.k } : {}) });
+        cfg.tefPixTemMudou = true;
+      }
+      cfg.tefPixTemV1121003 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
@@ -690,6 +709,7 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
   window.ETAPA4_PADRAO.pixTefV11234 = true;
   window.ETAPA4_PADRAO.pixGposV11235 = true;
   window.ETAPA4_PADRAO.tefArgoLinkV1120913 = true;
+  window.ETAPA4_PADRAO.tefPixTemV1121003 = true; // o padrão não tem o bloco TEF
   // Perguntas que aparecem no bloco Integração do Pré TASK quando "Qual bandeira" é a do grupo
   // Ipiranga (v295, regras passadas pelo Diego): pré-requisitos da Ipiranga, integrações, contato para treinamento quando
   // tem AMPM ou JETOIL, e INDICAR com Jetoil ativo na Argo e o acesso que a Ipiranga envia

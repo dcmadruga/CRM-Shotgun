@@ -230,9 +230,18 @@ function setoresF() {
   return out;
 }
 const setorFiltro = () => { if (!setorF) return null; const x = setoresF().find(o => o.m.id === setorF); return x ? x.m : null; };
-// Situação do setor no card. null = fora do filtro (card finalizado/suspenso, setor Não se aplica, sem processos ou concluído)
+// 1.12.10.003: setor contratado pela resposta Sim / Não do Pré TASK (ficha do card). Não em todas as respostas (uma por filial na
+// Central) = não contratado. Sim em alguma, ou sem resposta (Pré TASK incompleto, card antigo sem a pergunta) = continua na lista.
+const PERG_SETOR = { tef: /^vai\s+ter\s+tef/i, boletos: /boleto/i, integ: /^vai\s+ter\s+integra/i, conc: /^vai\s+ter\s+concilia/i };
+function contratadoPre(t, m) {
+  const k = (setoresF().find(o => o.m === m) || {}).k, re = PERG_SETOR[k], l = (t.ficha && t.ficha.l) || null;
+  if (!re || !l) return true;
+  const vals = Object.entries(l).filter(([rot, v]) => /^(Sim|Não)$/.test(String(v).trim()) && /\?\s*$/.test(rot) && re.test(rot.replace(/^[^?]{1,16}? - (?=\S)/, '').trim())).map(([, v]) => String(v).trim());
+  return !vals.length || vals.includes('Sim');
+}
+// Situação do setor no card. null = fora do filtro (card finalizado/suspenso, setor Não se aplica ou Não no Pré TASK, sem processos ou concluído)
 function sitSetor(t, m) {
-  if (parado(t) || naDe(t, m.id) || !contaMod(t, filhosDe(m)).tot || setorConcluido(t, m)) return null;
+  if (parado(t) || naDe(t, m.id) || !contratadoPre(t, m) || !contaMod(t, filhosDe(m)).tot || setorConcluido(t, m)) return null;
   if (atrasoSetor(t, m)) return 'at';
   const e = estadoMod(t, m).k; return SIT_SETOR[e] ? e : null;
 }
