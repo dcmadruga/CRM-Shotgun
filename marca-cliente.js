@@ -46,6 +46,7 @@
       img.classList.toggle('marca-larga', larga(p));
       img.style.visibility = '';
     });
+    limitarRev();
     const ic = document.querySelector('link[rel="icon"]');
     if (ic && ic.getAttribute('href') !== orig) ic.href = orig;
   };
@@ -84,8 +85,25 @@
       // escuro sobre fundo transparente (sumiria no escuro). Margem transparente cortada e proporção medida no próprio desenho.
       const p = await preparar(logo);
       if (!document.getElementById('sgMarcaCss')) { const st = document.createElement('style'); st.id = 'sgMarcaCss'; st.textContent = '.sgmarcasep{width:1px;align-self:stretch;min-height:30px;margin:4px 0;background:currentColor;opacity:.35;flex:none}header img.sgmarcarev{height:40px;width:auto;max-width:150px;object-fit:contain;flex:none;border-radius:6px;background:none;padding:0}header img.sgmarcarev.quad{width:40px}header img.sgmarcarev.fundo{background:#fff;padding:3px 6px;box-sizing:border-box}@media(max-width:520px){header img.sgmarcarev{height:32px;max-width:96px}header img.sgmarcarev.quad{width:32px}}'; document.head.appendChild(st); }
-      imgs().forEach(img => { if (img.nextElementSibling && img.nextElementSibling.classList.contains('sgmarcasep')) return; const sep = document.createElement('span'); sep.className = 'sgmarcasep'; const ri = document.createElement('img'); ri.className = 'sgmarcarev'; ri.alt = 'Logo da revenda'; ri.src = p.src; if (p.w && p.h && p.w <= p.h * 1.3) ri.classList.add('quad'); if (p.escuro) ri.classList.add('fundo'); img.after(sep, ri); });
+      imgs().forEach(img => { if (img.nextElementSibling && img.nextElementSibling.classList.contains('sgmarcasep')) return; const sep = document.createElement('span'); sep.className = 'sgmarcasep'; const ri = document.createElement('img'); ri.className = 'sgmarcarev'; ri.alt = 'Logo da revenda'; ri.src = p.src; ri.__p = p; if (p.w && p.h && p.w <= p.h * 1.3) ri.classList.add('quad'); if (p.escuro) ri.classList.add('fundo'); img.after(sep, ri); img.addEventListener('load', limitarRev); });
+      limitarRev();
     } catch (_) {}
   };
+  // 1.12.10.021: o logo da revenda nunca fica maior que o da Argo: cabe dentro da largura e da altura em que o logo da Argo aparece
+  function limitarRev() {
+    document.querySelectorAll('img.sgmarcarev').forEach(ri => {
+      const a = ri.previousElementSibling && ri.previousElementSibling.previousElementSibling, p = ri.__p;
+      if (!a || !p || !p.w || !p.h) return;
+      ri.style.width = ri.style.height = ''; // mede o logo da Argo e o espaço da revenda sem o ajuste anterior
+      const ra = a.getBoundingClientRect(), rr = ri.getBoundingClientRect();
+      if (!ra.width || !ra.height || a.style.visibility === 'hidden') return;
+      // tamanho do desenho da Argo dentro da caixa (object-fit: contain)
+      const an = a.naturalWidth && a.naturalHeight ? Math.min(ra.width / a.naturalWidth, ra.height / a.naturalHeight) : 1;
+      const aw = a.naturalWidth ? a.naturalWidth * an : ra.width, ah = a.naturalHeight ? a.naturalHeight * an : ra.height;
+      const k = Math.min(aw / p.w, ah / p.h, (rr.height || ah) / p.h), w = Math.round(p.w * k), h = Math.round(p.h * k);
+      ri.style.width = w + 'px'; ri.style.height = h + 'px';
+    });
+  }
+  addEventListener('resize', limitarRev);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', revenda); else revenda();
 })();

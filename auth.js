@@ -683,6 +683,7 @@ async function iniciar() {
       if (enviar && ehPend(ultimo.meta)) await marcarEnviada(ultimo.id).then(() => { ultimo.meta.pendenteEnvio = false; });
       return ultimo;
     }
+    if (window.sgLogosPdf) await window.sgLogosPdf();
     const b64 = buildPdf().output('datauristring').split(',')[1];
     if (b64.length > 950000) throw new Error('o PDF ficou grande demais (troque o logo por uma imagem menor)');
     // Proposta igual já existe para este cliente (mesmo cliente e mesmos valores): não cria uma segunda via.
