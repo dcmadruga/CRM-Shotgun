@@ -710,7 +710,7 @@ button.mdfotobt{background:var(--field);color:var(--fg);font:inherit;font-size:1
 .tkimp li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .tkimp small{display:block;color:var(--muted);font-size:12px}
 /* Perfil TASK: só o módulo TASK */
-body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
+body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
 header.top .wrap>div{flex:1;min-width:0}
 #btnInstall{background:var(--accent);color:var(--accent-fg);border:0;border-radius:4px;padding:8px 12px;font-weight:600;white-space:nowrap}
 .team{border-left:4px solid var(--purple)}
@@ -1183,6 +1183,98 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
   .mtdefbot{flex-direction:column-reverse}.mtdefacoes{display:grid;grid-template-columns:1fr 1fr}.mtdefacoes .primary{grid-column:1/-1}
 }
 @media (prefers-reduced-motion:reduce){.mtbar i{transition:none}}
+/* Contratos (contratos.js): usa o cabeçalho e os indicadores do Painel Financeiro */
+#viewCt{position:relative;display:grid;gap:16px}#viewCt[hidden]{display:none}
+button.finkpi{font:inherit;color:var(--fg);text-align:left;cursor:pointer}button.finkpi:hover{border-color:var(--accent)}
+.ctbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctbusca{flex:1 1 260px;position:relative;margin:0}
+.ctbusca input{width:100%;min-height:38px;padding-left:36px}
+.ctbusca svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;pointer-events:none}
+.ctbar select{min-height:38px;width:auto;max-width:220px}
+.cttab{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio) var(--raio) 0 0;overflow-x:auto}
+.cttab table{width:100%;border-collapse:collapse;font-size:13px}
+.cttab th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface-2)}
+.cttab th.r,.cttab td.r{text-align:right}
+.cttab td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.cttab tr:last-child td{border-bottom:0}
+.cttab tbody tr{cursor:pointer;transition:background var(--mov) var(--ease)}.cttab tbody tr:hover{background:var(--ink-hover)}
+.cttab tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cttab tr.sel{background:var(--accent-soft)!important;box-shadow:inset 3px 0 0 var(--accent)}
+.ctnum{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ctcli b{display:block;font-weight:600;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctcli small,.ctv small,.ctac small{display:block;color:var(--muted);font-size:12px;white-space:nowrap}
+.ctv,.ctac{white-space:nowrap}
+.ctval{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ctval small{font-weight:400;color:var(--muted);font-size:11px}
+.ctpill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.ctpill i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.ctpill.ok{background:var(--ok-soft);color:var(--ok-text)}
+.ctpill.and{background:var(--accent-soft);color:var(--accent-text)}
+.ctpill.pre{background:var(--warn-soft);color:var(--warn-text)}
+.ctpill.sus{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
+.ctpill.leg{background:var(--chip-bg);color:var(--chip-fg)}
+.cttag{display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;border-radius:6px;background:var(--chip-bg);color:var(--chip-fg);white-space:nowrap}
+.cttag.sg{background:var(--accent-soft);color:var(--accent-text)}
+.ctrod{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;font-size:12px;color:var(--muted);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--raio) var(--raio);background:var(--surface-2)}
+.ctrod b{color:var(--fg);font-variant-numeric:tabular-nums}
+.ctrod .lnk{margin-left:8px;font-size:12px}
+.ctlay{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ctlay.com{grid-template-columns:minmax(0,1fr) 400px}
+.ctlay.com .cttab th:nth-child(3),.ctlay.com .cttab td:nth-child(3),.ctlay.com .cttab th:nth-child(6),.ctlay.com .cttab td:nth-child(6){display:none}
+.ctdet{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio-lg);overflow:hidden;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+.ctdet[hidden]{display:none}
+.ctdh{padding:16px;border-bottom:1px solid var(--line);background:var(--ink-2);display:flex;gap:12px;align-items:flex-start}
+.ctdh .av{flex:none;width:44px;height:44px;border-radius:10px;background:#fff;color:var(--sg-chumbo);display:flex;align-items:center;justify-content:center;font-weight:700;border:1px solid var(--line)}
+.ctdhn{min-width:0}
+.ctdh h3{margin:0;font-size:16px;font-weight:600;line-height:1.25}
+.ctdh p{margin:2px 0 6px;color:var(--muted);font-size:12px}.ctdh p.ctfan{margin:2px 0 0;color:var(--fg)}
+.ctdh .x{margin-left:auto;flex:none;background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;min-height:0;padding:4px}
+.ctds{padding:14px 16px;border-bottom:1px solid var(--line)}
+.ctds:last-child{border-bottom:0}
+.ctds h4{margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-text)}
+.ctgr{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px;margin:0}
+.ctgr-m{margin-top:10px}
+.ctgr dt{font-size:11.5px;color:var(--muted)}.ctgr dd{margin:1px 0 0;font-weight:600}
+.ctit{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.ctit span{min-width:0}.ctit em{font-style:normal;color:var(--muted);font-size:12px;margin-left:4px;white-space:nowrap}
+.ctit b{font-variant-numeric:tabular-nums;white-space:nowrap}.ctit b small{font-weight:400;color:var(--muted)}
+.cttot{display:flex;justify-content:space-between;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--totalbg);font-size:13px;font-weight:600}
+.cttot b{font-variant-numeric:tabular-nums}
+.ctesp{height:10px}
+.ctline{list-style:none;margin:0;padding:0}
+.ctline li{display:flex;gap:10px;font-size:13px;position:relative;padding:0 0 12px}
+.ctline li:last-child{padding-bottom:0}
+.ctline li::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;margin-top:4px;background:var(--ok-text);box-shadow:0 0 0 3px var(--ok-soft);z-index:1;box-sizing:border-box}
+.ctline li::after{content:"";position:absolute;left:4.5px;top:14px;bottom:0;width:1px;background:var(--line)}
+.ctline li:last-child::after{display:none}
+.ctline li.and::before{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.ctline li.fut::before{background:transparent;border:1.5px dashed var(--muted);box-shadow:none}
+.ctline li.fut{color:var(--muted)}
+.ctline small{display:block;color:var(--muted);font-size:12px}
+.ctacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ctacts button{min-height:38px;font-size:13px}
+.ctacts .primary{grid-column:1/-1}
+.ctmsg{margin:8px 0 0;font-size:12px;color:var(--muted)}.ctmsg:empty{display:none}
+.ctaviso{font-size:12.5px;color:var(--muted);padding:10px 12px;border:1px dashed var(--line);border-radius:10px;line-height:1.45}
+.ctaviso b{color:var(--fg)}
+.ctcards{display:none}
+@media (max-width:1180px){.ctlay.com{grid-template-columns:minmax(0,1fr) 340px}.ctlay.com .cttab th:nth-child(4),.ctlay.com .cttab td:nth-child(4){display:none}}
+@media (max-width:640px){
+ #viewCt .ctkpis{grid-template-columns:1fr 1fr}
+ #viewCt .finkpi.hero{grid-column:1/-1}
+ #viewCt .finkpi>b{font-size:22px}#viewCt .finkpi.hero>b{font-size:28px}
+ .cttab{display:none}.ctcards{display:flex;flex-direction:column;gap:10px}
+ .ctrod{border-top:1px solid var(--line);border-radius:var(--raio);margin-top:10px}
+ .ctlay.com{grid-template-columns:1fr}
+ .ctlay.com #ctLista{display:none}
+ .ctdetaberto>.ctkpis,.ctdetaberto>.ctbar,.ctdetaberto .finfil{display:none}
+ .ctc{width:100%;font:inherit;color:var(--fg);text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);padding:12px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+ .ctc .l1{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+ .ctc .l1 b{display:block;font-weight:600;font-size:14px}.ctc .l1 small{display:block;color:var(--muted);font-size:12px}
+ .ctc .l2{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+ .ctbar select{flex:1 1 40%;max-width:none}
+ .ctdet{position:static;max-height:none}
+}
 /* Painel de Leads (painel-leads.js): usa o visual do Painel Financeiro e acrescenta estas peças */
 #viewLeadP{position:relative;display:grid;gap:16px}#viewLeadP[hidden]{display:none}
 /* Itens do grid não podem crescer além da tela (a faixa de períodos rola por dentro no celular) */
@@ -2265,6 +2357,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabDesp" aria-selected="false" class="fbonly">Despesas</button>
   <button type="button" role="tab" id="tabTele" aria-selected="false" class="fbonly">Telemetria</button>
   <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel</button>
+  <button type="button" role="tab" id="tabCt" aria-selected="false" class="fbonly">Contratos</button>
   <button type="button" role="tab" id="tabNf" aria-selected="false" class="fbonly nftabbtn">Notas fiscais</button>
   <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly" hidden style="display:none">Painel de Leads</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
@@ -2697,6 +2790,22 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
   </dialog>
 
+<main id="viewCt" hidden>
+  <div class="finhead">
+    <div><h2>Contratos</h2><p id="ctSub"></p></div>
+    <div class="finfil"><span class="finseg" id="ctPer" role="group" aria-label="Aceitos no período"></span><select id="ctRev" aria-label="Filtrar por revenda" hidden><option value="">Todas as revendas</option></select><button type="button" id="ctExp">Exportar Excel</button></div>
+  </div>
+  <div id="ctKpis" class="finkpis ctkpis"></div>
+  <div class="ctbar">
+    <label class="ctbusca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input type="search" id="ctBusca" placeholder="Buscar por cliente, CNPJ, cidade ou número" aria-label="Buscar contrato"></label>
+    <span class="finseg mini" id="ctOrig" role="group" aria-label="Origem"></span>
+    <select id="ctImp" aria-label="Implantação"><option value="">Implantação: todas</option><option value="impl">Em implantação</option><option value="pre">Aguardando Pré TASK</option><option value="task">No TASK</option><option value="ok">Implantado</option><option value="sus">Suspenso</option><option value="leg">Só registro (sistema antigo)</option></select>
+    <select id="ctVend" aria-label="Vendedor" hidden><option value="">Todos os vendedores</option></select>
+    <select id="ctUf" aria-label="Estado"><option value="">Todos os Estados</option></select>
+  </div>
+  <div class="ctlay" id="ctLay"><div id="ctLista"></div><aside class="ctdet" id="ctDet" aria-label="Detalhes do contrato" hidden></aside></div>
+</main>
+
 <main id="viewNf" hidden>
   <div class="finhead">
     <div><h2>Notas fiscais</h2><p id="nfSub"></p></div>
@@ -3108,6 +3217,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="lib/nbs.js"></script>
 <script src="nfse.js"></script>
 <script src="painel-leads.js"></script>
+<script src="contratos.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
 <script src="notificacoes.js"></script>
@@ -4530,6 +4640,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabCrm:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     tabTele:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
     tabNf:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+    tabCt:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',
     tabFin:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     tabLeadP:'<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
     tabDesp:'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
