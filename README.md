@@ -37,7 +37,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 ## Log do sistema
 
 - Administração → Log do sistema (só ADM): ações gravadas pelos usuários, erros do app, quedas de sessão, atualizações e fechamentos inesperados, com a trilha das últimas ações antes de cada problema. Guardado por 90 dias (TTL do Firestore em `logs.expiraEm`).
-- `log.js` grava (primeiro script do `<head>`), `log-adm.js` mostra. Detalhes em `docs/log-sistema.md`.
+- `log.js` grava (primeiro script do `<head>`), `log-adm.js` mostra. Aba Inconsistências (`inconsistencias.js`): registros sem dono ou ligados a algo que não existe mais, com a correção. Detalhes em `docs/log-sistema.md`.
 
 ## Cadastro no primeiro acesso
 

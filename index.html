@@ -364,6 +364,21 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .logvazio{padding:16px 8px;margin:0}
 @media (max-width:760px){.logrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q t" "x x" "h v"}.loghora{grid-area:h}.logquem{grid-area:q}.logtipo{grid-area:t}.logtxt{grid-area:x}.logver{grid-area:v;text-align:right}.logdet{position:static}}
 @media (prefers-reduced-motion:reduce){.logrow,.logchip{transition:none}}
+/* Log do sistema: aba Inconsistências (referências órfãs na base) */
+.logabas{margin:0 0 16px}
+.incbadge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--danger);color:#fff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}.incbadge[hidden]{display:none}
+.logkpi.erro2 b{color:var(--danger)}
+.incrow{grid-template-columns:96px minmax(0,1fr) 200px}
+.incrow .logtxt b{font-weight:600}
+.logpill.inc-grave{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}.logpill.inc-atencao{background:var(--warn-soft);color:var(--warn-text)}
+.incconta{font-style:normal;font-size:11.5px;font-weight:600;color:var(--danger)}.incconta.desativada,.incconta.bloqueada{color:var(--warn-text)}
+.logquem small.incconta{font-size:12px;color:var(--danger)}.logquem small.incconta.desativada,.logquem small.incconta.bloqueada{color:var(--warn-text)}
+.ufiltros label.incign{flex:0 0 auto;max-width:none;flex-direction:row;align-items:center;gap:8px;font-weight:600;font-size:13px;min-height:40px;color:var(--fg)}.incign input{width:auto;margin:0}
+.incatrib{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}.incatrib select{font-size:14px}
+.incacoes{display:flex;flex-wrap:wrap;gap:8px}.incacoes button{min-height:40px}
+.incperigo{background:var(--danger)!important;border-color:var(--danger)!important;color:#fff!important}
+.incrodape{border-top:1px solid var(--line);padding-top:8px}
+@media (max-width:760px){.incrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"x t" "q q"}.incrow .logtxt{grid-area:x}.incrow .logtipo{grid-area:t}.incrow .logquem{grid-area:q;flex-direction:row;gap:8px;align-items:baseline}.incacoes button{flex:1 1 100%}}
 /* 1.12.07.017: aceite simples registrado pelo vendedor (passo 3 da proposta) */
 .pcard .e2acts button.ctvend{border-color:color-mix(in srgb,var(--ok-text) 45%,var(--line))}
 .pcard .e2acts button.ctvend .icook{width:20px;height:20px;flex:none;color:var(--ok-text)}
@@ -3156,6 +3171,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 </main>
 <main id="viewLog" hidden>
   <section class="sec admin"><h2>Log do sistema <span>só o administrador vê esta tela</span></h2><div class="body">
+    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Log do sistema"><button type="button" role="tab" data-aba="eventos" aria-selected="true">Eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
+    <div id="logPainelEventos">
     <p class="hint logintro">O que os usuários gravaram e o que aconteceu com o app em cada aparelho: erros, quedas de sessão, atualizações e fechamentos inesperados. Fica guardado por 90 dias.</p>
     <div id="logResumo" class="logresumo" aria-live="polite"></div>
     <div class="ufiltros logfiltros" role="search" aria-label="Filtrar o log">
@@ -3170,6 +3187,23 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="logcorpo">
       <div class="logcol"><div class="logtopo"><span id="logCount" class="hint"></span></div><div id="logLista" class="loglista"></div></div>
       <aside id="logDet" class="logdet" aria-label="Detalhe do evento" aria-live="polite"></aside>
+    </div>
+    </div>
+    <div id="logPainelInc" hidden>
+    <p class="hint logintro">Registros que ficaram sem dono ou apontam para algo que não existe mais: proposta de vendedor excluído (some para o gerente), revenda apagada, versão substituída por uma proposta que sumiu, card do TASK sem a proposta. Corrija antes que vire problema para a equipe.</p>
+    <div id="incResumo" class="logresumo" aria-live="polite"></div>
+    <div class="ufiltros logfiltros" role="search" aria-label="Filtrar inconsistências">
+      <label class="logbusca">Buscar<input id="incBusca" type="search" autocomplete="off" placeholder="Cliente, nº da proposta, vendedor ou revenda"></label>
+      <label class="incign"><input id="incIgn" type="checkbox"> <span id="incIgnTxt">Mostrar ignorados</span></label>
+      <button type="button" class="primary" id="incVerificar">Processar verificação</button>
+      <button type="button" class="lnk" id="incBaixar">Baixar planilha</button>
+    </div>
+    <div id="incChips" class="logchips" role="group" aria-label="Tipo de registro"></div>
+    <p id="incMsg" class="hint logmsg" role="status" aria-live="polite"></p>
+    <div class="logcorpo">
+      <div class="logcol"><div class="logtopo"><span id="incCount" class="hint"></span></div><div id="incLista" class="loglista"></div></div>
+      <aside id="incDet" class="logdet" aria-label="Detalhe da inconsistência" aria-live="polite"></aside>
+    </div>
     </div>
   </div></section>
 </main></div>
@@ -3286,6 +3320,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="novidades.js"></script>
 <script src="excluir.js"></script>
 <script src="log-adm.js"></script>
+<script src="inconsistencias.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const LOGO_PADRAO = $('logo').src;
