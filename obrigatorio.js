@@ -41,7 +41,7 @@
 .sg-faltalista{display:flex;flex-wrap:wrap;gap:8px}
 .sg-faltalista button{font:inherit;font-size:13px;font-weight:600;line-height:1.25;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid color-mix(in srgb,${D} 55%,transparent);background:var(--surface,transparent);color:${TXT};cursor:pointer;text-align:left;transition:border-color 180ms,background-color 180ms}
 .sg-faltalista button:hover{border-color:${D}}
-.sg-faltalista button:focus-visible{outline:2px solid var(--accent,#FF6A00);outline-offset:2px}
+.sg-faltalista button:focus-visible{outline:2px solid var(--accent,#652C90);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.sg-faltapisca{animation:none}.sg-faltou,.sg-faltalista button{transition:none}}`;
   const ICO = '<svg class="sg-faltaic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
   const poeCss = () => { if (document.getElementById('sgFaltaCss')) return; const s = document.createElement('style'); s.id = 'sgFaltaCss'; s.textContent = CSS; document.head.appendChild(s); };

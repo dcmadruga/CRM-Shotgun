@@ -122,7 +122,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     const emAceite = r.emCliente ? new Date(r.emCliente) : null;
     const codigo = 'AC-' + r.hash.slice(0, 12).toUpperCase();
     const rep = r.representante || {};
-    const orange = [255, 106, 0], sub = [184, 74, 0], cinza = [110, 110, 110], verde = [31, 122, 70];
+    const orange = [101, 44, 144], sub = [101, 44, 144], cinza = [110, 110, 110], verde = [31, 122, 70];
     const cursiva = (nome, w, h) => { // assinatura escrita (mesma letra cursiva do aceite)
       try {
         const c = document.createElement('canvas'); c.width = 900; c.height = 135; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.scale(0.75, 0.75); // 1.12.85: JPEG menor (o PNG ia sem compressão e pesava ~0,9 MB cada)

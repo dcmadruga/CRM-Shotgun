@@ -8,8 +8,8 @@
   const css = '.colarbt{display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:none;font:inherit}'
     + '.colarbt svg{width:15px;height:15px;flex:none}'
     + '.colarmsg{display:block;font-size:12.5px;font-weight:500;color:var(--muted)}.colarmsg.ok{color:var(--ok-text,#2f8f57)}.colarmsg.bad{color:var(--danger)}'
-    + '[data-anx].colarfoco{outline:2px dashed var(--accent,#FF6A00);outline-offset:4px;border-radius:8px}'
-    + '[data-anx]:focus{outline:none}[data-anx]:focus-visible{outline:2px dashed var(--accent,#FF6A00);outline-offset:4px;border-radius:8px}';
+    + '[data-anx].colarfoco{outline:2px dashed var(--accent,#652C90);outline-offset:4px;border-radius:8px}'
+    + '[data-anx]:focus{outline:none}[data-anx]:focus-visible{outline:2px dashed var(--accent,#652C90);outline-offset:4px;border-radius:8px}';
   function estilo() { if (document.getElementById('colarCss')) return; const s = document.createElement('style'); s.id = 'colarCss'; s.textContent = css; document.head.appendChild(s); }
   if (document.head) estilo(); else document.addEventListener('DOMContentLoaded', estilo);
   const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>';

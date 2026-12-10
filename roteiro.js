@@ -64,7 +64,7 @@
     });
   }
   const cor = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const CORES = () => ({ nunca: cor('--muted') || '#9E9E9E', lead: cor('--accent-text') || '#FF8A3D', cliente: cor('--ok-text') || '#22C55E', perdido: cor('--danger') || '#EF4444' });
+  const CORES = () => ({ nunca: cor('--muted') || '#9E9E9E', lead: cor('--accent-text') || '#C29BE0', cliente: cor('--ok-text') || '#22C55E', perdido: cor('--danger') || '#EF4444' });
 
   /* ---------- Postos do Estado (anp/uf/UF.json) ---------- */
   const portes = () => { const c = typeof CFG !== 'undefined' ? CFG : {}; const p = Number(c.portePeq) > 0 ? Number(c.portePeq) : 60; const m = Number(c.porteMed) > p ? Number(c.porteMed) : Math.max(120, p + 1); return { p, m }; };
@@ -360,7 +360,7 @@
     camadaRota.clearLayers();
     if (R.partida.lat != null) L.marker([R.partida.lat, R.partida.lng], { icon: L.divIcon({ className: 'rtpin rtpin-ini', html: '<span></span>', iconSize: [20, 20] }), title: 'Partida', keyboard: false }).addTo(camadaRota);
     const linha = rotaInfo?.geo || pontos().map(p => [p.lat, p.lng]);
-    if (linha.length > 1) L.polyline(linha, { renderer, interactive: false, color: cor('--accent') || '#FF6A00', weight: 4, opacity: .9, dashArray: rotaInfo?.geo ? null : '6 8' }).addTo(camadaRota);
+    if (linha.length > 1) L.polyline(linha, { renderer, interactive: false, color: cor('--accent') || '#8B55B8', weight: 4, opacity: .9, dashArray: rotaInfo?.geo ? null : '6 8' }).addTo(camadaRota);
     R.paradas.forEach((p, i) => {
       L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'rtpin' + (p.fixo ? ' fixo' : ''), html: `<span>${i + 1}</span>`, iconSize: [28, 28] }), title: p.nome, zIndexOffset: 500 })
         .bindPopup(() => { const s = postos.find(x => x.cnpj === p.cnpj); return s ? popup(s) : `<div class="rtpop"><b>${esc(p.nome)}</b><small>${esc(p.cidade)}</small></div>`; }).addTo(camadaRota);
