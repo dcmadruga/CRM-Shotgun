@@ -146,6 +146,7 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .vcsub{display:flex;justify-content:space-between;border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;font-size:13px}.vcsub b{font-variant-numeric:tabular-nums}
 .vcacts{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}.vcacts button{font-weight:600;font-size:13px}
 .vctot{display:flex;justify-content:flex-end;gap:24px;flex-wrap:wrap;align-items:baseline;padding:12px 6px 0;font-size:14px}.vctot b{font-size:17px;font-variant-numeric:tabular-nums}.vctot .m{color:var(--muted)}
+.vccobr{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.vccobr small{flex-basis:100%;color:var(--muted);font-size:12.5px}
 .vcnota{background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
 /* Por CNPJ: quantidade e preço das licenças e mensalidades vêm das filiais (os demais campos seguem editáveis) */
 .item .filtag{display:inline-block;align-self:flex-start;width:auto;margin:0 0 2px;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--accent-soft);color:var(--accent-text)}
@@ -3578,9 +3579,9 @@ Object.keys(LISTS).forEach(key=>{
     const row=L.get()[i];
     if(!L.cfg && VAL_F.includes(f) && valTravado()){ renderItems(key); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
     if(row.fil && ['qty','price','desc','novoPreco','descVal','descTipo'].includes(f)){ renderItems(key); msg('Quantidade e preço deste item vêm das filiais: mude em Valores da Central.'); return }
-    if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } vcIrmaos(key,row,['isento','diasIsento']); L.persist(); totals(); renderValCnpj(); return }
+    if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } vcIrmaos(key,row,['isento','diasIsento']); if(row.fil) vcResumo(); L.persist(); totals(); renderValCnpj(); return }
     row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
-    if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ renderItems(key); renderValCnpj() },0) }
+    if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ vcResumo(); save(); renderItems(key); renderValCnpj() },0) }
     if(f==='descVal') row.descTipo='val';
     if(f==='novoPreco'){ delete row.descVal; delete row.descTipo }
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.descwrap'); if(w) w.hidden=e.target.checked }
@@ -4194,8 +4195,19 @@ function vcDistribuir(){
 }
 const vcTotal = x => rowTotal({...x.r, qty:x.qty, price:x.price});
 // Refaz as linhas de S.lic e S.men pelas filiais (ou junta de volta, fora do Por CNPJ)
+// Resumo por unidade guardado na proposta (S.central.valores): o aceite, o contrato e o Pré TASK leem daqui, sem refazer a conta
+function vcResumo(){
+  const C=S.central; if(!C) return;
+  if(!vcOn() || !vcFiliaisTipo().length){ delete C.valores; return }
+  const fs=C.filiais||[], dist=vcDistribuir();
+  C.valores=fs.map((f,i)=>{ const it=[...dist[i].lic.map(x=>['lic',x]),...dist[i].men.map(x=>['men',x])].map(([k,x])=>({k, desc:String(x.r.desc||'').trim(), qty:x.qty, price:x.price, total:Math.round(vcTotal(x)*100)/100, isento:!!(x.r.isento&&!isentoTemp(x.r)), semContrato:!!x.r.semContrato}));
+    const t=k=>Math.round(it.filter(y=>y.k===k).reduce((a,y)=>a+y.total,0)*100)/100;
+    return {cod:String(f.cod||('F'+(i+1))), tipo:f.tipo||'', cnpj:f.cnpj||'', razao:f.razao||'', cidade:cenCid(f), lic:t('lic'), men:t('men'), itens:it} }).filter(v=>v.itens.length);
+}
+const VC_COBR = {cnpj:'Um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade', f1:'Tudo no CNPJ da F1, com a mensalidade total da Central'};
+const vcCobr = () => (S.central && S.central.cobranca==='f1') ? 'f1' : 'cnpj';
 function vcRepartir(){
-  if(!vcOn()){ if(vcTem()){ S.lic=vcJuntarLista(S.lic,true); S.men=vcJuntarLista(S.men,true); save(); renderItems('lic'); renderItems('men') } renderValCnpj(); return }
+  if(!vcOn()){ if(vcTem()){ S.lic=vcJuntarLista(S.lic,true); S.men=vcJuntarLista(S.men,true); vcResumo(); save(); renderItems('lic'); renderItems('men') } else if(S.central && S.central.valores){ vcResumo(); save() } renderValCnpj(); return }
   const fs=S.central.filiais||[];
   ['lic','men'].forEach(k=>{
     const L=vcJuntarLista(S[k],false);
@@ -4207,7 +4219,7 @@ function vcRepartir(){
       return [...grupos].map(([p,g])=>{ const o={...r}; delete o.novoPreco; delete o.descVal; delete o.descTipo; o.precoBase=r.price; o.price=p; o.qty=g.q.some(q=>q===null)?String(r.qty):String(g.q.reduce((a,b)=>a+b,0)); o.fil=g.fil; return o });
     });
   });
-  save(); renderItems('lic'); renderItems('men'); renderValCnpj();
+  vcResumo(); save(); renderItems('lic'); renderItems('men'); renderValCnpj();
 }
 function renderValCnpj(){
   const sec=$('secValCnpj'); if(!sec) return;
@@ -4238,9 +4250,12 @@ function renderValCnpj(){
         ${trav?'':`<div class="vcacts">${aj?`<button type="button" data-vreset="${i}">Voltar aos preços do template</button>`:''}${outros?`<button type="button" data-vcopy="${i}">Copiar para ${f.tipo==='Loja'?'as outras lojas':'os outros postos'}</button>`:''}</div>`}</div>`:''}</div>`;
   }).join('')+'</div>'
     +`<div class="vctot"><span class="m">Total da Central · ${fs.length} CNPJ${fs.length===1?'':'s'}</span><span>Licenças <b>${brl(TL)}</b></span><span>Mensalidade <b>${brl(TM)}</b>/mês</span></div>`
+    +`<div class="vcmodo vccobr"><span>Cobrança da mensalidade</span><div class="tplseg" role="group" aria-label="Cobrança da mensalidade"><button type="button" data-vccobr="cnpj" aria-pressed="${vcCobr()==='cnpj'}"${trav?' disabled':''}>Uma por CNPJ</button><button type="button" data-vccobr="f1" aria-pressed="${vcCobr()==='f1'}"${trav?' disabled':''}>Tudo na F1</button></div><small>${esc(VC_COBR[vcCobr()])}. Vai para o PDF, o contrato e o Pré TASK.</small></div>`
     +'<p class="vcnota">As seções Licenças e Mensalidades abaixo passam a mostrar a soma das filiais, com uma linha por preço e as filiais de cada uma. Quantidade e preço mudam aqui; isenção, observação e "Não constar em contrato" seguem lá.</p>';
 }
 $('secValCnpj').addEventListener('click',e=>{
+  const cb=e.target.closest('[data-vccobr]');
+  if(cb){ if(valTravado()) return; const C=cenGarantir(); if(cb.dataset.vccobr==='f1') C.cobranca='f1'; else delete C.cobranca; save(); renderValCnpj(); return }
   const m=e.target.closest('[data-vcmodo]');
   if(m){
     const C=cenGarantir(), on=m.dataset.vcmodo==='1'; if(!!C.porCnpj===on) return;
@@ -4722,7 +4737,8 @@ function buildPdf(){
     });
     ensure(12); color(C.total,'setFillColor'); doc.rect(0,y,W,9,'F'); color(C.text);
     font('normal',9); doc.text('Total da Central',M,y+5.8); font('bold',10.5); doc.text(brl(TL),XL,y+6,{align:'right'}); doc.text(brl(TM)+'/mês',R,y+6,{align:'right'});
-    y+=13;
+    y+=9; font('italic',8); doc.text(pdfSafe('Cobrança da mensalidade: '+VC_COBR[vcCobr()].replace(/^./,c=>c.toLowerCase())+'.'),R,y+4.5,{align:'right'});
+    y+=9;
   }
   bar('Descrição  Licenças'); items(vis(S.lic)); totalRow('Total de despesas de Licenças', sumRows(S.lic));
   bar('Descrição  Mensalidades'); items(vis(S.men), true); totalRow('Total de custos de mensalidade', sumRows(S.men));

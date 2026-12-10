@@ -75,6 +75,7 @@
 .ptseg.erro{border-color:var(--danger)}
 .ptro{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--field);color:var(--fg);font-weight:400;font-size:14px;min-height:38px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ptro small{color:var(--muted)}
+.ptvcnpj{overflow-x:auto;border:1px solid var(--line);border-radius:8px}.ptvcnpj table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px;font-weight:400;color:var(--fg)}.ptvcnpj th{text-align:left;font-weight:600;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--line)}.ptvcnpj td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}.ptvcnpj td small{display:block;color:var(--muted);font-size:12px}.ptvcnpj .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ptvcnpj tfoot td{font-weight:700;border-bottom:0;background:var(--accent-soft)}
 .ptsec{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
 .ptsec>h5{margin:0;background:var(--accent);color:var(--accent-fg);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ptsec>h5 small{font-family:var(--body);font-weight:500;font-size:12px;opacity:.92}
@@ -1715,6 +1716,16 @@
     </div></div>` : '<p class="ptnote">Escolha o Tipo de Base para informar o posto ou as filiais.</p>'}
     ${anexos || ''}`);
   }
+  // Central com valores por CNPJ (1.12.10.034): o que cada filial paga, como veio da proposta, e como a mensalidade é cobrada
+  function valoresCnpjHtml(p) {
+    const c = p && p.dados && p.dados.central, vs = c && c.porCnpj && Array.isArray(c.valores) ? c.valores.filter(v => v && v.cod) : [];
+    if (!vs.length) return '';
+    const soma = k => vs.reduce((a, v) => a + (Number(v[k]) || 0), 0);
+    return `<div class="ptsec"><h5>Valores por CNPJ</h5><div class="ptgrid"><div class="ptf full"><div class="ptvcnpj"><table><thead><tr><th>Filial</th><th>CNPJ · Razão social</th><th class="r">Licenças</th><th class="r">Mensalidade</th></tr></thead><tbody>`
+      + vs.map(v => `<tr><td><b>${esc(v.cod)}</b>${v.tipo ? ' · ' + esc(v.tipo) : ''}</td><td>${esc(v.cnpj || 'CNPJ a preencher')}${v.razao || v.cidade ? `<small>${esc([v.razao, v.cidade].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="r">${brl(v.lic)}</td><td class="r">${brl(v.men)}/mês</td></tr>`).join('')
+      + `</tbody><tfoot><tr><td colspan="2">Total da Central</td><td class="r">${brl(soma('lic'))}</td><td class="r">${brl(soma('men'))}/mês</td></tr></tfoot></table></div></div>
+      <div class="ptf full"><span>Cobrança da mensalidade</span><div class="ptro">${c.cobranca === 'f1' ? 'Tudo no CNPJ da F1, com a mensalidade total da Central' : 'Um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade'}</div></div></div></div>`;
+  }
   function painelProposta() {
     if (C.direto) {
       const ls = C.propostasLivres || [], at = C.propostaVinc || '';
@@ -1728,7 +1739,7 @@
       ${l('Cliente', esc(p.cliente))}${l('Tipo de cliente', esc(p.tipoCli || (p.dados && p.dados.tipoCli) || ''))}${l('CNPJ', esc(fmtCnpj(p.cnpj)))}${l('Cidade', esc(p.cidade))}${l('Contato', esc(p.contato))}${l('WhatsApp do contato', esc(p.fone || foneFmt(dig(p.waCli).replace(/^55(?=\d{10,11}$)/, ''))))}${l('Vendedor', esc(p.vendedor))}
       ${l('Licenças', brl(p.totLic))}${l('Mensalidade', brl(p.totMen))}${p.implantacao === 'Remota' ? l('Implantação', 'Remota (sem custo)') : p.implantacao === 'Combustível' ? l('Deslocamento', 'Só combustível' + (p.dados && p.dados.km ? ' · ' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km' : '')) : l('Deslocamento', brl(p.totDes))}
       ${p.envioDireto && !p.aprovadoNome ? l('Aprovação', 'Enviada com o contrato por ' + esc(p.envioDiretoPor || p.vendedor || 'vendedor') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>`) : ''}${l('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>` : '')}
-      <div class="ptbtns full"><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>`);
+      <div class="ptbtns full"><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}`);
   }
   function painelE2() {
     const e2 = C.e2;
