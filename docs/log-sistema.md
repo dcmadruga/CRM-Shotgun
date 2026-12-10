@@ -42,7 +42,7 @@ Cada evento é uma gravação no Firestore. Uma equipe de 10 pessoas gera alguns
 
 ## Aba Inconsistências
 
-Código: `inconsistencias.js`. Lê `usuarios`, `revendas`, `propostas`, `crm` (leads) e `tasks` inteiras quando a aba abre pela primeira vez ou em **Verificar agora** e aponta referências órfãs:
+Código: `inconsistencias.js`. Lê `usuarios`, `revendas`, `propostas`, `crm` (leads) e `tasks` inteiras só quando o ADM toca em **Processar verificação** (não roda sozinha, nem ao abrir a aba) e aponta referências órfãs:
 
 | Gravidade | O quê |
 |---|---|

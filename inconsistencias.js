@@ -2,7 +2,7 @@
 // Varre a base atrás de registros que apontam para algo que não existe mais ou está faltando (referências órfãs),
 // antes que virem bug: proposta de vendedor excluído (some para o gerente), revenda que não existe, versão substituída
 // por uma proposta apagada (some de todos os quadros), card do TASK sem a proposta, lead apagado etc.
-// Lê usuarios, revendas, propostas, crm e tasks só quando a aba abre pela primeira vez ou em Verificar de novo.
+// Não roda sozinha: lê usuarios, revendas, propostas, crm e tasks só quando o ADM toca em Processar verificação.
 // Cada item diz o que está errado, o que isso causa e oferece a correção: abrir o registro, transferir os registros
 // (window.sgTransferirRegistros, da tela Usuários), atribuir um dono, remover o vínculo quebrado, voltar a versão ao quadro.
 // "Ignorar" guarda no aparelho (sg-inc-ignorar) os itens que o ADM já conhece.
@@ -164,6 +164,7 @@
     const vis = visiveis().filter(daBusca), lista = vis.filter(i => !filtro.cat || i.cat === filtro.cat);
     const ativos = itens.filter(i => !ignorar.has(i.k)), graves = ativos.filter(i => i.sev === 'grave');
     const donos = new Set(ativos.filter(i => i.regra === 'dono' && i.conta !== 'vazio').map(i => i.dono));
+    const bv = $('incVerificar'); if (bv) { bv.disabled = carregando; bv.textContent = carregando ? 'Processando…' : carregado ? 'Processar de novo' : 'Processar verificação'; }
     const b = $('incBadge'); if (b) { b.hidden = !graves.length; b.textContent = graves.length; }
     $('incResumo').innerHTML = !carregado ? '' : [
       ['erro2', 'Graves', graves.length, graves.length ? 'registros que somem ou ficam sem dono' : 'nenhum problema grave'],
@@ -175,7 +176,7 @@
     $('incChips').innerHTML = !carregado ? '' : CATS.map(([c, n]) => `<button type="button" class="logchip${filtro.cat === c ? ' on' : ''}" data-c="${c}" aria-pressed="${filtro.cat === c}">${n} <span>${cont(c)}</span></button>`).join('');
     $('incIgnTxt').textContent = `Mostrar ignorados (${itens.filter(i => ignorar.has(i.k)).length})`;
     $('incCount').textContent = carregado ? `${lista.length} item(ns)` : '';
-    $('incLista').innerHTML = carregando && !carregado ? '' : !carregado ? '<p class="hint logvazio">Toque em Verificar agora para varrer a base.</p>' : lista.length ? lista.map(i => `
+    $('incLista').innerHTML = carregando && !carregado ? '' : !carregado ? '<p class="hint logvazio">A verificação não roda sozinha. Toque em Processar verificação quando quiser conferir a base.</p>' : lista.length ? lista.map(i => `
       <button type="button" class="logrow incrow${i.k === selK ? ' on' : ''}" data-k="${esc(i.k)}">
         <span class="logtipo"><i class="logpill inc-${i.sev}">${SEV[i.sev]}</i></span>
         <span class="logtxt"><b>${esc(i.titulo)}</b><small>${esc(i.tipo)} · ${esc(i.nome)}</small></span>
@@ -248,7 +249,6 @@
   function aba(qual) {
     $('logAbas').querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === qual)));
     $('logPainelEventos').hidden = qual !== 'eventos'; $('logPainelInc').hidden = qual !== 'inc';
-    if (qual === 'inc' && !carregado && !demo) carregar();
   }
   $('logAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) aba(b.dataset.aba); });
   $('incVerificar').addEventListener('click', () => demo ? desenhar() : carregar());
@@ -269,7 +269,7 @@
     } catch (e) { msg('Não foi possível gerar a planilha.', true); }
   });
 
-  window.addEventListener('argo-perfil', e => { ({ F, db, admin } = e.detail); carregado = false; itens = []; base = null; demo = false; if (!$('logPainelInc').hidden && !$('viewLog').hidden) carregar(); });
+  window.addEventListener('argo-perfil', e => { ({ F, db, admin } = e.detail); carregado = false; itens = []; base = null; demo = false; desenhar(); });
   window.addEventListener('argo-sair', () => { F = db = null; admin = false; carregado = false; itens = []; base = null; selK = ''; desenhar(); });
 
   window.sgIncAnalisar = analisar;
