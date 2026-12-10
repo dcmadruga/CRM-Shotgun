@@ -124,6 +124,40 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .pcenfil td.del button:hover{color:var(--danger);border-color:var(--danger)}
 .pcenadd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px}.pcenadd button{font-weight:600}.pcenadd small{color:var(--muted);font-weight:400}
 .pcennote{font-size:12.5px;color:var(--muted);font-weight:400;margin:6px 0 0}
+/* Valores da Central por CNPJ (1.12.10.033): cada filial com os seus preços; Licenças e Mensalidades viram a soma das filiais */
+.vcmodo{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.vcmodo>span{font-weight:600;font-size:14px}
+.vcl{margin-top:12px;border-top:1px solid var(--line)}
+.vcf{border-bottom:1px solid var(--line)}
+.vcf>.vch{display:grid;grid-template-columns:48px minmax(0,1fr) 150px 150px 40px;gap:10px;align-items:center;padding:10px 6px;cursor:pointer}
+.vcf.open>.vch{background:var(--accent-soft)}
+.vch .cod{font-weight:700;color:var(--accent-text)}
+.vch .cn{font-size:13px;min-width:0}.vch .cn small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vch .vv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.vch .vv small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.vch .pil{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--chip-bg);color:var(--chip-fg);margin-right:4px}
+.vch .pil.aj{background:var(--warn-soft);color:var(--warn-text)}
+.vch button{width:32px;height:32px;min-height:0;padding:0;border-radius:8px;font-size:13px;line-height:1}
+.vcd{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 14px;background:var(--surface-2)}
+.vcd h4{margin:0 0 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.vci{display:grid;grid-template-columns:minmax(0,1fr) 40px 116px 92px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.vci .q{text-align:center;color:var(--muted)}.vci .t{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.vci input{width:100%;text-align:right;font:inherit;font-size:13px;padding:6px 8px}
+.vci input.aj{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.vci .old{display:block;font-size:11px;color:var(--muted);text-decoration:line-through;text-align:right}
+.vcsub{display:flex;justify-content:space-between;border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;font-size:13px}.vcsub b{font-variant-numeric:tabular-nums}
+.vcacts{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}.vcacts button{font-weight:600;font-size:13px}
+.vctot{display:flex;justify-content:flex-end;gap:24px;flex-wrap:wrap;align-items:baseline;padding:12px 6px 0;font-size:14px}.vctot b{font-size:17px;font-variant-numeric:tabular-nums}.vctot .m{color:var(--muted)}
+.vcnota{background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
+/* Por CNPJ: quantidade e preço das licenças e mensalidades vêm das filiais (os demais campos seguem editáveis) */
+.item .filtag{display:inline-block;align-self:flex-start;width:auto;margin:0 0 2px;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--accent-soft);color:var(--accent-text)}
+@media (max-width:700px){
+  .vcf>.vch{grid-template-columns:40px minmax(0,1fr) 36px;grid-template-areas:"c n b" "l l l" "m m m";row-gap:4px}
+  .vch .cod{grid-area:c}.vch .cn{grid-area:n}.vch button{grid-area:b}
+  .vch .vv{display:flex;justify-content:space-between;align-items:baseline;text-align:left}.vch .vv small{display:inline;font-size:12px}
+  .vch .vv.l{grid-area:l}.vch .vv.m{grid-area:m}
+  .vcd{grid-template-columns:1fr;padding:12px 10px}
+  .vci{grid-template-columns:minmax(0,1fr) 30px 104px}.vci .t{display:none}
+  .vctot{justify-content:space-between}
+}
 .tplseg{display:flex;flex-wrap:wrap;gap:8px}
 .tplseg button{font:inherit;font-size:14px;font-weight:600;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--fg);cursor:pointer}
 .tplseg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
@@ -2507,6 +2541,12 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <p class="hint" id="tplMsg">Escolha um template para trocar as licenças e mensalidades pelos itens dele. Depois é só ajustar.</p>
   </div></section>
 
+  <section class="sec" id="secValCnpj" hidden><h2>Valores da Central <span id="vcRes"></span></h2><div class="body">
+    <div class="vcmodo"><span>Como lançar os valores</span><div class="tplseg" role="group" aria-label="Como lançar os valores da Central"><button type="button" data-vcmodo="0" aria-pressed="true">Iguais para todas as filiais</button><button type="button" data-vcmodo="1" aria-pressed="false">Por CNPJ</button></div></div>
+    <p class="hint" id="vcHint">Com "Por CNPJ", cada filial tem os seus valores de licença e mensalidade. Elas começam com os preços do template (pelo tipo Posto ou Loja e pelos PDVs TEF) e você ajusta só o que for diferente.</p>
+    <div id="vcLista"></div>
+  </div></section>
+
   <section class="sec"><h2>Licenças <span>Quantidade × Preço unitário</span></h2><div class="body">
     <div class="items" id="lic"></div>
     <div class="tools"><select id="pick-lic" aria-label="Adicionar licença do catálogo"></select></div>
@@ -3506,14 +3546,14 @@ function renderItems(key){
   $(key).innerHTML = rows.length ? rows.map((r,i)=>`
     <div class="item" data-i="${i}">
       <div class="desc">
-        <label>Descrição<input data-f="desc" id="${key}-d-${i}" value="${esc(r.desc)}"${descTrava(L)?' readonly':''}></label>
+        ${r.fil?`<span class="filtag" title="Filiais com este preço (Valores da Central por CNPJ)">${r.fil.length>1?'Filiais':'Filial'} ${esc(r.fil.join(', '))}</span>`:''}<label>Descrição<input data-f="desc" id="${key}-d-${i}" value="${esc(r.desc)}"${descTrava(L)||r.fil?' readonly':''}></label>
         <textarea class="sub" data-f="sub" id="${key}-s-${i}" rows="${Math.max(1,String(r.sub??'').split('\n').length)}" aria-label="Observação do item (Enter pula linha)" placeholder="Observação (itálico, Enter pula linha)"${descTrava(L)?' readonly':''}>${esc(r.sub)}</textarea>
       </div>
-      <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"${!L.cfg&&valTravado()?' readonly':''}></label>
-      <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"${!L.cfg&&valTravado()?' readonly':''}></label>
+      <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"${!L.cfg&&(valTravado()||r.fil)?' readonly':''}${r.fil?' title="Vem das filiais (Valores da Central)"':''}></label>
+      <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"${!L.cfg&&(valTravado()||r.fil)?' readonly':''}${r.fil?' title="Mude o preço em Valores da Central, na filial"':''}></label>
       <div class="acts">
-        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
-          : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
+        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
+          : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
         <label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
@@ -3526,6 +3566,9 @@ function renderItems(key){
   totals();
 }
 $('men').addEventListener('change',e=>{ const f=e.target.dataset.f; if(f==='qty'||f==='desc') tefPdvAdicional(+e.target.closest('.item').dataset.i) });
+// Por CNPJ: item novo (descrição digitada) entra nas filiais; isenção, observação e "Não constar em contrato" valem para todas as linhas do item
+['lic','men'].forEach(k=>$(k).addEventListener('change',e=>{ if(e.target.dataset.f==='desc' && vcOn()) vcRepartir() }));
+function vcIrmaos(k,row,campos){ const c=vcChave(row); (S[k]||[]).forEach(x=>{ if(x!==row && x && x.fil && vcChave(x)===c) campos.forEach(f=>{ x[f]=row[f] }) }) }
 Object.keys(LISTS).forEach(key=>{
   const box=$(key), L=LISTS[key];
   box.addEventListener('input',e=>{
@@ -3534,8 +3577,10 @@ Object.keys(LISTS).forEach(key=>{
     const i=+e.target.closest('.item').dataset.i;
     const row=L.get()[i];
     if(!L.cfg && VAL_F.includes(f) && valTravado()){ renderItems(key); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
-    if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } L.persist(); totals(); return }
+    if(row.fil && ['qty','price','desc','novoPreco','descVal','descTipo'].includes(f)){ renderItems(key); msg('Quantidade e preço deste item vêm das filiais: mude em Valores da Central.'); return }
+    if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } vcIrmaos(key,row,['isento','diasIsento']); L.persist(); totals(); renderValCnpj(); return }
     row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
+    if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ renderItems(key); renderValCnpj() },0) }
     if(f==='descVal') row.descTipo='val';
     if(f==='novoPreco'){ delete row.descVal; delete row.descTipo }
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.descwrap'); if(w) w.hidden=e.target.checked }
@@ -3552,7 +3597,8 @@ Object.keys(LISTS).forEach(key=>{
     if(mv){ const arr=L.get(), i=+mv.closest('.item').dataset.i, j=i+(+mv.dataset.mv); if(j<0||j>=arr.length) return; [arr[i],arr[j]]=[arr[j],arr[i]]; L.persist(); renderItems(key); totals(); if(L.cfg){ renderPickers(); renderTplCfg() } const b=box.querySelector(`.item[data-i="${j}"] [data-mv="${mv.dataset.mv}"]`)||box.querySelector(`.item[data-i="${j}"] [data-mv]`); if(b && !b.disabled) b.focus(); return }
     const d=e.target.dataset.del; if(d===undefined) return;
     if(!L.cfg && valTravado()){ msg('Itens de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
-    L.get().splice(+d,1); L.persist(); renderItems(key);
+    const rd=L.get()[+d]; if(rd && rd.fil){ const c=vcChave(rd); S[key]=S[key].filter(x=>!(x&&x.fil&&vcChave(x)===c)) } else L.get().splice(+d,1);
+    L.persist(); renderItems(key); if(!L.cfg) renderValCnpj();
     if(L.cfg){ renderPickers(); renderTplCfg() }
   });
 });
@@ -3574,7 +3620,7 @@ function renderPickers(){
   sel.addEventListener('change',()=>{
     if(sel.value==='') return;
     const {padrao,id,...r}=CFG[k==='lic'?'catLic':'catMen'][+sel.value];
-    S[k].push(clone(r)); sel.value=''; save(); renderItems(k);
+    S[k].push(clone(r)); sel.value=''; save(); renderItems(k); if(vcOn()) vcRepartir();
   });
 });
 
@@ -4027,7 +4073,7 @@ function cenF1Prop(){
 function cenSyncProp(){ if(cenF1Prop()){ save(); renderCentral(); cenMensalidades() } }
 function renderCentral(){
   const box=$('propCentral'), on=S.tipoCli==='Central';
-  box.hidden=!on; if(!on) return;
+  box.hidden=!on; if(!on){ vcRepartir(); return } // saiu da Central: valores por CNPJ voltam a um item só
   cenF1Prop();
   const C=cenGarantir(); cenSugerirNome(true);
   if(document.activeElement!==$('cenNome')) $('cenNome').value=C.nome;
@@ -4039,7 +4085,7 @@ function renderCentral(){
     <td><input data-cf="cidade" placeholder="Cidade - UF" value="${esc(cenCid(f))}" aria-label="Cidade da filial ${i+1}"></td>
     <td class="del">${i?`<button type="button" data-cdel="${i}" aria-label="Remover a filial ${esc(f.cod)}" title="Remover esta filial">✕</button>`:''}</td></tr>`).join('');
   $('cenAdd').disabled=C.filiais.length>=CEN_MAX;
-  cenResumo();
+  cenResumo(); renderValCnpj();
 }
 function cenResumo(){ const C=S.central||{filiais:[]}, fs=C.filiais, ok=fs.filter(f=>cnpjOk(f.cnpj)).length, nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length, nT=fs.filter(f=>f.tipo).reduce((a,f)=>a+cenPdv(f),0); $('cenRes').textContent=`${nP} posto${nP===1?'':'s'} · ${nL} loja${nL===1?'':'s'} · ${nT} PDV${nT===1?'':'s'} TEF · ${ok} com CNPJ` }
 // Razão social e cidade pela consulta do CNPJ (só completa o que estiver vazio ou veio da consulta anterior)
@@ -4065,7 +4111,7 @@ const CEN_REGRAS={
   lic:{cat:'catLic', regras:[['licença sistema argo - posto','Posto'],['licença sistema argo (loja)','Loja'],['licença biblioteca nfe','Todos'],['licença e implantação de tef','Todos']]},
   men:{cat:'catMen', regras:[['mensalidade sistema argo - posto','Posto'],['mensalidade sistema argo - loja','Loja'],['mensalidade tef','Todos']]},
 };
-function cenMensalidades(){
+function cenMensalidades0(){
   if(S.tipoCli!=='Central' || !S.central) return;
   const fs=S.central.filiais||[], nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length;
   if(!nP && !nL) return;
@@ -4096,6 +4142,146 @@ function cenMensalidades(){
   save(); totals();
   msg(`${mudaram.join(' e ').replace(/^./,c=>c.toUpperCase())} ajustadas às filiais: ${nP} posto${nP===1?'':'s'} e ${nL} loja${nL===1?'':'s'}.`);
 }
+/* ---------- Valores da Central por CNPJ (1.12.10.033) ----------
+   Com S.central.porCnpj ligado, cada filial tem os seus preços: f.precos = {lic:{chave:preço}, men:{...}}, só o que mudou do template.
+   S.lic e S.men continuam sendo a fonte do PDF, da aprovação, do contrato e dos totais: cada item vira uma linha por preço, com as
+   filiais dela em r.fil (ex.: ['F1','F3']) e o preço do template em r.precoBase. Assim quantidade × preço segue valendo em todo lugar.
+   Em que filial cada item cai: as regras da Central (CEN_REGRAS: Posto, Loja ou todas), os PDVs TEF além do 1º de cada filial
+   (PDV adicional) e o resto (ex.: PDV Móvel) fica na F1. */
+const vcOn = () => S.tipoCli==='Central' && !!(S.central && S.central.porCnpj);
+const vcChave = r => String(r&&r.desc||'').trim().toLowerCase().replace(/\s+/g,' ');
+const vcTem = () => ['lic','men'].some(k=>(S[k]||[]).some(r=>r&&Array.isArray(r.fil)));
+const vcFiliaisTipo = () => ((S.central&&S.central.filiais)||[]).filter(f=>f&&(f.tipo==='Posto'||f.tipo==='Loja'));
+const vcAberto = new Set();
+// Junta as linhas repartidas em um item só, com o preço do template. final (saindo do Por CNPJ): se todas as filiais
+// tinham o mesmo preço, ele fica (nos itens com desconto, como "novo valor")
+function vcJuntarLista(L, final){
+  const out=[], grupos=new Map();
+  (L||[]).forEach(r=>{
+    if(!r || !Array.isArray(r.fil)){ out.push(r); return }
+    const c=vcChave(r);
+    if(grupos.has(c)){ grupos.get(c).ps.push(r); return }
+    const g={m:{...r}, ps:[r]}; grupos.set(c,g); out.push(g.m);
+  });
+  grupos.forEach(({m,ps})=>{
+    const qs=ps.map(r=>qtyNum(r.qty));
+    m.qty = qs.some(q=>q===null) ? ps[0].qty : String(qs.reduce((a,b)=>a+b,0));
+    const base = m.precoBase!==undefined ? m.precoBase : m.price, precos=[...new Set(ps.map(r=>num(r.price)))];
+    m.price = base;
+    if(final && precos.length===1 && precos[0]!==num(base)){ if(temDesconto(m) && precos[0]<num(base)) m.novoPreco=precos[0].toFixed(2); else m.price=precos[0] }
+    delete m.fil; delete m.precoBase;
+  });
+  return out;
+}
+// Filiais que recebem o item e com que quantidade: [{i, qty}]
+function vcDestinos(k, r, fs){
+  if(!String(r&&r.desc||'').trim()) return [];
+  const tf=fs.map((f,i)=>({f,i})).filter(x=>x.f&&(x.f.tipo==='Posto'||x.f.tipo==='Loja'));
+  if(k==='men' && ehPdvAdic(r)){ const l=tf.map(x=>({i:x.i, qty:cenPdv(x.f)-1})).filter(x=>x.qty>0); if(l.length) return l }
+  const regra=(CEN_REGRAS[k]?CEN_REGRAS[k].regras:[]).find(([ini])=> ini==='mensalidade tef' ? ehTef(r) : vcChave(r).startsWith(ini));
+  if(regra){ const l=tf.filter(x=>regra[1]==='Todos'||x.f.tipo===regra[1]).map(x=>({i:x.i, qty:1})); if(l.length) return l }
+  return [{i:0, qty:r.qty}];
+}
+const vcPreco = (f,k,r,base) => { const v=f&&f.precos&&f.precos[k]&&f.precos[k][vcChave(r)]; return (v!==undefined && v!==null && String(v).trim()!=='') ? num(v) : num(base) };
+// Itens de cada filial: dist[i] = {lic:[{r, qty, price, base}], men:[...]}
+function vcDistribuir(){
+  const fs=(S.central&&S.central.filiais)||[], dist=fs.map(()=>({lic:[],men:[]}));
+  ['lic','men'].forEach(k=>vcJuntarLista(S[k],false).forEach(r=>{
+    if(!r || r.oculto) return;
+    vcDestinos(k,r,fs).forEach(d=>{ const f=fs[d.i]; if(!f) return; dist[d.i][k].push({r, qty:String(d.qty), price:vcPreco(f,k,r,r.price), base:num(r.price)}) });
+  }));
+  return dist;
+}
+const vcTotal = x => rowTotal({...x.r, qty:x.qty, price:x.price});
+// Refaz as linhas de S.lic e S.men pelas filiais (ou junta de volta, fora do Por CNPJ)
+function vcRepartir(){
+  if(!vcOn()){ if(vcTem()){ S.lic=vcJuntarLista(S.lic,true); S.men=vcJuntarLista(S.men,true); save(); renderItems('lic'); renderItems('men') } renderValCnpj(); return }
+  const fs=S.central.filiais||[];
+  ['lic','men'].forEach(k=>{
+    const L=vcJuntarLista(S[k],false);
+    S[k] = !vcFiliaisTipo().length ? L : L.flatMap(r=>{
+      if(!r) return [r];
+      const grupos=new Map();
+      vcDestinos(k,r,fs).forEach(d=>{ const f=fs[d.i]; if(!f) return; const p=vcPreco(f,k,r,r.price), g=grupos.get(p)||{fil:[],q:[]}; g.fil.push(String(f.cod||('F'+(d.i+1)))); g.q.push(qtyNum(d.qty)); grupos.set(p,g) });
+      if(!grupos.size) return [r];
+      return [...grupos].map(([p,g])=>{ const o={...r}; delete o.novoPreco; delete o.descVal; delete o.descTipo; o.precoBase=r.price; o.price=p; o.qty=g.q.some(q=>q===null)?String(r.qty):String(g.q.reduce((a,b)=>a+b,0)); o.fil=g.fil; return o });
+    });
+  });
+  save(); renderItems('lic'); renderItems('men'); renderValCnpj();
+}
+function renderValCnpj(){
+  const sec=$('secValCnpj'); if(!sec) return;
+  const on=S.tipoCli==='Central' && !!S.central; sec.hidden=!on; if(!on) return;
+  const C=S.central, por=!!C.porCnpj, fs=C.filiais||[], trav=valTravado();
+  sec.querySelectorAll('[data-vcmodo]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.vcmodo==='1')===por)));
+  const nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length;
+  $('vcRes').textContent=`${S.central.nome?S.central.nome+' · ':''}${nP} posto${nP===1?'':'s'} · ${nL} loja${nL===1?'':'s'} · ${fs.length} CNPJ${fs.length===1?'':'s'}`;
+  const box=$('vcLista');
+  if(!por){ box.innerHTML=''; return }
+  if(!vcFiliaisTipo().length){ box.innerHTML='<p class="vcnota">Escolha o tipo (Posto ou Loja) das filiais no bloco Central para repartir os valores.</p>'; return }
+  const dist=vcDistribuir(), soma=l=>l.reduce((a,x)=>a+vcTotal(x),0);
+  let TL=0, TM=0;
+  const linha=(k,i,x)=>{ const aj=x.price!==x.base, isen=x.r.isento&&!isentoTemp(x.r);
+    return `<div class="vci"><span>${esc(x.r.desc)}</span><span class="q">${esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(vcChave(x.r))}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}</span></div>` };
+  box.innerHTML='<div class="vcl">'+fs.map((f,i)=>{
+    const d=dist[i], tl=soma(d.lic), tm=soma(d.men), aj=[...d.lic,...d.men].some(x=>x.price!==x.base), ab=vcAberto.has(i);
+    TL+=tl; TM+=tm;
+    const cn=cnpjOk(f.cnpj)?fmtCnpj(f.cnpj):'CNPJ a preencher', info=[f.razao, cenCid(f)].filter(Boolean).join(' · ');
+    const tipos=f.tipo?`<span class="pil">${esc(f.tipo)}</span><span class="pil">${cenPdv(f)} PDV${cenPdv(f)===1?'':'s'}</span>`:'<span class="pil aj">sem tipo</span>';
+    const outros=fs.filter((g,j)=>j!==i&&g.tipo&&g.tipo===f.tipo).length;
+    return `<div class="vcf${ab?' open':''}" data-vf="${i}"><div class="vch" data-vtog="${i}"><span class="cod">${esc(f.cod)}</span>
+      <span class="cn">${tipos}${aj?'<span class="pil aj">ajustado</span>':''}<br>${esc(cn)}${info?`<small>${esc(info)}</small>`:''}</span>
+      <span class="vv l"><small>Licenças</small>${brl(tl)}</span><span class="vv m"><small>Mensalidade</small>${brl(tm)}</span>
+      <button type="button" aria-expanded="${ab}" aria-label="${ab?'Fechar':'Abrir'} os valores da ${esc(f.cod)}">${ab?'▴':'▾'}</button></div>
+      ${ab?`<div class="vcd"><div><h4>Licenças da ${esc(f.cod)}</h4>${d.lic.map(x=>linha('lic',i,x)).join('')||'<p class="hint">Nenhuma licença nesta filial.</p>'}<div class="vcsub"><span>Subtotal licenças</span><b>${brl(tl)}</b></div></div>
+        <div><h4>Mensalidades da ${esc(f.cod)}</h4>${d.men.map(x=>linha('men',i,x)).join('')||'<p class="hint">Nenhuma mensalidade nesta filial.</p>'}<div class="vcsub"><span>Subtotal mensal</span><b>${brl(tm)}</b></div></div>
+        ${trav?'':`<div class="vcacts">${aj?`<button type="button" data-vreset="${i}">Voltar aos preços do template</button>`:''}${outros?`<button type="button" data-vcopy="${i}">Copiar para ${f.tipo==='Loja'?'as outras lojas':'os outros postos'}</button>`:''}</div>`}</div>`:''}</div>`;
+  }).join('')+'</div>'
+    +`<div class="vctot"><span class="m">Total da Central · ${fs.length} CNPJ${fs.length===1?'':'s'}</span><span>Licenças <b>${brl(TL)}</b></span><span>Mensalidade <b>${brl(TM)}</b>/mês</span></div>`
+    +'<p class="vcnota">As seções Licenças e Mensalidades abaixo passam a mostrar a soma das filiais, com uma linha por preço e as filiais de cada uma. Quantidade e preço mudam aqui; isenção, observação e "Não constar em contrato" seguem lá.</p>';
+}
+$('secValCnpj').addEventListener('click',e=>{
+  const m=e.target.closest('[data-vcmodo]');
+  if(m){
+    const C=cenGarantir(), on=m.dataset.vcmodo==='1'; if(!!C.porCnpj===on) return;
+    if(valTravado()){ msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
+    if(on){ // o "novo valor" (desconto) que já estava no item vira o preço inicial das filiais
+      const fs=C.filiais||[];
+      ['lic','men'].forEach(k=>(S[k]||[]).forEach(r=>{ if(!r || Array.isArray(r.fil) || !temNovoPreco(r) || !(descontoDe(r)>0)) return;
+        vcDestinos(k,r,fs).forEach(d=>{ const f=fs[d.i]; if(!f) return; f.precos=f.precos||{}; f.precos[k]=f.precos[k]||{}; if(f.precos[k][vcChave(r)]===undefined) f.precos[k][vcChave(r)]=num(r.novoPreco) }) }));
+      C.porCnpj=true; vcRepartir(); msg('Valores por CNPJ: abra uma filial para ajustar os preços dela.');
+    } else {
+      const dif=vcTem() && ['lic','men'].some(k=>{ const n=new Map(); (S[k]||[]).forEach(r=>{ if(r&&r.fil){ const c=vcChave(r); n.set(c,(n.get(c)||0)+1) } }); return [...n.values()].some(v=>v>1) });
+      C.porCnpj=false; vcRepartir();
+      msg(dif ? 'Valores iguais para todas as filiais: os itens com preços diferentes por filial voltaram ao preço do template. Os ajustes ficam guardados se voltar para Por CNPJ.' : 'Valores iguais para todas as filiais.');
+    }
+    return;
+  }
+  if(e.target.closest('input')) return;
+  const rs=e.target.closest('[data-vreset]');
+  if(rs){ const f=(S.central.filiais||[])[+rs.dataset.vreset]; if(f){ delete f.precos; vcRepartir(); msg(`${f.cod}: preços do template recolocados.`) } return }
+  const cp=e.target.closest('[data-vcopy]');
+  if(cp){ const fs=S.central.filiais||[], f=fs[+cp.dataset.vcopy]; if(!f) return; let n=0;
+    fs.forEach(g=>{ if(g!==f && g.tipo===f.tipo){ g.precos=clone(f.precos||{}); n++ } });
+    vcRepartir(); msg(`Preços da ${f.cod} copiados para ${n} ${f.tipo==='Loja'?'loja':'posto'}${n===1?'':'s'}.`); return }
+  const tg=e.target.closest('[data-vtog]');
+  if(tg){ const i=+tg.dataset.vtog; if(vcAberto.has(i)) vcAberto.delete(i); else vcAberto.add(i); renderValCnpj() }
+});
+$('secValCnpj').addEventListener('change',e=>{
+  const el=e.target.closest('input[data-vk]'); if(!el) return;
+  if(valTravado()){ renderValCnpj(); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
+  const fs=S.central.filiais||[], f=fs[+el.dataset.vi], k=el.dataset.vk, c=el.dataset.vc; if(!f) return;
+  const x=(vcDistribuir()[+el.dataset.vi][k]||[]).find(y=>vcChave(y.r)===c); if(!x) return;
+  let p=String(el.value).trim()==='' ? x.base : Math.max(0,num(el.value));
+  const mx=descMaxVend();
+  if(!isAdmin() && mx!==null && temDesconto(x.r)){ const min=Math.ceil(x.base*(100-mx))/100; if(p<min-1e-9){ p=min; msg(`O desconto máximo é de ${dec(mx)}%: o menor valor permitido é R$ ${dec(min)}. Para mais, fale com um ADM.`) } }
+  f.precos=f.precos||{}; f.precos[k]=f.precos[k]||{};
+  if(Math.abs(p-x.base)<0.005) delete f.precos[k][c]; else f.precos[k][c]=Math.round(p*100)/100;
+  vcRepartir();
+  const nx=document.querySelector(`#vcLista input[data-vk="${k}"][data-vi="${el.dataset.vi}"][data-vc="${CSS.escape(c)}"]`); if(nx && e.isTrusted) nx.focus();
+});
+// Mensalidades e licenças seguem as filiais; no Por CNPJ, junta antes e reparte depois
+function cenMensalidades(){ if(vcOn()) S.lic=vcJuntarLista(S.lic,false), S.men=vcJuntarLista(S.men,false); cenMensalidades0(); vcRepartir() }
 // Sugestão do Nome da Central: "Central " + razão social (do cliente da proposta ou da F1), sem LTDA, ME, EPP, EIRELI, S/A...
 // Preenche só quando o nome está vazio ou ainda é a sugestão anterior; o vendedor pode editar à vontade.
 const SUF_EMPRESA=/(?:[\s,.\-]+(?:LTDA|LIMITADA|EIRELI|EPP|ME|MEI|S\.?\s?\/?A|SS|SLU|CIA))+\.?\s*$/i;
@@ -4135,7 +4321,7 @@ $('cenFil').addEventListener('input',e=>{
   else if(k==='cod'){ f.cod=el.value.trim()||('F'+(i+1)) }
   else if(k==='pdv'){ if(el.value==='') return; f.pdv=cenPdv({pdv:el.value}) }
   else f[k]=el.value;
-  save(); cenResumo(); if(k==='tipo'||k==='pdv') cenMensalidades();
+  save(); cenResumo(); if(k==='tipo'||k==='pdv') cenMensalidades(); else if(k==='cod' && vcOn()) vcRepartir(); else renderValCnpj();
 });
 $('cenFil').addEventListener('change',e=>{ if(e.target.matches('select[data-cf]')) e.target.dispatchEvent(new Event('input',{bubbles:true}));
   if(e.target.matches('[data-cf="pdv"]')){ const i=+e.target.closest('tr').dataset.ci, f=cenGarantir().filiais[i]; if(f){ f.pdv=cenPdv({pdv:e.target.value}); e.target.value=f.pdv; save(); cenResumo(); cenMensalidades() } } });
@@ -4467,7 +4653,7 @@ function buildPdf(){
   };
   const sep = () => { color(C.line,'setDrawColor'); doc.setLineWidth(0.2); doc.setLineDashPattern([0.6,0.6],0); doc.line(M,y,R,y); doc.setLineDashPattern([],0) };
   const items = (rows, mensal) => rows.forEach((r,idx)=>{
-    font('normal',8.5); const dl = doc.splitTextToSize(pdfSafe(r.desc), QX-M-22);
+    font('normal',8.5); const dl = doc.splitTextToSize(pdfSafe(r.desc+(Array.isArray(r.fil)&&r.fil.length?'  ('+r.fil.join(', ')+')':'')), QX-M-22);
     const dias = mensal && r.isento ? Math.round(num(r.diasIsento)) : 0;
     const valIntegral = qtyNum(r.qty)===null ? num(r.price) : qtyNum(r.qty)*num(r.price);
     const dsc = descontoDe(r);
@@ -4511,6 +4697,33 @@ function buildPdf(){
   };
 
   const vis = rows => rows.filter(r=>!r.oculto);
+  // Central com valores por CNPJ (1.12.10.033): tabela por unidade, com os itens de cada uma, antes das listas somadas
+  if(vcOn() && vcFiliaisTipo().length){
+    const fs=S.central.filiais||[], dist=vcDistribuir(), XL=163;
+    const vbar=()=>{ ensure(24); color(C.accent,'setFillColor'); doc.rect(0,y,W,7,'F'); color([255,255,255]); font('normal',8.5);
+      doc.text('Investimento por unidade (CNPJ)',M,y+4.8); doc.text('Licenças',XL,y+4.8,{align:'right'}); doc.text('Mensalidade',R,y+4.8,{align:'right'}); y+=7 };
+    vbar(); let TL=0, TM=0;
+    fs.forEach((f,i)=>{
+      const d=dist[i], its=[...d.lic.map(x=>['lic',x]),...d.men.map(x=>['men',x])]; if(!its.length) return;
+      const tl=d.lic.reduce((a,x)=>a+vcTotal(x),0), tm=d.men.reduce((a,x)=>a+vcTotal(x),0); TL+=tl; TM+=tm;
+      const info=pdfSafe([f.razao, cenCid(f)].filter(Boolean).join(' - '));
+      const h=5.4+(info?3.6:0)+its.length*3.5+2.6;
+      if(y+h>H-8){ doc.addPage(); y=14; vbar() }
+      color(C.text); font('bold',8.8);
+      doc.text(pdfSafe(`${f.cod} · ${f.tipo||''}${cnpjOk(f.cnpj)?'   CNPJ '+fmtCnpj(f.cnpj):''}`),M,y+5);
+      doc.text(brl(tl),XL,y+5,{align:'right'}); doc.text(brl(tm),R,y+5,{align:'right'});
+      let ty=y+5;
+      if(info){ font('normal',7.8); doc.setTextColor(95,95,95); doc.text(doc.splitTextToSize(info,XL-M-30)[0],M,ty+3.6); ty+=3.6 }
+      font('normal',7.6); doc.setTextColor(80,80,80);
+      its.forEach(([k,x])=>{ ty+=3.5; const q=qtyNum(x.qty), isen=x.r.isento&&!isentoTemp(x.r);
+        doc.text(doc.splitTextToSize(pdfSafe(`${x.r.desc}${q!==null&&q!==1?`  (${String(x.qty).trim()} × ${brl(x.price)})`:''}`),XL-M-34)[0],M+4,ty);
+        doc.text(isen?'Isento':q===null?brl(x.price)+' cada':brl(vcTotal(x)),k==='lic'?XL:R,ty,{align:'right'}) });
+      y+=h; sep();
+    });
+    ensure(12); color(C.total,'setFillColor'); doc.rect(0,y,W,9,'F'); color(C.text);
+    font('normal',9); doc.text('Total da Central',M,y+5.8); font('bold',10.5); doc.text(brl(TL),XL,y+6,{align:'right'}); doc.text(brl(TM)+'/mês',R,y+6,{align:'right'});
+    y+=13;
+  }
   bar('Descrição  Licenças'); items(vis(S.lic)); totalRow('Total de despesas de Licenças', sumRows(S.lic));
   bar('Descrição  Mensalidades'); items(vis(S.men), true); totalRow('Total de custos de mensalidade', sumRows(S.men));
 

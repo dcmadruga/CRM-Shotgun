@@ -2006,7 +2006,7 @@ async function iniciar() {
       const dsc = typeof descontoDe === 'function' ? descontoDe(r) : 0, tot = q === null ? 0 : q * pr - dsc, un = dsc > 0 && q > 0 ? tot / q : pr;
       let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(un) : q + ' x ' + brl(un) + ' = ' + brl(tot));
       if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, ${dsc > 0 ? 'o valor acima' : 'valor integral'})`;
-      return '- ' + String(r.desc).trim() + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
+      return '- ' + String(r.desc).trim() + (Array.isArray(r.fil) && r.fil.length ? ' (' + r.fil.join(', ') + ')' : '') + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
   }
