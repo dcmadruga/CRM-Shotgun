@@ -2319,12 +2319,13 @@ async function iniciar() {
   /* ---------- Parâmetros da Etapa 4 - Referência Implantação (ADM) ---------- */
   const E4DOC = F.doc(db, 'config', 'etapa4');
   const TIPOS4 = { ...Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo')), multicond: 'Multi condicional', anexo: 'Anexo' };
-  let E4 = null, e4Sujo = false;
+  let E4 = null, e4Sujo = false, e4Pub = false;
   const e4Status = t => { $('e4Status').textContent = t; const b = $('pbStatus'); if (b) b.textContent = t; const m = $('manStatus'); if (m) m.textContent = t; };
   const cfgE4 = () => E4 || copia(window.ETAPA4_PADRAO);
   async function carregarE4() {
     try {
       const snap = await F.getDoc(E4DOC);
+      e4Pub = snap.exists() && !!snap.data().json;
       E4 = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.ETAPA4_PADRAO);
       if (window.pretaskCompletar) window.pretaskCompletar(E4);
       if (fb.admin) e4Status(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando o formulário padrão. Ajuste e publique.');
@@ -2353,6 +2354,17 @@ async function iniciar() {
     if (ligarSetoresE4()) desenharE4();
     if (E4 && E4.integDistribMudou) { delete E4.integDistribMudou; marcarE4(); e4Status('Pré TASK: no item Integração, o bloco de perguntas passou a se chamar Integração Distribuidora e a pergunta do setor agora é "Vai ter Integração?". Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    // 1.12.10.020: ajustes automáticos do formulário (as migrações acima, ex.: Integração Distribuidora) são gravados sozinhos
+    // quando um ADM entra, sem precisar tocar em Publicar (pedido do Diego). Só grava se o formulário já estava publicado e nada
+    // além dos ajustes automáticos mudou (acabou de carregar). Sugestões de setor continuam marcadas como sugestão (setoresAuto)
+    if (fb.admin && e4Sujo && e4Pub && E4 && E4.secoes.every(s => String(s.titulo || '').trim() && (s.campos || []).every(c => String(c.label || '').trim()))) {
+      try {
+        const limpo = JSON.parse(JSON.stringify(E4)); Object.keys(limpo).forEach(k => { if (/Mudou$/.test(k)) delete limpo[k]; });
+        const em = new Date().toISOString(), por = (perfil.nome || perfil.email || 'ADM') + ' (ajuste automático)';
+        await F.setDoc(E4DOC, { json: JSON.stringify(limpo), em, por });
+        e4Sujo = false; e4Status('Ajustes automáticos do formulário publicados em ' + fmtQuando(em) + '. Vale para todas as propostas.');
+      } catch (err) { /* sem permissão ou sem internet: fica o aviso para publicar à mão */ }
+    }
   }
   function marcarE4() { e4Sujo = true; e4Status('Alterações ainda não publicadas.'); }
   function desenharE4() {
