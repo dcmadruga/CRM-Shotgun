@@ -742,7 +742,19 @@
   const injeta = (html, extra) => extra ? html.replace(/<\/section>\s*$/, extra + '</section>') : html;
   const ARQ_CONV = '.csv,.txt,.xls,.xlsx,.xlsm,.xlsb,.xltx,.ods';
   const camposBase = () => blocosBase().flatMap(x => x.campos);
-  const secoesParam = cfg => ((cfg && cfg.secoes) || []).filter(s => !ehSecBase(s)).map(s => ({ ...s, campos: comPerguntasBand(cfg, (s.campos || []).filter(c => c.show !== false && !ehDup(c))) })).filter(s => s.campos.length);
+  const secoesParam = cfg => integSetorTem(((cfg && cfg.secoes) || []).filter(s => !ehSecBase(s)).map(s => ({ ...s, campos: comPerguntasBand(cfg, (s.campos || []).filter(c => c.show !== false && !ehDup(c))) })).filter(s => s.campos.length));
+  // 1.12.10.018: "Vai ter integração de terceiros?" vale para o item Integração inteiro (pedido do Diego). Com Não, todas as
+  // perguntas do item (Posto é Bandeirado?, Qual bandeira, perguntas da bandeira, blocos que entram nele…) somem e não contam,
+  // e o item fica completo; com Sim, voltam a ser exigidas. Mesma regra "seTem" do "Vai ter TEF / PIX?". Só nos blocos com o
+  // mesmo jeito de preencher (por filial ou não) da pergunta, para a chave bater
+  function integSetorTem(ps) {
+    const ehQ = c => c.tipo === 'simnao' && /^\s*vai\s+ter\s+integra/i.test(c.label || '');
+    const qi = ps.findIndex(s => s.campos.some(ehQ)); if (qi < 0) return ps;
+    const q = ps[qi].campos.find(ehQ), dest = setorSec(ps, qi), item = dest === 'proprio' ? qi : dest;
+    if (typeof item !== 'number') return ps;
+    const mesmo = s => (s.porFilial === false) === (ps[qi].porFilial === false);
+    return ps.map((s, k) => (k === item || setorSec(ps, k) === item) && mesmo(s) ? { ...s, campos: s.campos.map(c => c === q || c.seTem ? c : { ...c, seTem: q.k }) } : s);
+  }
   // Perguntas por bandeira (Parâmetros Pré TASK, bloco Perguntas por bandeira): entram logo depois de "Qual bandeira" e só
   // aparecem quando a bandeira escolhida é a do grupo (ex.: Ipiranga: integra PISTA, AMPM, JETOIL…). Cada pergunta tem chave
   // própria, então a resposta continua guardada mesmo se a bandeira mudar e voltar. "seSim": só aparece com Sim em outra pergunta (ou em qualquer uma de uma lista). Tipo "nota": aviso fixo, sem resposta.
