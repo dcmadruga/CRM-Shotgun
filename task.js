@@ -1761,23 +1761,26 @@ function linkPublicado() {
       abrirDlg('sga', 'Anexo do cliente', '<p class="hint">Carregando…</p>');
       try { const r = await F.getDoc(F.doc(db, ...R, 'anexos', aid)); if (!r.exists()) throw new Error('anexo não encontrado'); const m = r.data();
         if (tipoAnexo(m) === 'cert') throw new Error('o certificado digital só abre pelo card do TASK');
-        $('tkDlgBody').innerHTML = `<p>${esc(m.campo || 'Anexo')}</p><div class="tkacts"><button type="button" class="primary" id="tkSgaBt">⬇ Baixar ${esc(m.nome || 'arquivo')}</button></div>`;
-        $('tkSgaBt').addEventListener('click', e => baixarDe(R, aid, m, e.currentTarget));
+        // 1.12.10.029: já abre com a miniatura (imagem ou 1ª página do PDF); o botão baixa o arquivo que já veio
+        $('tkDlgBody').innerHTML = `<div class="tksga"><p>${esc(m.campo || 'Anexo')}</p><div class="tksgaprev" id="tkSgaPrev"><span class="hint">Carregando a miniatura…</span></div><div class="tkacts"><button type="button" class="primary" id="tkSgaBt" disabled>⬇ Baixar ${esc(m.nome || 'arquivo')}</button></div></div>`;
+        const blob = await blobAnexo(R, aid, m), url = URL.createObjectURL(blob), prev = $('tkSgaPrev'); if (!prev) return;
+        const ehImg = /^image\//.test(blob.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(m.nome || ''), ehPdf = /pdf/i.test(blob.type) || /\.pdf$/i.test(m.nome || '');
+        const abrir = src => `<a href="${url}" target="_blank" rel="noopener" title="Abrir em tamanho real"><img src="${src}" alt="${esc(m.campo || 'Anexo')}"></a>`;
+        if (ehImg) prev.innerHTML = abrir(url);
+        else if (ehPdf) { try { if (!window.ContratoSocial) await new Promise((ok, err) => { const sc = document.createElement('script'); sc.src = 'contrato-social.js'; sc.onload = ok; sc.onerror = err; document.head.appendChild(sc); });
+          const mi = await window.ContratoSocial.miniatura(new File([blob], m.nome || 'anexo.pdf', { type: 'application/pdf' }), 640); prev.innerHTML = abrir(mi.url) + `<small>PDF · ${mi.paginas} página${mi.paginas > 1 ? 's' : ''}</small>`; } catch (e) { prev.innerHTML = '<span class="tksgaico">📄 PDF</span>'; } }
+        else prev.innerHTML = `<span class="tksgaico">📎 ${esc((String(m.nome || '').match(/\.(\w+)$/) || [, 'arquivo'])[1].toUpperCase())}</span>`;
+        const bt = $('tkSgaBt'); bt.disabled = false;
+        bt.addEventListener('click', () => { const l = document.createElement('a'); l.href = url; l.download = m.nome || 'anexo'; document.body.appendChild(l); l.click(); l.remove(); });
       } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível abrir o anexo (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; }
     }
   }, 900);
 }
-async function baixarDe(R, aid, meta, bt) {
-  bt.disabled = true;
-  try {
-    const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
-    const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, '');
-    const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([u8], { type: meta.tipo || 'application/octet-stream' }));
-    const l = document.createElement('a'); l.href = url; l.download = meta.nome || 'anexo'; document.body.appendChild(l); l.click(); l.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (e) { dmsg('Não foi possível baixar o anexo (' + (e.code || e.message) + ').'); }
-  finally { bt.disabled = false; }
+async function blobAnexo(R, aid, meta) {
+  const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
+  const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, '');
+  const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Blob([u8], { type: meta.tipo || 'application/octet-stream' });
 }
 
 /* ---------- Eventos ---------- */
