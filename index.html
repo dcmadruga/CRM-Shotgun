@@ -1217,6 +1217,24 @@ button.finkpi{font:inherit;color:var(--fg);text-align:left;cursor:pointer}button
 .ctrod{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;font-size:12px;color:var(--muted);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--raio) var(--raio);background:var(--surface-2)}
 .ctrod b{color:var(--fg);font-variant-numeric:tabular-nums}
 .ctrod .lnk{margin-left:8px;font-size:12px}
+.ctagrchk{min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);cursor:pointer}.ctagrchk[hidden]{display:none}.ctagrchk:has(input:checked){border-color:var(--sg-comercial);box-shadow:0 0 0 1px var(--sg-comercial) inset}.ctagrchk:has(input:disabled){opacity:.55;cursor:default}
+.ctgav{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;letter-spacing:.02em;background:var(--sg-comercial);color:#fff}
+.ctgseta::before{content:"";display:block;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+.ab>.ctgh .ctgseta::before,.ab>.ctgch .ctgseta::before{transform:rotate(45deg) translate(-2px,-2px)}
+.cttab tr.ctgh{background:var(--surface-2)}.cttab tr.ctgh:hover{background:var(--ink-hover)}
+.cttab tr.ctgh td{border-bottom:1px solid var(--line)}.cttab tr.ctgh td:first-child{box-shadow:inset 3px 0 0 var(--sg-comercial)}
+.cttab tbody.ctgrp:last-child tr:last-child td{border-bottom:0}
+.ctgn{display:flex;align-items:center;gap:10px}.ctgn b{display:block;font-size:14px;font-weight:700}.ctgn small{display:block;color:var(--muted);font-size:12px}
+.ctgn .ctgseta{flex:none;width:12px}
+.cttab.ctagr th:nth-child(3),.cttab.ctagr tr:not(.ctgh) td:nth-child(3){display:none}
+.cttab tr.ctgh td:last-child{white-space:nowrap}
+.ctgpct{display:inline-block;vertical-align:middle;width:48px;height:6px;border-radius:999px;background:var(--line);overflow:hidden}.ctgpct i{display:block;height:100%;background:var(--sg-comercial);border-radius:inherit}
+.ctgpctn{margin-left:8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cttab.ctagr tbody.ctgrp tr:not(.ctgh) td:first-child{padding-left:24px}
+.ctgc{display:flex;flex-direction:column;gap:8px}
+.ctgch{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--raio);background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;cursor:pointer;box-shadow:inset 3px 0 0 var(--sg-comercial)}
+.ctgcn{min-width:0;flex:1}.ctgcn b{display:block;font-size:14px;font-weight:700}.ctgcn small{display:block;color:var(--muted);font-size:12px}
+.ctgc.ab .ctc{margin-left:10px;width:auto}
 .ctlay{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .ctlay.com{grid-template-columns:minmax(0,1fr) 400px}
 .ctlay.com .cttab th:nth-child(3),.ctlay.com .cttab td:nth-child(3),.ctlay.com .cttab th:nth-child(6),.ctlay.com .cttab td:nth-child(6){display:none}
@@ -2816,7 +2834,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <span class="finseg mini" id="ctOrig" role="group" aria-label="Origem"></span>
     <select id="ctImp" aria-label="Implantação"><option value="">Implantação: todas</option><option value="impl">Em implantação</option><option value="pre">Aguardando Pré TASK</option><option value="task">No TASK</option><option value="ok">Implantado</option><option value="sus">Suspenso</option><option value="leg">Só registro (sistema antigo)</option></select>
     <select id="ctVend" aria-label="Vendedor" hidden><option value="">Todos os vendedores</option></select>
-    <select id="ctUf" aria-label="Estado"><option value="">Todos os Estados</option></select>
+    <select id="ctUf" aria-label="Estado"><option value="">Todos os Estados</option></select><label class="chk ctagrchk" hidden><input type="checkbox" id="ctAgr"> Agrupar por vendedor</label>
   </div>
   <div class="ctlay" id="ctLay"><div id="ctLista"></div><aside class="ctdet" id="ctDet" aria-label="Detalhes do contrato" hidden></aside></div>
 </main>
