@@ -30,6 +30,12 @@
 .ptleitura svg{width:16px;height:16px;flex:none}
 #ptBody{padding:16px}
 .ptgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:start}
+/* 1.12.10.006: pergunta do setor no topo do item */
+.ptsetq{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:14px 16px;margin:0 0 16px;border-radius:12px;border:1px solid var(--accent,#652C90);background:var(--accent-soft,rgba(101,44,144,.1))}
+.ptsetq>.ptf{margin:0;flex:0 0 auto}.ptsetq>.ptf>span:first-child,.ptsetq .ptsetqt>span{font-size:15px;font-weight:700;color:var(--fg)}
+.ptsetq>p{flex:1 1 260px;margin:0;font-size:12.5px;color:var(--muted);line-height:1.4}.ptsetq>p b{color:var(--fg)}
+.ptsec.ptvazio{display:none}
+.ptsetqf{display:flex;flex-wrap:wrap;gap:8px 18px;flex-basis:100%;order:3}.ptsetqf .ptf{margin:0}
 .ptgrid .full,.ptgrid>.ptfull{grid-column:1/-1}
 .ptgrid .pttermo{grid-column:1/-1}
 .pttermo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent,#652C90) 35%,var(--line,#ddd));background:color-mix(in srgb,var(--accent,#652C90) 7%,transparent);border-radius:10px}
@@ -429,7 +435,8 @@
     });
   }
   // Seção: Sim/Não que "abre" mostra os campos seguintes só com Sim
-  function camposHtml(campos, pref, v, anx) {
+  // topoK: chaves das perguntas do setor que ficam no quadro do topo do item (não são desenhadas de novo aqui)
+  function camposHtml(campos, pref, v, anx, topoK) {
     let dep = null, depC = null; const G = gruposLista(campos);
     // 1.12.95: o quadro do termo PIX entra logo depois do último campo do grupo do Sim / Não (TEF Fixo ou GPOS), em linha inteira
     // 1.12.10.003: "seTem" (ex.: Vai ter TEF / PIX?): o campo só aparece com Sim nessa pergunta, por cima das outras regras
@@ -438,6 +445,7 @@
     return campos.map((c, i) => {
       const gl = G.dep.get(c.k);
       if (gl) { if (gl.deps[0] !== c) return ''; let h = listaHtml(gl, pref, v, anx); if (dep) h = `<div class="ptdw" data-dep="${esc(dep)}">${h}</div>`; return tem(gl.deps[0], h); }
+      if (topoK && topoK.has(c.k)) { const ab = c.tipo === 'simnao' && (c.abre != null ? c.abre : i === 0) && i < campos.length - 1; let a = ''; if (c.solto || ab) { dep = null; a = fecha(); } if (ab) { dep = pref + c.k; depC = c; } return a; }
       let h = campoHtml(c, pref + c.k, v, anx);
       if (c.tipo === 'simnao' && c.abre && i > 0) h = h.replace('class="ptf', 'class="ptf ptnova');
       if (c.naoBranca) h = `<div class="ptdw" data-naobranca="${esc(pref + c.naoBranca)}">${h}</div>`;
@@ -464,6 +472,8 @@
     root.querySelectorAll('[data-det]').forEach(w => { w.hidden = !valorDe(w.dataset.det); });
     root.querySelectorAll('[data-outro]').forEach(o => { o.hidden = !ehOutro(valorDe(o.dataset.outro)); });
     root.querySelectorAll('button[data-manual]').forEach(b => { b.hidden = !manualDe(valorDe(b.dataset.manual)); });
+    // 1.12.10.006: item com a pergunta do setor no topo: bloco que ficou sem nenhum campo à mostra (ex.: TEF com Não) some inteiro
+    root.querySelectorAll('.ptsetq').forEach(q => { const pn = q.parentElement; if (pn) pn.querySelectorAll('.ptsec').forEach(sec => { const g = sec.querySelector(':scope > .ptgrid'); if (g) sec.classList.toggle('ptvazio', ![...g.children].some(ch => !ch.hidden && !ch.classList.contains('ptbtns'))); }); });
   }
   // Só os blocos condicionais contam como ocultos (painéis e abas fechados continuam valendo)
   const oculto = (el, root) => { for (let x = el; x && x !== root; x = x.parentElement) if (x.hidden && x.dataset && (x.dataset.dep !== undefined || x.dataset.depou !== undefined || x.dataset.depnao !== undefined || x.dataset.naobranca !== undefined || x.dataset.cond !== undefined || x.dataset.det !== undefined || x.dataset.outro !== undefined || x.classList.contains('ptpfx'))) return true; return false; };
@@ -1841,18 +1851,34 @@
       } catch (e) { if (w) w.close(); console.error('Termo PIX:', e); avisar(e.falta ? e.message : 'Não foi possível preparar o termo (' + (e.code || e.message) + ').'); bt.disabled = false; }
     });
   }
-  function painelParam(s, i, emb) {
+  // 1.12.10.006: pergunta do setor (Sim / Não): "Vai ter TEF / PIX?", "Vai gerar boletos…", "Vai ter integração de terceiros?",
+  // "Vai ter Conciliação de Cartões?". A primeira que aparece no item (nele ou num bloco que entra nele) vai para o topo
+  const PERG_SETOR = [/^\s*vai\s+ter\s+tef/i, /boleto/i, /^\s*vai\s+ter\s+integra/i, /^\s*vai\s+ter\s+concilia/i];
+  function perguntaSetor(psX, i) {
+    const ks = [i].concat(psX.map((x, k) => k !== i && setorSec(psX, k) === i ? k : -1).filter(k => k >= 0));
+    for (const k of ks) { const c = (psX[k].campos || []).find(x => x.tipo === 'simnao' && x.show !== false && /\?\s*$/.test(x.label || '') && PERG_SETOR.some(re => re.test(x.label || ''))); if (c) return { sec: psX[k], c }; }
+    return null;
+  }
+  function caixaSetor(g, s) {
+    const fils = porFilial(g.sec) ? C.pre.filiais : null, nome = String(s.titulo || '').trim();
+    const campo = fils ? `<div class="ptf ptsetqt"><span>${esc(g.c.label)}</span></div><div class="ptsetqf">${fils.map((f, j) => campoHtml({ ...g.c, label: f.cod || 'F' + (j + 1) }, 'f' + j + '__' + g.c.k, C.v, C.anx)).join('')}</div>` : campoHtml(g.c, g.c.k, C.v, C.anx);
+    return `<div class="ptsetq">${campo}<p>Define se o setor <b>${esc(nome)}</b> tem trabalho neste cliente.${fils ? ' Responda por filial.' : ''} Com Não, as perguntas do setor somem${fils ? ' para aquela filial' : ''}.</p></div>`;
+  }
+  function painelParam(s, i, emb, topoK) {
     const fils = C.pre.filiais, tit = String(s.bloco || s.titulo || '').replace(/:\s*$/, ''); // bloco: título do bloco quando difere do item do menu (TEF dentro de TEF / PIX)
     // dentro da aba Base e posto: sem painel próprio, só o bloco
     // Blocos de outras seções que entram neste item: os marcados "topo" (ex.: Contato Cliente: TEF / PIX) vêm antes dos campos do item
-    const psX = secoesParam(C.cfg4), dentro = topo => emb ? '' : psX.map((x, k) => k !== i && !!x.topo === topo && setorSec(psX, k) === i ? painelParam(x, k, true) : '').join('');
-    const antes = dentro(true), extra = dentro(false) + compDentro(i).map(blocoComp).join('');
+    const psX = secoesParam(C.cfg4);
+    // 1.12.10.006: a pergunta que define se o setor tem trabalho no cliente vai para um quadro logo abaixo do título do item
+    const g = emb ? null : perguntaSetor(psX, i), tk = emb ? topoK : g ? new Set([g.c.k]) : null;
+    const dentro = topo => emb ? '' : psX.map((x, k) => k !== i && !!x.topo === topo && setorSec(psX, k) === i ? painelParam(x, k, true, tk) : '').join('');
+    const antes = (g ? caixaSetor(g, s) : '') + dentro(true), extra = dentro(false) + compDentro(i).map(blocoComp).join('');
     const pn = emb ? (id, t, sub, html) => `<div class="ptemb" data-ptp="${id}">${html}${extra}</div>` : (id, t, sub, html) => painel(id, t, sub, antes + html + extra);
     const cols = s.colunas ? ` data-cols="${esc(s.colunas)}"` : '';
-    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx)}</div></div>`);
+    if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx, tk)}</div></div>`);
     const at = Math.min(C.filAtiva, fils.length - 1);
     return pn('p' + i, s.titulo, 'preenchido filial por filial', `<div class="pttabs" role="tablist">${fils.map((f, j) => `<button type="button" role="tab" data-ptfi="${j}" aria-selected="${j === at}">${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}</button>`).join('')}</div>` +
-      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx)}</div></div>`).join(''));
+      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx, tk)}</div></div>`).join(''));
   }
   function painelAnexos() {
     const an = C.an, pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [];
