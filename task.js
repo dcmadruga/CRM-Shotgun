@@ -1143,7 +1143,7 @@ async function salvarMods(id, fn, mid, nota, extra) {
 /* ---------- Diálogo ---------- */
 const dlg = () => $('tkDlg');
 function abrirDlg(modo, titulo, html) {
-  const d = dlg(); d.dataset.modo = modo; d.classList.remove('largo'); $('tkDlgTit').textContent = titulo; $('tkDlgBody').innerHTML = html; $('tkDlgMsg').textContent = '';
+  const d = dlg(); d.dataset.modo = modo; d.classList.remove('largo'); d.classList.toggle('cheia', modo === 'mods'); $('tkDlgTit').textContent = titulo; $('tkDlgBody').innerHTML = html; $('tkDlgMsg').textContent = '';
   if (!d.open) d.showModal();
 }
 const dmsg = t => { $('tkDlgMsg').textContent = t || ''; };
