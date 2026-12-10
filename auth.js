@@ -2827,8 +2827,49 @@ async function iniciar() {
     E3.argo = { ...window.ETAPA3_PADRAO.argo, ...(E3.argo || {}) };
     Object.entries(E3CAMPOS).forEach(([id, k]) => { $(id).value = E3[k] ?? window.ETAPA3_PADRAO[k] ?? ''; });
     document.querySelectorAll('[data-argo]').forEach(el => { el.value = E3.argo[el.dataset.argo] || ''; });
-    previewMsgE3(); desenharMarcadores(); desenharMarcaE3();
+    previewMsgE3(); desenharMarcadores(); desenharMarcaE3(); desenharAssE3();
   }
+  /* 1.12.10.031: assinatura do representante da Argo (E3.argo.assinatura, JPEG 900x135 em dataURL) para a página de
+     assinaturas do contrato aceito. Sem imagem, o PDF escreve o nome do representante em letra cursiva. */
+  const repArgoE3 = () => String((E3 && E3.argo && E3.argo.representante) || 'Rodrigo Grillo Policastro').split(/\s*[,(–—]|\s+-\s+/)[0].trim() || 'Argo Sistemas';
+  function cursivaE3(nome) {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 135; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 135); g.scale(0.75, 0.75);
+    g.fillStyle = '#1b2b4a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let t = 72; do { g.font = `600 ${t}px "Dancing Script", "Segoe Script", "Brush Script MT", cursive`; t -= 4; } while (g.measureText(nome).width > 1120 && t > 28);
+    g.fillText(nome, 600, 90); return c.toDataURL('image/jpeg', 0.85);
+  }
+  function desenharAssE3() {
+    const a = E3 && E3.argo && E3.argo.assinatura, img = $('e3AssImg');
+    img.src = a || cursivaE3(repArgoE3()); img.title = a ? 'Imagem da assinatura' : 'Sem imagem: nome em letra cursiva';
+    $('e3AssDel').hidden = !a; $('e3AssCarregar').textContent = a ? 'Trocar assinatura' : 'Carregar assinatura';
+  }
+  $('e3ArgoRep').addEventListener('input', () => { if (E3 && !E3.argo.assinatura) desenharAssE3(); });
+  $('e3AssFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !E3) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { e3Status('Use uma imagem PNG ou JPG.'); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        // recorta as sobras (fundo branco ou transparente) e centraliza num retângulo 900x135 com fundo branco
+        const k0 = Math.min(1, 1600 / Math.max(im.width, im.height)), c0 = document.createElement('canvas');
+        c0.width = Math.max(1, Math.round(im.width * k0)); c0.height = Math.max(1, Math.round(im.height * k0));
+        const g0 = c0.getContext('2d'); g0.fillStyle = '#fff'; g0.fillRect(0, 0, c0.width, c0.height); g0.drawImage(im, 0, 0, c0.width, c0.height);
+        const px = g0.getImageData(0, 0, c0.width, c0.height).data; let x0 = c0.width, y0 = c0.height, x1 = -1, y1 = -1;
+        for (let y = 0; y < c0.height; y++) for (let x = 0; x < c0.width; x++) { const i = (y * c0.width + x) * 4; if (px[i] + px[i + 1] + px[i + 2] < 600) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+        if (x1 < 0) { e3Status('Não encontrei a assinatura nessa imagem. Use uma foto com a assinatura escura em papel branco.'); return; }
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1, c = document.createElement('canvas'); c.width = 900; c.height = 135;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 135);
+        const k = Math.min(860 / bw, 125 / bh); g.drawImage(c0, x0, y0, bw, bh, (900 - bw * k) / 2, (135 - bh * k) / 2, bw * k, bh * k);
+        E3.argo.assinatura = c.toDataURL('image/jpeg', 0.88);
+        marcarE3(); desenharAssE3(); e3Status('Assinatura carregada. Toque em Salvar e publicar contrato para valer nos contratos aceitos.');
+      };
+      im.onerror = () => e3Status('Não consegui ler essa imagem. Tente outro arquivo PNG ou JPG.');
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  $('e3AssDel').addEventListener('click', () => { if (!E3) return; delete E3.argo.assinatura; marcarE3(); desenharAssE3(); e3Status('Imagem removida: o contrato volta a usar o nome do representante em letra cursiva. Toque em Salvar e publicar contrato para valer.'); });
   // Marca d'água (E3.marca = { img, w, h, opac, tam }): vai junto no contrato publicado
   function desenharMarcaE3() {
     const m = E3 && E3.marca && E3.marca.img ? E3.marca : null;
