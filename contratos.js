@@ -31,6 +31,10 @@
   let props = [], usuarios = {}, revendas = {}, tasks = new Map(), unsubs = [], carregado = false, carregando = false, falha = '';
   let fPer = '', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', sel = '', limite = POR_PAGINA;
   let agora = () => new Date();
+  // Agrupar por vendedor: a escolha fica no aparelho; os blocos começam fechados (resumo por vendedor) e os abertos valem enquanto o app está aberto
+  let agrupar = false, abertos = new Set();
+  try { agrupar = localStorage.getItem('sg-ct-agrupar') === '1'; } catch (e) {}
+  const iniciais = n => String(n || '?').trim().split(/\s+/).filter(Boolean).map(w => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase() || '?';
 
   /* ---------- Dados de cada contrato ---------- */
   const aceiteEm = p => dt(p.ctAceitoEm);
@@ -149,6 +153,7 @@
     if (admin) opcoes('ctRev', 'Todas as revendas', Object.entries(revendas).map(([id, r]) => [id, r.nome || id]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), fRev);
     const vs = new Map(); props.filter(p => !fRev || revDe(p) === fRev).forEach(p => { if (p.owner && !vs.has(p.owner)) vs.set(p.owner, vendDe(p)); });
     $('ctVend').hidden = !(admin || gerente);
+    if ($('ctAgr')) { $('ctAgr').closest('label').hidden = !(admin || gerente); $('ctAgr').checked = agrupar; }
     opcoes('ctVend', 'Todos os vendedores', [...vs.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), fVend); fVend = $('ctVend').value;
     const ufs = [...new Set(props.map(ufDe).filter(Boolean))].sort();
     opcoes('ctUf', 'Todos os Estados', ufs.map(u => [u, u]), fUf); fUf = $('ctUf').value;
@@ -165,8 +170,25 @@
     const b = base(), lista = filtrados(b), mostra = lista.slice(0, limite);
     kpis(b, lista);
     const tot = lista.reduce((s, p) => s + nr(p.totMen), 0);
+    const agr = agrupar && (admin || gerente) && !fVend;
+    if ($('ctAgr')) { $('ctAgr').disabled = !!fVend; $('ctAgr').closest('label').title = fVend ? 'Com um vendedor escolhido no filtro, a lista já é de um vendedor só' : 'Mostra os contratos em blocos, um por vendedor, com o total de cada um'; }
+    const cab = '<thead><tr><th>Contrato</th><th>Cliente</th><th>Vendedor</th><th>Aceite</th><th class="r">Mensal</th><th class="r">Licenças</th><th>Implantação</th></tr></thead>';
+    if (lista.length && agr) {
+      // Um bloco por vendedor, do que mais soma em mensalidade para o que menos soma
+      const gm = new Map();
+      lista.forEach(p => { const k = p.owner || 'n:' + vendDe(p); if (!gm.has(k)) gm.set(k, { k, nome: vendDe(p), rev: nomeRev(revDe(p)), l: [], men: 0, lic: 0 }); const g = gm.get(k); g.l.push(p); g.men += nr(p.totMen); g.lic += nr(p.totLic); });
+      const gs = [...gm.values()].sort((a, b) => b.men - a.men || a.nome.localeCompare(b.nome, 'pt-BR'));
+      const pct = g => tot ? Math.round(g.men / tot * 1000) / 10 : 0;
+      const resumo = g => `${num(g.l.length)} contrato${g.l.length === 1 ? '' : 's'} · ticket ${brl0(g.men / g.l.length)}/mês`;
+      const tab = gs.map(g => { const ab = abertos.has(g.k) || g.l.some(p => p.id === sel);
+        return `<tbody class="ctgrp${ab ? ' ab' : ''}"><tr class="ctgh" data-ctg="${esc(g.k)}" tabindex="0" aria-expanded="${ab}"><td colspan="3"><span class="ctgn"><span class="ctgseta" aria-hidden="true"></span><span class="ctgav" aria-hidden="true">${esc(iniciais(g.nome))}</span><span><b>${esc(g.nome)}</b><small>${esc(g.rev)} · ${resumo(g)}</small></span></span></td><td class="r ctval">${brl(g.men)}<small>/mês</small></td><td class="r ctval">${g.lic ? brl(g.lic) : '<small>—</small>'}</td><td><span class="ctgpct" title="Parte da receita mensal da lista"><i style="width:${Math.min(100, pct(g))}%"></i></span><small class="ctgpctn">${String(pct(g)).replace('.', ',')}%</small></td></tr>${ab ? g.l.map(linha).join('') : ''}</tbody>`; }).join('');
+      const cards = gs.map(g => { const ab = abertos.has(g.k) || g.l.some(p => p.id === sel);
+        return `<div class="ctgc${ab ? ' ab' : ''}"><button type="button" class="ctgch" data-ctg="${esc(g.k)}" aria-expanded="${ab}"><span class="ctgav" aria-hidden="true">${esc(iniciais(g.nome))}</span><span class="ctgcn"><b>${esc(g.nome)}</b><small>${num(g.l.length)} contrato${g.l.length === 1 ? '' : 's'} · ${String(pct(g)).replace('.', ',')}% do total</small></span><span class="ctval">${brl0(g.men)}<small>/mês</small></span><span class="ctgseta" aria-hidden="true"></span></button>${ab ? g.l.map(card).join('') : ''}</div>`; }).join('');
+      $('ctLista').innerHTML = `<div class="cttab ctagr"><table>${cab}${tab}</table></div><div class="ctcards ctagr">${cards}</div>
+        <div class="ctrod"><span><b>${num(gs.length)}</b> vendedor${gs.length === 1 ? '' : 'es'} · <b>${num(lista.length)}</b> contratos · toque no vendedor para abrir os contratos dele</span><span>Total mensal: <b>${brl(tot)}</b></span></div>`;
+    } else
     $('ctLista').innerHTML = !lista.length ? `<p class="finvazio">${props.length ? 'Nenhum contrato com estes filtros.' : 'Nenhum contrato aceito ainda.'}</p>`
-      : `<div class="cttab"><table><thead><tr><th>Contrato</th><th>Cliente</th><th>Vendedor</th><th>Aceite</th><th class="r">Mensal</th><th class="r">Licenças</th><th>Implantação</th></tr></thead><tbody>${mostra.map(linha).join('')}</tbody></table></div>
+      : `<div class="cttab"><table>${cab}<tbody>${mostra.map(linha).join('')}</tbody></table></div>
         <div class="ctcards">${mostra.map(card).join('')}</div>
         <div class="ctrod"><span>Mostrando ${num(mostra.length)} de <b>${num(lista.length)}</b> contratos${lista.length > mostra.length ? ' <button type="button" class="lnk" data-ct="mais">Mostrar mais</button>' : ''}</span><span>Total mensal: <b>${brl(tot)}</b></span></div>`;
     const p = sel && props.find(x => x.id === sel);
@@ -278,9 +300,11 @@
     const abrir = id => { sel = sel === id ? '' : id; desenhar(); if (sel && matchMedia('(max-width: 640px)').matches) setTimeout(() => $('ctDet').scrollIntoView({ block: 'start', behavior: 'smooth' }), 0); };
     $('ctLista').addEventListener('click', e => {
       if (e.target.closest('[data-ct="mais"]')) { limite += POR_PAGINA; desenhar(); return; }
+      const g = e.target.closest('[data-ctg]'); if (g) { const k = g.dataset.ctg; if (abertos.has(k)) { abertos.delete(k); if (sel && props.some(p => p.id === sel && (p.owner || 'n:' + vendDe(p)) === k)) sel = ''; } else abertos.add(k); desenhar(); return; }
       const r = e.target.closest('[data-id]'); if (r) abrir(r.dataset.id);
     });
-    $('ctLista').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const r = e.target.closest('tr[data-id]'); if (r) abrir(r.dataset.id); });
+    if ($('ctAgr')) $('ctAgr').addEventListener('change', e => { agrupar = e.target.checked; try { localStorage.setItem('sg-ct-agrupar', agrupar ? '1' : '0'); } catch (_) {} desenhar(); });
+    $('ctLista').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const g = e.target.closest('tr[data-ctg]'); if (g) { g.click(); return; } const r = e.target.closest('tr[data-id]'); if (r) abrir(r.dataset.id); });
     $('ctDet').addEventListener('click', e => { const b = e.target.closest('[data-ct]'); if (b) acao(b.dataset.ct, props.find(x => x.id === sel), b); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !$('viewCt').hidden && !document.querySelector('dialog[open]')) { sel = ''; desenhar(); } });
   }
@@ -302,6 +326,6 @@
     ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo' }; admin = o.admin !== false; gerente = !!o.gerente; F = null;
     usuarios = o.usuarios || {}; revendas = o.revendas || {}; tasks = new Map(Object.entries(o.tasks || {}));
     if (o.hoje) agora = () => new Date(o.hoje);
-    sel = o.sel || ''; fOrig = o.orig || ''; aplicar(o.props || []);
+    sel = o.sel || ''; fOrig = o.orig || ''; if ('agrupar' in o) agrupar = !!o.agrupar; if (o.abertos) abertos = new Set(o.abertos); aplicar(o.props || []);
   };
 })();
