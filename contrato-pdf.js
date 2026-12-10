@@ -156,7 +156,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     y += 14; const colW = (LW - 14) / 2, xs = [M, M + colW + 14], y0 = y;
     const lado = (x, img, nomeAss, linhas, seloTxt) => {
       let yy = y0;
-      if (img) { try { doc.addImage(img, 'JPEG', x + colW / 2 - 38, yy, 76, 11.4); } catch (e) {} }
+      if (img) { try { doc.addImage(img, /^data:image\/png/i.test(img) ? 'PNG' : 'JPEG', x + colW / 2 - 38, yy, 76, 11.4); } catch (e) {} }
       else { font('italic', 9); doc.setTextColor(...cinza); doc.text(safe(nomeAss), x + colW / 2, yy + 8, { align: 'center' }); }
       yy += 13; doc.setDrawColor(27, 43, 74); doc.setLineWidth(0.4); doc.line(x + 4, yy, x + colW - 4, yy); yy += 5;
       linhas.forEach(([t, b]) => { font(b ? 'bold' : 'normal', b ? 9.4 : 8.2); doc.setTextColor(...(b ? txt : cinza)); const l = doc.splitTextToSize(safe(t), colW - 4); doc.text(l, x + colW / 2, yy, { align: 'center' }); yy += l.length * 4.2; });
@@ -164,7 +164,11 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
       return yy + 6;
     };
     const ctEm = aceite.ctEm instanceof Date ? aceite.ctEm : null;
-    const y1 = lado(xs[0], cursiva('Argo Sistemas'), 'Argo Sistemas',
+    // 1.12.10.030: a assinatura da contratada é a do representante (Rodrigo): a imagem cadastrada em Parâmetros > Contrato
+    // (argo.assinatura) ou, sem imagem, o nome dele em letra cursiva. Antes saía "Argo Sistemas" escrito.
+    const repArgo = String(ar.representante || 'Rodrigo Grillo Policastro').split(/\s*[,(–—]|\s+-\s+/)[0].trim() || 'Argo Sistemas';
+    const assArgo = /^data:image\//.test(ar.assinatura || '') ? ar.assinatura : cursiva(repArgo);
+    const y1 = lado(xs[0], assArgo, repArgo,
       [[ar.razao || 'ARGO SISTEMAS LTDA.', true], ['CNPJ ' + (ar.cnpj || '24.961.335/0001-34') + ' · CONTRATADA'], [ar.representante || '']].filter(l => l[0]),
       ctEm ? 'Contrato emitido em ' + dh(ctEm) : 'Contrato emitido pela contratada');
     const y2 = lado(xs[1], simples ? '' : cursiva(r.assinatura || rep.nome || aceite.nome), simples ? 'Aceite simples' : (r.assinatura || aceite.nome),

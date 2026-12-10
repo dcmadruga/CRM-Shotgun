@@ -201,6 +201,9 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .mdpag i{position:absolute;inset:0;background:linear-gradient(#2E2E2E 0 9%,var(--accent) 9% 10%,transparent 10%),repeating-linear-gradient(transparent 0 6px,#CFCFCF 6px 7px) 12px 22px/calc(100% - 24px) calc(100% - 34px) no-repeat}
 .mdpag img{position:relative;max-height:70%;object-fit:contain}
 .mdpag span{position:relative;font-size:11px;color:#9E9E9E;text-align:center;padding:0 8px;background:#FFFFFF}
+.assprev{width:220px;height:33px;flex:none;background:#FFFFFF;border:1px solid var(--line);border-bottom:2px solid #1B2B4A;border-radius:4px 4px 0 0;overflow:hidden;display:grid;place-items:center;align-self:center}
+.assprev img{max-width:100%;max-height:100%;object-fit:contain}
+.assprev span{font-size:11px;color:#9E9E9E}
 .mdajustes{display:flex;gap:6px 18px;flex-wrap:wrap}
 .mdrow .logoacts{flex:1 1 280px}
 .mdajustes label{flex-direction:row;align-items:center;gap:8px;font-size:13px;margin:0}
@@ -3035,6 +3038,18 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>Endereço completo<input id="e3ArgoEnd" data-argo="endereco"></label>
       <label>Representante (nome e cargo)<input id="e3ArgoRep" data-argo="representante"></label>
       <label>Foro (cidade/UF)<input id="e3ArgoForo" data-argo="foro"></label>
+    </div>
+    <div class="mdrow">
+      <div class="assprev" id="e3AssPrev" aria-label="Prévia da assinatura da Argo"><img id="e3AssImg" alt=""><span id="e3AssVazio" hidden></span></div>
+      <div class="logoacts">
+        <b>Assinatura do representante</b>
+        <span class="hint">Vai na página de assinaturas do contrato aceito, acima do nome da Argo. Carregue uma foto ou PNG da assinatura em papel branco: o app recorta as sobras. Sem imagem, sai o nome do representante em letra cursiva.</span>
+        <div class="tools">
+          <label class="btn up" for="e3AssFile" id="e3AssCarregar">Carregar assinatura</label>
+          <input type="file" id="e3AssFile" accept="image/png,image/jpeg,image/webp" hidden>
+          <button type="button" id="e3AssDel" hidden>Remover imagem</button>
+        </div>
+      </div>
     </div>
   </div></section>
   <section class="sec"><h2>Marca d'água <span>logo clarinho no fundo do contrato</span></h2><div class="body">
