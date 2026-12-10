@@ -53,7 +53,10 @@ async function iniciar() {
   // A revenda pode ter dois logos: base.logoRev (fundo escuro, o que vai no cabeçalho escuro do PDF) e base.logoRevClaro (fundo branco).
   // Onde o fundo é escuro usa o de fundo escuro; sem ele, o de fundo branco (e vice-versa). Marcada "sem logo", nenhum.
   const logoRevEf = b => { if (!b || b.semLogo) return null; if (b.logoRev) return { logoRev: b.logoRev, logoRevW: b.logoRevW, logoRevH: b.logoRevH }; if (b.logoRevClaro) return { logoRev: b.logoRevClaro, logoRevW: b.logoRevClaroW, logoRevH: b.logoRevClaroH }; return null; };
-  const aplicarLogoRev = (c, b) => { const e = logoRevEf(b); LOGO_REV.forEach(k => { if (e && e[k] !== undefined) c[k] = e[k]; else delete c[k]; }); };
+  const aplicarLogoRev = (c, b) => { const e = logoRevEf(b); LOGO_REV.forEach(k => { if (e && e[k] !== undefined) c[k] = e[k]; else delete c[k]; });
+    // 1.12.10.021: o cabeçalho do PDF passou a ter fundo claro: leva também o logo de fundo branco, que tem preferência lá
+    const cl = b && !b.semLogo && b.logoRevClaro ? { logoRevClaro: b.logoRevClaro, logoRevClaroW: b.logoRevClaroW, logoRevClaroH: b.logoRevClaroH } : null;
+    ['logoRevClaro', 'logoRevClaroW', 'logoRevClaroH'].forEach(k => { if (cl && cl[k] !== undefined) c[k] = cl[k]; else delete c[k]; }); };
   const comBaseRev = c => { fb.geral = BASE_REV.reduce((o, k) => (o[k] = c[k], o), {}); const b = (fb.revenda && fb.revenda.base) || {}; aplicarLogoRev(c, b); fb.tplSemRev = c.templates; fb.refsSemRev = c.refs; if (!fb.revenda) return c; if (Array.isArray(b.templates)) c.templates = JSON.parse(JSON.stringify(b.templates)); if (Array.isArray(b.refs)) c.refs = JSON.parse(JSON.stringify(b.refs)); BASE_REV.forEach(k => { if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') c[k] = b[k]; }); return c; };
 
   /* ---------- Login ---------- */
@@ -683,6 +686,7 @@ async function iniciar() {
       if (enviar && ehPend(ultimo.meta)) await marcarEnviada(ultimo.id).then(() => { ultimo.meta.pendenteEnvio = false; });
       return ultimo;
     }
+    if (window.sgLogosPdf) await window.sgLogosPdf();
     const b64 = buildPdf().output('datauristring').split(',')[1];
     if (b64.length > 950000) throw new Error('o PDF ficou grande demais (troque o logo por uma imagem menor)');
     // Proposta igual já existe para este cliente (mesmo cliente e mesmos valores): não cria uma segunda via.
