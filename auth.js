@@ -52,11 +52,18 @@ async function iniciar() {
   const LOGO_REV = ['logoRev', 'logoRevW', 'logoRevH'];
   // A revenda pode ter dois logos: base.logoRev (fundo escuro, o que vai no cabeçalho escuro do PDF) e base.logoRevClaro (fundo branco).
   // Onde o fundo é escuro usa o de fundo escuro; sem ele, o de fundo branco (e vice-versa). Marcada "sem logo", nenhum.
-  const logoRevEf = b => { if (!b || b.semLogo) return null; if (b.logoRev) return { logoRev: b.logoRev, logoRevW: b.logoRevW, logoRevH: b.logoRevH }; if (b.logoRevClaro) return { logoRev: b.logoRevClaro, logoRevW: b.logoRevClaroW, logoRevH: b.logoRevClaroH }; return null; };
+  const logoRevEf = b => { if (!b || b.semLogo) return null; if (b.logoRev) return { logoRev: b.logoRev, logoRevW: b.logoRevW, logoRevH: b.logoRevH }; if (b.logoRevClaro) return { logoRev: b.logoRevClaro, logoRevW: b.logoRevClaroW, logoRevH: b.logoRevClaroH }; if (b.logoRevTransp) return { logoRev: b.logoRevTransp, logoRevW: b.logoRevTranspW, logoRevH: b.logoRevTranspH }; return null; };
   const aplicarLogoRev = (c, b) => { const e = logoRevEf(b); LOGO_REV.forEach(k => { if (e && e[k] !== undefined) c[k] = e[k]; else delete c[k]; });
     // 1.12.10.021: o cabeçalho do PDF passou a ter fundo claro: leva também o logo de fundo branco, que tem preferência lá
-    const cl = b && !b.semLogo && b.logoRevClaro ? { logoRevClaro: b.logoRevClaro, logoRevClaroW: b.logoRevClaroW, logoRevClaroH: b.logoRevClaroH } : null;
-    ['logoRevClaro', 'logoRevClaroW', 'logoRevClaroH'].forEach(k => { if (cl && cl[k] !== undefined) c[k] = cl[k]; else delete c[k]; }); };
+    // 1.12.10.023: e o logo com fundo transparente (base.logoRevTransp), o primeiro da fila no cabeçalho claro
+    ['logoRevClaro', 'logoRevTransp'].forEach(f => { const tem = b && !b.semLogo && b[f];
+      [f, f + 'W', f + 'H'].forEach(k => { if (tem && b[k] !== undefined) c[k] = b[k]; else delete c[k]; }); }); };
+  // Tipos de logo da revenda: claro (fundo branco), escuro (fundo escuro) e transp (fundo transparente). Botões: up/del, upc/delc, upt/delt
+  const LOGO_TIPO = { claro: 'logoRevClaro', escuro: 'logoRev', transp: 'logoRevTransp' };
+  const LOGO_NOME = { claro: 'fundo branco', escuro: 'fundo escuro', transp: 'fundo transparente' };
+  const tipoLogo = t => t === true ? 'claro' : (t === 'claro' || t === 'transp') ? t : 'escuro';
+  const tipoDoBotao = c => /c$/.test(c) ? 'claro' : /t$/.test(c) ? 'transp' : 'escuro';
+  const ehBotaoUp = c => c === 'up' || c === 'upc' || c === 'upt', ehBotaoDel = c => c === 'del' || c === 'delc' || c === 'delt';
   const comBaseRev = c => { fb.geral = BASE_REV.reduce((o, k) => (o[k] = c[k], o), {}); const b = (fb.revenda && fb.revenda.base) || {}; aplicarLogoRev(c, b); fb.tplSemRev = c.templates; fb.refsSemRev = c.refs; if (!fb.revenda) return c; if (Array.isArray(b.templates)) c.templates = JSON.parse(JSON.stringify(b.templates)); if (Array.isArray(b.refs)) c.refs = JSON.parse(JSON.stringify(b.refs)); BASE_REV.forEach(k => { if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') c[k] = b[k]; }); return c; };
 
   /* ---------- Login ---------- */
@@ -479,17 +486,21 @@ async function iniciar() {
       const k = Math.min(1, 256 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); const url = c.toDataURL('image/png');
       if (url.length > 180000) return falha(new Error('Essa imagem ficou grande demais. Use um logo mais simples ou menor.'));
-      ok({ url, w: c.width, h: c.height }); }; img.onerror = () => falha(new Error('Não consegui ler essa imagem. Tente outro arquivo PNG ou JPG.')); img.src = rd.result; };
+      let transp = false; try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) n++; transp = n > c.width * c.height * 0.02; } catch (e) {}
+      ok({ url, w: c.width, h: c.height, transp }); }; img.onerror = () => falha(new Error('Não consegui ler essa imagem. Tente outro arquivo PNG ou JPG.')); img.src = rd.result; };
     rd.readAsDataURL(f);
   });
+  // O quadro "Fundo transparente" só aceita imagem que tenha mesmo fundo transparente (PNG ou WebP com transparência)
+  const conferirTransp = (dados, tipo) => { if (tipo === 'transp' && dados && !dados.transp) throw new Error('Esse arquivo não tem fundo transparente: o fundo dele é sólido. Use um PNG com fundo transparente, ou carregue esse em "Fundo branco".'); return dados; };
   // Dois envios, um para cada fundo. Quadro vazio mostra, apagado, o outro logo (que é o que vai aparecer ali) com "usa o outro".
   const blocoLogoRev = (b, attr) => {
-    const slot = (t, f, up, del) => { const meu = b[f], outro = t === 'claro' ? b.logoRev : b.logoRevClaro, img = meu || outro;
-      return `<figure class="rvprev ${t}"><div class="logoprev${!meu && outro ? ' emprestado' : ''}">${img ? `<img src="${esc(img)}" alt="Logo da revenda para fundo ${t === 'claro' ? 'branco' : 'escuro'}">` : '<span>sem logo</span>'}</div>
-        <figcaption>${t === 'claro' ? 'Fundo branco' : 'Fundo escuro'}${!meu && outro ? ' <small>usa o outro</small>' : ''}</figcaption>
-        <span class="rvprevbt"><label class="btn up">${meu ? 'Trocar' : 'Carregar'}<input type="file" ${attr}="${up}" accept="image/png,image/jpeg,image/webp" hidden></label>${meu ? `<button type="button" ${attr}="${del}" aria-label="Remover logo para fundo ${t === 'claro' ? 'branco' : 'escuro'}">Remover</button>` : ''}</span></figure>`; };
-    return `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="rvprevs">${slot('claro', 'logoRevClaro', 'upc', 'delc')}${slot('escuro', 'logoRev', 'up', 'del')}</div>
-    <div><b>Logo da revenda</b> <span class="hint">um arquivo para fundo branco e outro para fundo escuro. O cabeçalho do PDF é escuro e usa o de fundo escuro; se faltar um, vale o outro.</span>
+    const slot = (t, f, up, del) => { const meu = b[f], outro = t === 'escuro' ? (b.logoRevClaro || b.logoRevTransp) : t === 'claro' ? (b.logoRevTransp || b.logoRev) : '', img = meu || outro;
+      const nome = LOGO_NOME[t], acc = t === 'transp' ? 'image/png,image/webp' : 'image/png,image/jpeg,image/webp';
+      return `<figure class="rvprev ${t}"><div class="logoprev${!meu && outro ? ' emprestado' : ''}">${img ? `<img src="${esc(img)}" alt="Logo da revenda para ${nome}">` : '<span>sem logo</span>'}</div>
+        <figcaption>${nome[0].toUpperCase() + nome.slice(1)}${!meu && outro ? ' <small>usa outro</small>' : ''}</figcaption>
+        <span class="rvprevbt"><label class="btn up">${meu ? 'Trocar' : 'Carregar'}<input type="file" ${attr}="${up}" accept="${acc}" hidden></label>${meu ? `<button type="button" ${attr}="${del}" aria-label="Remover logo para ${nome}">Remover</button>` : ''}</span></figure>`; };
+    return `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="rvprevs">${slot('transp', 'logoRevTransp', 'upt', 'delt')}${slot('claro', 'logoRevClaro', 'upc', 'delc')}${slot('escuro', 'logoRev', 'up', 'del')}</div>
+    <div><b>Logo da revenda</b> <span class="hint">O cabeçalho do PDF da proposta é claro e usa primeiro o de fundo transparente, depois o de fundo branco. As telas escuras usam o de fundo escuro. Se faltar um, vale outro.</span>
     <label class="chk rvsemlogo"><input type="checkbox" ${attr}="off"${b.semLogo ? ' checked' : ''}> Não vincular logo da revenda nas propostas</label>${b.semLogo ? '<span class="hint">Os PDFs desta revenda saem só com o logo principal.</span>' : ''}</div></div>`;
   };
   // Templates de proposta da revenda: base.templates (lista própria). Sem a lista, a equipe usa os templates gerais.
@@ -499,8 +510,8 @@ async function iniciar() {
   const gravarRefsRev = (rid, arr) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.refs': arr ? JSON.parse(JSON.stringify(arr)) : F.deleteField(), atualizado: F.serverTimestamp() });
   const gravarSemLogo = (rid, sim) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.semLogo': sim ? true : F.deleteField(), atualizado: F.serverTimestamp() });
   // claro = true grava o logo para fundo branco (base.logoRevClaro...); senão, o de fundo escuro (base.logoRev...)
-  async function gravarLogoRev(rid, dados, claro) {
-    const k = claro ? 'logoRevClaro' : 'logoRev';
+  async function gravarLogoRev(rid, dados, tipo) {
+    const k = LOGO_TIPO[tipoLogo(tipo)];
     const up = dados ? { ['base.' + k]: dados.url, ['base.' + k + 'W']: dados.w, ['base.' + k + 'H']: dados.h } : { ['base.' + k]: F.deleteField(), ['base.' + k + 'W']: F.deleteField(), ['base.' + k + 'H']: F.deleteField() };
     await F.updateDoc(F.doc(db, 'revendas', rid), { ...up, atualizado: F.serverTimestamp() });
   }
@@ -519,18 +530,18 @@ async function iniciar() {
     <label>Bases de deslocamento (uma por linha)<textarea data-gb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
     <p class="hint" id="baseRevMsg">Estes valores ficam no cadastro da revenda e são salvos na hora, sem precisar publicar.</p>`;
   }
-  async function logoGerente(dados, claro) {
+  async function logoGerente(dados, tipo) {
     const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
     try {
-      await gravarLogoRev(fb.revenda.id, dados, claro);
-      const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }, k = claro ? 'logoRevClaro' : 'logoRev';
+      await gravarLogoRev(fb.revenda.id, dados, tipo);
+      const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }, k = LOGO_TIPO[tipoLogo(tipo)];
       if (dados) Object.assign(bs, { [k]: dados.url, [k + 'W']: dados.w, [k + 'H']: dados.h }); else [k, k + 'W', k + 'H'].forEach(x => delete bs[x]);
       semLogoRev(CFG); lsSet(CFG_KEY, CFG); try { aplicarLogo(); } catch (e) {} mostrarBaseRev();
       msg(dados ? 'Logo da revenda salvo. Já sai nos próximos PDFs da sua equipe.' : 'Logo da revenda removido.');
     } catch (err) { msg('Não foi possível salvar o logo (' + (err.code || err.message || 'erro') + ').'); }
   }
   $('baseRevInfo')?.addEventListener('click', e => {
-    if ((e.target.dataset.glogo === 'del' || e.target.dataset.glogo === 'delc') && fb.gerente && fb.revenda) logoGerente(null, e.target.dataset.glogo === 'delc');
+    if (ehBotaoDel(e.target.dataset.glogo) && fb.gerente && fb.revenda) logoGerente(null, tipoDoBotao(e.target.dataset.glogo));
     if (e.target.dataset.gtpl === 'ref' && fb.gerente && fb.revenda) {
       const bs = fb.revenda.base || {}, proprio = Array.isArray(bs.refs);
       abrirTplDlg({ modo: 'ref', titulo: 'Referências · ' + (fb.revenda.nome || 'sua revenda'), sub: 'Saem na página 2 do PDF das propostas da sua equipe e são salvas na hora, sem precisar publicar.',
@@ -567,7 +578,7 @@ async function iniciar() {
       } catch (err) { e.target.checked = !sim; if (m) m.textContent = 'Não foi possível salvar (' + (err.code || err.message || 'erro') + ').'; }
       return;
     }
-    if (e.target.dataset.glogo === 'up' || e.target.dataset.glogo === 'upc') { const claro = e.target.dataset.glogo === 'upc', f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !fb.gerente) return; try { await logoGerente(await lerImagemLogo(f), claro); } catch (err) { const m = $('baseRevMsg'); if (m) m.textContent = err.message; } return; }
+    if (ehBotaoUp(e.target.dataset.glogo)) { const tipo = tipoDoBotao(e.target.dataset.glogo), f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !fb.gerente) return; try { await logoGerente(conferirTransp(await lerImagemLogo(f), tipo), tipo); } catch (err) { const m = $('baseRevMsg'); if (m) m.textContent = err.message; } return; }
     const k = e.target.dataset.gb; if (!k || !fb.gerente || !fb.revenda) return;
     const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
     const val = k === 'bases' ? e.target.value.split('\n').map(x => x.trim()).filter(Boolean).join('\n') : e.target.value.trim();
@@ -3435,9 +3446,9 @@ async function iniciar() {
         const sim = e.target.checked; await gravarSemLogo(r.id, sim);
         rStatus(sim ? 'Propostas de ' + r.nome + ' saem só com o logo principal.' : 'Logo de ' + r.nome + ' volta a sair nas propostas.'); return;
       }
-      if (e.target.dataset.rlogo === 'up' || e.target.dataset.rlogo === 'upc') {
-        const claro = e.target.dataset.rlogo === 'upc', f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-        try { await gravarLogoRev(r.id, await lerImagemLogo(f), claro); rStatus('Logo de ' + r.nome + ' para fundo ' + (claro ? 'branco' : 'escuro') + ' salvo.'); } catch (err) { rStatus(err.message || 'Não foi possível salvar o logo.'); }
+      if (ehBotaoUp(e.target.dataset.rlogo)) {
+        const tipo = tipoDoBotao(e.target.dataset.rlogo), f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+        try { await gravarLogoRev(r.id, conferirTransp(await lerImagemLogo(f), tipo), tipo); rStatus('Logo de ' + r.nome + ' para ' + LOGO_NOME[tipo] + ' salvo.'); } catch (err) { rStatus(err.message || 'Não foi possível salvar o logo.'); }
         return;
       }
       if (e.target.dataset.rb) {
@@ -3490,7 +3501,7 @@ async function iniciar() {
         rStatus(`${nomeU(uid)} deixou de ser gerente de ${r.nome} e continua na revenda.${gs.length ? '' : ' A revenda ficou sem gerente.'}`); return;
       }
       if (b.dataset.ra === 'tirar') { const uid = b.dataset.uid; await vincularRevenda(uid, ''); desenharRevendas(); rStatus(`${nomeU(uid)} saiu de ${r.nome}.`); return; }
-      if (b.dataset.rlogo === 'del' || b.dataset.rlogo === 'delc') { const claro = b.dataset.rlogo === 'delc'; await gravarLogoRev(r.id, null, claro); rStatus('Logo de ' + r.nome + ' para fundo ' + (claro ? 'branco' : 'escuro') + ' removido.'); return; }
+      if (ehBotaoDel(b.dataset.rlogo)) { const tipo = tipoDoBotao(b.dataset.rlogo); await gravarLogoRev(r.id, null, tipo); rStatus('Logo de ' + r.nome + ' para ' + LOGO_NOME[tipo] + ' removido.'); return; }
       if (b.dataset.rtpl === 'ref') {
         let pr = null; try { const sn = await F.getDoc(paramRev(r.id)); if (sn.exists()) pr = sn.data(); } catch (er) {}
         const b0 = r.base || {}, proprio = Array.isArray(b0.refs);
