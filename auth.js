@@ -1310,19 +1310,39 @@ async function iniciar() {
       if (duvNova(p)) await F.updateDoc(F.doc(db, 'propostas', p.id), { duvidaLidaEm: F.serverTimestamp() });
     } catch (err) { box.innerHTML = `<p class="hint">Não foi possível carregar as dúvidas (${esc(err.code || err.message)}).</p>`; }
   }
+  // ADM: seletor de vendedor no Hoje (no lugar de "Só as minhas"). Lista os vendedores/ADM ativos e os donos das propostas
+  let hUsuarios = {};
+  window.addEventListener('crm-dados', e => { hUsuarios = e.detail.usuarios || {}; montarHVend(); });
+  window.addEventListener('argo-sair', () => { hUsuarios = {}; if ($('hVend')) { $('hVend').value = ''; $('hVend').classList.remove('on'); } });
+  function montarHVend() {
+    const sel = $('hVend'); if (!sel || !fb.admin || !perfil) return;
+    const us = new Map();
+    Object.entries(hUsuarios).forEach(([uid, u]) => { if (u && u.ativo && !u.excluido && (u.papel === 'vendedor' || u.papel === 'adm' || (u.papeis || []).some(x => x === 'vendedor' || x === 'adm'))) us.set(uid, u.nome || u.email || 'Sem nome'); });
+    props.forEach(p => { if (p.owner && !us.has(p.owner)) us.set(p.owner, hUsuarios[p.owner]?.nome || p.vendedor || 'Sem nome'); });
+    us.delete(perfil.uid);
+    const lista = [...us.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'pt-BR'));
+    const atual = sel.value;
+    sel.innerHTML = `<option value="">Todos os vendedores</option><option value="${esc(perfil.uid)}">Só as minhas</option>` + lista.map(([uid, n]) => `<option value="${esc(uid)}">${esc(n)}</option>`).join('');
+    sel.value = atual && [...sel.options].some(o => o.value === atual) ? atual : '';
+    sel.classList.toggle('on', !!sel.value);
+  }
+  window.sgHojeVend = () => (fb.admin && $('hVend') ? $('hVend').value : '');
   function desenharHoje() {
     if (!$('hList')) return;
-    const minhas = $('hMinhas').checked;
-    // Sem "Só as minhas": as da pessoa + as da equipe (gerente) + as dos Estados de atuação da revenda (vendedor), sem repetir
-    const base = minhas ? props : [props, fb.gerente ? propsEq : [], propsEst].reduce((acc, l) => acc.concat(l.filter(p => !acc.some(q => q.id === p.id))), []);
-    const itens = base.filter(p => !minhas || p.owner === perfil?.uid).map(p => ({ p, x: pendencia(p) })).filter(o => o.x)
+    if (fb.admin) montarHVend();
+    const vend = window.sgHojeVend(), nomeVend = vend && vend !== perfil?.uid ? ($('hVend').selectedOptions[0]?.textContent || 'o vendedor') : '';
+    const alvo = vend || (!fb.admin && $('hMinhas').checked ? perfil?.uid : ''), minhas = !!alvo && alvo === perfil?.uid;
+    // Sem filtro: as da pessoa + as da equipe (gerente) + as dos Estados de atuação da revenda (vendedor), sem repetir.
+    // ADM com vendedor escolhido: só as propostas daquele vendedor (o ADM já lê todas em props)
+    const base = alvo ? props : [props, fb.gerente ? propsEq : [], propsEst].reduce((acc, l) => acc.concat(l.filter(p => !acc.some(q => q.id === p.id))), []);
+    const itens = base.filter(p => !alvo || p.owner === alvo).map(p => ({ p, x: pendencia(p) })).filter(o => o.x)
       .map(o => { if (o.p._vias > 1) o.x = { ...o.x, d: o.x.d + ` O cliente aprovou ${o.p._vias} vias iguais desta proposta (nº ${o.p._viasNums.join(', ')}); aparece só esta.` }; return o; })
       .sort((a, b) => (a.x.cli === b.x.cli ? 0 : a.x.cli ? 1 : -1));
     const outro = p => p._equipe || p._estado;
     const meus = itens.filter(o => !o.x.cli && !outro(o.p)).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length, daEst = itens.filter(o => !o.x.cli && o.p._estado && !o.p._equipe).length;
-    $('hCount').textContent = itens.length ? `${meus} com você${daEq ? ` · ${daEq} com a equipe` : ''}${daEst ? ` · ${daEst} com outros vendedores dos seus estados` : ''} · ${itens.length - meus - daEq - daEst} aguardando cliente` : '';
+    $('hCount').textContent = itens.length ? `${meus} com ${nomeVend ? nomeVend : 'você'}${daEq ? ` · ${daEq} com a equipe` : ''}${daEst ? ` · ${daEst} com outros vendedores dos seus estados` : ''} · ${itens.length - meus - daEq - daEst} aguardando cliente` : '';
     $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) && o.x.passo === 3 && !o.p.e4Em && libE4(o.p) ? `<button type="button" class="primary" data-eqe4="${esc(o.p.id)}">Preencher Pré TASK</button>` : outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
-      : `<p class="hint">${base.length ? (minhas ? 'Nenhuma pendência nas suas propostas.' : 'Nenhuma pendência. Todas as propostas já estão no TASK.') : minhas ? 'Você ainda não tem propostas.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
+      : `<p class="hint">${nomeVend ? `Nenhuma pendência nas propostas de ${esc(nomeVend)}.` : base.length ? (minhas ? 'Nenhuma pendência nas suas propostas.' : 'Nenhuma pendência. Todas as propostas já estão no TASK.') : minhas ? 'Você ainda não tem propostas.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
   }
   // Pré TASK da proposta de um colega (Hoje e quadro). As regras só deixam quem é da mesma revenda do dono: confere antes de abrir,
   // porque no Hoje do vendedor também aparecem propostas de outras revendas com cliente no mesmo Estado
@@ -1334,6 +1354,7 @@ async function iniciar() {
   }
   $('hList').addEventListener('click', e => { { const b = e.target.closest('[data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } } const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
   $('hMinhas').addEventListener('change', desenharHoje);
+  if ($('hVend')) $('hVend').addEventListener('change', () => { $('hVend').classList.toggle('on', !!$('hVend').value); desenharHoje(); });
   // Gerente: o quadro também traz as propostas da equipe da revenda (propsEq, ouvidas em ouvirEquipe), só para leitura.
   // As ações do card procuram a proposta em props (só as da pessoa), então nada se aplica às da equipe por engano.
   const propsQuadro = () => fb.gerente && propsEq.length ? props.concat(propsEq.filter(q => !props.some(p => p.id === q.id))) : props;
