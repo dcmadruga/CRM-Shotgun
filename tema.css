@@ -13,6 +13,7 @@
   --sg-roxo: #652C90;     /* roxo Argo (cor do logo): ações, indicadores, foco */
   --sg-roxo-claro: #8B55B8; /* roxo clareado para o tema escuro (destaca sobre o preto) */
   --sg-laranja: var(--sg-roxo); /* nome antigo: o destaque deixou de ser laranja */
+  --sg-laranja-sino: #FF6A00; /* exceção: o contador do sino continua no laranja antigo, com texto escuro */
   --sg-prata: #9E9E9E;    /* cinza prata: texto secundário no tema escuro */
   --sg-gelo: #F5F5F5;     /* branco gelo: fundo do tema claro, texto do escuro */
   --sg-preto: #101010;    /* preto de fundo do tema escuro */
