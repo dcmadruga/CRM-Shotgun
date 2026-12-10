@@ -247,7 +247,6 @@ body.is-gerente:not(.is-admin) #viewCfg .admin{display:revert!important}
 body.is-gerente:not(.is-admin) #viewCfg .noadmin{display:none!important}
 #viewCfg .sogerente{display:none}body.is-gerente:not(.is-admin) #viewCfg .sogerente{display:revert}
 body.is-gerente:not(.is-admin) #viewCfg .soadm{display:none!important}
-body.fb:not(.is-admin) .hojetools .chk.admin{display:flex!important}
 body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important}
 .ulista{display:flex;flex-direction:column}
 .ucard{display:grid;grid-template-columns:48px minmax(0,1.4fr) minmax(0,.8fr) auto;grid-template-areas:"f n t a" "f n t b" "f p p p";gap:8px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
@@ -1594,6 +1593,8 @@ body.fb #tabProp{display:none!important}
 .crmhist li small{color:var(--muted)}.crmhist li p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Hoje */
 .hojetools{justify-content:space-between}
+.hojetools .hvend{width:auto;min-width:200px;max-width:260px}.hojetools .hvend.on{border-color:var(--sg-comercial);box-shadow:0 0 0 1px var(--sg-comercial) inset}
+@media (max-width:560px){.hojetools .hvend{flex:1 1 100%;max-width:none}}
 .hlist{display:flex;flex-direction:column;gap:8px}
 .hitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--field)}
 .hitem .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:color-mix(in srgb,var(--purple) 14%,transparent);color:var(--purple)}
@@ -2605,7 +2606,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="hAgList" class="hlist"></div>
   </div></section>
   <section class="sec"><h2>Hoje <span id="hCount"></span></h2><div class="body">
-    <div class="tools hojetools"><p class="hint" style="margin:0">O próximo passo de cada proposta. Clique para abrir direto no passo.</p><label class="chk admin fbonly"><input type="checkbox" id="hMinhas"> Só as minhas</label></div>
+    <div class="tools hojetools"><p class="hint" style="margin:0">O próximo passo de cada proposta. Clique para abrir direto no passo.</p><label class="chk noadmin fbonly"><input type="checkbox" id="hMinhas"> Só as minhas</label><select id="hVend" class="admin fbonly hvend" aria-label="Filtrar por vendedor" title="Filtrar por vendedor"><option value="">Todos os vendedores</option></select></div>
     <div id="hList" class="hlist"></div>
   </div></section>
 </main>

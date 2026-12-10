@@ -192,12 +192,13 @@
   }
   // Cidade / UF ao lado do nome do cliente (some quando o cadastro não tem cidade)
   const cidHtml = x => { const c = window.sgCidadeUf ? window.sgCidadeUf(x) : ''; return c ? ` <span class="hcid">· ${esc(c)}</span>` : ''; };
-  // Tela Hoje: as demos de hoje (e as que ficaram sem resultado) no topo. O ADM vê as de todos, ou só as dele em "Só as minhas".
+  // Tela Hoje: as demos de hoje (e as que ficaram sem resultado) no topo. O ADM vê as de todos, ou as do vendedor escolhido no seletor.
   function telaHoje() {
     const sec = $('hAgSec'); if (!sec || !perfil) return;
-    const h = hoje(), minhas = !admin || ($('hMinhas') && $('hMinhas').checked);
+    // ADM: segue o seletor de vendedor do Hoje (vazio = todos); os outros perfis veem só as deles
+    const h = hoje(), alvo = admin ? (window.sgHojeVend ? window.sgHojeVend() : '') : perfil.uid;
     const its = [];
-    leads.filter(l => !minhas || l.owner === perfil.uid).forEach(l => (Array.isArray(l.demos) ? l.demos : []).forEach(d => {
+    leads.filter(l => !alvo || l.owner === alvo).forEach(l => (Array.isArray(l.demos) ? l.demos : []).forEach(d => {
       if (d && d.data && ((d.data === h && naAgenda(d) && stDe(d) !== 'naocompareceu') || (semResultado(d) && d.data >= soma(h, -7)))) its.push({ l, d });
     }));
     its.sort((a, b) => (semResultado(b.d) - semResultado(a.d)) || (a.d.data + a.d.hora).localeCompare(b.d.data + b.d.hora));
@@ -759,6 +760,7 @@
     $('agDlgFechar').addEventListener('click', fechar);
     if ($('hAgList')) $('hAgList').addEventListener('click', e => { const b = e.target.closest('[data-hdemo]'); if (!b) return; const l = leads.find(x => x.id === b.dataset.hlead), d = l && (l.demos || []).find(x => x.id === b.dataset.hdemo); if (!d) return; form(l.id, d.id, {}); if (semResultado(d)) { lerDlgSeguro(); telaResultado(); } });
     if ($('hMinhas')) $('hMinhas').addEventListener('change', telaHoje);
+    if ($('hVend')) $('hVend').addEventListener('change', telaHoje);
     // Vira o dia ou passa o horário de uma demo com o app aberto: atualiza avisos, Hoje e a agenda
     setInterval(() => { if (pronto) desenhar(); }, 5 * 60000);
     dlg().addEventListener('close', () => { if (window.crmPararDitado) window.crmPararDitado(); });
