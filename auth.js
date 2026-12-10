@@ -3099,10 +3099,18 @@ async function iniciar() {
   // Estados de atuação de um usuário = os da revenda dele (sem revenda, nenhum)
   const estadosU = u => estadosDaRevenda(u.revenda && revendas.find(r => r.id === u.revenda));
   const papeisDe = u => Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor'];
+  /* 1.12.10.016: a revenda é obrigatória só para quem é Vendedor (e não é Administrador). Quem é só TASK e/ou Administrador e não está
+     numa revenda é da Equipe interna Argo: etiqueta própria e opção no filtro Revenda. "Sem revenda" mostra só os vendedores sem revenda
+     (ou com revenda apagada), que são o problema de verdade (mesma regra da aba Inconsistências do Log). */
+  const precisaRev = u => papeisDe(u).includes('vendedor') && !papeisDe(u).includes('adm');
+  const revOk = u => !!u.revenda && revendas.some(r => r.id === u.revenda);
+  const internoU = u => !precisaRev(u) && !revOk(u);
+  const semRevU = u => precisaRev(u) && !revOk(u);
+  window.sgEquipeInterna = internoU;
   const filtroU = () => ({ rev: $('ufRev').value, uf: $('ufUf').value, perfil: $('ufPerfil').value, sit: $('ufSit') ? $('ufSit').value : '' });
   function passaFiltro(u, f) {
     if (f.sit === 'des' ? !u.desativado : f.sit !== 'todos' && u.desativado) return false;
-    if (f.rev === '-' ? u.revenda && revendas.some(r => r.id === u.revenda) : f.rev && u.revenda !== f.rev) return false;
+    if (f.rev === '-' ? !semRevU(u) : f.rev === 'int' ? !internoU(u) : f.rev && u.revenda !== f.rev) return false;
     if (f.uf && !estadosU(u).includes(f.uf)) return false;
     if (f.perfil === 'gerente') return revendas.some(r => ehGerente(r, u.uid));
     if (f.perfil && !papeisDe(u).includes(f.perfil)) return false;
@@ -3110,7 +3118,9 @@ async function iniciar() {
   }
   function opcoesFiltro() {
     const sel = $('ufRev'), v = sel.value;
-    sel.innerHTML = '<option value="">Todas</option><option value="-">Sem revenda</option>' + revendas.map(r => `<option value="${esc(r.id)}">${esc(r.nome)}</option>`).join('');
+    const f0 = filtroU(), base = lista.filter(u => passaFiltro(u, { ...f0, rev: '', uf: '', perfil: '' })); // contagens dentro da Situação escolhida
+    const nSem = base.filter(semRevU).length, nInt = base.filter(internoU).length;
+    sel.innerHTML = `<option value="">Todas</option><option value="-">Vendedor sem revenda (${nSem})</option><option value="int">Equipe interna Argo (${nInt})</option>` + revendas.map(r => `<option value="${esc(r.id)}">${esc(r.nome)} (${base.filter(u => u.revenda === r.id).length})</option>`).join('');
     sel.value = [...sel.options].some(o => o.value === v) ? v : '';
     const su = $('ufUf'); if (su.options.length < 2) su.innerHTML = '<option value="">Todos</option>' + UFS.map(uf => `<option value="${uf}">${uf} · ${UF_NOMES[uf]}</option>`).join('');
   }
@@ -3140,8 +3150,8 @@ async function iniciar() {
         <div class="ucol0">${fotosU[u.uid] ? `<img class="ufoto" src="${fotosU[u.uid]}" alt="Foto de ${esc(u.nome)}">` : `<span class="ufoto" title="${fotosU[u.uid] === '' ? 'Ainda não enviou a foto' : 'Carregando'}"></span>`}</div>
         <div class="ucol1"><label class="ulab">Nome<input data-f="nome" value="${esc(u.nome)}" aria-label="Nome"></label><span class="umail">${esc(u.email)}</span></div>
         <label class="ulab ucol2">Telefone<input data-f="fone" value="${esc(u.fone)}" aria-label="Telefone" inputmode="tel"></label>
-        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${ehGerente(r, u.uid) ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
-        <div class="ucol4"><span class="pill ${des ? 'des' : u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${des ? 'Desativado' + (dtBr(u.desativadoEm) ? ' em ' + dtBr(u.desativadoEm) : '') : u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
+        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev${semRevU(u) ? ' falta' : ''}" style="margin-top:8px">Revenda${semRevU(u) ? ' <span class="urevfalta">obrigatória para vendedor</span>' : ''}<select data-rev aria-label="Revenda"><option value="">${precisaRev(u) ? 'Escolha a revenda' : 'Equipe interna Argo'}</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${ehGerente(r, u.uid) ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); if (!es.length && !u.revenda) return ''; return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
+        <div class="ucol4">${internoU(u) ? '<span class="pill int" title="Só TASK e/ou Administrador: não precisa de revenda">Equipe interna Argo</span>' : ''}<span class="pill ${des ? 'des' : u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${des ? 'Desativado' + (dtBr(u.desativadoEm) ? ' em ' + dtBr(u.desativadoEm) : '') : u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
         <div class="uacts">${eu ? '' : des
           ? `<button type="button" class="primary" data-a="trfabrir"${trf && trf.uid === u.uid && trf.onde === 'card' ? ' aria-pressed="true"' : ''}>Transferir registros</button><button type="button" data-a="reativar" title="Volta a liberar o acesso">Reativar</button><button type="button" data-a="excluir" class="danger${vinc[u.uid] && totalBloqueio(u.uid) ? ' udis' : ''}"${vinc[u.uid] && totalBloqueio(u.uid) ? ' title="Tem registros vinculados: transfira antes de excluir"' : ''}>Excluir</button>`
           : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button>${pend(u) ? '' : '<button type="button" data-a="desativar" title="Para desligamento: corta o acesso, mantém os registros e tira a pessoa da lista do dia a dia">Desativar</button>'}<button type="button" data-a="excluir" class="danger"${avisoExc === u.uid ? ' aria-pressed="true"' : ''}>Excluir</button>`}${des ? '' : `<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}`}</div>${des ? `<div class="uvinc">${vinc[u.uid] ? (totalBloqueio(u.uid) ? 'Vinculados: ' + resumoVinc(gruposVinc(u.uid, 'todos'), true) : 'Sem registros vinculados: a exclusão está liberada.' + (vinc[u.uid].hist ? ` <small>(${plural(vinc[u.uid].hist, 'despesa ou roteiro fica', 'despesas e roteiros ficam')} como histórico)</small>` : '')) : 'Verificando registros vinculados…'}</div>` : ''}${stAberta === u.uid && !eu && !des ? senhaTempHtml(u) : ''}${avisoExc === u.uid ? avisoExcHtml(u) : ''}${trf && trf.uid === u.uid && trf.onde === 'card' ? trfHtml(u.uid) : ''}</div>`;
@@ -3151,7 +3161,8 @@ async function iniciar() {
   $('usersBody').addEventListener('change', async e => {
     if (mudouTrf(e)) return;
     if ('rev' in e.target.dataset) {
-      const tr = e.target.closest('[data-uid]');
+      const tr = e.target.closest('[data-uid]'), uR = lista.find(x => x.uid === tr.dataset.uid);
+      if (!e.target.value && uR && precisaRev(uR)) { e.target.value = uR.revenda || ''; uStatus('Vendedor precisa estar numa revenda. Para tirar da revenda, primeiro desmarque o perfil Vendedor (ou escolha outra revenda).'); return; }
       try { await vincularRevenda(tr.dataset.uid, e.target.value); const r = revendas.find(x => x.id === e.target.value); uStatus(r ? 'Agora faz parte da revenda ' + r.nome + '.' : 'Saiu da revenda.'); }
       catch (err) { uStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); desenharUsuarios(); }
       return;
@@ -3212,6 +3223,7 @@ async function iniciar() {
         return;
       }
       if (a === 'reativar') { await F.updateDoc(F.doc(db, 'usuarios', u.uid), { ativo: true, pendente: false, desativado: F.deleteField(), reativadoEm: F.serverTimestamp(), liberadoEm: F.serverTimestamp() }); if (trf && trf.uid === u.uid) trf = null; uStatus(`${u.nome} reativado: o acesso está liberado de novo.`); return; }
+      if (a === 'toggle' && !u.ativo && precisaRev(u) && !revOk(u)) { uStatus(`Escolha a revenda de ${u.nome || u.email} antes de liberar: vendedor precisa estar numa revenda.`); const s = $('usersBody').querySelector(`[data-uid="${CSS.escape(u.uid)}"] [data-rev]`); if (s) s.focus(); return; }
       if (a === 'toggle') { await F.updateDoc(F.doc(db, 'usuarios', u.uid), u.ativo ? { ativo: false } : { ativo: true, pendente: false, liberadoEm: F.serverTimestamp() }); uStatus(u.ativo ? `${u.nome} bloqueado.` : `${u.nome} liberado.`); }
       if (a === 'excluir') {
         if (excluirArm.uid !== u.uid || Date.now() - excluirArm.t > 5000) {
@@ -3286,7 +3298,7 @@ async function iniciar() {
     if (unsubR) return;
     unsubR = F.onSnapshot(F.collection(db, 'revendas'), qs => {
       revendas = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
-      desenharRevendas(); desenharUsuarios();
+      desenharRevendas(); desenharUsuarios(); window.dispatchEvent(new Event("sg-revendas"));
       revendas.filter(r => !(r.id in revPar)).forEach(r => { revPar[r.id] = undefined; F.getDoc(paramRev(r.id)).then(sn => { revPar[r.id] = sn.exists() ? sn.data() : null; desenharRevendas(); }).catch(() => {}); });
     }, err => { revendas = []; desenharRevendas(); rStatus(err.code === 'permission-denied' ? 'As regras do Firestore ainda não liberam as revendas. Publique as regras de docs/revendas-firestore.rules.' : 'Não foi possível carregar as revendas.'); });
   }
@@ -3498,8 +3510,19 @@ async function iniciar() {
 
   // Cadastro: usa uma segunda instância para não deslogar o administrador.
   let app2 = null;
+  // Revenda no Novo usuário: obrigatória para Vendedor; TASK e Administrador podem ficar na Equipe interna Argo
+  function revNovo() {
+    const s = $('u-rev'); if (!s) return;
+    const v = s.value, vend = $('u-papel').value === 'vendedor';
+    s.innerHTML = `<option value="">${vend ? 'Escolha a revenda' : 'Equipe interna Argo'}</option>` + revendas.map(r => `<option value="${esc(r.id)}">${esc(r.nome)}</option>`).join('');
+    s.value = [...s.options].some(o => o.value === v) ? v : '';
+    $('u-rev-lab').firstChild.textContent = vend ? 'Revenda (obrigatória)' : 'Revenda';
+  }
+  $('u-papel').addEventListener('change', revNovo);
+  window.addEventListener('sg-revendas', revNovo);
   $('btnAddUser').addEventListener('click', async () => {
-    const nome = $('u-nome').value.trim(), email = $('u-email').value.trim().toLowerCase(), fone = $('u-fone').value.trim(), senha = $('u-senha').value, papel = $('u-papel').value;
+    const nome = $('u-nome').value.trim(), email = $('u-email').value.trim().toLowerCase(), fone = $('u-fone').value.trim(), senha = $('u-senha').value, papel = $('u-papel').value, rev = $('u-rev') ? $('u-rev').value : '';
+    if (papel === 'vendedor' && revendas.length && !rev) { uStatus('Escolha a revenda: vendedor precisa estar numa revenda.'); sgFalta('u-rev', { msg: 'Falta escolher: revenda.' }); return; }
     if (!nome || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { uStatus('Informe nome e um e-mail válido.'); sgFalta(!nome ? 'u-nome' : 'u-email', !nome ? {} : { msg: email ? 'Confira o e-mail.' : 'Falta preencher: e-mail.' }); return; }
     if (senha.length < 6) { uStatus('A senha inicial precisa ter pelo menos 6 caracteres.'); sgFalta('u-senha', { msg: 'A senha precisa ter pelo menos 6 caracteres.' }); return; }
     const btn = $('btnAddUser'); btn.disabled = true; uStatus('Cadastrando…');
@@ -3507,9 +3530,9 @@ async function iniciar() {
       app2 = app2 || initializeApp(C, 'cadastro');
       const auth2 = A.getAuth(app2); auth2.languageCode = 'pt-BR';
       const cred = await A.createUserWithEmailAndPassword(auth2, email, senha);
-      await F.setDoc(F.doc(db, 'usuarios', cred.user.uid), { nome, email, fone, papel, papeis: [papel], ativo: true, trocarSenha: true, criado: F.serverTimestamp() });
+      await F.setDoc(F.doc(db, 'usuarios', cred.user.uid), { nome, email, fone, papel, papeis: [papel], ativo: true, trocarSenha: true, criado: F.serverTimestamp(), ...(rev ? { revenda: rev } : {}) });
       await A.signOut(auth2);
-      ['u-nome', 'u-email', 'u-fone', 'u-senha'].forEach(id => $(id).value = ''); $('u-papel').value = 'vendedor';
+      ['u-nome', 'u-email', 'u-fone', 'u-senha'].forEach(id => $(id).value = ''); $('u-papel').value = 'vendedor'; if ($('u-rev')) $('u-rev').value = ''; revNovo();
       uStatus(`${nome} cadastrado. Passe para a pessoa o link do app, o e-mail e a senha inicial. No primeiro acesso o app pede para ela criar uma senha nova.`);
     } catch (err) {
       const c = err.code || '';
