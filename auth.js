@@ -360,6 +360,7 @@ async function iniciar() {
   }
   window.addEventListener('tk-modulos', () => { if (perfil && !fb.admin && Array.isArray(perfil.setores) && perfil.setores.length) mostrarUsuario(); });
   A.onAuthStateChanged(auth, async user => {
+    if ($('pRegerar')) $('pRegerar').hidden = true;
     perfil = null; fb.admin = false; fb.task = false; fb.temTask = false; fb.gerente = false; fb.revenda = null; body.classList.remove('is-admin', 'is-task', 'tem-task', 'is-gerente'); window.dispatchEvent(new Event('argo-sair'));
     if (!user) { sbox.hidden = true; trocaOk = null; fbox.hidden = true; fotoOk = null; cadCtx = null; pararCam(); }
     if (!user) {
@@ -402,6 +403,7 @@ async function iniciar() {
     // Perfis: a pessoa pode ter mais de um (papeis); "papel" guarda o principal
     const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
     fb.admin = perfil.papel === 'adm' || papeis.includes('adm');
+    if ($('pRegerar')) $('pRegerar').hidden = !fb.admin;
     fb.temTask = !fb.admin && papeis.includes('task');
     fb.task = fb.temTask && !papeis.includes('vendedor'); // só TASK
     body.classList.toggle('is-task', fb.task); body.classList.toggle('tem-task', fb.temTask);
@@ -652,6 +654,52 @@ async function iniciar() {
   const waNum = v => { const d = dig(v); return d.length >= 10 && d.length <= 11 ? '55' + d : d; };
   const aprovMsg = t => { $('aprovMsg').textContent = t; };
   const pMsg = t => { $('pMsg').textContent = t; };
+  // 1.12.10.024: Atualizar o PDF de todas as propostas (só ADM). O PDF é gravado no envio (arquivo/pdf); este botão monta de novo,
+  // com o layout atual, a partir dos dados guardados na proposta (dados). Vendedor, telefone e e-mail vêm do dono da proposta;
+  // logo e referências, da revenda dele. O valor do km é o da época (totDes ÷ km), para o deslocamento não mudar.
+  // O PDF original fica guardado em arquivo/pdfOriginal (só na primeira vez). Já atualizadas (layout >= PDF_LAYOUT) são puladas.
+  const PDF_LAYOUT = 2;
+  async function regerarPdfs() {
+    if (!fb.admin || typeof buildPdf !== 'function') return;
+    const btn = $('btnRegerarPdfs'), msg = t => { $('pRegerarMsg').textContent = t; };
+    btn.disabled = true; msg('Buscando as propostas…');
+    let feitas = 0, puladas = 0; const falhas = [];
+    try {
+      const snap = await F.getDocs(F.collection(db, 'propostas'));
+      const props = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.dados && typeof p.dados === 'object');
+      const donos = {}, revs = {};
+      const donoDe = async uid => { if (!uid) return {}; if (!(uid in donos)) { try { const u = await F.getDoc(F.doc(db, 'usuarios', uid)); donos[uid] = u.exists() ? u.data() : {}; } catch (e) { donos[uid] = {}; } } return donos[uid]; };
+      const revDe = async rid => { if (!rid) return null; if (!(rid in revs)) { try { const r = await F.getDoc(F.doc(db, 'revendas', rid)); revs[rid] = r.exists() ? (r.data().base || {}) : null; } catch (e) { revs[rid] = null; } } return revs[rid]; };
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i]; msg(`Atualizando ${i + 1} de ${props.length}…`);
+        try {
+          const ref = F.doc(db, 'propostas', p.id, 'arquivo', 'pdf'), atual = await F.getDoc(ref), at = atual.exists() ? atual.data() : null;
+          if (at && Number(at.layout) >= PDF_LAYOUT) { puladas++; continue; }
+          const u = await donoDe(p.owner), base = await revDe(u.revenda);
+          const c = JSON.parse(JSON.stringify(CFG));
+          Object.assign(c, { vNome: p.vendedor || u.nome || '', vFone: u.fone || p.vendedorFone || '', vEmail: u.email || '' });
+          aplicarLogoRev(c, base || {});
+          if (base && Array.isArray(base.refs)) c.refs = JSON.parse(JSON.stringify(base.refs));
+          const km = Number(p.dados.km) || 0; if (km > 0 && typeof p.totDes === 'number') c.vkm = p.totDes / km;
+          // logos prontos antes de trocar S/CFG: a troca abaixo é síncrona e volta no finally
+          await Promise.all([logoAtual(), c.logoRevTransp, c.logoRevClaro, c.logoRev].filter(Boolean).map(x => window.sgPrepLogoPdf(x)));
+          const sS = S, sC = CFG; let b64;
+          try { S = JSON.parse(JSON.stringify(p.dados)); CFG = c; b64 = buildPdf().output('datauristring').split(',')[1]; } finally { S = sS; CFG = sC; }
+          if (b64.length > 950000) throw new Error('PDF grande demais');
+          const lote = F.writeBatch(db);
+          if (at && at.b64) { const orig = await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'pdfOriginal')); if (!orig.exists()) lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'pdfOriginal'), { b64: at.b64, nome: at.nome || p.arquivo || '', guardado: new Date().toISOString() }); }
+          lote.set(ref, { b64, nome: (at && at.nome) || p.arquivo || 'Proposta Argo.pdf', layout: PDF_LAYOUT, regerado: new Date().toISOString(), por: perfil.nome || perfil.email || '' });
+          await lote.commit(); feitas++;
+        } catch (e) { falhas.push((p.numero || p.id) + ' (' + (e.code || e.message || 'erro') + ')'); }
+      }
+      msg(`Pronto: ${feitas} PDF(s) atualizado(s)` + (puladas ? `, ${puladas} já estavam no layout novo` : '') + (falhas.length ? `. Não consegui: ${falhas.slice(0, 5).join(', ')}${falhas.length > 5 ? ` e mais ${falhas.length - 5}` : ''}.` : '.'));
+    } catch (e) { msg('Não foi possível atualizar (' + (e.code || e.message || 'erro') + ').'); }
+    finally { btn.disabled = false; }
+  }
+  // dois toques: o primeiro só pede confirmação
+  $('btnRegerarPdfs')?.addEventListener('click', e => { if (!fb.admin) return; const bt = e.currentTarget;
+    if (!bt.dataset.conf) { bt.dataset.conf = '1'; bt.textContent = 'Toque de novo para confirmar'; $('pRegerarMsg').textContent = 'O PDF original de cada proposta fica guardado.'; setTimeout(() => { delete bt.dataset.conf; bt.textContent = 'Atualizar o PDF de todas as propostas'; }, 6000); return; }
+    delete bt.dataset.conf; bt.textContent = 'Atualizar o PDF de todas as propostas'; regerarPdfs(); });
   const baseUrl = p => new URL(p, location.href).href.split('#')[0].split('?')[0];
   const linkAprov = id => baseUrl('aprovar.html') + '#' + id;
   const hojeIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };

@@ -2778,6 +2778,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="pBoard" class="pboard"></div>
     <div id="pList" class="plist"></div>
     <p class="hint" id="pMsg"></p>
+    <div id="pRegerar" class="uaviso info" hidden><b>Layout novo do PDF.</b> As propostas enviadas antes guardam o PDF no layout antigo. <button type="button" id="btnRegerarPdfs">Atualizar o PDF de todas as propostas</button> <span id="pRegerarMsg" class="hint"></span></div>
   </div></section>
 </main>
 <!-- Diálogos do CRM e da Agenda ficam fora das telas: abrem de qualquer aba (a Agenda abre o lead sem sair dela) -->
@@ -4372,6 +4373,7 @@ function prepLogoPdf(src){
 }
 const logosPdf = () => Promise.all([prepLogoPdf(logoAtual()), prepLogoPdf(CFG.logoRevTransp), prepLogoPdf(CFG.logoRevClaro||CFG.logoRev)]);
 window.sgLogosPdf = logosPdf;
+window.sgPrepLogoPdf = prepLogoPdf; // usado ao regerar PDFs antigos (auth.js)
 const logoPdf = (src,w,h) => LOGO_PDF[src] || {src, w:num(w)||1, h:num(h)||1};
 const C = {ink:[23,24,16], accent:[101,44,144], total:[234,235,227], text:[25,25,25], line:[205,205,205]};
 const pdfSafe = s => String(s??'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/ /g,' ');
