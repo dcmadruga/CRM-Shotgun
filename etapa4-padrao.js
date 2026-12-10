@@ -36,8 +36,9 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
   const PIX = () => ({ id: 'pix', titulo: 'PIX', colunas: 4, campos: [
     { k: 'pixIntegrado', label: 'Pix TEF Fixo (software Express)', tipo: 'simnao', req: true, show: true },
     { k: 'pixBanco', label: 'Integrador PIX (Software Express)', tipo: 'opcoes', req: true, show: true, opcoes: window.INTEGRADORES_PIX_PADRAO.join(', ') },
-    { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: true, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
-    { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: true, show: true },
+    // 1.12.10.001: Tipo de chave PIX, Chave PIX, Client ID e Client Secret opcionais (pedido do Diego)
+    { k: 'pixTipoChave', label: 'Tipo de chave PIX', tipo: 'opcoes', req: false, show: true, opcoes: 'CNPJ, E-mail, Telefone, Chave aleatória' },
+    { k: 'pixChave', label: 'Chave PIX', tipo: 'texto', req: false, show: true },
     ...PIX_CLIENT(),
     ...PIX_GPOS(),
     ...PIX_ARGO()
@@ -45,8 +46,8 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
   // 1.12.46: credenciais do integrador no Pix TEF Fixo (só com Sim, junto com Integrador, Tipo de chave e Chave)
   // 1.12.89: só aparecem (e só são obrigatórios) quando o integrador escolhido pede (INTEGRADORES_PIX_CLIENT)
   const PIX_CLIENT = ks => { ks = ks || {}; const se = [ks.banco || 'pixBanco', window.INTEGRADORES_PIX_CLIENT.slice()]; return [
-    { k: ks.id || 'pixClientId', label: 'Client ID', tipo: 'texto', req: true, show: true, seOpcao: se },
-    { k: ks.secret || 'pixClientSecret', label: 'Client Secret', tipo: 'texto', req: true, show: true, seOpcao: se }
+    { k: ks.id || 'pixClientId', label: 'Client ID', tipo: 'texto', req: false, show: true, seOpcao: se },
+    { k: ks.secret || 'pixClientSecret', label: 'Client Secret', tipo: 'texto', req: false, show: true, seOpcao: se }
   ]; };
   // 1.12.35: PIX Integrado GPOS (Sim / Não), logo depois do Pix TEF Fixo, no mesmo bloco PIX. Com Sim, pede os próprios
   // Integrador Pix, Tipo de chave PIX e Chave PIX (independentes dos do TEF Fixo). "abre": é um grupo próprio, não fica dentro do anterior
@@ -628,6 +629,19 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
         }
       }
       cfg.tefArgoLinkV1120913 = true;
+    }
+    // 1.12.10.001: no Pix TEF Fixo, Tipo de chave PIX, Chave PIX, Client ID e Client Secret deixam de ser obrigatórios (pedido do
+    // Diego). Pix TEF Fixo (Sim / Não) e Integrador PIX continuam obrigatórios. Só no grupo do Pix TEF Fixo (antes do PIX Integrado
+    // GPOS). Uma vez só (marca pixDadosOpcV1121001): se o ADM voltar a marcar e publicar, fica como ele deixou
+    if (!cfg.pixDadosOpcV1121001) {
+      const sec = cfg.secoes.find(x => x.id === 'pix') || cfg.secoes.find(x => /^\s*pix\s*$/i.test(x.titulo || ''));
+      const cs = (sec && sec.campos) || [], iG = cs.findIndex(c => c.tipo === 'simnao' && /gpos/i.test(c.label || ''));
+      cs.slice(0, iG >= 0 ? iG : cs.length).forEach(c => {
+        if (c.req && !/gpos/i.test(c.k || '') && (/tipo\s+de\s+chave/i.test(c.label || '') || /^\s*chave\s+pix\s*$/i.test(c.label || '') || /^\s*client\s*(id|secret)\s*$/i.test(c.label || ''))) {
+          c.req = false; cfg.pixDadosOpcMudou = true;
+        }
+      });
+      cfg.pixDadosOpcV1121001 = true;
     }
     return cfg;
   };
