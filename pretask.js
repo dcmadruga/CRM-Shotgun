@@ -1360,8 +1360,8 @@
     return painel('status', 'Status e datas', 'o status do TASK muda sozinho conforme os setores trabalham', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
       <div class="full ptlin1"><div class="ptf"><span>Status do TASK</span><div class="ptro">${esc(stTxt)}<small>automático: muda sozinho conforme os setores trabalham</small></div></div>
         <div class="ptf"><span>Modalidade <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
-      <div class="full ptlin"><label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}" title="${esc(notaBase())}"><small class="ptauto" data-notabase>${esc(notaBase())}</small></label>
-        <label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label></div>
+      <div class="full ptlin"><label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label>
+        <label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}" title="${esc(notaBase())}"><small class="ptauto" data-notabase>${esc(notaBase())}</small></label></div>
       <div class="full ptlin"><div class="ptf"><span>Responsável pelo Cadastro</span><div class="ptro">${respCadastro()}</div></div>
       ${C.direto ? `<div class="ptf"><span>Origem</span><div class="ptro">Cadastro direto no TASK<small>sem proposta e sem contrato</small></div></div>` : `<div class="ptf"><span>Responsável pela Proposta</span><div class="ptro">${esc(p.vendedor || (C.dono && C.dono.nome) || '')}${email ? ' · ' + esc(email) : ''}<small>elaborou e enviou a proposta</small></div></div>`}</div>
     </div></div>`);
