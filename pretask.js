@@ -41,13 +41,14 @@
 .pttermo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent,#652C90) 35%,var(--line,#ddd));background:color-mix(in srgb,var(--accent,#652C90) 7%,transparent);border-radius:10px}
 .pttermo.ok{border-color:color-mix(in srgb,#1f7a46 40%,var(--line,#ddd));background:color-mix(in srgb,#1f7a46 8%,transparent)}
 /* 1.12.09.014: título sozinho na linha; texto à esquerda e status + botões à direita; "Vai para" à esquerda e "Enviar para outra pessoa" à direita */
-.pttermo .tt{flex-basis:100%;display:block}.pttermo .ds{flex:1 1 220px;color:var(--muted)}
+.pttermo .tt{flex-basis:100%;display:block}.pttermo .stl{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px}.pttermo .stl .k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}.pttermo .stl small{color:var(--muted)}.pttermo .ac{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}.pttermo .ds{flex:1 1 220px;color:var(--muted)}
 .pttermo .st{font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,#d69e2e 18%,transparent);color:#8a5a00}
 .pttermo.ok .st{background:color-mix(in srgb,#1f7a46 16%,transparent);color:#1f7a46}
+:root:not([data-theme="light"]) .pttermo .st{color:#f0c060}:root:not([data-theme="light"]) .pttermo.ok .st{color:#6fd39a}
 .pttermo .zap{background:#1fa855;color:#fff;border-color:#1fa855}
 .pttermo .para{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}.pttermo .para small{color:var(--muted)}
 .pttermo .outra{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin-left:auto;font-size:13px;font-weight:500;letter-spacing:0;color:var(--fg);cursor:pointer}.pttermo .outra input{width:auto;min-width:0;margin:0;padding:0;flex:none}
-@media (max-width:600px){.pttermo>button{flex:1 1 auto}}
+@media (max-width:600px){.pttermo .ac{flex-basis:100%}.pttermo .ac button{flex:1 1 auto}}
 .pttermo .outraf{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}.pttermo .outraf input{flex:1;min-width:180px}
 .pttermo .falta{flex-basis:100%;font-size:12.5px;color:var(--danger,#b42335)}
 /* Status e datas: Status e Modalidade lado a lado; datas e responsáveis em linhas próprias, com as colunas do resto da tela */
@@ -1772,7 +1773,7 @@
   function termoPainel(sn, pref) {
     if (!C || (!C.pid && !C.tid) || !window.TermoPix || !sn) return '';
     const m = termoSns({ campos: [sn] })[0]; if (!m) return '';
-    return `<div class="ptdw" data-dep="${esc(pref + sn.k)}"><div class="pttermo full" data-pttermo="${esc(pref)}" data-tipo="${m.tipo}"><b class="tt">${esc(termoNome(m.tipo))}</b><small class="ds">O cliente precisa assinar antes da ativação do PIX.</small><span class="st">Carregando…</span></div></div>`;
+    return `<div class="ptdw" data-dep="${esc(pref + sn.k)}"><div class="pttermo full" data-pttermo="${esc(pref)}" data-tipo="${m.tipo}"><b class="tt">${esc(termoNome(m.tipo))}</b><div class="stl"><span class="k">Status</span><span class="st">Carregando…</span></div><small class="ds">O cliente precisa assinar antes da ativação do PIX.</small></div></div>`;
   }
   const termoChave = (pref, tipo) => pref + '|' + tipo;
   const termoOrigem = (pref, tipo) => (C.pid ? 'p_' + C.pid : 't_' + C.tid) + '|' + (pref || 'base') + (tipo === 'gpos' ? '|gpos' : '');
@@ -1805,10 +1806,13 @@
   function termoPintar(box) {
     const pref = box.dataset.pttermo, tipo = box.dataset.tipo || 'tef', t = (C.termos || {})[termoChave(pref, tipo)], a = t && t.aceitoEm && t.aceite;
     box.classList.toggle('ok', !!a);
-    const st = a ? `✓ Assinado por ${esc(t.aceite.nome)}${t.aceite.cpf ? ' (CPF ' + esc(t.aceite.cpf) + ')' : ''} em ${esc(window.TermoPix.dataHora(t.aceite))}`
-      : t ? `Aguardando assinatura${t.enviadoEm ? ' · enviado ' + esc(t.enviadoEm instanceof Date ? t.enviadoEm.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : fmtTs(t.enviadoEm)) : ''}` : 'Ainda não enviado';
-    box.innerHTML = `<b class="tt">${esc(termoNome(tipo))}</b><small class="ds">O cliente precisa assinar antes da ativação do PIX.</small><span class="st">${st}</span>` +
-      (a ? `<button type="button" data-ptt="pdf">⬇ Baixar termo assinado</button>` : `<button type="button" class="zap" data-ptt="zap">Enviar termo pelo WhatsApp</button><button type="button" data-ptt="link">Copiar link</button>`) +
+    // 1.12.10.017: linha própria de Status (selo + quando/por quem), para os botões não quebrarem de linha
+    const env = t && t.enviadoEm ? (t.enviadoEm instanceof Date ? t.enviadoEm : t.enviadoEm.toDate ? t.enviadoEm.toDate() : null) : null;
+    const envTxt = env ? 'enviado em ' + env.toLocaleDateString('pt-BR') + ' às ' + env.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const st = a ? '✓ Assinado' : t ? 'Aguardando assinatura' : 'Ainda não enviado';
+    const det = a ? `por ${esc(t.aceite.nome)}${t.aceite.cpf ? ' (CPF ' + esc(t.aceite.cpf) + ')' : ''} em ${esc(window.TermoPix.dataHora(t.aceite))}` : esc(envTxt);
+    box.innerHTML = `<b class="tt">${esc(termoNome(tipo))}</b><div class="stl"><span class="k">Status</span><span class="st">${st}</span>${det ? `<small>${det}</small>` : ''}</div><small class="ds">O cliente precisa assinar antes da ativação do PIX.</small>` +
+      '<span class="ac">' + (a ? `<button type="button" data-ptt="pdf">⬇ Baixar termo assinado</button>` : `<button type="button" class="zap" data-ptt="zap">Enviar termo pelo WhatsApp</button><button type="button" data-ptt="link">Copiar link</button>`) + '</span>' +
       (a ? '' : (() => { const ct = termoContato(box.closest('#ptDlg') || document, pref), ff = ct.fone ? foneFmt(ct.fone) : 'sem telefone';
         return `<div class="para"><small>Vai para <b>${esc(ct.nome || 'contato não informado')}</b> (${esc(ff)}) · ${esc(ct.origem)}</small>
           <label class="outra"><input type="checkbox" data-ptoutra> Enviar para outra pessoa</label>
