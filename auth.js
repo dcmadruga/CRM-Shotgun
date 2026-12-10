@@ -2351,6 +2351,7 @@ async function iniciar() {
     if (E4 && E4.pixMudou) { delete E4.pixMudou; marcarE4(); e4Status('Pré TASK: no bloco PIX, "PIX integrado ao PDV" agora é "Pix TEF Fixo (software Express)". Com Sim, o campo Integrador Pix tem a lista de integradores aceitos (Banco do Brasil, Bradesco, GerenciaNet (Efí Bank), Itaú, Mercado Pago, Santander, Senff, Sicoob, Sicredi, Verdecard). Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (ligarSetoresE4()) desenharE4();
+    if (E4 && E4.integDistribMudou) { delete E4.integDistribMudou; marcarE4(); e4Status('Pré TASK: no item Integração, o bloco de perguntas passou a se chamar Integração Distribuidora e a pergunta do setor agora é "Vai ter Integração?". Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
   }
   function marcarE4() { e4Sujo = true; e4Status('Alterações ainda não publicadas.'); }
