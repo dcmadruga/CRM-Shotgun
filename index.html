@@ -2973,6 +2973,10 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 
 <main id="viewTask" hidden>
   <div class="tkhead"><div><h2>Shotgun Task</h2><p>Checklist de implantação</p></div></div>
+  <div class="tksetor" id="tkSetorF" hidden>
+    <div class="tksetor-h"><span>Pendências do setor</span><div class="tksetor-ch" id="tkSetorCh" role="group" aria-label="Setor"></div></div>
+    <div class="tksetor-sub" id="tkSetorSub" role="group" aria-label="Situação no setor" hidden></div>
+  </div>
   <div class="tktools">
     <input id="tkBusca" type="search" placeholder="Buscar por posto, razão ou CNPJ…" aria-label="Buscar cadastros">
     <button type="button" id="tkMinhas" aria-pressed="false">Minhas tarefas</button><button type="button" id="tkPainel" aria-pressed="false">Painel</button>
@@ -2994,10 +2998,6 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <label>Resp. start<select id="tkRespStart"></select></label>
     <label>Estado<select id="tkUf"></select></label>
     <label id="tkRevLbl" hidden>Revenda<select id="tkRev"></select></label>
-  </div>
-  <div class="tksetor" id="tkSetorF" hidden>
-    <div class="tksetor-h"><span>Pendências do setor</span><div class="tksetor-ch" id="tkSetorCh" role="group" aria-label="Setor"></div></div>
-    <div class="tksetor-sub" id="tkSetorSub" role="group" aria-label="Situação no setor" hidden></div>
   </div>
   <p id="tkUfs" class="hint" hidden></p>
   <p id="tkMsg" class="hint" role="status" hidden></p>
