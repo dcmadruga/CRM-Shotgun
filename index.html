@@ -4371,7 +4371,7 @@ function prepLogoPdf(src){
 const logosPdf = () => Promise.all([prepLogoPdf(logoAtual()), prepLogoPdf(CFG.logoRevClaro||CFG.logoRev)]);
 window.sgLogosPdf = logosPdf;
 const logoPdf = (src,w,h) => LOGO_PDF[src] || {src, w:num(w)||1, h:num(h)||1};
-const C = {ink:[23,24,16], accent:[203,45,160], total:[234,235,227], text:[25,25,25], line:[205,205,205]};
+const C = {ink:[23,24,16], accent:[101,44,144], total:[234,235,227], text:[25,25,25], line:[205,205,205]};
 const pdfSafe = s => String(s??'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/ /g,' ');
 
 function buildPdf(){
