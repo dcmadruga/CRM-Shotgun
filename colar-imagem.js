@@ -16,6 +16,9 @@
   window.colarBotao = (cls = '') => `<button type="button" class="colarbt ${cls}" data-colar title="Colar a imagem copiada (Ctrl+V)">${ICO}Colar imagem</button>`;
   // Campo de imagem: sem "accept" (aceita tudo) ou com imagem no accept
   window.colarAceita = accept => !accept || /image|\.png|\.jpe?g|\.gif|\.webp|\.bmp/i.test(accept);
+  // Certificado digital (.pfx) não vem de imagem: o campo fica só com Escolher arquivos (1.12.09.012)
+  window.colarCert = (label, accept) => /certificad/i.test(label || '') || /\.pfx|\.p12|pkcs12/i.test(accept || '');
+  window.colarNoCampo = (label, accept) => !!window.colarBotao && window.colarAceita(accept) && !window.colarCert(label, accept);
 
   const p2 = n => String(n).padStart(2, '0');
   const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg' };
