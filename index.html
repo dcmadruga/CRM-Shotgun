@@ -3288,11 +3288,21 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="contrato-pdf.js"></script>
 <script src="termo-pix.js"></script>
 <script>
-/* Menu Administração: abre a primeira subaba e mostra a linha de subabas enquanto uma delas estiver aberta */
+/* Menu Administração: abre a primeira subaba e mostra a linha de subabas enquanto uma delas estiver aberta.
+   Tocar em Administração com o submenu aberto fecha (e abre de novo no próximo toque); tocar fora do menu também fecha.
+   A subaba que está na tela continua aberta: só o submenu recolhe. */
 (function(){
   const ids=['tabUsers','tabRev','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
-  const sync=()=>{ const on=ids.some(id=>el(id).getAttribute('aria-selected')==='true'); sub.hidden=!on; bt.setAttribute('aria-selected',String(on)); bt.setAttribute('aria-expanded',String(on)) };
-  bt.addEventListener('click',()=>{ const ab=ids.map(el).find(b=>b.getAttribute('aria-selected')==='true'); (ab||(document.body.classList.contains('is-admin')?el('tabUsers'):el('tabCfg'))).click() });
+  let fechado=false, antes=false;
+  const naAdm=()=>ids.some(id=>el(id).getAttribute('aria-selected')==='true');
+  const sync=()=>{ const on=naAdm(); if(on&&!antes) fechado=false; antes=on; const vis=on&&!fechado;
+    sub.hidden=!vis; bt.setAttribute('aria-selected',String(on)); bt.setAttribute('aria-expanded',String(vis)) };
+  bt.addEventListener('click',()=>{
+    if(naAdm()){ fechado=!fechado; sync(); return }
+    fechado=false; (document.body.classList.contains('is-admin')?el('tabUsers'):el('tabCfg')).click() });
+  document.addEventListener('click',e=>{ if(sub.hidden||!e.target.closest) return;
+    if(e.target.closest('#tabParam,#subParam')) return;
+    fechado=true; sync() },true);
   new MutationObserver(sync).observe(sub,{subtree:true,attributes:true,attributeFilter:['aria-selected']}); sync();
 })();
 </script>
