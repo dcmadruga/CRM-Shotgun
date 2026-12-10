@@ -730,6 +730,18 @@ button.mdfotobt{background:var(--field);color:var(--fg);font:inherit;font-size:1
 .tkdlghead h3{margin:0;font-family:var(--display);font-size:16px}
 #tkDlgBody{padding:16px}
 #tkDlgMsg{padding:0 16px 14px;margin:0;min-height:0}
+/* 1.12.10.028: Publicar (card do TASK): botão na linha do status e janela com a mensagem para o WhatsApp */
+.tkpub{order:2;margin-left:auto;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);border:1px solid transparent;border-radius:999px;padding:5px 12px 5px 10px;cursor:pointer;min-height:0}
+.tkpub:hover{border-color:var(--accent)}.tkpub:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tkpub.ok{color:var(--ok-text);background:var(--ok-soft)}.tkpub.ok:hover{border-color:var(--ok-text)}
+.tkc-st:has(.tkpub) .tkc-datas{order:3;flex-basis:100%}
+.tkpubw{display:flex;flex-direction:column;gap:12px;text-align:left}.tkpubw>.hint{margin:0}
+.tkpubanx{display:flex;flex-direction:column;gap:6px}.tkpubanx>b,.tkpubtx>b{font-size:13px;font-weight:600;color:var(--fg)}
+.tkpubax{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:13px;font-weight:400;letter-spacing:0;color:var(--fg);padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.tkpubax input{width:auto;min-width:0;margin:0;flex:none;accent-color:var(--accent)}.tkpubax span{flex:1;min-width:0;font-weight:600}.tkpubax small{color:var(--muted);font-size:12px}
+.tkpubax.off{opacity:.6;cursor:default}.tkpubax.lock{background:var(--warn-soft);border-color:transparent}.tkpubax.lock small{display:block;color:var(--fg);opacity:.85;font-weight:400}
+.tkpubtx{display:flex;flex-direction:column;gap:4px;letter-spacing:0}.tkpubtx small{color:var(--muted);font-size:12px;font-weight:400}
+.tkpubtx textarea{width:100%;min-height:280px;font:inherit;font-size:13px;line-height:1.5;resize:vertical;font-weight:400;color:var(--fg)}
 .tkform{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .tkform .full{grid-column:1/-1}
 .tkrow{display:flex;gap:8px}
