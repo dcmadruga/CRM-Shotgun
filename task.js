@@ -209,10 +209,11 @@ function opcoesResp(sel, atual) {
   const lista = [...resps]; vistos().forEach(t => [t.respCadastro, t.respStart].forEach(r => { if (r?.uid && !lista.some(x => x.uid === r.uid)) lista.push(r); }));
   return lista.map(r => `<option value="${esc(r.uid)}"${r.uid === atual ? ' selected' : ''}>${esc(r.nome)}</option>`).join('');
 }
-/* 1.12.09: Pendências do setor. Para a equipe de TEF / PIX, Homologação de Boletos, Integração e Conciliação ver o que está
+/* 1.12.09: Pendências do setor (1.12.10.008: + Implantação, que não tem pergunta no Pré TASK: sai quando conclui). Para a equipe de TEF / PIX, Homologação de Boletos, Integração e Conciliação ver o que está
    em aberto no seu setor: cards com o setor contratado (não marcado Não se aplica) e ainda não concluído. Só lê os cards. */
-const SETORES_F = [['tef', /tef|pix/i], ['boletos', /boleto/i], ['integ', /integra/i], ['conc', /concilia/i]];
+const SETORES_F = [['impl', /implanta/i], ['tef', /tef|pix/i], ['boletos', /boleto/i], ['integ', /integra/i], ['conc', /concilia/i]];
 const ICO_SETOR = {
+  impl: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   tef: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
   boletos: '<path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"/>',
   integ: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/>',
