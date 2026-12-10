@@ -1595,6 +1595,20 @@ body.fb #tabProp{display:none!important}
 .hojetools{justify-content:space-between}
 .hojetools .hvend{width:auto;min-width:200px;max-width:260px}.hojetools .hvend.on{border-color:var(--sg-comercial);box-shadow:0 0 0 1px var(--sg-comercial) inset}
 @media (max-width:560px){.hojetools .hvend{flex:1 1 100%;max-width:none}}
+.hojetools .hagrchk{min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);cursor:pointer}.hojetools .hagrchk:has(input:checked){border-color:var(--sg-comercial);box-shadow:0 0 0 1px var(--sg-comercial) inset}.hojetools .hagrchk:has(input:disabled){opacity:.55;cursor:default}
+.hojetools{flex-wrap:wrap}.hojetools .hint{flex:1 1 260px}
+@media (max-width:560px){.hojetools .hagrchk{flex:1 1 100%;justify-content:center}}
+#hList.hagr{gap:14px}
+.hgrp{display:grid;gap:8px}
+.hgrph{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border:0;border-radius:8px;background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;cursor:pointer;box-shadow:inset 3px 0 0 var(--sg-comercial)}
+.hgrph:hover{background:var(--ink-hover)}
+.hgav{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;letter-spacing:.02em;background:var(--sg-comercial);color:#fff}
+.hgnome{font-weight:700;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hgnome em{font-style:normal;font-weight:500;color:var(--muted)}
+.hgcont{margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap}.hgcont b{color:var(--fg)}
+.hgseta::before{content:"";display:block;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+.hgrp.fech .hgseta::before{transform:rotate(-45deg)}
+.hglist{display:grid;gap:8px;padding-left:12px}
+@media (max-width:560px){.hgrph{flex-wrap:wrap;row-gap:2px}.hgcont{margin-left:40px;flex:1 1 auto;order:3}.hgseta{margin-left:auto}.hglist{padding-left:0}}
 .hlist{display:flex;flex-direction:column;gap:8px}
 .hitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--field)}
 .hitem .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:color-mix(in srgb,var(--purple) 14%,transparent);color:var(--purple)}
@@ -2606,7 +2620,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="hAgList" class="hlist"></div>
   </div></section>
   <section class="sec"><h2>Hoje <span id="hCount"></span></h2><div class="body">
-    <div class="tools hojetools"><p class="hint" style="margin:0">O próximo passo de cada proposta. Clique para abrir direto no passo.</p><label class="chk noadmin fbonly"><input type="checkbox" id="hMinhas"> Só as minhas</label><select id="hVend" class="admin fbonly hvend" aria-label="Filtrar por vendedor" title="Filtrar por vendedor"><option value="">Todos os vendedores</option></select></div>
+    <div class="tools hojetools"><p class="hint" style="margin:0">O próximo passo de cada proposta. Clique para abrir direto no passo.</p><label class="chk noadmin fbonly"><input type="checkbox" id="hMinhas"> Só as minhas</label><select id="hVend" class="admin fbonly hvend" aria-label="Filtrar por vendedor" title="Filtrar por vendedor"><option value="">Todos os vendedores</option></select><label class="chk fbonly hagrchk" hidden><input type="checkbox" id="hAgr"> Agrupar por vendedor</label></div>
     <div id="hList" class="hlist"></div>
   </div></section>
 </main>

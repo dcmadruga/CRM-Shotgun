@@ -1326,6 +1326,10 @@ async function iniciar() {
     sel.value = atual && [...sel.options].some(o => o.value === atual) ? atual : '';
     sel.classList.toggle('on', !!sel.value);
   }
+  // Agrupar por vendedor: a escolha fica gravada no aparelho; blocos recolhidos só valem enquanto o app está aberto
+  const hFechados = new Set();
+  const iniciais = n => String(n || '?').trim().split(/\s+/).filter(Boolean).map(w => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase() || '?';
+  if ($('hAgr')) { try { $('hAgr').checked = localStorage.getItem('sg-hoje-agrupar') === '1'; } catch (_) {} }
   window.sgHojeVend = () => (fb.admin && $('hVend') ? $('hVend').value : '');
   function desenharHoje() {
     if (!$('hList')) return;
@@ -1341,7 +1345,25 @@ async function iniciar() {
     const outro = p => p._equipe || p._estado;
     const meus = itens.filter(o => !o.x.cli && !outro(o.p)).length, daEq = itens.filter(o => !o.x.cli && o.p._equipe).length, daEst = itens.filter(o => !o.x.cli && o.p._estado && !o.p._equipe).length;
     $('hCount').textContent = itens.length ? `${meus} com ${nomeVend ? nomeVend : 'você'}${daEq ? ` · ${daEq} com a equipe` : ''}${daEst ? ` · ${daEst} com outros vendedores dos seus estados` : ''} · ${itens.length - meus - daEq - daEst} aguardando cliente` : '';
-    $('hList').innerHTML = itens.length ? itens.map((o, i) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${(fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) && o.x.passo === 3 && !o.p.e4Em && libE4(o.p) ? `<button type="button" class="primary" data-eqe4="${esc(o.p.id)}">Preencher Pré TASK</button>` : outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`).join('')
+    // Nome do vendedor de cada item (o mesmo que aparece no fim da linha)
+    const nomeV = o => (o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) || hUsuarios[o.p.owner]?.nome || 'Sem vendedor';
+    const chaveV = o => o.p.owner || 'n:' + nomeV(o);
+    // Agrupar por vendedor: aparece para o ADM e para quem vê propostas de outros (equipe/estados); com um vendedor escolhido no filtro, fica desligado
+    const nVend = new Set(itens.map(chaveV)).size, agrBox = $('hAgr');
+    if (agrBox) { agrBox.closest('label').hidden = !(fb.admin || nVend > 1); agrBox.disabled = !!alvo; agrBox.closest('label').title = alvo ? 'Com um vendedor escolhido no filtro, a lista já é de um vendedor só' : 'Mostra as pendências em blocos, um por vendedor'; }
+    const agrupar = !!agrBox && agrBox.checked && !alvo && nVend > 0;
+    const linha = (o, semVend) => `<div class="hitem${o.x.cli ? ' cli' : ''}"><span class="n">${o.x.passo + 1}</span><div><b>${esc(o.x.t)} · ${esc(o.p.cliente)}${window.sgCidadeUf && window.sgCidadeUf(o.p) ? ` <span class="hcid">· ${esc(window.sgCidadeUf(o.p))}</span>` : ''}</b><small>${esc(o.x.d)}${!semVend && (fb.admin || outro(o.p)) && o.p.vendedor ? ' · ' + esc(o.p._equipe ? (equipe[o.p.owner] || o.p.vendedor) : o.p.vendedor) : ''}</small></div>${outro(o.p) && o.x.passo === 3 && !o.p.e4Em && libE4(o.p) ? `<button type="button" class="primary" data-eqe4="${esc(o.p.id)}">Preencher Pré TASK</button>` : outro(o.p) ? `<button type="button" data-ver="${esc(linkAprov(o.p.id))}" title="Abre a proposta como o cliente vê">Ver proposta</button>` : `<button type="button"${o.x.cli ? '' : ' class="primary"'} data-hoje="${esc(o.p.id)}" data-passo="${o.x.passo}">${esc(o.x.b)}</button>`}</div>`;
+    let html = '';
+    if (itens.length && agrupar) {
+      const grupos = new Map();
+      itens.forEach(o => { const k = chaveV(o); if (!grupos.has(k)) grupos.set(k, { k, nome: nomeV(o), eu: o.p.owner && o.p.owner === perfil?.uid, l: [] }); grupos.get(k).l.push(o); });
+      // A pessoa primeiro, depois os outros em ordem alfabética
+      const gs = [...grupos.values()].sort((a, b) => (a.eu === b.eu ? String(a.nome).localeCompare(String(b.nome), 'pt-BR') : a.eu ? -1 : 1));
+      html = gs.map(g => { const cli = g.l.filter(o => o.x.cli).length, com = g.l.length - cli, fech = hFechados.has(g.k);
+        return `<div class="hgrp${fech ? ' fech' : ''}"><button type="button" class="hgrph" data-hgrp="${esc(g.k)}" aria-expanded="${!fech}"><span class="hgav" aria-hidden="true">${esc(iniciais(g.nome))}</span><span class="hgnome">${esc(g.nome)}${g.eu ? ' <em>(você)</em>' : ''}</span><span class="hgcont">${com ? `<b>${com}</b> com ${g.eu ? 'você' : 'o vendedor'}` : ''}${com && cli ? ' · ' : ''}${cli ? `${cli} aguardando cliente` : ''}</span><span class="hgseta" aria-hidden="true"></span></button><div class="hglist"${fech ? ' hidden' : ''}>${g.l.map(o => linha(o, true)).join('')}</div></div>`; }).join('');
+    } else if (itens.length) html = itens.map(o => linha(o, false)).join('');
+    $('hList').classList.toggle('hagr', agrupar && !!itens.length);
+    $('hList').innerHTML = itens.length ? html
       : `<p class="hint">${nomeVend ? `Nenhuma pendência nas propostas de ${esc(nomeVend)}.` : base.length ? (minhas ? 'Nenhuma pendência nas suas propostas.' : 'Nenhuma pendência. Todas as propostas já estão no TASK.') : minhas ? 'Você ainda não tem propostas.' : 'Nenhuma proposta ainda.'} Clique em <b>+ Nova proposta</b> para começar outra.</p>`;
   }
   // Pré TASK da proposta de um colega (Hoje e quadro). As regras só deixam quem é da mesma revenda do dono: confere antes de abrir,
@@ -1353,7 +1375,9 @@ async function iniciar() {
     abrirPreTask(p, true);
   }
   $('hList').addEventListener('click', e => { { const b = e.target.closest('[data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } } const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
+  $('hList').addEventListener('click', e => { const g = e.target.closest('[data-hgrp]'); if (!g) return; const k = g.dataset.hgrp; hFechados.has(k) ? hFechados.delete(k) : hFechados.add(k); desenharHoje(); });
   $('hMinhas').addEventListener('change', desenharHoje);
+  if ($('hAgr')) $('hAgr').addEventListener('change', () => { try { localStorage.setItem('sg-hoje-agrupar', $('hAgr').checked ? '1' : '0'); } catch (_) {} desenharHoje(); });
   if ($('hVend')) $('hVend').addEventListener('change', () => { $('hVend').classList.toggle('on', !!$('hVend').value); desenharHoje(); });
   // Gerente: o quadro também traz as propostas da equipe da revenda (propsEq, ouvidas em ouvirEquipe), só para leitura.
   // As ações do card procuram a proposta em props (só as da pessoa), então nada se aplica às da equipe por engano.
