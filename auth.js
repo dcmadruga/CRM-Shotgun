@@ -41,6 +41,7 @@ async function iniciar() {
   // continua gravado com o primeiro da lista, para as regras e os aparelhos ainda na versão anterior; revenda sem "gerentes" usa ele.
   const gerentesDe = r => !r ? [] : Array.isArray(r.gerentes) ? [...new Set(r.gerentes.filter(Boolean))] : r.gerente ? [r.gerente] : [];
   const ehGerente = (r, uid) => !!uid && gerentesDe(r).includes(uid);
+  const propEncerrada = p => p.status === 'substituida' || (!p.ctAceitoEm && !!p.crmPerdida); // versão antiga ou perdida (sem contrato)
   const camposGerentes = gs => ({ gerentes: gs, gerente: gs[0] || '' });
   window.sgGerentesDe = gerentesDe;
   // Parâmetros Proposta próprios de uma revenda (publicados pelo gerente dela)
@@ -1223,7 +1224,10 @@ async function iniciar() {
   // Cada coluna mostra ~10 cards (altura medida) com rolagem própria; com muitas propostas monta P_LOTE por vez ao rolar
   const P_LOTE = 30, P_VISIVEIS = 10;
   let pQtd = {}, pCols = [];
-  function miniHtml(p, ci) { const ms = miniStatus(p); return `<button type="button" class="pmini" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : p._equipe ? `<small class="pvend">${esc(nomeEq(p))}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }
+  // ADM: proposta em conta bloqueada, desativada ou excluída ganha uma etiqueta (a equipe não vê essas propostas)
+  const inatDe = p => fb.admin && window.sgContaInativa ? window.sgContaInativa(p.owner) : '';
+  const tagInat = p => { const s = inatDe(p); return s ? `<span class="tagin" title="Transfira em Usuários ou com o botão direito › Mudar vendedor"><span aria-hidden="true">●</span> ${esc(window.sgContaInativaNome(s))}</span>` : ''; };
+  function miniHtml(p, ci) { const ms = miniStatus(p); return `<button type="button" class="pmini${inatDe(p) ? ' inat' : ''}" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : p._equipe ? `<small class="pvend">${esc(nomeEq(p))}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${tagInat(p)}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }
   const pMais = (n, tot) => n < tot ? `<p class="pmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
   function desenharQuadro(vis) {
     const rol = [...$('pBoard').querySelectorAll('.pcol')].map(c => { const l = c.querySelector('.plista'); return l ? l.scrollTop : 0; });
@@ -1403,6 +1407,7 @@ async function iniciar() {
         <p class="meta peqaviso">Contrato do sistema antigo (Argo Sistemas), trazido para o Shotgun como histórico. O PDF e o aceite do cliente ficam no backup do sistema antigo.</p>
       </div>`;
   }
+  if ($('pInat')) $('pInat').addEventListener('click', e => { if (e.target.dataset.a !== 'irusuarios') return; $('tabUsers').click(); setTimeout(() => { const b = $('uInat'); if (b && !b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); });
   function desenharPropostas() {
     const props = propsQuadro();
     const busca = $('pBusca').value.trim().toLowerCase(), filtro = $('pFiltro').value;
@@ -1411,6 +1416,8 @@ async function iniciar() {
       (!busca || [p.cliente, p.fantasia, p.cnpj, p.numero, p.cidade, p.vendedor].join(' ').toLowerCase().includes(busca)));
     const ap = props.filter(p => p.status === 'aprovada').length, pe = props.filter(p => ehPend(p)).length;
     $('pCount').textContent = `${props.length} no total · ${ap} aprovada${ap === 1 ? '' : 's'}${pe ? ` · ${pe} pendente${pe === 1 ? '' : 's'} de envio` : ''}`;
+    const ni = fb.admin ? props.filter(p => inatDe(p)).length : 0, pi = $('pInat');
+    if (pi) { pi.hidden = !ni; pi.innerHTML = ni ? `<p><b>${ni === 1 ? '1 proposta está numa conta bloqueada, desativada ou excluída' : ni + ' propostas estão em contas bloqueadas, desativadas ou excluídas'}</b> e não aparece${ni === 1 ? '' : 'm'} para a equipe. Elas estão marcadas no quadro. <button type="button" class="lnk" data-a="irusuarios">Transferir em Usuários</button></p>` : ''; }
     desenharHoje(); aplicarModo2();
     if (modoQuadro) desenharQuadro(vis);
     const lista = modoQuadro ? vis.filter(p => p.id === foco) : vis;
@@ -1430,7 +1437,7 @@ async function iniciar() {
       atualVisto[p.id] = at;
       const sel = passoSel[p.id] != null ? passoSel[p.id] : at, oc = i => i === sel ? '' : ' hidden';
       return `<div class="pcard" data-id="${esc(p.id)}">
-        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''}</div></div>
+        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''} ${tagInat(p)}</div></div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)} · ${p.implantacao === 'Remota' ? 'Implantação remota (sem custo)' : p.implantacao === 'Combustível' ? 'Deslocamento só combustível' + (p.dados && p.dados.km ? ' (' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km)' : '') : 'Deslocamento ' + brl(p.totDes)}</div>
         <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok && p.envioDireto && !p.aprovadoNome ? `<br><b style="color:#1f7a46">Enviada com o contrato por ${esc(p.envioDiretoPor || p.vendedor || 'vendedor')} em ${esc(fmtTs(p.aprovadoEm))}</b> · sem aprovação pelo link; o cliente vê o resumo da proposta junto com o contrato` : ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
@@ -2898,10 +2905,192 @@ async function iniciar() {
     if (unsub) return;
     unsub = F.onSnapshot(F.collection(db, 'usuarios'), qs => {
       lista = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => !u.excluido).sort((a, b) => (pend(b) - pend(a)) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
-      desenharUsuarios(); desenharRevendas();
+      todosUsr = Object.fromEntries(qs.docs.map(d => [d.id, { uid: d.id, ...d.data() }])); usrOk = true;
+      desenharUsuarios(); desenharRevendas(); contarInativosLogo();
+      try { desenharPropostas(); } catch (_) { /* o quadro ainda não abriu */ }
     }, () => uStatus('Não foi possível carregar a lista de usuários.'));
   }
-  A.onAuthStateChanged(auth, u => { if (!u && unsub) { unsub(); unsub = null; } });
+  A.onAuthStateChanged(auth, u => { if (!u && unsub) { unsub(); unsub = null; } if (!u) { todosUsr = {}; usrOk = false; inatCont = {}; Object.keys(vinc).forEach(k => delete vinc[k]); trf = null; avisoExc = ''; } });
+
+  /* 1.12.10.014: Desativar usuário (desligamento), exclusão só sem vínculos e transferência de registros para outra pessoa.
+     Desativado = ativo false + desativado true: corta o acesso como o Bloquear, mas sai da lista do dia a dia (filtro Situação).
+     Vínculos de uma pessoa: propostas e contratos (owner), leads do CRM (owner, com as demonstrações dentro), TASKs (responsável
+     do cadastro, do Start ou vendedor do Start) e gerência de revenda. Despesas e roteiros são histórico pessoal: não bloqueiam a
+     exclusão e não são transferidos. Com vínculos, Excluir fica bloqueado: o ADM desativa e transfere.
+     Contas bloqueadas, desativadas ou excluídas com registros em aberto aparecem num aviso no alto de Usuários e, para o ADM,
+     com uma etiqueta nos cards de Propostas (window.sgContaInativa). */
+  let todosUsr = {}, usrOk = false, inatCont = {}, inatT = 0, inatChave = '';
+  const vinc = {}, lendoV = new Set(); // uid -> vínculos lidos (lerVinculos), refeitos depois de transferir
+  let trf = null, avisoExc = ''; // trf: { uid, onde: 'card' | 'aviso', dest, modo: 'abertos' | 'todos', sel: {prop, ct, lead, task, rev}, enviando }
+  const situacaoU = u => !u ? 'excluida' : u.excluido ? 'excluida' : u.desativado ? 'desativada' : u.pendente === true && u.ativo !== true ? 'pend' : u.ativo ? 'ativa' : 'bloqueada';
+  const SIT_NOME = { excluida: 'Conta excluída', desativada: 'Conta desativada', bloqueada: 'Conta bloqueada' };
+  window.sgContaInativa = uid => { if (!usrOk || !uid || !fb.admin) return ''; const s = situacaoU(todosUsr[uid]); return SIT_NOME[s] ? s : ''; };
+  window.sgContaInativaNome = s => SIT_NOME[s] || '';
+  const nomeUsr = uid => { const u = todosUsr[uid]; return u ? (u.nome || u.email || 'Sem nome') : 'Usuário removido'; };
+  const dtBr = ts => { const d = ts && ts.toDate ? ts.toDate() : ts && ts.seconds ? new Date(ts.seconds * 1000) : null; return d ? d.toLocaleDateString('pt-BR') : ''; };
+  const demoAtiva = d => d && ['agendada', 'confirmada'].includes(d.status || 'agendada') && String(d.data || '') >= hojeIso();
+  const vendsStartT = t => Array.isArray(t.startVends) ? t.startVends.filter(v => v && v.uid) : t.startVend && t.startVend.uid ? [t.startVend] : [];
+  const taskDe = (t, uid) => (t.respCadastro && t.respCadastro.uid === uid) || (t.respStart && t.respStart.uid === uid) || vendsStartT(t).some(v => v.uid === uid);
+  const taskAberta = t => !t.finManual && !t.suspenso && t.status !== 'fin';
+  async function lerVinculos(uid) {
+    const col = n => F.collection(db, n);
+    const [ps, ls, ts, ds, rs] = await Promise.all([
+      F.getDocs(F.query(col('propostas'), F.where('owner', '==', uid))),
+      F.getDocs(F.query(col('crm'), F.where('owner', '==', uid))),
+      F.getDocs(col('tasks')).catch(() => null),
+      F.getDocs(F.query(col('despesas'), F.where('uid', '==', uid))).catch(() => null),
+      F.getDocs(F.query(col('roteiros'), F.where('owner', '==', uid))).catch(() => null)
+    ]);
+    const v = {
+      props: ps.docs.map(d => ({ id: d.id, ...d.data() })),
+      leads: ls.docs.map(d => ({ id: d.id, ...d.data() })),
+      tasks: ts ? ts.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => taskDe(t, uid)) : [],
+      hist: (ds ? ds.size : 0) + (rs ? rs.size : 0), em: Date.now()
+    };
+    vinc[uid] = v; return v;
+  }
+  // Registros de cada grupo, conforme o modo (só os em aberto ou todos)
+  function gruposVinc(uid, modo) {
+    const v = vinc[uid]; if (!v) return null;
+    const todos = modo === 'todos';
+    const leads = v.leads.filter(l => todos || l.etapa !== 'perdido');
+    return {
+      prop: v.props.filter(p => !p.ctAceitoEm && (todos || !propEncerrada(p))),
+      ct: v.props.filter(p => !!p.ctAceitoEm),
+      lead: leads, demos: leads.reduce((n, l) => n + (l.demos || []).filter(demoAtiva).length, 0),
+      task: v.tasks.filter(t => todos || taskAberta(t)),
+      rev: revendas.filter(r => ehGerente(r, uid)),
+      hist: v.hist
+    };
+  }
+  const totalBloqueio = uid => { const g = gruposVinc(uid, 'todos'); return g ? g.prop.length + g.ct.length + g.lead.length + g.task.length + g.rev.length : 0; };
+  const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+  function resumoVinc(g, comHist) {
+    if (!g) return '';
+    const it = [g.prop.length && plural(g.prop.length, 'proposta', 'propostas'), g.ct.length && plural(g.ct.length, 'contrato', 'contratos'), g.lead.length && plural(g.lead.length, 'lead', 'leads'),
+      g.demos && plural(g.demos, 'demonstração', 'demonstrações'), g.task.length && plural(g.task.length, 'TASK', 'TASKs'), g.rev.length && ('gerente de ' + g.rev.map(r => r.nome).join(', '))].filter(Boolean);
+    if (comHist && g.hist) it.push(`<small>${plural(g.hist, 'despesa ou roteiro', 'despesas e roteiros')} (histórico)</small>`);
+    return it.join(' · ');
+  }
+  // Aviso no alto de Usuários: contas bloqueadas, desativadas ou excluídas que ainda têm registros em aberto (propostas, contratos, leads, gerência)
+  function contarInativosLogo() { clearTimeout(inatT); inatT = setTimeout(() => contarInativos().catch(e => console.warn('contas inativas', e.code || e)), 1200); }
+  async function contarInativos(forcar) {
+    const uids = Object.values(todosUsr).filter(u => ['excluida', 'desativada', 'bloqueada'].includes(situacaoU(u))).map(u => u.uid).sort();
+    const chave = uids.join(',') + '|' + revendas.map(r => gerentesDe(r).join('+')).join(',');
+    if (!forcar && chave === inatChave) { desenharAvisoInat(); return; }
+    inatChave = chave;
+    const cont = {};
+    uids.forEach(uid => { cont[uid] = { prop: 0, ct: 0, lead: 0, demo: 0, rev: revendas.filter(r => ehGerente(r, uid)).map(r => r.nome) }; });
+    for (let i = 0; i < uids.length; i += 30) {
+      const pedaco = uids.slice(i, i + 30);
+      const [ps, ls] = await Promise.all([F.getDocs(F.query(F.collection(db, 'propostas'), F.where('owner', 'in', pedaco))), F.getDocs(F.query(F.collection(db, 'crm'), F.where('owner', 'in', pedaco)))]);
+      ps.forEach(d => { const p = d.data(), c = cont[p.owner]; if (!c) return; if (p.ctAceitoEm) c.ct++; else if (!propEncerrada(p)) c.prop++; });
+      ls.forEach(d => { const l = d.data(), c = cont[l.owner]; if (!c || l.etapa === 'perdido') return; c.lead++; c.demo += (l.demos || []).filter(demoAtiva).length; });
+    }
+    inatCont = Object.fromEntries(Object.entries(cont).filter(([, c]) => c.prop + c.ct + c.lead + c.rev.length > 0));
+    desenharAvisoInat();
+  }
+  function desenharAvisoInat() {
+    const box = $('uInat'); if (!box) return;
+    const ids = Object.keys(inatCont).filter(uid => todosUsr[uid] || inatCont[uid]).sort((a, b) => nomeUsr(a).localeCompare(nomeUsr(b), 'pt-BR'));
+    if (!ids.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<p><b>Registros em contas bloqueadas, desativadas ou excluídas.</b> A equipe não vê estes registros enquanto estiverem nessas contas: transfira para quem vai cuidar deles.</p><ul>${ids.map(uid => {
+      const c = inatCont[uid], u = todosUsr[uid], s = situacaoU(u);
+      const quando = s === 'desativada' ? ' em ' + dtBr(u.desativadoEm) : s === 'excluida' && u && u.excluidoEm ? ' em ' + dtBr(u.excluidoEm) : '';
+      const it = [c.prop && plural(c.prop, 'proposta', 'propostas'), c.ct && plural(c.ct, 'contrato', 'contratos'), c.lead && plural(c.lead, 'lead', 'leads'), c.demo && plural(c.demo, 'demonstração', 'demonstrações'), c.rev.length && 'gerente de ' + c.rev.join(', ')].filter(Boolean).join(' · ');
+      const aberto = trf && trf.uid === uid && trf.onde === 'aviso';
+      return `<li data-uid="${esc(uid)}"><span><b>${esc(nomeUsr(uid))}</b> <small>· ${esc((SIT_NOME[s] || 'conta ativa').replace('Conta ', '').toLowerCase())}${esc(quando)}</small></span><span>${it}</span><button type="button" class="primary" data-a="trfabrir" data-onde="aviso"${aberto ? ' aria-pressed="true"' : ''}>Transferir registros</button>${aberto ? trfHtml(uid) : ''}</li>`;
+    }).join('')}</ul>`;
+  }
+  // Pessoas que podem receber os registros: liberadas e não desativadas
+  const destinos = uid => lista.filter(u => u.uid !== uid && u.ativo === true && !u.desativado)
+    .map(u => ({ uid: u.uid, nome: u.nome || u.email || 'Sem nome', rev: (revendas.find(r => r.id === u.revenda) || {}).nome || '' }));
+  function trfHtml(uid) {
+    if (!trf || trf.uid !== uid) return '';
+    const nome = nomeUsr(uid);
+    if (!vinc[uid]) return `<div class="utrf"><h4>Transferir registros de ${esc(nome)}</h4><p class="hint">Carregando os registros…</p></div>`;
+    const g = gruposVinc(uid, trf.modo), ds = destinos(uid), dest = ds.find(d => d.uid === trf.dest), nd = dest ? dest.nome : 'a pessoa escolhida';
+    const linhas = [
+      ['prop', 'Propostas' + (trf.modo === 'todos' ? '' : ' em andamento'), trf.modo === 'todos' ? 'Inclusive as perdidas e as versões antigas' : 'Salvas, enviadas e aprovadas sem contrato', g.prop.length],
+      ['ct', 'Contratos', 'O cliente continua com o mesmo contrato; muda só o vendedor responsável', g.ct.length],
+      ['lead', 'Leads do CRM' + (trf.modo === 'todos' ? '' : ' em aberto'), (g.demos ? plural(g.demos, 'demonstração agendada', 'demonstrações agendadas') + ', ' : '') + 'com o histórico de contatos', g.lead.length],
+      ['task', 'TASKs' + (trf.modo === 'todos' ? '' : ' em andamento'), 'Responsável do cadastro, do Start ou vendedor do Start', g.task.length],
+      ['rev', 'Gerente da revenda' + (g.rev.length ? ' ' + g.rev.map(r => r.nome).join(', ') : ''), `${nd} passa a ser gerente no lugar`, g.rev.length]
+    ];
+    const n = linhas.reduce((s, l) => s + (trf.sel[l[0]] && l[3] ? l[3] : 0), 0);
+    return `<div class="utrf" data-trf-uid="${esc(uid)}"><h4>Transferir registros de ${esc(nome)}</h4>
+      <div class="lin"><label class="ulab">Passar para<select data-trf="dest"><option value="">Escolha a pessoa</option>${ds.map(d => `<option value="${esc(d.uid)}"${d.uid === trf.dest ? ' selected' : ''}>${esc(d.nome)}${d.rev ? ' · ' + esc(d.rev) : ''}</option>`).join('')}</select></label>
+      <label class="ulab">Quais registros<select data-trf="modo"><option value="abertos"${trf.modo === 'abertos' ? ' selected' : ''}>Só os em aberto (recomendado)</option><option value="todos"${trf.modo === 'todos' ? ' selected' : ''}>Todos, inclusive encerrados</option></select></label></div>
+      <ul class="utrfl">${linhas.map(([k, t, sub, q]) => `<li${q ? '' : ' class="fixo"'}><input type="checkbox" data-trf="sel" data-g="${k}"${q && trf.sel[k] ? ' checked' : ''}${q ? '' : ' disabled'} aria-label="${esc(t)}"><span>${esc(t)}<small>${esc(sub)}</small></span><b class="n">${q}</b></li>`).join('')}
+        <li class="fixo"><input type="checkbox" disabled aria-label="Despesas e roteiros"><span>Despesas e roteiros<small>Ficam com ${esc(nome)}: são histórico pessoal (reembolso e quilometragem)</small></span><b class="n">${g.hist}</b></li></ul>
+      <p class="hint">Cada proposta e lead recebe uma anotação "Transferido de ${esc(nome)} para ${esc(nd)}". A transferência fica no Log do sistema.</p>
+      <div class="acts"><button type="button" class="primary" data-a="trfok"${n && dest && !trf.enviando ? '' : ' disabled'}>${trf.enviando ? 'Transferindo…' : n ? 'Transferir ' + plural(n, 'registro', 'registros') : 'Nada para transferir'}</button><button type="button" data-a="trfcanc">Cancelar</button></div></div>`;
+  }
+  function avisoExcHtml(u) {
+    const g = gruposVinc(u.uid, 'todos'); if (!g) return '';
+    const it = [['Propostas', g.prop.length], ['Contratos', g.ct.length], ['Leads do CRM', g.lead.length], ['Demonstrações agendadas', g.demos], ['TASKs', g.task.length]].filter(x => x[1]);
+    return `<div class="uaviso"><p><b>Não dá para excluir ${esc(u.nome || u.email)}:</b> a pessoa tem registros no sistema. Excluir faria esses registros sumirem para a equipe.</p>
+      <ul>${it.map(([t, n]) => `<li><span>${t}</span><b>${n}</b></li>`).join('')}${g.rev.map(r => `<li><span>Gerente da revenda</span><b>${esc(r.nome)}</b></li>`).join('')}</ul>
+      <p>Em caso de desligamento, <b>desative</b> o usuário (corta o acesso e mantém tudo) e <b>transfira os registros</b> para outra pessoa. Depois de transferir, a exclusão fica liberada.</p>
+      <div class="acts">${u.desativado ? '<button type="button" class="primary" data-a="trfabrir">Transferir registros</button>' : '<button type="button" class="primary" data-a="destrf">Desativar e transferir registros</button><button type="button" data-a="desativar">Só desativar</button>'}<button type="button" data-a="exccanc">Cancelar</button></div></div>`;
+  }
+  async function abrirTrf(uid, onde) {
+    if (trf && trf.uid === uid && trf.onde === onde) { trf = null; redesenharTrf(); return; }
+    trf = { uid, onde, dest: '', modo: 'abertos', sel: { prop: true, ct: true, lead: true, task: true, rev: true } };
+    avisoExc = ''; redesenharTrf();
+    try { await lerVinculos(uid); } catch (err) { uStatus('Não foi possível ler os registros (' + (err.code || 'erro') + ').'); trf = null; }
+    redesenharTrf();
+    const el = document.querySelector(`[data-trf-uid="${CSS.escape(uid)}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  const redesenharTrf = () => { desenharUsuarios(); desenharAvisoInat(); };
+  async function transferir() {
+    const uid = trf.uid, dest = todosUsr[trf.dest], g = gruposVinc(uid, trf.modo); if (!dest || !g) return;
+    const de = nomeUsr(uid), para = dest.nome || dest.email || '', quem = perfil.nome || perfil.email || '', agora = new Date().toISOString();
+    const nota = `Transferido de ${de} para ${para} em ${new Date().toLocaleDateString('pt-BR')} por ${quem}.`;
+    const ops = [], cont = {};
+    const pr = trf.sel.prop ? g.prop : [], ct = trf.sel.ct ? g.ct : [];
+    pr.concat(ct).forEach(p => ops.push([F.doc(db, 'propostas', p.id), { owner: dest.uid, vendedor: para, vendedorFone: dig(dest.fone), vendedorAntes: p.vendedor || de, vendedorMudadoEm: F.serverTimestamp(), vendedorMudadoPor: quem, transferidoDe: uid }]));
+    (trf.sel.lead ? g.lead : []).forEach(l => ops.push([F.doc(db, 'crm', l.id), { owner: dest.uid, vendedor: para, notas: F.arrayUnion({ tipo: 'Anotação', texto: nota, em: agora, por: quem }), alterado: F.serverTimestamp(), alteradoPor: quem }]));
+    const troca = r => r && r.uid === uid ? { uid: dest.uid, nome: para } : r;
+    (trf.sel.task ? g.task : []).forEach(t => {
+      const d = {};
+      if (t.respCadastro && t.respCadastro.uid === uid) d.respCadastro = troca(t.respCadastro);
+      if (t.respStart && t.respStart.uid === uid) d.respStart = troca(t.respStart);
+      if (Array.isArray(t.startVends) && t.startVends.some(v => v && v.uid === uid)) d.startVends = t.startVends.map(troca).filter((v, i, a) => !v || a.findIndex(x => x && x.uid === v.uid) === i);
+      if (t.startVend && t.startVend.uid === uid) d.startVend = troca(t.startVend);
+      if (Object.keys(d).length) ops.push([F.doc(db, 'tasks', t.id), d]);
+    });
+    (trf.sel.rev ? g.rev : []).forEach(r => ops.push([F.doc(db, 'revendas', r.id), { ...camposGerentes([...new Set(gerentesDe(r).map(x => x === uid ? dest.uid : x))]), atualizado: F.serverTimestamp() }]));
+    cont.propostas = pr.length; cont.contratos = ct.length; cont.leads = trf.sel.lead ? g.lead.length : 0; cont.tasks = trf.sel.task ? g.task.length : 0; cont.revendas = trf.sel.rev ? g.rev.length : 0;
+    trf.enviando = true; redesenharTrf();
+    try {
+      for (let i = 0; i < ops.length; i += 400) { const lote = F.writeBatch(db); ops.slice(i, i + 400).forEach(([ref, d]) => lote.update(ref, d)); await lote.commit(); }
+      try { window.sgLog?.('acao', `Transferiu registros de ${de} para ${para}`, { de: uid, para: dest.uid, modo: trf.modo, ...cont }); } catch (_) { /* só log */ }
+      const n = ops.length; trf = null; delete vinc[uid];
+      await new Promise(r => setTimeout(r, 300)); // espera as revendas atualizadas chegarem pela escuta
+      await lerVinculos(uid).catch(() => {});
+      redesenharTrf(); contarInativos(true).catch(() => {});
+      const resto = totalBloqueio(uid);
+      uStatus(`${plural(n, 'registro transferido', 'registros transferidos')} de ${de} para ${para}.` + (vinc[uid] ? resto ? ` Ainda ${resto === 1 ? 'resta 1 registro' : 'restam ' + resto + ' registros'} com ${de} (encerrados ou não marcados).` : (todosUsr[uid] && !todosUsr[uid].excluido ? ` ${de} não tem mais registros vinculados: a exclusão está liberada.` : '') : ''));
+    } catch (err) { trf.enviando = false; redesenharTrf(); uStatus('A transferência parou no meio (' + (err.code || err.message) + '). Abra de novo e transfira o que faltou.'); delete vinc[uid]; }
+  }
+  // Para outras telas (ex.: Log do sistema › Inconsistências): abre a transferência já com a pessoa de origem (e o destino, se vier)
+  window.sgTransferirRegistros = async ({ deUid, paraUid } = {}) => {
+    if (!fb.admin || !deUid) return false;
+    $('tabUsers').click();
+    const u = lista.find(x => x.uid === deUid);
+    let onde = 'card';
+    if (u) { ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); $('ufSit').value = 'todos'; }
+    else { onde = 'aviso'; if (!inatCont[deUid]) inatCont[deUid] = { prop: 0, ct: 0, lead: 0, demo: 0, rev: [] }; }
+    trf = null; await abrirTrf(deUid, onde);
+    if (paraUid && trf && destinos(deUid).some(d => d.uid === paraUid)) { trf.dest = paraUid; redesenharTrf(); }
+    return true;
+  };
+  async function desativar(u) {
+    await F.updateDoc(F.doc(db, 'usuarios', u.uid), { ativo: false, desativado: true, desativadoEm: F.serverTimestamp(), desativadoPor: perfil.nome || perfil.email || '' });
+    if (stAberta === u.uid) stAberta = null;
+  }
 
   const fotosU = {};
   const pend = u => u.pendente === true && u.ativo !== true ? 1 : 0;
@@ -2910,8 +3099,9 @@ async function iniciar() {
   // Estados de atuação de um usuário = os da revenda dele (sem revenda, nenhum)
   const estadosU = u => estadosDaRevenda(u.revenda && revendas.find(r => r.id === u.revenda));
   const papeisDe = u => Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor'];
-  const filtroU = () => ({ rev: $('ufRev').value, uf: $('ufUf').value, perfil: $('ufPerfil').value });
+  const filtroU = () => ({ rev: $('ufRev').value, uf: $('ufUf').value, perfil: $('ufPerfil').value, sit: $('ufSit') ? $('ufSit').value : '' });
   function passaFiltro(u, f) {
+    if (f.sit === 'des' ? !u.desativado : f.sit !== 'todos' && u.desativado) return false;
     if (f.rev === '-' ? u.revenda && revendas.some(r => r.id === u.revenda) : f.rev && u.revenda !== f.rev) return false;
     if (f.uf && !estadosU(u).includes(f.uf)) return false;
     if (f.perfil === 'gerente') return revendas.some(r => ehGerente(r, u.uid));
@@ -2924,8 +3114,8 @@ async function iniciar() {
     sel.value = [...sel.options].some(o => o.value === v) ? v : '';
     const su = $('ufUf'); if (su.options.length < 2) su.innerHTML = '<option value="">Todos</option>' + UFS.map(uf => `<option value="${uf}">${uf} · ${UF_NOMES[uf]}</option>`).join('');
   }
-  ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
-  $('ufLimpar').addEventListener('click', () => { ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
+  ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
+  $('ufLimpar').addEventListener('click', () => { ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
   /* 1.12.60: senha temporária definida pelo ADM. O app grava o pedido em senhasTemp/{uid} (só ADM lê e grava) e marca trocarSenha;
      o robô do GitHub Actions (scripts/contas/senhas-temporarias.mjs, a cada 5 minutos) aplica a senha no Firebase Authentication
      e apaga o pedido. No próximo acesso, com a senha temporária, a pessoa cria a própria senha (tela Crie a sua senha). */
@@ -2936,26 +3126,30 @@ async function iniciar() {
     <small class="hint">Passe esta senha para a pessoa. Ela passa a valer em até uns 10 minutos (o robô aplica a cada 5). No próximo acesso, com essa senha, a pessoa cria a própria senha.</small></div>`;
   function desenharUsuarios() {
     opcoesFiltro();
-    const f = filtroU(), ativo = !!(f.rev || f.uf || f.perfil);
-    ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).classList.toggle('ativo', !!$(id).value));
+    const f = filtroU(), ativo = !!(f.rev || f.uf || f.perfil || f.sit);
+    ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).classList.toggle('ativo', !!$(id).value));
     $('ufLimpar').hidden = !ativo;
     const vis = lista.filter(u => passaFiltro(u, f));
-    const np = lista.filter(pend).length;
-    $('uCount').textContent = (ativo ? vis.length + ' de ' : '') + lista.length + (lista.length === 1 ? ' usuário' : ' usuários') + (np ? ` · ${np} aguardando liberação` : '');
-    if (!vis.length) { $('usersBody').innerHTML = `<p class="uvazio">${lista.length ? 'Nenhum usuário com esses filtros.' : 'Nenhum usuário cadastrado.'}</p>`; return; }
+    const np = lista.filter(pend).length, nd = lista.filter(u => u.desativado).length;
+    $('uCount').textContent = (ativo ? vis.length + ' de ' : '') + lista.length + (lista.length === 1 ? ' usuário' : ' usuários') + (np ? ` · ${np} aguardando liberação` : '') + (nd ? ` · ${nd} desativado${nd === 1 ? '' : 's'}` : '');
+    if (!vis.length) { $('usersBody').innerHTML = `<p class="uvazio">${lista.length ? f.sit === 'des' ? 'Nenhum usuário desativado.' : 'Nenhum usuário com esses filtros.' : 'Nenhum usuário cadastrado.'}</p>`; return; }
+    vis.filter(u => u.desativado && !vinc[u.uid] && !lendoV.has(u.uid)).forEach(u => { lendoV.add(u.uid); lerVinculos(u.uid).then(() => desenharUsuarios()).catch(() => {}).finally(() => lendoV.delete(u.uid)); });
     $('usersBody').innerHTML = vis.map(u => {
-      const eu = perfil && u.uid === perfil.uid;
+      const eu = perfil && u.uid === perfil.uid, des = !!u.desativado;
       return `<div class="ucard${pend(u) ? ' upend' : ''}" data-uid="${esc(u.uid)}">
         <div class="ucol0">${fotosU[u.uid] ? `<img class="ufoto" src="${fotosU[u.uid]}" alt="Foto de ${esc(u.nome)}">` : `<span class="ufoto" title="${fotosU[u.uid] === '' ? 'Ainda não enviou a foto' : 'Carregando'}"></span>`}</div>
         <div class="ucol1"><label class="ulab">Nome<input data-f="nome" value="${esc(u.nome)}" aria-label="Nome"></label><span class="umail">${esc(u.email)}</span></div>
         <label class="ulab ucol2">Telefone<input data-f="fone" value="${esc(u.fone)}" aria-label="Telefone" inputmode="tel"></label>
         <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [u.papel === 'adm' || u.papel === 'task' ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev" style="margin-top:8px">Revenda<select data-rev aria-label="Revenda"><option value="">Sem revenda</option>${revendas.map(r => `<option value="${esc(r.id)}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${ehGerente(r, u.uid) ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
-        <div class="ucol4"><span class="pill ${u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
-        <div class="uacts">${eu ? '' : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button><button type="button" data-a="excluir" class="danger">Excluir</button>`}<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}</div>${stAberta === u.uid && !eu ? senhaTempHtml(u) : ''}</div>`;
+        <div class="ucol4"><span class="pill ${des ? 'des' : u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${des ? 'Desativado' + (dtBr(u.desativadoEm) ? ' em ' + dtBr(u.desativadoEm) : '') : u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
+        <div class="uacts">${eu ? '' : des
+          ? `<button type="button" class="primary" data-a="trfabrir"${trf && trf.uid === u.uid && trf.onde === 'card' ? ' aria-pressed="true"' : ''}>Transferir registros</button><button type="button" data-a="reativar" title="Volta a liberar o acesso">Reativar</button><button type="button" data-a="excluir" class="danger${vinc[u.uid] && totalBloqueio(u.uid) ? ' udis' : ''}"${vinc[u.uid] && totalBloqueio(u.uid) ? ' title="Tem registros vinculados: transfira antes de excluir"' : ''}>Excluir</button>`
+          : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button>${pend(u) ? '' : '<button type="button" data-a="desativar" title="Para desligamento: corta o acesso, mantém os registros e tira a pessoa da lista do dia a dia">Desativar</button>'}<button type="button" data-a="excluir" class="danger"${avisoExc === u.uid ? ' aria-pressed="true"' : ''}>Excluir</button>`}${des ? '' : `<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}`}</div>${des ? `<div class="uvinc">${vinc[u.uid] ? (totalBloqueio(u.uid) ? 'Vinculados: ' + resumoVinc(gruposVinc(u.uid, 'todos'), true) : 'Sem registros vinculados: a exclusão está liberada.' + (vinc[u.uid].hist ? ` <small>(${plural(vinc[u.uid].hist, 'despesa ou roteiro fica', 'despesas e roteiros ficam')} como histórico)</small>` : '')) : 'Verificando registros vinculados…'}</div>` : ''}${stAberta === u.uid && !eu && !des ? senhaTempHtml(u) : ''}${avisoExc === u.uid ? avisoExcHtml(u) : ''}${trf && trf.uid === u.uid && trf.onde === 'card' ? trfHtml(u.uid) : ''}</div>`;
     }).join('');
     lista.filter(u => !(u.uid in fotosU)).forEach(u => { fotosU[u.uid] = ''; F.getDoc(F.doc(db, 'fotos', u.uid)).then(sn => { if (sn.exists()) { fotosU[u.uid] = sn.data().b64 || ''; desenharUsuarios(); } }).catch(() => {}); });
   }
   $('usersBody').addEventListener('change', async e => {
+    if (mudouTrf(e)) return;
     if ('rev' in e.target.dataset) {
       const tr = e.target.closest('[data-uid]');
       try { await vincularRevenda(tr.dataset.uid, e.target.value); const r = revendas.find(x => x.id === e.target.value); uStatus(r ? 'Agora faz parte da revenda ' + r.nome + '.' : 'Saiu da revenda.'); }
@@ -2981,13 +3175,53 @@ async function iniciar() {
     catch (err) { uStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
   });
   let excluirArm = {};
+  // Transferência de registros: os mesmos botões no card do usuário e no aviso de contas inativas
+  async function acaoTrf(a, uid, onde, e) {
+    if (a === 'trfabrir') { await abrirTrf(uid, onde); return true; }
+    if (a === 'trfcanc') { trf = null; redesenharTrf(); return true; }
+    if (a === 'trfok') {
+      if (!trf || trf.uid !== uid || trf.enviando) return true;
+      if (!trf.dest) { uStatus('Escolha para quem passar os registros.'); return true; }
+      e.target.disabled = true; await transferir(); return true;
+    }
+    return false;
+  }
+  function mudouTrf(e) {
+    const k = e.target.dataset.trf; if (!k || !trf) return false;
+    if (k === 'dest') trf.dest = e.target.value;
+    if (k === 'modo') trf.modo = e.target.value === 'todos' ? 'todos' : 'abertos';
+    if (k === 'sel') trf.sel[e.target.dataset.g] = e.target.checked;
+    redesenharTrf(); return true;
+  }
+  $('uInat').addEventListener('change', e => { mudouTrf(e); });
+  $('uInat').addEventListener('click', async e => {
+    const a = e.target.dataset.a, li = e.target.closest('li[data-uid]'); if (!a || !li) return;
+    try { await acaoTrf(a, li.dataset.uid, 'aviso', e); } catch (err) { uStatus('Não foi possível concluir (' + (err.code || 'erro') + ').'); }
+  });
   $('usersBody').addEventListener('click', async e => {
     const a = e.target.dataset.a, tr = e.target.closest('[data-uid]'); if (!a || !tr) return;
     const u = lista.find(x => x.uid === tr.dataset.uid); if (!u) return;
     try {
+      if (await acaoTrf(a, u.uid, 'card', e)) return;
+      if (a === 'exccanc') { avisoExc = ''; desenharUsuarios(); return; }
+      if (a === 'desativar' || a === 'destrf') {
+        if (avisoExc === u.uid) avisoExc = '';
+        await desativar(u);
+        uStatus(`${u.nome} desativado: o acesso foi cortado e os registros continuam no sistema. Ele saiu da lista; para ver, use Situação › Desativados.`);
+        if (a === 'destrf') { $('ufSit').value = $('ufSit').value || 'todos'; await abrirTrf(u.uid, 'card'); }
+        return;
+      }
+      if (a === 'reativar') { await F.updateDoc(F.doc(db, 'usuarios', u.uid), { ativo: true, pendente: false, desativado: F.deleteField(), reativadoEm: F.serverTimestamp(), liberadoEm: F.serverTimestamp() }); if (trf && trf.uid === u.uid) trf = null; uStatus(`${u.nome} reativado: o acesso está liberado de novo.`); return; }
       if (a === 'toggle') { await F.updateDoc(F.doc(db, 'usuarios', u.uid), u.ativo ? { ativo: false } : { ativo: true, pendente: false, liberadoEm: F.serverTimestamp() }); uStatus(u.ativo ? `${u.nome} bloqueado.` : `${u.nome} liberado.`); }
       if (a === 'excluir') {
-        if (excluirArm.uid !== u.uid || Date.now() - excluirArm.t > 5000) { excluirArm = { uid: u.uid, t: Date.now() }; e.target.textContent = 'Confirmar exclusão'; uStatus(`Clique de novo em "Confirmar exclusão" para excluir ${u.nome}. O acesso é cortado na hora e a conta é apagada do Firebase em até 1 hora. As propostas continuam no CRM, no bloco Propostas.`); return; }
+        if (excluirArm.uid !== u.uid || Date.now() - excluirArm.t > 5000) {
+          // Com vínculos não exclui: mostra o que a pessoa tem e oferece desativar e transferir
+          e.target.disabled = true; uStatus(`Verificando os registros de ${u.nome}…`);
+          try { await lerVinculos(u.uid); } finally { e.target.disabled = false; }
+          if (totalBloqueio(u.uid)) { avisoExc = u.uid; trf = null; uStatus(''); desenharUsuarios(); return; }
+          avisoExc = ''; desenharUsuarios();
+          const bt = $('usersBody').querySelector(`[data-uid="${CSS.escape(u.uid)}"] [data-a="excluir"]`); if (bt) bt.textContent = 'Confirmar exclusão';
+          excluirArm = { uid: u.uid, t: Date.now() }; e.target.textContent = 'Confirmar exclusão'; uStatus(`${u.nome} não tem registros vinculados. Clique de novo em "Confirmar exclusão" para excluir. O acesso é cortado na hora e a conta é apagada do Firebase em até 1 hora.`); return; }
         excluirArm = {};
         await F.updateDoc(F.doc(db, 'usuarios', u.uid), { ativo: false, excluido: true, excluidoEm: F.serverTimestamp() });
         uStatus(`${u.nome} excluído. O acesso foi cortado na hora e a conta será apagada do Firebase em até 1 hora, sem precisar abrir o console.`);
@@ -3113,12 +3347,12 @@ async function iniciar() {
           <span class="pill">${membros.length} ${membros.length === 1 ? 'usuário' : 'usuários'}</span>
           <button type="button" class="danger" data-ra="excluir">Excluir revenda</button></div>
         <div class="rvbloco"><span class="ulabt">Gerentes da revenda <small class="uufn">${gs.length ? gs.length + (gs.length === 1 ? ' gerente' : ' gerentes') : 'nenhum'}</small></span>
-          <div class="rvmembros rvgers">${gs.map(uid => { const u = lista.find(x => x.uid === uid); const nm = u ? u.nome : 'Usuário removido'; return `<span class="rvmembro ger">${esc(nm)}${u && u.ativo !== true ? ' <em>bloqueado</em>' : ''}<button type="button" data-ra="tirarger" data-uid="${esc(uid)}" aria-label="Tirar ${esc(nm)} dos gerentes" title="Deixa de ser gerente (continua na revenda)">${xis}</button></span>`; }).join('')}</div>
+          <div class="rvmembros rvgers">${gs.map(uid => { const u = lista.find(x => x.uid === uid); const nm = u ? u.nome : 'Usuário removido'; return `<span class="rvmembro ger">${esc(nm)}${u && u.ativo !== true ? (u.desativado ? ' <em>desativado</em>' : ' <em>bloqueado</em>') : ''}<button type="button" data-ra="tirarger" data-uid="${esc(uid)}" aria-label="Tirar ${esc(nm)} dos gerentes" title="Deixa de ser gerente (continua na revenda)">${xis}</button></span>`; }).join('')}</div>
           ${podeGer.length ? `<select data-ra="addger" aria-label="Adicionar gerente à revenda"><option value="">+ Adicionar gerente…</option>${podeGer.map(u => `<option value="${esc(u.uid)}">${esc(u.nome)}${u.revenda && u.revenda !== r.id ? ' · sai de ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}</select>` : ''}
           <p class="rvaviso">${gs.length ? (gs.length === 1 ? 'Acessa' : 'Cada um acessa') + ' os Parâmetros Proposta da revenda e vê a equipe.' : 'Escolha quem vai ajustar os Parâmetros Proposta desta revenda. Pode ter mais de um gerente.'}</p>
           <p class="rvaviso">${revPar[r.id] ? `Parâmetros próprios publicados${revPar[r.id]._publicado ? ' em ' + esc(fmtQuando(revPar[r.id]._publicado)) : ''}${revPar[r.id]._por ? ' por ' + esc(revPar[r.id]._por) : ''}. <button type="button" class="lnk" data-ra="gerais">Voltar aos parâmetros gerais</button>` : revPar[r.id] === null ? 'Usa os parâmetros gerais até ' + (gs.length > 1 ? 'um dos gerentes' : 'o gerente') + ' publicar os da revenda.' : ''}</p>
           <span class="ulabt" style="margin-top:8px">Usuários da revenda</span>
-          <div class="rvmembros">${membros.map(u => `<span class="rvmembro${eG(u) ? ' ger' : ''}">${esc(u.nome)}${eG(u) ? ' <em>Gerente</em>' : ''}${u.ativo === true ? '' : ' <em>bloqueado</em>'}<button type="button" data-ra="tirar" data-uid="${esc(u.uid)}" aria-label="Tirar ${esc(u.nome)} da revenda" title="Tirar da revenda">${xis}</button></span>`).join('') || '<span class="rvaviso">Nenhum usuário vinculado.</span>'}</div>
+          <div class="rvmembros">${membros.map(u => `<span class="rvmembro${eG(u) ? ' ger' : ''}">${esc(u.nome)}${eG(u) ? ' <em>Gerente</em>' : ''}${u.ativo === true ? '' : u.desativado ? ' <em>desativado</em>' : ' <em>bloqueado</em>'}<button type="button" data-ra="tirar" data-uid="${esc(u.uid)}" aria-label="Tirar ${esc(u.nome)} da revenda" title="Tirar da revenda">${xis}</button></span>`).join('') || '<span class="rvaviso">Nenhum usuário vinculado.</span>'}</div>
           ${outros.length ? `<select data-ra="add" aria-label="Adicionar usuário à revenda"><option value="">+ Adicionar usuário…</option>${outros.map(u => `<option value="${esc(u.uid)}">${esc(u.nome)}${u.revenda ? ' · sai de ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}</select>` : ''}</div>
         <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
           <div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-ruf="${uf}"${es.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>
