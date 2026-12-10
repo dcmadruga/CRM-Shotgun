@@ -1742,7 +1742,9 @@
       if (destinoComp(sc) !== 'proprio') return '';
       const id = 'e2c' + i, tit = tituloComp(sc.titulo);
       if (!C.e2) return painel(id, tit, 'dados complementares', '<p class="ptnote">Libera quando o cliente enviar o Pré-Contrato.</p>');
-      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`);
+      // 1.12.10.007: a pergunta do setor (ex.: "Vai gerar boletos diretamente pelo sistema Argo?") vai para o quadro do topo, como no TEF / PIX
+      const gc = (sc.campos || []).find(ehPergSetor), g = gc ? { sec: sc, c: gc, e2: true } : null, tk = g ? new Set([gc.k]) : null;
+      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', (g ? caixaSetor(g, { titulo: tit }) : '') + '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`);
     }).join('');
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));
@@ -1854,14 +1856,15 @@
   // 1.12.10.006: pergunta do setor (Sim / Não): "Vai ter TEF / PIX?", "Vai gerar boletos…", "Vai ter integração de terceiros?",
   // "Vai ter Conciliação de Cartões?". A primeira que aparece no item (nele ou num bloco que entra nele) vai para o topo
   const PERG_SETOR = [/^\s*vai\s+ter\s+tef/i, /boleto/i, /^\s*vai\s+ter\s+integra/i, /^\s*vai\s+ter\s+concilia/i];
+  const ehPergSetor = x => x.tipo === 'simnao' && x.show !== false && /\?\s*$/.test(x.label || '') && PERG_SETOR.some(re => re.test(x.label || ''));
   function perguntaSetor(psX, i) {
     const ks = [i].concat(psX.map((x, k) => k !== i && setorSec(psX, k) === i ? k : -1).filter(k => k >= 0));
-    for (const k of ks) { const c = (psX[k].campos || []).find(x => x.tipo === 'simnao' && x.show !== false && /\?\s*$/.test(x.label || '') && PERG_SETOR.some(re => re.test(x.label || ''))); if (c) return { sec: psX[k], c }; }
+    for (const k of ks) { const c = (psX[k].campos || []).find(ehPergSetor); if (c) return { sec: psX[k], c }; }
     return null;
   }
   function caixaSetor(g, s) {
-    const fils = porFilial(g.sec) ? C.pre.filiais : null, nome = String(s.titulo || '').trim();
-    const campo = fils ? `<div class="ptf ptsetqt"><span>${esc(g.c.label)}</span></div><div class="ptsetqf">${fils.map((f, j) => campoHtml({ ...g.c, label: f.cod || 'F' + (j + 1) }, 'f' + j + '__' + g.c.k, C.v, C.anx)).join('')}</div>` : campoHtml(g.c, g.c.k, C.v, C.anx);
+    const fils = !g.e2 && porFilial(g.sec) ? C.pre.filiais : null, nome = String(s.titulo || '').trim(); // e2: campo do Pré-Contrato (um só, sem filial)
+    const campo = fils ? `<div class="ptf ptsetqt"><span>${esc(g.c.label)}</span></div><div class="ptsetqf">${fils.map((f, j) => campoHtml({ ...g.c, label: f.cod || 'F' + (j + 1) }, 'f' + j + '__' + g.c.k, C.v, C.anx)).join('')}</div>` : g.e2 ? campoHtml(g.c, 'e2:' + g.c.k, prefixar(C.v2, 'e2:'), C.anx) : campoHtml(g.c, g.c.k, C.v, C.anx);
     return `<div class="ptsetq">${campo}<p>Define se o setor <b>${esc(nome)}</b> tem trabalho neste cliente.${fils ? ' Responda por filial.' : ''} Com Não, as perguntas do setor somem${fils ? ' para aquela filial' : ''}.</p></div>`;
   }
   function painelParam(s, i, emb, topoK) {
