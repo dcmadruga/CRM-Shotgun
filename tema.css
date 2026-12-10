@@ -10,10 +10,12 @@
 /* ---------- 1. Paleta da marca (valores fixos) ---------- */
 :root {
   --sg-chumbo: #2E2E2E;   /* cinza chumbo: superfícies da marca no tema claro */
-  --sg-laranja: #FF6A00;  /* laranja de destaque: ações, indicadores, foco */
+  --sg-roxo: #652C90;     /* roxo Argo (cor do logo): ações, indicadores, foco */
+  --sg-roxo-claro: #8B55B8; /* roxo clareado para o tema escuro (destaca sobre o preto) */
+  --sg-laranja: var(--sg-roxo); /* nome antigo: o destaque deixou de ser laranja */
   --sg-prata: #9E9E9E;    /* cinza prata: texto secundário no tema escuro */
   --sg-gelo: #F5F5F5;     /* branco gelo: fundo do tema claro, texto do escuro */
-  --sg-preto: #101010;    /* preto de fundo do tema escuro e texto sobre laranja */
+  --sg-preto: #101010;    /* preto de fundo do tema escuro */
   --sg-card-escuro: #1C1C1C;
   --sg-sucesso: #22C55E;
   --sg-alerta: #EF4444;
@@ -62,11 +64,12 @@
   --ink-line: rgba(255, 255, 255, .08);
   --ink-hover: rgba(255, 255, 255, .06);
   --ink-borda: rgba(255, 255, 255, .14);
-  --accent: var(--sg-laranja);
-  --accent-hover: #FF7F24;
-  --accent-fg: var(--sg-preto);   /* texto sobre o laranja: sempre escuro */
-  --accent-text: #FF8A3D;         /* laranja usado como texto (contraste AA sobre #1C1C1C) */
-  --accent-soft: rgba(255, 106, 0, .14);
+  --accent: var(--sg-roxo-claro); /* no escuro o roxo do logo some no preto: usa o clareado */
+  --accent-hover: #9A66C6;
+  --accent-fg: #FFFFFF;           /* texto sobre o roxo: sempre branco (5,1:1) */
+  --accent-text: #C29BE0;         /* roxo usado como texto (7,3:1 sobre #1C1C1C) */
+  --accent-soft: rgba(139, 85, 184, .18);
+  --accent-traco: rgba(154, 102, 198, .85); /* traços diagonais decorativos */
   --danger: var(--sg-alerta);
   --ok-text: var(--sg-sucesso);
   --ok-strong: #15803D;
@@ -96,8 +99,11 @@
   --ink-line: #E2E2E2;
   --ink-hover: rgba(16, 16, 16, .05);
   --ink-borda: rgba(16, 16, 16, .14);
-  --accent-text: #B84A00;
-  --accent-soft: #FFF1E6;
+  --accent: var(--sg-roxo);
+  --accent-hover: #521F78;
+  --accent-text: var(--sg-roxo);  /* 9:1 sobre branco */
+  --accent-soft: #F2EAF7;
+  --accent-traco: rgba(101, 44, 144, .8);
   --danger: #DC2626;
   --ok-text: #15803D;
   --ok-soft: #E8F8EE;
@@ -186,7 +192,7 @@ input[type=checkbox], input[type=radio], progress { accent-color: var(--accent);
 .total b, .sum strong, .rdkpi b, .tanpkpi b, .calc, .crmcol h4 b, .tkabas i, .novnum { font-weight: var(--peso-numero); font-variant-numeric: tabular-nums; }
 .tanpkpi.destaque b, .rdkpi.destaque b { color: var(--accent-text); }
 
-/* Seleções que ficam laranja: texto escuro */
+/* Seleções que ficam no roxo de destaque: texto branco */
 .tkabas button[aria-pressed=true] i { background: rgba(16, 16, 16, .18); color: var(--accent-fg); }
 .dgnav[aria-selected=true] .mdn, .dgnav[aria-selected=true] .dgm.ok { color: var(--accent-fg); border-color: var(--accent-fg); }
 .anpmapa:hover { color: var(--accent-fg); }
@@ -199,7 +205,7 @@ header.top { position: relative; overflow: hidden; background: var(--ink); borde
 header.top::after { /* traços diagonais: movimento, longe do texto */
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(115deg, transparent 0 78%, rgba(255, 106, 0, .85) 78% 78.35%, transparent 78.35% 80%, rgba(255, 106, 0, .35) 80% 80.25%, transparent 80.25%),
+    linear-gradient(115deg, transparent 0 78%, var(--accent-traco) 78% 78.35%, transparent 78.35% 80%, color-mix(in srgb, var(--accent) 35%, transparent) 80% 80.25%, transparent 80.25%),
     repeating-linear-gradient(115deg, transparent 0 22px, rgba(255, 255, 255, .025) 22px 23px);
 }
 header.top .wrap { position: relative; z-index: 1; padding-block: 12px; padding-top: max(12px, env(safe-area-inset-top, 0px)); }
@@ -289,7 +295,7 @@ header.top .versao { align-self: center; }
   header.top h1 { margin-right: auto; }
   header.top img.sgmarca { height: 30px; }
   header.top p { order: 10; flex-basis: 100%; margin-top: 0; font-size: 12px; line-height: 1.35; }
-  header.top::after { background: repeating-linear-gradient(115deg, transparent 0 22px, rgba(255, 255, 255, .025) 22px 23px); } /* sem traço laranja sobre o slogan */
+  header.top::after { background: repeating-linear-gradient(115deg, transparent 0 22px, rgba(255, 255, 255, .025) 22px 23px); } /* sem traço de destaque sobre o slogan */
 }
 @media (max-width: 1099.98px) {
   .tabs .tabuser .tabmail { display: none; } /* no celular a barra de abas mostra só o nome */
@@ -312,9 +318,9 @@ header.top .versao { align-self: center; }
 /* ---------- Login, senha e cadastro ---------- */
 #loginBox, #senhaBox, #fotoBox {
   background:
-    linear-gradient(115deg, transparent 0 62%, rgba(255, 106, 0, .9) 62% 62.25%, transparent 62.25% 64.5%, rgba(255, 106, 0, .35) 64.5% 64.65%, transparent 64.65%),
+    linear-gradient(115deg, transparent 0 62%, var(--accent-traco) 62% 62.25%, transparent 62.25% 64.5%, color-mix(in srgb, var(--accent) 35%, transparent) 64.5% 64.65%, transparent 64.65%),
     repeating-linear-gradient(115deg, transparent 0 28px, var(--diag) 28px 29px),
-    radial-gradient(1200px 600px at 85% 10%, rgba(255, 106, 0, .08), transparent 60%),
+    radial-gradient(1200px 600px at 85% 10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
     var(--bg);
 }
 .loginCard { gap: var(--sp-3); padding: 28px; max-width: 380px; box-shadow: var(--sombra); }
@@ -332,12 +338,12 @@ header.top .versao { align-self: center; }
 }
 #sgSplash::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(115deg, transparent 0 60%, rgba(255, 106, 0, .85) 60% 60.3%, transparent 60.3% 62.5%, rgba(255, 106, 0, .3) 62.5% 62.7%, transparent 62.7%);
+  background: linear-gradient(115deg, transparent 0 60%, var(--accent-traco) 60% 60.3%, transparent 60.3% 62.5%, color-mix(in srgb, var(--accent) 30%, transparent) 62.5% 62.7%, transparent 62.7%);
 }
 #sgSplash .sgsplash-in { position: relative; display: grid; justify-items: center; gap: 22px; }
 #sgSplash img { width: 132px; height: auto; aspect-ratio: 320 / 188; animation: sgEntrar 420ms var(--ease) both; }
 #sgSplash .sgsplash-bar { width: 120px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
-#sgSplash .sgsplash-bar::after { content: ""; display: block; width: 40%; height: 100%; background: var(--sg-laranja); border-radius: inherit; animation: sgCorrer 900ms var(--ease) infinite; }
+#sgSplash .sgsplash-bar::after { content: ""; display: block; width: 40%; height: 100%; background: var(--sg-roxo-claro); border-radius: inherit; animation: sgCorrer 900ms var(--ease) infinite; }
 #sgSplash.saindo { opacity: 0; visibility: hidden; }
 @keyframes sgEntrar { from { opacity: 0; transform: translateX(-12px) skewX(-6deg); } to { opacity: 1; transform: none; } }
 @keyframes sgCorrer { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
@@ -353,7 +359,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(2px); }
 :root:not([data-theme="light"]) .sg-pos, :root[data-theme="light"] .sg-neg { display: none !important; }
 :root[data-theme="light"] header.top::after {
   background:
-    linear-gradient(115deg, transparent 0 78%, rgba(255, 106, 0, .85) 78% 78.35%, transparent 78.35% 80%, rgba(255, 106, 0, .35) 80% 80.25%, transparent 80.25%),
+    linear-gradient(115deg, transparent 0 78%, var(--accent-traco) 78% 78.35%, transparent 78.35% 80%, color-mix(in srgb, var(--accent) 35%, transparent) 80% 80.25%, transparent 80.25%),
     repeating-linear-gradient(115deg, transparent 0 22px, rgba(16, 16, 16, .03) 22px 23px);
 }
 :root[data-theme="light"] header.top { box-shadow: 0 1px 2px rgba(16, 16, 16, .04); }

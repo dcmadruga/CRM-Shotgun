@@ -8,7 +8,7 @@
   };
   const css = '.olhow{position:relative;display:inline-block;width:100%;max-width:260px;vertical-align:middle}.olhow input{width:100%;box-sizing:border-box;padding-right:42px!important}'
     + '.olhow .olhobt{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:38px;height:34px;display:grid;place-items:center;background:none;border:0;border-radius:6px;padding:0;min-height:0;color:var(--muted,#6b6475);cursor:pointer}'
-    + '.olhow .olhobt:hover,.olhow .olhobt[aria-pressed=true]{color:var(--accent-text,var(--sg-laranja,#FF6A00))}.olhow .olhobt:focus-visible{outline:2px solid var(--sg-laranja,#FF6A00);outline-offset:1px}';
+    + '.olhow .olhobt:hover,.olhow .olhobt[aria-pressed=true]{color:var(--accent-text,var(--sg-laranja,#652C90))}.olhow .olhobt:focus-visible{outline:2px solid var(--accent,#652C90);outline-offset:1px}';
   function estilo() { if (document.getElementById('olhoCss')) return; const s = document.createElement('style'); s.id = 'olhoCss'; s.textContent = css; document.head.appendChild(s); }
   if (document.head) estilo(); else document.addEventListener('DOMContentLoaded', estilo);
   window.olhoSenha = inputHtml => `<span class="olhow">${inputHtml}<button type="button" class="olhobt" data-olho aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">${ICO.ver}</button></span>`;
