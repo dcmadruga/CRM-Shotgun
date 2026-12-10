@@ -1753,8 +1753,12 @@ function linkPublicado() {
   if (sgaFeito) return; const q = new URLSearchParams(location.search), a = q.get('sga'); if (!a) return; sgaFeito = true;
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
   setTimeout(async () => {
-    if ($('tabTask')) $('tabTask').click();
-    if (a === 'card') { const tid = q.get('t'); for (let i = 0; i < 40 && !tasks.find(x => x.id === tid); i++) await new Promise(r => setTimeout(r, 250)); const t = tasks.find(x => x.id === tid); if (t) formDados(t); else msg('Card do TASK não encontrado ou sem acesso.'); return; }
+    if (a === 'card') { const tid = q.get('t'); for (let i = 0; i < 60 && !tasks.find(x => x.id === tid); i++) await new Promise(r => setTimeout(r, 250)); const t = tasks.find(x => x.id === tid);
+      if ($('tabTask')) $('tabTask').click(); if (!t) { msg('Card do TASK não encontrado ou sem acesso.'); return; } formDados(t);
+      // o app pode ainda abrir a aba Hoje logo depois do login: volta para o TASK (com a janela do card aberta) até a pessoa tocar em algo
+      let mexeu = false; const pare = () => { mexeu = true; }; document.addEventListener('pointerdown', pare, { once: true, capture: true });
+      for (let i = 0; i < 40 && !mexeu; i++) { await new Promise(r => setTimeout(r, 250)); if (!mexeu && $('viewTask') && $('viewTask').hidden && $('tabTask')) $('tabTask').click(); }
+      return; }
     // 1.12.10.030: contrato, termo do PIX e anexos abrem na mesma tela: miniatura, Visualizar (na própria tela) e Baixar
     if (a === 'contrato') { const pid = q.get('p'); return verArquivo('Contrato Argo', 'Contrato do cliente', async () => ({ blob: await contratoBlob(pid), nome: 'Contrato Argo.pdf' })); }
     if (a === 'termo') { const id = q.get('id') || ''; return verArquivo('Termo do PIX', 'Termo de adesão assinado pelo cliente', async () => {
@@ -1769,7 +1773,7 @@ function linkPublicado() {
         return { blob: await blobAnexo(R, aid, m), nome: m.nome || 'anexo', rotulo: m.campo || 'Anexo' };
       });
     }
-  }, 900);
+  }, 300);
 }
 async function contratoBlob(pid) {
   const p = (aprovadas || []).find(x => x.id === pid) || (await F.getDoc(F.doc(db, 'propostas', pid))).data() || {};
@@ -1781,9 +1785,18 @@ async function contratoBlob(pid) {
 }
 const carregaCS = async () => { if (!window.ContratoSocial) await new Promise((ok, err) => { const sc = document.createElement('script'); sc.src = 'contrato-social.js'; sc.onload = ok; sc.onerror = err; document.head.appendChild(sc); }); return window.ContratoSocial; };
 // Tela de um arquivo do Publicar: miniatura (imagem ou 1ª página do PDF), Visualizar na própria tela e Baixar
+// 1.12.10.031: a tela do link fica numa janela própria no <body>, fora da aba TASK: logo depois do login o app troca de aba
+// (abre Hoje) e escondia a aba TASK junto com a janela, que sumia sem mostrar Baixar / Visualizar
+function sgaDlg(titulo, html) {
+  let d = $('sgaDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'sgaDlg'; d.className = 'tkdlg'; d.setAttribute('aria-labelledby', 'sgaDlgTit');
+    d.innerHTML = '<div class="tkdlghead"><h3 id="sgaDlgTit"></h3><button type="button" aria-label="Fechar">✕</button></div><div id="sgaDlgBody"></div>';
+    d.querySelector('.tkdlghead button').addEventListener('click', () => d.close()); document.body.appendChild(d); }
+  $('sgaDlgTit').textContent = titulo; $('sgaDlgBody').innerHTML = html; if (!d.open) d.showModal(); return $('sgaDlgBody');
+}
 async function verArquivo(titulo, rotulo, carregar) {
-  abrirDlg('sga', titulo, `<div class="tksga"><p id="tkSgaRot">${esc(rotulo)}</p><div class="tksgaprev" id="tkSgaPrev"><span class="hint">Carregando…</span></div><div class="tkacts"><button type="button" id="tkSgaVer" disabled>Visualizar</button><button type="button" class="primary" id="tkSgaBt" disabled>⬇ Baixar</button></div></div>`);
-  let A; try { A = await carregar(); } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível abrir (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; return; }
+  sgaDlg(titulo, `<div class="tksga"><p id="tkSgaRot">${esc(rotulo)}</p><div class="tksgaprev" id="tkSgaPrev"><span class="hint">Carregando…</span></div><div class="tkacts"><button type="button" id="tkSgaVer" disabled>Visualizar</button><button type="button" class="primary" id="tkSgaBt" disabled>⬇ Baixar</button></div></div>`);
+  let A; try { A = await carregar(); } catch (e) { $('sgaDlgBody').innerHTML = `<p class="hint">Não foi possível abrir (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; return; }
   const prev = $('tkSgaPrev'); if (!prev) return;
   if (A.rotulo) $('tkSgaRot').textContent = A.rotulo;
   const { blob, nome } = A, url = URL.createObjectURL(blob);
