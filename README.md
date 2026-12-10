@@ -25,6 +25,14 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Logos em `icons/`: `shotgun-logo.png` (fundos claros), `shotgun-logo-negativo.png` (fundos escuros) `shotgun-simbolo-negativo.png` (o S, na tela de carregamento e no menu recolhido) e `shotgun-simbolo.png` (o S no menu recolhido do tema claro). Ícones do app e favicon usam só o S (`icons/shotgun-s-*.png`). Ao trocar um ícone, troque também o nome do arquivo: o Chrome e o Edge só atualizam o ícone do app instalado quando o endereço no manifest muda.
 - As páginas que o cliente abre (`aprovar.html`, `dados.html`) seguem com a marca Argo. `contrato.html` usa o visual Shotgun (cores, Montserrat, tema claro/escuro) com o logo e o nome Argo no cabeçalho, porque é a Argo quem assina o contrato.
 
+## Contratos
+
+- Menu → Contratos (abaixo de Painel), em `contratos.js`: a carteira de contratos aceitos (propostas com `ctAceitoEm`), do Shotgun e do sistema antigo (`legado`, que aparecem como "Só registro"). ADM vê todos (com filtro de revenda), gerente vê os da equipe e vendedor os seus, como no Painel.
+- Indicadores: receita mensal da carteira (soma de `totMen` da lista filtrada), contratos, novos no mês, ticket médio e em implantação. Filtros de período (data do aceite), revenda, vendedor, Estado, origem e implantação; busca por cliente, CNPJ, cidade ou número; Exportar Excel (`lib/planilha.js`).
+- Implantação: Aguardando Pré TASK (sem `e4Em`), No TASK, Implantado (card do TASK finalizado) e Suspenso. O card do TASK só é lido por quem tem acesso ao TASK (ADM e TASK); para os demais, Pré TASK salvo conta como No TASK.
+- O painel do contrato mostra os itens (`dados.men` / `dados.lic`), o aceite, a linha do tempo e atalhos: PDF do contrato (`window.sgContratoPdf`, o mesmo do passo 3 das Propostas), a proposta nas Propostas, o card do TASK e o lead no CRM.
+- Prévia sem Firebase: `window.sgContratosDemo({ props, usuarios, revendas, tasks, hoje, sel })`.
+
 ## Log do sistema
 
 - Administração → Log do sistema (só ADM): ações gravadas pelos usuários, erros do app, quedas de sessão, atualizações e fechamentos inesperados, com a trilha das últimas ações antes de cada problema. Guardado por 90 dias (TTL do Firestore em `logs.expiraEm`).

@@ -618,7 +618,7 @@ async function iniciar() {
   };
 
   /* ---------- Abas ---------- */
-  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
+  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabRev: 'viewRev', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabCt: 'viewCt', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
   function abrirAba(tab) {
     Object.entries(EXTRA).forEach(([t, v]) => { const on = t === tab; $(v).hidden = !on; $(t).setAttribute('aria-selected', String(on)); });
     document.body.classList.toggle('semBarra', !!EXTRA[tab]);
@@ -1696,6 +1696,17 @@ async function iniciar() {
     return a;
   }
   window.sgAceitePdf = aceitePdf; // usado também pelo TASK (task.js)
+  // PDF do contrato (com o aceite, quando aceito): botão do passo 3 nas Propostas e tela Contratos (contratos.js)
+  async function contratoPdfAbrir(p) {
+    const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
+    if (!d) throw new Error('contrato não encontrado');
+    const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
+      aceite: await aceitePdf(p, d) });
+    const url = URL.createObjectURL(doc.output('blob'));
+    const l = document.createElement('a'); l.href = url; l.download = 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf'; l.target = '_blank'; l.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  window.sgContratoPdf = p => contratoPdfAbrir(p);
   let E2PUB = null; // formulário publicado (para a mensagem de envio)
   // Pré TASK: a mesma tela de validação final usada no card do TASK
   // equipe: proposta de outro usuário da mesma revenda (gerente ou vendedor): preenche o Pré TASK como o dono, até o lançamento
@@ -1900,14 +1911,7 @@ async function iniciar() {
     if (a === 'ctvend') return aceiteVendedor(p);
     if (a === 'ctpdf') {
       bt.disabled = true; pMsg('Abrindo o contrato…');
-      try {
-        const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
-        const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
-          aceite: await aceitePdf(p, d) });
-        const url = URL.createObjectURL(doc.output('blob'));
-        const l = document.createElement('a'); l.href = url; l.download = 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf'; l.target = '_blank'; l.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000); pMsg('');
-      } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
+      try { await contratoPdfAbrir(p); pMsg(''); } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
       finally { bt.disabled = false; }
       return;
     }
