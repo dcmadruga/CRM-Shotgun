@@ -1847,6 +1847,8 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .rvprevbt .btn,.rvprevbt button{font-size:12px;padding:6px 10px;min-height:32px}
 .rvprev.claro .logoprev{background:#fff;border-color:#D4D4D4}
 .rvprev.claro .logoprev span{color:#5E5E5E}
+.rvprev.transp .logoprev{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect width='6' height='6' fill='%23E6E6E6'/%3E%3Crect x='6' y='6' width='6' height='6' fill='%23E6E6E6'/%3E%3C/svg%3E");border-color:#D4D4D4}
+.rvprev.transp .logoprev span{color:#5E5E5E}
 .rvlogo .tools{gap:8px}
 .rvlogo .rvsemlogo{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;margin-top:10px;white-space:normal;cursor:pointer}
 .rvlogo .rvsemlogo input{width:auto;flex:none;margin:0}
@@ -4342,8 +4344,8 @@ function lerLogo(input, aplicar){
   });
 }
 lerLogo($('c-logoFile'),(url,w,h)=>{ CFG.logo=url; CFG.logoW=w; CFG.logoH=h; status('Logo carregado. Clique em Salvar parâmetros para guardar.') });
-lerLogo($('c-logoRevFile'),(url,w,h)=>{ CFG.logoRev=url; CFG.logoRevW=w; CFG.logoRevH=h; delete CFG.logoRevClaro; delete CFG.logoRevClaroW; delete CFG.logoRevClaroH; status('Logo da revenda carregado. Clique em Salvar parâmetros para guardar.') });
-$('btnLogoRevDel').addEventListener('click',()=>{ CFG.logoRev=''; delete CFG.logoRevW; delete CFG.logoRevH; delete CFG.logoRevClaro; delete CFG.logoRevClaroW; delete CFG.logoRevClaroH; markCfg(); aplicarLogo(); status('Logo da revenda removido. Clique em Salvar parâmetros para guardar.') });
+lerLogo($('c-logoRevFile'),(url,w,h)=>{ CFG.logoRev=url; CFG.logoRevW=w; CFG.logoRevH=h; delete CFG.logoRevClaro; delete CFG.logoRevClaroW; delete CFG.logoRevClaroH; delete CFG.logoRevTransp; delete CFG.logoRevTranspW; delete CFG.logoRevTranspH; status('Logo da revenda carregado. Clique em Salvar parâmetros para guardar.') });
+$('btnLogoRevDel').addEventListener('click',()=>{ CFG.logoRev=''; delete CFG.logoRevW; delete CFG.logoRevH; delete CFG.logoRevClaro; delete CFG.logoRevClaroW; delete CFG.logoRevClaroH; delete CFG.logoRevTransp; delete CFG.logoRevTranspW; delete CFG.logoRevTranspH; markCfg(); aplicarLogo(); status('Logo da revenda removido. Clique em Salvar parâmetros para guardar.') });
 $('btnLogoReset').addEventListener('click',()=>{ delete CFG.logo; delete CFG.logoW; delete CFG.logoH; CFG.logo=''; markCfg(); aplicarLogo(); status('Voltou ao logo padrão. Clique em Salvar parâmetros para guardar.') });
 
 /* ---------- PDF ---------- */
@@ -4368,7 +4370,7 @@ function prepLogoPdf(src){
       LOGO_PDF[src]=r; ok();
     }catch(e){ ok() } }; im.onerror=()=>ok(); im.src=src });
 }
-const logosPdf = () => Promise.all([prepLogoPdf(logoAtual()), prepLogoPdf(CFG.logoRevClaro||CFG.logoRev)]);
+const logosPdf = () => Promise.all([prepLogoPdf(logoAtual()), prepLogoPdf(CFG.logoRevTransp), prepLogoPdf(CFG.logoRevClaro||CFG.logoRev)]);
 window.sgLogosPdf = logosPdf;
 const logoPdf = (src,w,h) => LOGO_PDF[src] || {src, w:num(w)||1, h:num(h)||1};
 const C = {ink:[23,24,16], accent:[101,44,144], total:[234,235,227], text:[25,25,25], line:[205,205,205]};
@@ -4390,9 +4392,10 @@ function buildPdf(){
   const la=logoPdf(logoAtual(), CFG.logo?CFG.logoW:0, CFG.logo?CFG.logoH:0), ka=Math.min(30/la.w,16/la.h), aw=la.w*ka, ah=la.h*ka;
   doc.addImage(la.claro&&la.roxo?la.roxo:la.src,'PNG',M,13.5-ah/2,aw,ah);
   let tx=M+aw+6;
-  const revSrc=CFG.logoRevClaro||CFG.logoRev;
-  if(revSrc){ // logo da revenda (opcional): de preferência a versão para fundo branco; depois do principal, separado por um fio
-    const lr=CFG.logoRevClaro?logoPdf(CFG.logoRevClaro, CFG.logoRevClaroW, CFG.logoRevClaroH):logoPdf(CFG.logoRev, CFG.logoRevW, CFG.logoRevH);
+  // Logo da revenda (opcional), nesta ordem: fundo transparente (se o desenho não for claro demais para o fundo branco), fundo branco, fundo escuro
+  const lt=CFG.logoRevTransp?logoPdf(CFG.logoRevTransp, CFG.logoRevTranspW, CFG.logoRevTranspH):null;
+  const lr=lt&&!lt.claro?lt : CFG.logoRevClaro?logoPdf(CFG.logoRevClaro, CFG.logoRevClaroW, CFG.logoRevClaroH) : CFG.logoRev?logoPdf(CFG.logoRev, CFG.logoRevW, CFG.logoRevH) : lt;
+  if(lr){ // depois do principal, separado por um fio
     const caixa=!!lr.claro, pd=caixa?1.6:0; // só tem a versão de fundo escuro e ela é clara: vai numa caixinha escura para não sumir
     const k=Math.min((aw-2*pd)/lr.w,(ah-2*pd)/lr.h), w=lr.w*k, h=lr.h*k, x=M+aw+4;
     doc.setDrawColor(210,210,210); doc.setLineWidth(0.3); doc.line(x,7,x,20);
@@ -4602,7 +4605,7 @@ async function carregarEquipe(forcar){
 }
 
 function cfgParaPublicar(){
-  const c=semVend(clone(CFG)); ['alim','hosp','refMax','logoRev','logoRevW','logoRevH','logoRevClaro','logoRevClaroW','logoRevClaroH'].forEach(k=>delete c[k]);
+  const c=semVend(clone(CFG)); ['alim','hosp','refMax','logoRev','logoRevW','logoRevH','logoRevClaro','logoRevClaroW','logoRevClaroH','logoRevTransp','logoRevTranspW','logoRevTranspH'].forEach(k=>delete c[k]);
   c._publicado=new Date().toISOString(); c._por=String(CFG.vNome||'').trim();
   return c;
 }
