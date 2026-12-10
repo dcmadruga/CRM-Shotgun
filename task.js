@@ -794,6 +794,9 @@ function libHtml(t, m, lib) {
 // 1.13.10: Data do start num lugar só. Pré Start e Start editam a mesma data do card (a do Pré TASK, dos Dados gerais e da Agenda).
 // "Agendar o start" só finaliza com a data informada. O vendedor é avisado; o cliente, pelo WhatsApp, num toque
 const ehAgendarStart = p => !!p && /agend/i.test(p.t || '') && /start/i.test(p.t || '');
+// 1.12.09.015 (pedido do Diego): o bloco Despesas da implantação só aparece no módulo Start (e nas etapas dele).
+// Despesas já lançadas a partir de outro módulo continuam no TASK: o bloco do Start lista todas as do card, e o menu Despesas e a ficha do cliente também.
+const ehModStart = m => { const top = topDe(m); return !!top && (top.id === 'start' || String(top.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'start'); };
 const temStart = m => { const top = topDe(m); return !!top && (filhosDe(top).some(x => (x.processos || []).some(ehAgendarStart)) || /^\s*start\s*$/i.test(top.titulo || '')); };
 // 26.12.05 (pedido do Diego): no start presencial, nº de técnicos e pedido de reserva de hotel ao cliente entram na mensagem.
 // Vendedor que acompanha o start: lista de vendedores cujas revendas atuam no Estado do cliente
@@ -1033,7 +1036,7 @@ function formMods(id, mid) {
       <div class="mdtopo"><h4>${esc(m.titulo)}${m.pai ? `<small>etapa de ${esc((L.find(x => x.id === m.pai) || {}).titulo || '')}</small>` : ''}</h4><span class="hint">${c.f} de ${c.tot} processos finalizados${c.ne ? ` · <b class="mdnetxt">${txtNe(c.ne)}</b>` : ''}</span></div>
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
       ${resumoHtml(t, m)}
-      ${window.sgDespBloco ? `<div id="mdDesp">${window.sgDespBloco('task', t.id, { nome: t.apelido || t.razao || '', cidade: t.cidade || '', cnpj: dig(t.cnpj), mod: m.id, modNome: m.titulo || '' })}</div>` : ''}
+      ${window.sgDespBloco && ehModStart(m) ? `<div id="mdDesp">${window.sgDespBloco('task', t.id, { nome: t.apelido || t.razao || '', cidade: t.cidade || '', cnpj: dig(t.cnpj), mod: m.id, modNome: m.titulo || '' })}</div>` : ''}
       ${(() => { const d = String(m.desc != null ? m.desc : (window.MODULO_DESC ? window.MODULO_DESC(m.id) : '') || '').trim(); return d ? `<div class="mddesc"><b>Responsabilidades do setor</b><p>${esc(d)}</p></div>` : ''; })()}
       ${libHtml(t, m, lib)}
       ${naHtml(t, m)}
