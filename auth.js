@@ -2010,6 +2010,15 @@ async function iniciar() {
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
   }
+  // Central com valores por CNPJ (1.12.10.034): entra no contrato logo depois da lista de mensalidades, com o que cada unidade paga
+  // (sem os itens "Não constar em contrato") e como a mensalidade é cobrada
+  function unidadesTexto(dd) {
+    const c = dd && dd.central, vs = c && c.porCnpj && Array.isArray(c.valores) ? c.valores.filter(v => v && v.cod) : [];
+    if (!vs.length) return '';
+    const tot = (v, k) => (v.itens || []).filter(x => x.k === k && !x.semContrato).reduce((a, x) => a + num(x.total), 0);
+    const ls = vs.map(v => '- ' + v.cod + ' (' + [v.tipo, v.cnpj ? 'CNPJ ' + v.cnpj : '', v.razao].filter(Boolean).join(', ') + '): licenças ' + brl(tot(v, 'lic')) + '; mensalidade ' + brl(tot(v, 'men')) + ' por mês');
+    return '\n\nValores por unidade (CNPJ), já somados nos totais:\n' + ls.join('\n') + '\nCobrança da mensalidade: ' + (c.cobranca === 'f1' ? 'tudo no CNPJ da F1, com a mensalidade total da Central.' : 'um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade.');
+  }
   // Endereço da sede pelo CNPJ (1.12.16). Antes era só a BrasilAPI, sem limite de tempo: quando ela demorava,
   // a tela ficava minutos em "Gerando o contrato…". Agora consulta BrasilAPI, CNPJ.ws e minhareceita ao mesmo tempo,
   // usa a primeira que responder, desiste em 7 s (o contrato sai com a cidade da proposta) e guarda o resultado no aparelho.
@@ -2071,7 +2080,7 @@ async function iniciar() {
       data_proposta: fmtD(p.data), aprovado_por: p.aprovadoNome || '', aprovado_cargo: p.aprovadoCargo || '',
       // Itens marcados "Não constar em contrato" ficam fora da lista e do total do contrato
       total_licencas: brl((dd.lic || []).some(r => r.semContrato) ? sumRows(dd.lic.filter(r => !r.semContrato)) : p.totLic), total_mensalidade: brl((dd.men || []).some(r => r.semContrato) ? sumRows(dd.men.filter(r => !r.semContrato)) : p.totMen), total_deslocamento: brl(p.totDes),
-      itens_licencas: itensTexto(dd.lic), itens_mensalidades: itensTexto(dd.men),
+      itens_licencas: itensTexto(dd.lic), itens_mensalidades: itensTexto(dd.men) + unidadesTexto(dd),
       __socios: [...(d.socios || []), ...(d.sociosCnpj || [])],
       // contrato social enviado no Pré-Contrato: a página de aceite mostra a miniatura em vez de pedir de novo
       __csAnexo: (d.anexos || []).find(x => /contrato social/i.test(x.campo || '')) || null,

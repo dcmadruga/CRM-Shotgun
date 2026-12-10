@@ -201,7 +201,12 @@ function montarItens(D){
   // Observações / Termos: o texto daquela proposta (o mesmo do PDF), logo abaixo do deslocamento
   const obsT=String(D.obsTermos||'').split('\n').map(t=>t.trim()).filter(Boolean);
   const obs=obsT.length?`<div class="grp obs"><header><h3>Observações / Termos</h3></header><div class="txt">${obsT.map(t=>`<p>${esc(t)}</p>`).join('')}</div></div>`:'';
-  const h=grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+imp+obs;
+  // Central com valores por CNPJ (1.12.10.034): o que cada unidade paga, já somado nos totais acima
+  const VCC=D.central&&D.central.porCnpj&&Array.isArray(D.central.valores)?D.central.valores.filter(v=>v&&v.cod):[];
+  const unid=VCC.length?bloco('Valores por unidade (CNPJ)', D.central.cobranca==='f1'?'cobrança da mensalidade toda no CNPJ da F1':'cobrança da mensalidade: uma por CNPJ',
+    VCC.map(v=>`<li><div class="d">${esc(v.cod)}${v.tipo?' · '+esc(v.tipo):''}<small>${esc([v.cnpj?'CNPJ '+v.cnpj:'', v.razao, v.cidade].filter(Boolean).join(' · '))}</small></div><div class="v"><small>Licenças ${brl(v.lic)}</small><strong>${brl(v.men)}/mês</strong></div></li>`).join(''),
+    'Total da Central', brl(VCC.reduce((a,v)=>a+num(v.lic),0))+' · '+brl(VCC.reduce((a,v)=>a+num(v.men),0))+'/mês'):'';
+  const h=grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+unid+imp+obs;
   if(h){ $('itens').innerHTML=h; $('itens').hidden=false }
 }
 
