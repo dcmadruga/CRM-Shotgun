@@ -164,7 +164,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
       return yy + 6;
     };
     const ctEm = aceite.ctEm instanceof Date ? aceite.ctEm : null;
-    // 1.12.10.030: a assinatura da contratada é a do representante (Rodrigo): a imagem cadastrada em Parâmetros > Contrato
+    // 1.12.10.031: a assinatura da contratada é a do representante (Rodrigo): a imagem cadastrada em Parâmetros > Contrato
     // (argo.assinatura) ou, sem imagem, o nome dele em letra cursiva. Antes saía "Argo Sistemas" escrito.
     const repArgo = String(ar.representante || 'Rodrigo Grillo Policastro').split(/\s*[,(–—]|\s+-\s+/)[0].trim() || 'Argo Sistemas';
     const assArgo = /^data:image\//.test(ar.assinatura || '') ? ar.assinatura : cursiva(repArgo);

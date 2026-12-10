@@ -2829,7 +2829,7 @@ async function iniciar() {
     document.querySelectorAll('[data-argo]').forEach(el => { el.value = E3.argo[el.dataset.argo] || ''; });
     previewMsgE3(); desenharMarcadores(); desenharMarcaE3(); desenharAssE3();
   }
-  /* 1.12.10.030: assinatura do representante da Argo (E3.argo.assinatura, JPEG 900x135 em dataURL) para a página de
+  /* 1.12.10.031: assinatura do representante da Argo (E3.argo.assinatura, JPEG 900x135 em dataURL) para a página de
      assinaturas do contrato aceito. Sem imagem, o PDF escreve o nome do representante em letra cursiva. */
   const repArgoE3 = () => String((E3 && E3.argo && E3.argo.representante) || 'Rodrigo Grillo Policastro').split(/\s*[,(–—]|\s+-\s+/)[0].trim() || 'Argo Sistemas';
   function cursivaE3(nome) {

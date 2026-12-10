@@ -1709,7 +1709,7 @@ function textoPublicar(t, D, sel) {
   const ax = [];
   if (sel.cs && D.cs) ax.push('Contrato social: ' + pubLink({ sga: 'anexo', r: D.cs.R[0] === 'tasks' ? 't' : 'p', id: D.cs.R[1], a: D.cs.id }));
   if (sel.ct && p && p.ctEm) ax.push('Contrato Argo' + (p.ctAceitoEm ? '' : ' (aguardando aceite)') + ': ' + pubLink({ sga: 'contrato', p: p.id }));
-  if (sel.pix) D.termos.forEach(x => ax.push((window.TermoPix ? window.TermoPix.nomeTermo({ tipo: /\|gpos$/.test(x.origem || '') ? 'gpos' : 'tef' }) : 'Termo do PIX') + (/\|f\d+__/.test(x.origem || '') ? ' (' + ((fs[+((x.origem || '').match(/\|f(\d+)__/) || [])[1]] || {}).cod || '') + ')' : '') + ': ' + (x.aceitoEm ? new URL('termo-pix.html', pubBase()).href + '#' + x.id : 'aguardando assinatura do cliente')));
+  if (sel.pix) D.termos.forEach(x => ax.push((window.TermoPix ? window.TermoPix.nomeTermo({ tipo: /\|gpos$/.test(x.origem || '') ? 'gpos' : 'tef' }) : 'Termo do PIX') + (/\|f\d+__/.test(x.origem || '') ? ' (' + ((fs[+((x.origem || '').match(/\|f(\d+)__/) || [])[1]] || {}).cod || '') + ')' : '') + ': ' + (x.aceitoEm ? pubLink({ sga: 'termo', id: x.id }) : 'aguardando assinatura do cliente')));
   if (sel.logo && D.logo) ax.push('Logo: ' + pubLink({ sga: 'anexo', r: D.logo.R[0] === 'tasks' ? 't' : 'p', id: D.logo.R[1], a: D.logo.id }));
   if (sel.cert && D.cert) ax.push('Certificado digital: no card do TASK (acesso restrito) 🔒');
   if (ax.length) L.push('', '*📎 ANEXOS*', ...ax);
@@ -1755,26 +1755,56 @@ function linkPublicado() {
   setTimeout(async () => {
     if ($('tabTask')) $('tabTask').click();
     if (a === 'card') { const tid = q.get('t'); for (let i = 0; i < 40 && !tasks.find(x => x.id === tid); i++) await new Promise(r => setTimeout(r, 250)); const t = tasks.find(x => x.id === tid); if (t) formDados(t); else msg('Card do TASK não encontrado ou sem acesso.'); return; }
-    if (a === 'contrato') { const pid = q.get('p'); abrirDlg('sga', 'Contrato Argo', `<p>Contrato do cliente, em PDF.</p><div class="tkacts"><button type="button" class="primary" id="tkSgaBt">Abrir contrato (PDF)</button></div>`); $('tkSgaBt').addEventListener('click', e => verContrato(pid, e.currentTarget)); return; }
+    // 1.12.10.030: contrato, termo do PIX e anexos abrem na mesma tela: miniatura, Visualizar (na própria tela) e Baixar
+    if (a === 'contrato') { const pid = q.get('p'); return verArquivo('Contrato Argo', 'Contrato do cliente', async () => ({ blob: await contratoBlob(pid), nome: 'Contrato Argo.pdf' })); }
+    if (a === 'termo') { const id = q.get('id') || ''; return verArquivo('Termo do PIX', 'Termo de adesão assinado pelo cliente', async () => {
+      const r = await F.getDoc(F.doc(db, 'termosPix', id)); if (!r.exists()) throw new Error('termo não encontrado'); const d = r.data();
+      if (!window.TermoPix) throw new Error('não deu para montar o termo');
+      return { blob: window.TermoPix.pdf(d).output('blob'), nome: (d.tipo === 'gpos' ? 'Termo de adesao PIX PDV movel - ' : 'Termo de adesao PIX TEF - ') + String((d.cliente || {}).razao || 'cliente').replace(/[\\/:*?"<>|]/g, '') + '.pdf' }; }); }
     if (a === 'anexo') {
       const R = [q.get('r') === 't' ? 'tasks' : 'propostas', q.get('id') || ''], aid = q.get('a') || '';
-      abrirDlg('sga', 'Anexo do cliente', '<p class="hint">Carregando…</p>');
-      try { const r = await F.getDoc(F.doc(db, ...R, 'anexos', aid)); if (!r.exists()) throw new Error('anexo não encontrado'); const m = r.data();
+      return verArquivo('Anexo do cliente', '', async () => {
+        const r = await F.getDoc(F.doc(db, ...R, 'anexos', aid)); if (!r.exists()) throw new Error('anexo não encontrado'); const m = r.data();
         if (tipoAnexo(m) === 'cert') throw new Error('o certificado digital só abre pelo card do TASK');
-        // 1.12.10.029: já abre com a miniatura (imagem ou 1ª página do PDF); o botão baixa o arquivo que já veio
-        $('tkDlgBody').innerHTML = `<div class="tksga"><p>${esc(m.campo || 'Anexo')}</p><div class="tksgaprev" id="tkSgaPrev"><span class="hint">Carregando a miniatura…</span></div><div class="tkacts"><button type="button" class="primary" id="tkSgaBt" disabled>⬇ Baixar ${esc(m.nome || 'arquivo')}</button></div></div>`;
-        const blob = await blobAnexo(R, aid, m), url = URL.createObjectURL(blob), prev = $('tkSgaPrev'); if (!prev) return;
-        const ehImg = /^image\//.test(blob.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(m.nome || ''), ehPdf = /pdf/i.test(blob.type) || /\.pdf$/i.test(m.nome || '');
-        const abrir = src => `<a href="${url}" target="_blank" rel="noopener" title="Abrir em tamanho real"><img src="${src}" alt="${esc(m.campo || 'Anexo')}"></a>`;
-        if (ehImg) prev.innerHTML = abrir(url);
-        else if (ehPdf) { try { if (!window.ContratoSocial) await new Promise((ok, err) => { const sc = document.createElement('script'); sc.src = 'contrato-social.js'; sc.onload = ok; sc.onerror = err; document.head.appendChild(sc); });
-          const mi = await window.ContratoSocial.miniatura(new File([blob], m.nome || 'anexo.pdf', { type: 'application/pdf' }), 640); prev.innerHTML = abrir(mi.url) + `<small>PDF · ${mi.paginas} página${mi.paginas > 1 ? 's' : ''}</small>`; } catch (e) { prev.innerHTML = '<span class="tksgaico">📄 PDF</span>'; } }
-        else prev.innerHTML = `<span class="tksgaico">📎 ${esc((String(m.nome || '').match(/\.(\w+)$/) || [, 'arquivo'])[1].toUpperCase())}</span>`;
-        const bt = $('tkSgaBt'); bt.disabled = false;
-        bt.addEventListener('click', () => { const l = document.createElement('a'); l.href = url; l.download = m.nome || 'anexo'; document.body.appendChild(l); l.click(); l.remove(); });
-      } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível abrir o anexo (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; }
+        return { blob: await blobAnexo(R, aid, m), nome: m.nome || 'anexo', rotulo: m.campo || 'Anexo' };
+      });
     }
   }, 900);
+}
+async function contratoBlob(pid) {
+  const p = (aprovadas || []).find(x => x.id === pid) || (await F.getDoc(F.doc(db, 'propostas', pid))).data() || {};
+  const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'));
+  if (!snap.exists()) throw new Error('contrato não encontrado');
+  const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
+  return window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: typeof logoAtual === 'function' ? logoAtual() : undefined, logoW: C.logoW, logoH: C.logoH, marca: window.marcaContrato ? window.marcaContrato() : null,
+    aceite: window.sgAceitePdf ? await window.sgAceitePdf({ id: pid, ...p }, d) : null }).output('blob');
+}
+const carregaCS = async () => { if (!window.ContratoSocial) await new Promise((ok, err) => { const sc = document.createElement('script'); sc.src = 'contrato-social.js'; sc.onload = ok; sc.onerror = err; document.head.appendChild(sc); }); return window.ContratoSocial; };
+// Tela de um arquivo do Publicar: miniatura (imagem ou 1ª página do PDF), Visualizar na própria tela e Baixar
+async function verArquivo(titulo, rotulo, carregar) {
+  abrirDlg('sga', titulo, `<div class="tksga"><p id="tkSgaRot">${esc(rotulo)}</p><div class="tksgaprev" id="tkSgaPrev"><span class="hint">Carregando…</span></div><div class="tkacts"><button type="button" id="tkSgaVer" disabled>Visualizar</button><button type="button" class="primary" id="tkSgaBt" disabled>⬇ Baixar</button></div></div>`);
+  let A; try { A = await carregar(); } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível abrir (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; return; }
+  const prev = $('tkSgaPrev'); if (!prev) return;
+  if (A.rotulo) $('tkSgaRot').textContent = A.rotulo;
+  const { blob, nome } = A, url = URL.createObjectURL(blob);
+  const ehImg = /^image\//.test(blob.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(nome), ehPdf = /pdf/i.test(blob.type) || /\.pdf$/i.test(nome);
+  const bt = $('tkSgaBt'), ver = $('tkSgaVer'); bt.textContent = '⬇ Baixar ' + nome; bt.disabled = false;
+  bt.addEventListener('click', () => { const l = document.createElement('a'); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); });
+  const mini = src => `<button type="button" class="tksgami" title="Visualizar"><img src="${src}" alt="${esc(A.rotulo || titulo)}"></button>`;
+  if (ehImg) prev.innerHTML = mini(url);
+  else if (ehPdf) { try { const mi = await (await carregaCS()).miniatura(new File([blob], nome, { type: 'application/pdf' }), 640); prev.innerHTML = mini(mi.url) + `<small>PDF · ${mi.paginas} página${mi.paginas > 1 ? 's' : ''}</small>`; } catch (e) { prev.innerHTML = '<span class="tksgaico">📄 PDF</span>'; } }
+  else { prev.innerHTML = `<span class="tksgaico">📎 ${esc((String(nome).match(/\.(\w+)$/) || [, 'arquivo'])[1].toUpperCase())}</span>`; ver.hidden = true; return; }
+  // Visualizar: o documento inteiro na própria tela (todas as páginas do PDF, ou a imagem grande)
+  const visualizar = async () => {
+    ver.disabled = true; const box = document.createElement('div'); box.className = 'tksgaver'; prev.replaceWith(box); box.id = 'tkSgaPrev';
+    if (ehImg) { box.innerHTML = `<img src="${url}" alt="">`; ver.hidden = true; return; }
+    box.innerHTML = '<span class="hint">Abrindo o documento…</span>';
+    try { const larg = Math.min(1400, Math.round((box.clientWidth || 600) * (window.devicePixelRatio || 1))); let primeiro = true;
+      await (await carregaCS()).paginas(new File([blob], nome, { type: 'application/pdf' }), larg, (src, i, n) => { if (primeiro) { box.innerHTML = ''; primeiro = false; } const im = document.createElement('img'); im.src = src; im.alt = 'Página ' + i + ' de ' + n; box.appendChild(im); });
+      ver.hidden = true;
+    } catch (e) { box.innerHTML = `<span class="hint">Não deu para mostrar na tela. Use o botão Baixar.</span>`; }
+  };
+  ver.disabled = false; ver.addEventListener('click', visualizar); prev.querySelector('.tksgami')?.addEventListener('click', visualizar);
 }
 async function blobAnexo(R, aid, meta) {
   const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
