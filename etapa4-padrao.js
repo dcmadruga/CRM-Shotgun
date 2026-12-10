@@ -662,6 +662,17 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       }
       cfg.tefPixTemV1121003 = true;
     }
+    // 1.12.10.018: o bloco de perguntas do item Integração (Posto é Bandeirado?, Qual bandeira…) passa a se chamar
+    // "Integração Distribuidora" (pedido do Diego). Só o título do bloco: o item do menu continua Integração. Uma vez só
+    // (marca integDistribV1121018): se o ADM mudar e publicar, fica como ele deixou
+    if (!cfg.integDistribV1121018) {
+      const n = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const s = cfg.secoes.find(x => n(x.titulo) === 'integracao' && (x.campos || []).some(c => /bandeir/i.test(c.label || '')));
+      if (s && !s.bloco) { s.bloco = 'Integração Distribuidora'; cfg.integDistribMudou = true; }
+      // e a pergunta do setor "Vai ter integração de terceiros?" vira "Vai ter Integração?" (mesma chave: a resposta continua)
+      cfg.secoes.forEach(x => (x.campos || []).forEach(c => { if (c.tipo === 'simnao' && /^\s*vai\s+ter\s+integra[cç][aã]o\s+de\s+terceiros\s*\?\s*$/i.test(c.label || '')) { c.label = 'Vai ter Integração?'; cfg.integDistribMudou = true; } }));
+      cfg.integDistribV1121018 = true;
+    }
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
