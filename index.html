@@ -278,6 +278,32 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .uchip{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;margin:0;color:var(--fg);font-weight:500;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;white-space:nowrap;cursor:pointer}
 .uchip input{width:auto!important;height:auto;margin:0!important;flex:none;display:inline-block!important;padding:0}.uchip:has(input:checked){border-color:var(--purple);background:color-mix(in srgb,var(--purple) 10%,transparent)}
 .ucol3{min-width:0;padding-top:4px;border-top:1px dashed var(--line)}
+.uacts button.udis{opacity:.5}
+/* 1.12.10.014: desativar usuário, aviso de contas inativas e transferência de registros */
+.pill.des{color:var(--muted);border-color:var(--muted);background:color-mix(in srgb,var(--muted) 12%,transparent)}
+.uvinc{grid-column:1/-1;font-size:12.5px;color:var(--muted);line-height:1.5}
+.uaviso{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin:0 0 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--danger) 45%,var(--line));border-left:4px solid var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--field));font-size:13.5px}
+.ucard .uaviso{margin:4px 0 0}
+.uaviso[hidden]{display:none}
+.uaviso p{margin:0}.uaviso ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.uaviso li{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;padding:7px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)}
+.uaviso li small{color:var(--muted)}.uaviso li>.utrf{flex-basis:100%}
+.uaviso .acts{display:flex;gap:8px;flex-wrap:wrap}.uaviso button{padding:6px 12px;font-size:13px}
+.uaviso.info{border-color:color-mix(in srgb,var(--accent) 40%,var(--line));border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--field))}
+.utrf{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;margin-top:4px;padding:14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-left:4px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--field))}
+.utrf h4{margin:0;font-size:15px}.utrf .hint{margin:0}
+.utrf .lin{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.utrf .ulab select{font-size:14px;font-weight:500;color:var(--fg)}
+.utrfl{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.utrfl li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line);font-size:13.5px}
+.utrfl li input{width:auto;margin:0;flex:none}
+.utrfl li span{flex:1;min-width:0}.utrfl li small{color:var(--muted);display:block;font-size:12px}
+.utrfl li b.n{font-size:15px;min-width:28px;text-align:right}
+.utrfl li.fixo{opacity:.7}
+.utrf .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tagin{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;color:var(--danger);border:1px solid var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent);justify-self:start;white-space:nowrap}
+.pmini.inat{border-color:color-mix(in srgb,var(--danger) 60%,var(--line))}
+.pmini:not([aria-pressed="true"]) .tagin{display:inline-flex}
 @media (max-width:760px){.ucard{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"f n" "f t" "f a" "f p" "f b"}.ucol4{justify-self:start}.uacts{justify-content:flex-start}.uufs{max-width:none}}
 
 /* ---------- Exclusão total de propostas (Administração, só ADM) ---------- */
@@ -2743,6 +2769,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <select id="pFiltro" aria-label="Filtrar por status"><option value="">Todas</option><option value="pendente">Pendentes de envio</option><option value="enviada">Aguardando aprovação</option><option value="aprovada">Aprovadas</option><option value="ctenv">Contrato aguardando aceite</option><option value="ctok">Contrato aceito</option></select>
       <select id="pPer" aria-label="Período (data em que a proposta foi criada)" title="Período: pela data em que a proposta foi criada"><option value="10" selected>Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
     </div>
+    <div id="pInat" class="uaviso info" hidden></div>
     <div id="pBoard" class="pboard"></div>
     <div id="pList" class="plist"></div>
     <p class="hint" id="pMsg"></p>
@@ -3077,14 +3104,16 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
         <input type="file" id="uArq" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
       </div>
     </div>
+    <div id="uInat" class="uaviso" hidden></div>
     <div class="ufiltros" role="search" aria-label="Filtrar usuários">
+      <label>Situação<select id="ufSit"><option value="">Ativos e bloqueados</option><option value="des">Desativados</option><option value="todos">Todos</option></select></label>
       <label>Revenda<select id="ufRev"><option value="">Todas</option></select></label>
       <label>Estado de atuação<select id="ufUf"><option value="">Todos</option></select></label>
       <label>Perfil<select id="ufPerfil"><option value="">Todos</option><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="adm">Administrador</option><option value="gerente">Gerente de revenda</option></select></label>
       <button type="button" class="lnk" id="ufLimpar" hidden>Limpar filtros</button>
     </div>
     <div id="usersBody" class="ulista"></div>
-    <p class="hint">Bloquear corta o acesso na hora, sem apagar o cadastro. Excluir corta o acesso na hora e apaga a conta do Firebase em até 1 hora. "Nova senha" manda um e-mail para a pessoa criar outra senha.</p>
+    <p class="hint">Bloquear corta o acesso na hora, sem apagar o cadastro. Desativar é para desligamento: corta o acesso, mantém os registros e tira a pessoa da lista (veja em Situação › Desativados); de lá dá para transferir os registros para outra pessoa. Excluir só é possível sem registros vinculados: corta o acesso e apaga a conta do Firebase em até 1 hora. "Nova senha" manda um e-mail para a pessoa criar outra senha.</p>
   </div></section>
   <dialog id="uImpDlg" class="tkdlg uimpdlg" aria-labelledby="uImpTit">
     <div class="tkdlghead"><h3 id="uImpTit">Importar usuários</h3><button type="button" id="uImpFechar" aria-label="Fechar">✕</button></div>
