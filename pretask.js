@@ -8,6 +8,8 @@
   const nomePosto = (raz, tipo) => (raz = String(raz || '').trim()) ? (tipo === 'Loja' ? 'Loja - ' : 'Posto - ') + raz : ''; // sugestão do Nome do Posto (Posto simples), conforme o Tipo da unidade
   const fmtD = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || ''); };
   const isoDe = v => { v = String(v || ''); let m = v.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; m = v.match(/^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\s*$/); if (!m) return ''; const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
+  // Responsável (nome e e-mail): cada um na sua linha, para caber no campo (1.12.11.006)
+  const quemHtml = (n, e) => (n || e) ? `<span class="ptquem">${n ? `<span>${esc(n)}</span>` : ''}${e ? `<span class="ptmail" title="${esc(e)}">${esc(e)}</span>` : ''}</span>` : '';
   const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
   const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const STATUS = { fut: 'FUTURO', and: 'EM ANDAMENTO', fin: 'FINALIZADO' };
@@ -81,6 +83,10 @@
 .ptseg.erro{border-color:var(--danger)}
 .ptro{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--field);color:var(--fg);font-weight:400;font-size:14px;min-height:38px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ptro small{color:var(--muted)}
+/* 1.12.11.006: nome e e-mail do responsável em linhas próprias; o e-mail quebra onde precisar para não estourar o campo */
+.ptro{min-width:0;overflow-wrap:anywhere}
+.ptquem{display:flex;flex-direction:column;gap:1px;flex-basis:100%;min-width:0}
+.ptquem .ptmail{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .ptvcnpj{overflow-x:auto;border:1px solid var(--line);border-radius:8px}.ptvcnpj table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px;font-weight:400;color:var(--fg)}.ptvcnpj th{text-align:left;font-weight:600;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--line)}.ptvcnpj td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}.ptvcnpj td small{display:block;color:var(--muted);font-size:12px}.ptvcnpj .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ptvcnpj tfoot td{font-weight:700;border-bottom:0;background:var(--accent-soft)}
 .ptsec{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
 .ptsec>h5{margin:0;background:var(--ink-2);color:var(--ink-fg);border-left:3px solid var(--accent);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -530,7 +536,9 @@
       }
       let val = lerCampo(root, c, key); if (val && typeof val === 'string' && /^crc\b/i.test(String(c.label || '').trim()) && !ehContabCentral(val)) val = val.toUpperCase();
       const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`);
-      if (el && !oculto(el, root)) { marca(el, c.req && !val); if (c.req && !val) falta = falta || el; }
+      // 1.12.11.008: nome de pessoa com @ ou ponto (ex.: Nome do contato = financeiro@rapadura.com) conta como pendente, com aviso próprio
+      const emNome = !!el && nomeComEmail(c, val); if (el) el.toggleAttribute('data-ptemail', emNome);
+      if (el && !oculto(el, root)) { const ruim = (c.req && !val) || emNome; marca(el, ruim); if (ruim) falta = falta || el; }
       if (val) { valores[key] = val; legiveis[lab] = c.tipo === 'data' ? fmtD(val) : val; }
       if (c.tipo === 'multicond' && val) ((c.cond || {})[val] || []).filter(x => x.tipo !== 'filiais').forEach(um);
       if (c.tipo === 'opcoes' && val) { const d = lerCampo(root, { tipo: 'textolongo' }, key + '__det'); if (d) { valores[key + '__det'] = d; legiveis[lab + ' - ' + c.detalhe] = d; } }
@@ -710,6 +718,8 @@
       sincronizar(root);
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
+    // 1.12.11.008: ao sair de um campo de nome de pessoa com um e-mail, avisa embaixo do campo
+    root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !window.sgFaltaMarcar) return; if (nomeComEmail({ tipo: el.dataset.tipo, label: rotuloDe(el) }, el.value)) { el.classList.add('erro'); el.setAttribute('data-ptemail', ''); sgFaltaMarcar(el, { caixa: el.closest('.ptf'), msg: 'Nome de pessoa não pode ter @ nem ponto. Digite só o nome.' }); } });
     // CRC do contador: sempre em maiúsculo (ex.: mt-012345/o vira MT-012345/O ao sair do campo)
     root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !/^crc\b/.test(rotuloDe(el)) || ehContabCentral(el.value)) return; const up = el.value.toUpperCase(); if (up !== el.value) { el.value = up; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } });
     // "Posto é bandeirado?" = Não: o "Qual bandeira" da mesma tela (que some) já fica em Branca
@@ -1148,6 +1158,7 @@
   // "Vai gerar boletos…?" (solto: fora do grupo do Sim/Não). Entra só no Pré TASK, no fim do bloco, se ainda não houver uma
   // Observação ali. Campo do Pré TASK (pretask): o cliente não vê e não entra no contrato
   function completarE2(cfg) {
+    if (window.sgCnpjContabOpc) window.sgCnpjContabOpc(cfg); // CNPJ da contabilidade nunca é obrigatório (1.12.11)
     (cfg && Array.isArray(cfg.secoes) ? cfg.secoes : []).forEach(sc => {
       if (!/homologa/i.test(sc.titulo || '') || !/boleto/i.test(sc.titulo || '')) return;
       const cs = sc.campos = Array.isArray(sc.campos) ? sc.campos : [];
@@ -1372,7 +1383,7 @@
   const painel = (id, titulo, sub, html) => `<section class="dgpainel ptpainel" data-ptp="${id}" hidden><h4>${esc(titulo)}${sub ? `<small>${sub}</small>` : ''}</h4>${html}</section>`;
   const seg = (k, ops, val, cls) => `<div class="ptseg ${cls || ''}" data-hk="${k}" data-seg="1">${ops.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<button type="button" data-v="${esc(v)}" aria-pressed="${val === v}">${esc(t)}</button>`; }).join('')}</div>`;
   function respCadastro() {
-    const e4 = C.e4; if (e4 && e4.por) return `${esc(e4.por)}${e4.porEmail ? ' · ' + esc(e4.porEmail) : ''}<small>${e4.em ? 'salvou em ' + esc(fmtTs(e4.em)) : ''}</small>`;
+    const e4 = C.e4; if (e4 && e4.por) return `${quemHtml(e4.por, e4.porEmail)}<small>${e4.em ? 'salvou em ' + esc(fmtTs(e4.em)) : ''}</small>`;
     return `<small>Será ${esc(C.perfil.nome || C.perfil.email || 'você')} ao salvar</small>`;
   }
   // Data da Base: máximo (e sugestão) = Data do Start - N dias corridos (1.12.10.009: a regra era no Start, a partir da Base + N;
@@ -1411,7 +1422,7 @@
       <div class="full ptlin"><label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label>
         <label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}" title="${esc(notaBase())}"><small class="ptauto" data-notabase>${esc(notaBase())}</small></label></div>
       <div class="full ptlin"><div class="ptf"><span>Responsável pelo Cadastro</span><div class="ptro">${respCadastro()}</div></div>
-      ${C.direto ? `<div class="ptf"><span>Origem</span><div class="ptro">Cadastro direto no TASK<small>sem proposta e sem contrato</small></div></div>` : `<div class="ptf"><span>Responsável pela Proposta</span><div class="ptro">${esc(p.vendedor || (C.dono && C.dono.nome) || '')}${email ? ' · ' + esc(email) : ''}<small>elaborou e enviou a proposta</small></div></div>`}</div>
+      ${C.direto ? `<div class="ptf"><span>Origem</span><div class="ptro">Cadastro direto no TASK<small>sem proposta e sem contrato</small></div></div>` : `<div class="ptf"><span>Responsável pela Proposta</span><div class="ptro">${quemHtml(p.vendedor || (C.dono && C.dono.nome) || '', email)}<small>elaborou e enviou a proposta</small></div></div>`}</div>
     </div></div>`);
   }
   // PDVs com TEF da filial: vêm da proposta (Central); padrão 1
@@ -1610,6 +1621,7 @@
   // 1.12.52: também "Responsável …" sem a palavra nome (ex.: Responsável no posto (custos de ativação do Baratão), Responsável por promoções…)
   const nomePessoa = t => (/\bnome\b/.test(t) && !/empresa|fantasia|raz[aã]o|posto|filial|central|bandeira|banco|fantasia|social|m[aã]e|pai\b/.test(t))
     || (/^respons[aá]vel\b/.test(t) && !/telefone|whats|celular|\bfone\b|e-?mail|cpf|cargo|legal\b/.test(t));
+  const nomeComEmail = (c, v) => (!c.tipo || c.tipo === 'texto') && typeof v === 'string' && /[@.]/.test(v) && nomePessoa(String(c.label || '').toLowerCase());
   const ehFone = i => i.dataset.tipo === 'telefone' || /telefone|whats|celular|\bfone\b/.test(rotuloDe(i));
   const ehEmail = i => i.type === 'email' || i.dataset.tipo === 'email' || /e-?mail/.test(rotuloDe(i));
   const tituloGrid = g => { const sec = g.closest('.ptsec'), h = sec?.querySelector('h5'), fp = sec && +sec.dataset.ptfp > 0 ? ' #' + sec.dataset.ptfp : ''; return h ? String(h.childNodes[0]?.textContent || h.textContent).trim() + fp : ''; }; // F2 em diante: grupo próprio (Contábil e Financeiro por filial)
@@ -1617,7 +1629,7 @@
   const capNome = n => /[a-zà-ú]/.test(n) ? n : nomeBonito(n);
   function contatosConhecidos(corpo, fora) {
     const lista = [], add = (nome, fone, email, origem) => {
-      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || ehContabCentral(nome)) return; // "Contabilidade mesma da Central" não é um contato
+      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || /[@.]/.test(nome) || ehContabCentral(nome)) return; // 1.12.11.008: nome com @ ou ponto (e-mail) não é sugerido // "Contabilidade mesma da Central" não é um contato
       const k = nome.toLowerCase(), ja = lista.find(x => x.k === k), fd = dig(fone).replace(/^55(?=\d{10,11}$)/, ''), em = String(email || '').trim().toLowerCase();
       if (ja) { if (!ja.fone && fd.length >= 10) ja.fone = fd; if (!ja.email && em) ja.email = em; return; }
       lista.push({ k, nome: capNome(nome), fone: fd.length >= 10 ? fd : '', email: em, origem });
@@ -2400,7 +2412,7 @@
       const els = [...corpo.querySelectorAll('.erro')].filter(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!els.length) return;
       if (!window.sgFaltaMarcar) { els[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (els[0].focus) els[0].focus({ preventScroll: true }); return; }
       sgFaltaLimpar(corpo);
-      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : el.matches('[data-ff="f100"]') ? { msg: 'Marque a F100.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
+      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-ptemail]') ? { msg: 'Nome de pessoa não pode ter @ nem ponto. Digite só o nome.' } : el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : el.matches('[data-ff="f100"]') ? { msg: 'Marque a F100.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
       if (regs[0]) sgFaltaIr(regs[0]);
     }, 80);
   }
