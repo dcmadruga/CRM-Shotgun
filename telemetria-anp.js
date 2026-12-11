@@ -1,11 +1,12 @@
-// Telemetria ANP: postos novos na base da ANP nos últimos 15 dias, com destaque para os que entraram hoje.
+// Telemetria ANP: postos novos na base da ANP, com destaque para os que entraram hoje. Período: 15 dias (padrão, sempre ao abrir),
+// 30 dias, este mês ou tudo o que o arquivo guarda (JANELA de scripts/anp-novos.mjs).
 // Lê anp/novos.json, gerado todo dia pelo GitHub Actions (scripts/anp-novos.mjs). A data de entrada do posto é
 // o dia em que ele apareceu pela primeira vez na base ("v") ou a data da autorização na ANP ("at"), a mais recente.
 (function () {
-  const DIAS = 15;
+  const PADRAO = '15';
   const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
   const $ = id => document.getElementById(id);
-  const box = $('teleAnp'), selUf = $('tanpUf'), selCid = $('tanpCid'), selBand = $('tanpBand'), limpar = $('tanpLimpar'), busca = $('tanpBusca'), area = $('tanpArea');
+  const box = $('teleAnp'), selUf = $('tanpUf'), selCid = $('tanpCid'), selBand = $('tanpBand'), limpar = $('tanpLimpar'), selPer = $('tanpPer'), titulo = box && box.querySelector('h2'), busca = $('tanpBusca'), area = $('tanpArea');
   if (!box || !selUf || !area) return;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const tit = s => window.anpTitulo ? window.anpTitulo(s) : String(s || '');
@@ -35,7 +36,7 @@
   window.addEventListener('shotgun-crm', e => { const { perfil, admin } = e.detail || {}; meus = admin ? null : (Array.isArray(perfil?.estados) ? perfil.estados : []).map(u => String(u).toUpperCase()); montarUf(); selCid.value = ''; aberto = ''; if (!box.hidden && !$('viewTele')?.hidden) desenhar(); });
   window.addEventListener('argo-sair', () => { meus = null; montarUf(); });
 
-  let dados = null, aberto = '';
+  let dados = null, aberto = '', jan = 30;
   async function carregar() {
     if (!dados) dados = Promise.all([
       fetch('anp/novos.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
@@ -67,10 +68,16 @@
   async function desenhar() {
     area.innerHTML = '<p class="hint">Carregando os postos novos da ANP…</p>';
     let novos, meta;
-    try { const [j, m] = await carregar(); novos = j.postos || []; meta = m; }
+    try { const [j, m] = await carregar(); novos = j.postos || []; meta = m; jan = j.janela || 30; }
     catch (e) { area.innerHTML = '<p class="hint">Não consegui carregar a base da ANP agora. Confira a internet e tente de novo.</p>'; return; }
     if (meus && !meus.length) { area.innerHTML = '<p class="hint">Nenhum Estado de atuação no seu cadastro. Peça ao administrador para marcar os seus Estados em Administração → Usuários.</p>'; return; }
-    const hoje = local(), corte = menos(hoje, DIAS - 1), uf = selUf.value, q = norm(busca.value).split(' ').filter(Boolean);
+    const hoje = local(), uf = selUf.value, q = norm(busca.value).split(' ').filter(Boolean);
+    const per = selPer ? selPer.value : PADRAO;
+    // corte do período: 15 ou 30 dias contando hoje, dia 1 do mês, ou tudo o que veio no arquivo
+    const corte = per === 'mes' ? hoje.slice(0, 8) + '01' : per === 'tudo' ? '' : menos(hoje, Number(per) - 1);
+    const perRot = per === 'mes' ? 'Este mês' : per === 'tudo' ? 'Todos os postos novos' : `Últimos ${per} dias`;
+    const perTxt = per === 'mes' ? 'neste mês' : per === 'tudo' ? '' : `nos últimos ${per} dias`;
+    if (titulo) titulo.textContent = 'Telemetria ANP · ' + (per === 'tudo' ? 'Todos os postos novos' : 'Postos novos ' + perTxt);
     const janela = novos.filter(x => { const d = entrada(x); return d >= corte && d <= hoje; }).filter(x => uf ? x.uf === uf : !meus || meus.includes(x.uf));
     // Cidade e Bandeira: só as opções que têm posto novo no Estado escolhido (com a quantidade)
     const opcoes = (sel, lista, chave, rot, todos) => {
@@ -86,7 +93,7 @@
     const cid = selCid.value;
     opcoes(selBand, janela.filter(x => !cid || cidKey(x) === cid), bandKey, bandRot, 'Todas as bandeiras');
     const band = selBand.value;
-    limpar.hidden = !(cid || band || q.length);
+    limpar.hidden = !(cid || band || q.length || per !== PADRAO);
     const lista = janela
       .filter(x => !cid || cidKey(x) === cid)
       .filter(x => !band || bandKey(x) === band)
@@ -100,7 +107,7 @@
     area.innerHTML = `
       <div class="tanpkpis">
         <div class="tanpkpi destaque"><small>Novos hoje${onde}</small><b>${deHoje.length}</b><span>${br(hoje)}</span></div>
-        <div class="tanpkpi"><small>Últimos ${DIAS} dias${onde}</small><b>${lista.length}</b><span>desde ${br(corte)}</span></div>
+        <div class="tanpkpi"><small>${perRot}${onde}</small><b>${lista.length}</b><span>desde ${br(corte || janela.map(entrada).sort()[0] || hoje)}</span></div>
       </div>
       <section class="tanpbloco tanphoje" aria-label="Novos hoje">
         <h3>Novos hoje</h3>
@@ -109,8 +116,8 @@
       </section>
       ${[...dias].map(([d, l]) => `<section class="tanpbloco"><h3>${rotDia(d, hoje)} <small>${br(d)} · ${l.length} ${l.length === 1 ? 'posto' : 'postos'}</small></h3>
         <ul class="tanplista">${l.map(x => cartao(x, hoje)).join('')}</ul></section>`).join('')}
-      ${!lista.length && (q.length || cid || band) ? '<p class="tanpvazio">Nenhum posto novo com esses filtros.</p>' : ''}
-      <p class="hint">Postos que entraram na base da ANP ou receberam autorização da ANP nos últimos ${DIAS} dias.${meta && meta.atualizado ? ` Base da ANP atualizada em ${new Date(meta.atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}</p>`;
+      ${!lista.length && (q.length || cid || band || per !== PADRAO) ? '<p class="tanpvazio">Nenhum posto novo com esses filtros.</p>' : ''}
+      <p class="hint">Postos que entraram na base da ANP ou receberam autorização da ANP ${perTxt || `nos últimos ${jan} dias (tudo o que a base guarda)`}.${meta && meta.atualizado ? ` Base da ANP atualizada em ${new Date(meta.atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}</p>`;
     if (aberto) { const li = area.querySelector(`.tanpitem[data-c="${aberto}"]`); if (li) detalhar(li); else aberto = ''; }
   }
 
@@ -162,7 +169,8 @@
   selUf.addEventListener('change', () => { try { localStorage.setItem('tanpUf', selUf.value); } catch { } selCid.value = ''; aberto = ''; desenhar(); });
   selCid.addEventListener('change', () => { aberto = ''; desenhar(); });
   selBand.addEventListener('change', () => { aberto = ''; desenhar(); });
-  limpar.addEventListener('click', () => { selCid.value = ''; selBand.value = ''; busca.value = ''; aberto = ''; desenhar(); });
+  if (selPer) selPer.addEventListener('change', () => { aberto = ''; desenhar(); });
+  limpar.addEventListener('click', () => { if (selPer) selPer.value = PADRAO; selCid.value = ''; selBand.value = ''; busca.value = ''; aberto = ''; desenhar(); });
   let t; busca.addEventListener('input', () => { clearTimeout(t); t = setTimeout(desenhar, 200); });
 
   // Abas da Telemetria: Postos em construção | Telemetria ANP
@@ -176,13 +184,15 @@
   abas.forEach(b => b.addEventListener('click', () => mostrar(b.dataset.tele)));
   let ini = 'anp'; try { ini = localStorage.getItem('teleAba') || 'anp'; } catch { }
   // Desenha quando a aba Telemetria é aberta (o dia pode ter virado com o app aberto)
-  const tab = $('tabTele'); if (tab) tab.addEventListener('click', () => setTimeout(() => { if (!box.hidden && !$('viewTele').hidden) desenhar(); }));
+  // Ao entrar na Telemetria o período volta sempre para 15 dias (não lembra a última escolha)
+  const tab = $('tabTele'); if (tab) tab.addEventListener('click', () => { if ($('viewTele')?.hidden && selPer) selPer.value = PADRAO; }, true);
+  if (tab) tab.addEventListener('click', () => setTimeout(() => { if (!box.hidden && !$('viewTele').hidden) desenhar(); }));
   mostrar(abas.some(b => b.dataset.tele === ini) ? ini : 'anp');
   // Aviso do sino (notificacoes.js): abre a Telemetria ANP filtrada no Estado do aviso
   window.addEventListener('shotgun-abrir-anp', e => {
     const uf = e.detail && e.detail.uf;
     if (uf && ufsVisiveis().includes(uf)) { selUf.value = uf; try { localStorage.setItem('tanpUf', uf); } catch { } }
-    selCid.value = ''; selBand.value = ''; busca.value = ''; aberto = '';
+    if (selPer) selPer.value = PADRAO; selCid.value = ''; selBand.value = ''; busca.value = ''; aberto = '';
     try { localStorage.setItem('teleAba', 'anp'); } catch { }
     if (tab) tab.click();
     mostrar('anp');
