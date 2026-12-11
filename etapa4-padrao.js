@@ -673,6 +673,8 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       cfg.secoes.forEach(x => (x.campos || []).forEach(c => { if (c.tipo === 'simnao' && /^\s*vai\s+ter\s+integra[cç][aã]o\s+de\s+terceiros\s*\?\s*$/i.test(c.label || '')) { c.label = 'Vai ter Integração?'; cfg.integDistribMudou = true; } }));
       cfg.integDistribV1121018 = true;
     }
+    // 1.12.11: CNPJ da contabilidade nunca é obrigatório (obrigatorio.js), em todos os setores
+    if (window.sgCnpjContabOpc) window.sgCnpjContabOpc(cfg);
     return cfg;
   };
   // Valores dos campos de Cartões Frota que viraram um só (frotaJuntou, 1.12.33): Adquirente 1, 2 e 3 de cada linha passam a
