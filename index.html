@@ -4898,6 +4898,7 @@ const logosPdf = () => Promise.all([prepLogoPdf(logoAtual()), prepLogoPdf(CFG.lo
 window.sgLogosPdf = logosPdf;
 window.sgPrepLogoPdf = prepLogoPdf; // usado ao regerar PDFs antigos (auth.js)
 const logoPdf = (src,w,h) => LOGO_PDF[src] || {src, w:num(w)||1, h:num(h)||1};
+window.sgLogoPdf = logoPdf; // cabeçalho claro do contrato (contrato-pdf.js)
 const C = {ink:[23,24,16], accent:[101,44,144], total:[234,235,227], text:[25,25,25], line:[205,205,205]};
 const pdfSafe = s => String(s??'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/ /g,' ');
 

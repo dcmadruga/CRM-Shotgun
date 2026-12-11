@@ -13,13 +13,17 @@ window.contratoPdfPreparar = function (marca) {
     im.onerror = () => ok(); im.src = img;
   });
 };
+// 1.12.10.050: cabeçalho claro igual ao da proposta. Os logos precisam estar preparados antes (sgPrepLogoPdf, index.html: margem
+// transparente cortada e versão roxa do logo Argo branco): quem chama aguarda contratoPdfLogo(logo) antes.
+// O logo da revenda continua só na proposta, não entra no contrato.
+window.contratoPdfLogo = logo => (logo && window.sgPrepLogoPdf ? window.sgPrepLogoPdf(logo) : Promise.resolve());
 window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, aceite, marca }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, H = 297, M = 18, R = W - M, LW = W - 2 * M;
   const safe = s => String(s ?? '').replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/ /g, ' ').replace(/\t/g, '    ');
   const font = (st = 'normal', sz = 10) => { doc.setFont('helvetica', st); doc.setFontSize(sz); };
-  const ink = [23, 24, 16], accent = [203, 45, 160], txt = [25, 25, 25];
+  const txt = [25, 25, 25];
   let y = 0;
 
   // Marca d'água: desenhada no começo de cada página, antes do texto, para ficar por baixo dele
@@ -40,19 +44,25 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     } catch (e) {}
   };
 
-  marcaDagua();
-  doc.setFillColor(...ink); doc.rect(0, 0, W, 22, 'F');
-  if (logo) {
-    try {
-      const lw = Number(logoW) || 1, lh = Number(logoH) || 1, k = Math.min(14 / lw, 14 / lh), w = logoW ? lw * k : 14, h = logoH ? lh * k : 14;
-      doc.addImage(logo, 'PNG', M - 2 + (14 - w) / 2, 4 + (14 - h) / 2, w, h, 'logoTopo', 'FAST');
+  // Cabeçalho claro, no padrão do da proposta (index.html, buildPdf): fundo branco, fio roxo Argo embaixo, logo Argo
+  // do mesmo tamanho e cor (versão roxa quando o logo é branco), título em cinza chumbo
+  const lp = (src, w, h) => (window.sgLogoPdf ? window.sgLogoPdf(src, w, h) : { src, w: Number(w) || 1, h: Number(h) || 1 });
+  const cabecalho = (t1, t2) => {
+    doc.setFillColor(255, 255, 255); doc.rect(0, 0, W, 27, 'F'); doc.setFillColor(101, 44, 144); doc.rect(0, 27, W, 0.9, 'F');
+    let tx = 12;
+    if (logo) try {
+      const la = lp(logo, logoW, logoH), ka = Math.min(30 / la.w, 16 / la.h), aw = la.w * ka, ah = la.h * ka;
+      doc.addImage(la.claro && la.roxo ? la.roxo : la.src, 'PNG', 12, 13.5 - ah / 2, aw, ah, 'logoTopo', 'FAST'); tx = 12 + aw + 6; // x = 12, a margem da proposta
     } catch (e) {}
-  }
-  doc.setTextColor(255, 255, 255); font('bold', 13); doc.text('Contrato', M + 16, 11);
-  font('normal', 9); doc.text(numero ? 'Proposta nº ' + safe(numero) : '', M + 16, 16.5);
-  doc.setFillColor(...accent); doc.rect(0, 22, W, 1.4, 'F');
+    doc.setTextColor(46, 46, 46); font('bold', 14); doc.text(safe(t1), tx, 12.5);
+    doc.setTextColor(110, 110, 110); font('normal', 9); if (t2) doc.text(safe(t2), tx, 18.5);
+    doc.setTextColor(...txt);
+  };
 
-  y = 34; doc.setTextColor(...txt);
+  marcaDagua();
+  cabecalho('Contrato', numero ? 'Proposta nº ' + numero : '');
+
+  y = 39; doc.setTextColor(...txt);
   font('bold', 12.5);
   const tl = doc.splitTextToSize(safe(titulo || 'Contrato').toUpperCase(), LW);
   doc.text(tl, W / 2, y, { align: 'center' }); y += tl.length * 5.6 + 4;
@@ -122,7 +132,7 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
     const emAceite = r.emCliente ? new Date(r.emCliente) : null;
     const codigo = 'AC-' + r.hash.slice(0, 12).toUpperCase();
     const rep = r.representante || {};
-    const orange = [101, 44, 144], sub = [101, 44, 144], cinza = [110, 110, 110], verde = [31, 122, 70];
+    const sub = [101, 44, 144], cinza = [110, 110, 110], verde = [31, 122, 70];
     const cursiva = (nome, w, h) => { // assinatura escrita (mesma letra cursiva do aceite)
       try {
         const c = document.createElement('canvas'); c.width = 900; c.height = 135; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.scale(0.75, 0.75); // 1.12.85: JPEG menor (o PNG ia sem compressão e pesava ~0,9 MB cada)
@@ -179,10 +189,8 @@ window.contratoPdf = function ({ titulo, texto, numero, logo, logoW, logoH, acei
 
     // ---------- 2) certificado ----------
     nova(); y = 0;
-    doc.setFillColor(22, 22, 22); doc.rect(0, 0, W, 24, 'F'); doc.setFillColor(...orange); doc.rect(0, 24, W, 1.2, 'F');
-    doc.setTextColor(245, 245, 245); font('bold', 14); doc.text('Certificado de aceite eletrônico', M, 12);
-    font('normal', 8.6); doc.text(safe(`Nº ${codigo} · Proposta nº ${numero || ''} · Argo Sistemas`), M, 18.5);
-    y = 33; doc.setFillColor(231, 244, 236); doc.setDrawColor(191, 227, 205); doc.roundedRect(M, y, LW, 11, 2, 2, 'FD');
+    cabecalho('Certificado de aceite eletrônico', `Nº ${codigo} · Proposta nº ${numero || ''} · Argo Sistemas`);
+    y = 36; doc.setFillColor(231, 244, 236); doc.setDrawColor(191, 227, 205); doc.roundedRect(M, y, LW, 11, 2, 2, 'FD');
     font('bold', 10); doc.setTextColor(...verde);
     doc.text(safe(`Contrato aceito eletronicamente${emAceite ? ' em ' + dh(emAceite) : ''} (${simples ? 'aceite simples' : 'aceite completo'})`), M + 5, y + 7);
     y += 15; doc.setTextColor(...txt);

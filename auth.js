@@ -1797,6 +1797,7 @@ async function iniciar() {
   async function contratoPdfAbrir(p) {
     const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
     if (!d) throw new Error('contrato não encontrado');
+    await window.contratoPdfLogo(logoAtual());
     const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
       aceite: await aceitePdf(p, d) });
     const url = URL.createObjectURL(doc.output('blob'));
@@ -1814,6 +1815,7 @@ async function iniciar() {
         bt.disabled = true;
         try {
           const d = (await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'))).data();
+          await window.contratoPdfLogo(logoAtual());
           const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
             aceite: await aceitePdf(p, d) });
           const url = URL.createObjectURL(doc.output('blob')); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000);
@@ -2184,6 +2186,7 @@ async function iniciar() {
     const VC = await valoresContrato(p);
     const texto = preencherModelo(cfg.modelo, VC);
     const titulo = cfg.titulo || window.ETAPA3_PADRAO.titulo;
+    await window.contratoPdfLogo(logoAtual());
     const b64 = window.contratoPdf({ titulo, texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato() }).output('datauristring').split(',')[1];
     if (b64.length + texto.length > 950000) throw new Error('o contrato ficou grande demais (troque o logo ou a marca d\'água por uma imagem menor)');
     const lote = F.writeBatch(db);
@@ -2998,6 +3001,7 @@ async function iniciar() {
       if (ex) V = await valoresContrato(ex);
       else V = { numero: 'EXEMPLO', razao: 'POSTO EXEMPLO LTDA', cnpj: '00.000.000/0001-00', data_extenso: 'data de hoje' };
       const texto = preencherModelo(E3.modelo, V);
+      await window.contratoPdfLogo(logoAtual());
       const doc = window.contratoPdf({ titulo: E3.titulo, texto, numero: V.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato() });
       const url = URL.createObjectURL(doc.output('blob'));
       if (janela && !janela.closed) janela.location.href = url; else { const l = document.createElement('a'); l.href = url; l.download = 'Contrato exemplo.pdf'; l.click(); }
