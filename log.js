@@ -268,7 +268,7 @@
       const tinha = !!sw.controller;
       sw.addEventListener('controllerchange', () => {
         migalha('Versão nova do app assumiu a tela');
-        if (tinha) registrar('atualizacao', 'Uma versão nova do app passou a controlar esta tela (a tela não recarrega sozinha)', { trilha: trilhaTxt(5) }, { chave: 'swnovo', janela: 60000 });
+        if (tinha) registrar('atualizacao', 'Uma versão nova do app passou a controlar esta tela (a tela não recarrega sozinha)', { trilha: trilhaTxt(null, 5) }, { chave: 'swnovo', janela: 60000 });
       });
     }
   } catch (e) { /* ok */ }
