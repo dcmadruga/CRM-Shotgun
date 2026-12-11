@@ -447,12 +447,14 @@ function setoresCard(t) {
     ${fixos.length ? `<div class="tkc-foco tkc-fixos">${fixos.map(linha).join('')}</div>` : ''}</summary>
     <div class="tkc-foco tkc-resto">${lista.filter(x => !fixos.includes(x)).map(linha).join('')}</div></details>`;
 }
+// Selo "Aqui tem Argo" (Administração › Clientes Argo): CNPJ do cliente ou, na Central, de uma das filiais
+const seloArgo = t => { if (!window.sgArgo) return ''; const fs = (t.central && t.central.filiais) || []; const c = [t.cnpj, ...fs.map(f => f && f.cnpj)].find(x => x && window.sgArgo.de(x) !== null); return c ? window.sgArgo.tag(c, 'selo') : ''; };
 function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0, nc = nomeCard(t), prep = !parado(t) && !pronto(t);
   const meta = [t.dataBase ? `Base <b>${esc(fmtDC(t.dataBase))}</b>` : '', t.start ? `Start <b>${esc(fmtDC(t.start))}</b>` : '', t.modalidade ? esc(t.modalidade) : ''].filter(Boolean).join(' · ');
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
   return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
-    <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}</div>${menuCard(t)}</div>
+    <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}${seloArgo(t)}</div>${menuCard(t)}</div>
     <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta tkc-datas">${meta}</span>` : ''}${pronto(t) && !t.removido ? pubBtn(t) : ''}</div>
     ${setorFiltro() ? blocoSetor(t, setorFiltro()) : ''}
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}

@@ -24,6 +24,19 @@ Bandeira, Email) entram quando existem. O nome da coluna é comparado sem acento
 3. Gravar importação: grava as redes, o índice e o resumo. Rodar de novo com o mesmo arquivo não duplica nada.
    Quem saiu fica em `saidas` da rede, com a data (`saiuEm`), para o painel mostrar quem deixou a carteira.
 
+## Selo "Aqui tem Argo"
+
+Todo CNPJ que está no `argo/indice` ganha o selo (`icons/aqui-tem-argo.png`), feito por `window.sgArgo.tag(cnpj, modo)`:
+
+| Modo | Onde |
+|---|---|
+| `selo` | linha própria nos cards do CRM (funil e Leads), das Propostas (quadro e cards) e da TASK (na Central, vale o CNPJ de qualquer filial) |
+| `bloco` | faixa no topo da ficha do lead: selo, rede, papel e código |
+| `cnpj` | Nova proposta, embaixo do campo CNPJ (`#cnpjArgo`, atualizado ao digitar e em `cnpjJa()`) |
+| padrão | selo pequeno + rede e papel: Contratos, lista de Clientes do CRM e cabeçalho do Pré TASK |
+
+Enquanto o índice não carregou, o app deixa um marcador vazio (`data-argo-cnpj`) que é trocado pelo selo quando o índice chega.
+
 ## Firestore
 
 | Caminho | Conteúdo |
