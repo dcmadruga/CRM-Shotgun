@@ -441,6 +441,28 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .logvazio{padding:16px 8px;margin:0}
 @media (max-width:760px){.logrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q t" "x x" "h v"}.loghora{grid-area:h}.logquem{grid-area:q}.logtipo{grid-area:t}.logtxt{grid-area:x}.logver{grid-area:v;text-align:right}.logdet{position:static}}
 @media (prefers-reduced-motion:reduce){.logrow,.logchip{transition:none}}
+/* Manutenção do app: Quem está online (só ADM) */
+.onbadge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--ok-text);color:#fff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}.onbadge[hidden]{display:none}
+.onsec{margin:8px 0 12px;font-size:15px;font-weight:600}
+.ongrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin:0 0 24px}
+.oncard{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.oncard.on{border-color:color-mix(in srgb,var(--ok-text) 45%,var(--line))}
+.oncab{display:flex;align-items:center;gap:12px;position:relative}
+.onfoto{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none}
+.oniniciais{display:inline-flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-text);font-weight:700;font-size:15px}
+.onponto{position:absolute;left:36px;top:36px;width:14px;height:14px;border-radius:50%;border:2px solid var(--surface);background:var(--muted)}
+.onponto.on{background:#22C55E}.onponto.fundo{background:#F3B45C}
+.onnome{display:flex;flex-direction:column;gap:2px;min-width:0}.onnome b{font-size:15px;font-weight:600;overflow-wrap:anywhere}.onnome small{font-size:12.5px;color:var(--muted)}
+.ondl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0;font-size:13.5px}.ondl dt{color:var(--muted)}.ondl dd{margin:0;overflow-wrap:anywhere}
+.onrow{display:grid;grid-template-columns:minmax(0,1.4fr) 130px minmax(0,1fr) 90px 110px;gap:4px 12px;align-items:center;padding:10px 8px;border-bottom:1px solid var(--line);font-size:13.5px}
+.onquem{display:flex;align-items:center;gap:10px;min-width:0}
+.onmini{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none}.onmini.oniniciais{font-size:12px}
+.onap small{color:var(--muted)}.onac{color:var(--muted);font-variant-numeric:tabular-nums}
+.logpill.on-on{background:var(--ok-soft);color:var(--ok-text)}.logpill.on-fundo{background:var(--warn-soft);color:var(--warn-text)}
+.logpill.on-hoje{background:var(--accent-soft);color:var(--accent-text)}.logpill.on-off{background:var(--chip-bg);color:var(--muted)}
+.logpill.on-ausente,.logpill.on-nunca{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
+.logkpi.onk b{color:var(--ok-text)}.logkpi.fundok b{color:var(--warn-text)}
+@media (max-width:760px){#logPainelOn .logresumo{grid-template-columns:repeat(2,minmax(0,1fr))}.onrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q s" "a h"}.onquem{grid-area:q}.onsit{grid-area:s;text-align:right}.onap{grid-area:a;color:var(--muted);font-size:12.5px}.onac{display:none}.onrow .loghora{grid-area:h;text-align:right}.logabas{overflow-x:auto;flex-wrap:nowrap}.logabas button{white-space:nowrap}}
 /* Manutenção do app: Versões do app (só ADM) e as telas de versão mínima / Forçar atualização (todos) */
 .vercards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin:0 0 16px}
 .vercard{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
@@ -3336,8 +3358,22 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewArgo" hidden></main>
 <main id="viewLog" hidden>
   <section class="sec admin"><h2>Manutenção do app <span>só o administrador vê esta tela</span></h2><div class="body">
-    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Manutenção do app"><button type="button" role="tab" data-aba="ver" aria-selected="true">Versões do app <span id="verBadge" class="incbadge" hidden></span></button><button type="button" role="tab" data-aba="eventos" aria-selected="false">Log de eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
-    <div id="logPainelVer">
+    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Manutenção do app"><button type="button" role="tab" data-aba="online" aria-selected="true">Quem está online <span id="onBadge" class="onbadge" hidden></span></button><button type="button" role="tab" data-aba="ver" aria-selected="false">Versões do app <span id="verBadge" class="incbadge" hidden></span></button><button type="button" role="tab" data-aba="eventos" aria-selected="false">Log de eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
+    <div id="logPainelOn">
+    <p class="hint logintro">Quem está usando o app agora, em que tela e há quanto tempo. Atualiza sozinho enquanto esta aba está aberta.</p>
+    <div id="onResumo" class="logresumo" aria-live="polite"></div>
+    <h3 class="onsec">Agora no app</h3>
+    <div id="onAgora" class="ongrid"></div>
+    <h3 class="onsec">Todos</h3>
+    <div class="ufiltros logfiltros" role="search" aria-label="Filtrar pessoas">
+      <label class="logbusca">Buscar<input id="onBusca" type="search" autocomplete="off" placeholder="Nome, aparelho ou tela"></label>
+    </div>
+    <div id="onChips" class="logchips" role="group" aria-label="Situação"></div>
+    <p id="onMsg" class="hint logmsg" role="status" aria-live="polite"></p>
+    <div class="logtopo"><span id="onCount" class="hint"></span></div>
+    <div id="onLista" class="loglista"></div>
+    </div>
+    <div id="logPainelVer" hidden>
     <p class="hint logintro">Em qual versão do app cada pessoa está, em cada aparelho. Aqui você exige uma versão mínima e manda os aparelhos com o app aberto atualizarem.</p>
     <div class="vercards">
       <section class="vercard" aria-labelledby="verMinTit">
@@ -3556,6 +3592,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="log-adm.js"></script>
 <script src="inconsistencias.js"></script>
 <script src="versoes-adm.js"></script>
+<script src="online-adm.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const LOGO_PADRAO = $('logo').src;

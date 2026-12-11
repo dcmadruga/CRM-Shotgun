@@ -250,6 +250,7 @@
     $('logAbas').querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === qual)));
     $('logPainelEventos').hidden = qual !== 'eventos'; $('logPainelInc').hidden = qual !== 'inc';
     if ($('logPainelVer')) $('logPainelVer').hidden = qual !== 'ver';
+    if ($('logPainelOn')) $('logPainelOn').hidden = qual !== 'online';
     window.dispatchEvent(new CustomEvent('sg-log-aba', { detail: qual })); // Manutenção do app: cada aba carrega só quando aparece
   }
   $('logAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) aba(b.dataset.aba); });

@@ -493,6 +493,22 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         && (resource == null || resource.data.uid == request.auth.uid);
     }
 
+    // Manutenção do app › Quem está online (1.12.11.027): cada aparelho anota a tela e se o app está na frente (log.js); só o ADM lê e apaga
+    match /presenca/{id} {
+      allow read, delete: if adm();
+      allow create, update: if logado()
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'aparelho', 'so', 'app', 'versao', 'tela', 'visivel', 'saiu', 'inicio', 'acoes', 'dia', 'em'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 120
+        && request.resource.data.aparelho is string && request.resource.data.aparelho.size() <= 80
+        && request.resource.data.tela is string && request.resource.data.tela.size() <= 120
+        && request.resource.data.versao is string && request.resource.data.versao.size() <= 20
+        && request.resource.data.visivel is bool && request.resource.data.saiu is bool
+        && request.resource.data.inicio is timestamp && request.resource.data.acoes is int
+        && request.resource.data.em == request.time
+        && (resource == null || resource.data.uid == request.auth.uid);
+    }
+
     match /logs/{id} {
       allow read: if adm();
       allow create: if logado()

@@ -326,6 +326,7 @@
       if (dados && typeof dados === 'object' && Object.keys(dados).every(k => k === 'tema' || SEM_CAMPOS.test(k)) && op !== 'delete' && op !== 'add') return; // troca de tema
       const { acao, det } = descrever(op, caminho, dados);
       migalha(acao);
+      acoesHoje(1);
       registrar('acao', acao, det, { chave: 'w:' + op + ':' + caminho + ':' + det.campos.join(','), janela: 120000 });
       if (p && p.catch) p.catch(err => registrar('erro', 'O servidor recusou: ' + acao + ' (' + ((err && err.code) || 'erro') + ')', { caminho, codigo: (err && err.code) || '', campos: det.campos, trilha: trilhaTxt() }, { chave: 'wf:' + caminho + ':' + (err && err.code), janela: 600000 }));
     } catch (e) { /* nunca atrapalha o app */ }
@@ -335,6 +336,7 @@
       const vale = ops.filter(o => o[1] && !IGNORAR_COL.test(o[1]));
       if (!vale.length) return;
       if (vale.length === 1) return anotar(vale[0][0], vale[0][1], vale[0][2], p);
+      acoesHoje(1);
       const cols = [...new Set(vale.map(o => COL[o[1].split('/')[0]] || o[1].split('/')[0]))];
       const ids = [...new Set(vale.map(o => nomes.get(o[1]) || nomes.get(o[1].split('/').slice(0, 2).join('/'))).filter(Boolean))].slice(0, 3);
       const acao = 'Gravou ' + vale.length + ' itens de uma vez (' + cols.join(', ') + ')' + (ids.length ? ': ' + ids.join('; ') : '');
@@ -379,6 +381,39 @@
     return W;
   }
 
+  // Presença (Manutenção do app › Quem está online): cada aparelho anota em presenca/{uid_aparelho} a tela, se o app está na frente,
+  // quando a sessão começou e quantas gravações a pessoa fez hoje. Grava ao entrar, ao trocar de tela (no máximo 1 vez por minuto),
+  // a cada 3 min com o app na frente, uma vez ao ir para 2º plano e ao sair. Com o app escondido não grava nada.
+  const PRES_BATIDA = 180000, PRES_MIN = 60000, ACOES = 'sg-acoes-hoje';
+  let presUlt = 0, presTela = null, presVis = null, sessaoIni = Date.now();
+  const hojeTxt = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function acoesHoje(soma) {
+    if (!ctx) return 0;
+    let a = ls.get(ACOES); if (!a || a.uid !== ctx.uid || a.dia !== hojeTxt()) a = { uid: ctx.uid, dia: hojeTxt(), n: 0 };
+    if (soma) { a.n += soma; ls.set(ACOES, a); }
+    return a.n;
+  }
+  function presenca(motivo) {
+    try {
+      if (!ctx || !appVer.num) return;
+      const vis = document.visibilityState === 'visible', tela = telaAtual(), agora = Date.now(), saiu = motivo === 'saiu';
+      if (!motivo) {
+        if (!vis) return;
+        if (!(tela !== presTela && agora - presUlt >= PRES_MIN) && agora - presUlt < PRES_BATIDA) return;
+      } else if (motivo === 'visib' && vis === presVis) return;
+      presUlt = agora; presVis = vis; presTela = tela;
+      const a = aparelho(), ap = textoAparelho(a).replace(/ \d+$/, ''), { F, db, uid, nome } = ctx;
+      const id = (uid + '_' + ap).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 140);
+      F.setDoc(F.doc(db, 'presenca', id), {
+        uid, nome: cortar(nome, 120), aparelho: cortar(ap, 80), so: cortar(a.so, 20), app: !!a.app, versao: appVer.txt, tela: cortar(tela, 120),
+        visivel: vis && !saiu, saiu, inicio: F.Timestamp.fromMillis(sessaoIni), acoes: acoesHoje(0), dia: hojeTxt(), em: F.serverTimestamp()
+      }).catch(e => console.warn('[Shotgun] presença: não gravou', e && e.code));
+    } catch (e) { /* nunca atrapalha o app */ }
+  }
+  setInterval(() => presenca(''), 30000);
+  document.addEventListener('visibilitychange', () => presenca('visib'));
+  addEventListener('pagehide', e => { if (!e.persisted) presenca('saiu'); });
+
   /* ---------- Para o resto do app ---------- */
   const api = (tipo, acao, det, op) => registrar(tipo, acao, det, op);
   api.migalha = migalha;
@@ -391,6 +426,7 @@
     ctx = { F, db, uid, nome: cortar(nome || '', 120) };
     fila.forEach(e => { if (!e.uid) { e.uid = uid; e.nome = ctx.nome; } });
     salvarFila(); batida(); enviar(); gravarVersao();
+    sessaoIni = Date.now(); presTela = null; presenca('entrou');
   };
   // Versões do app (Manutenção do app): cada aparelho anota, uma vez por dia e por versão, em qual versão está. Chave: pessoa + aparelho
   // (sem o número da versão do navegador, para o mesmo aparelho não virar outro a cada atualização do Chrome)
@@ -405,7 +441,7 @@
         .then(() => ls.set('sg-versao-gravada', marca)).catch(e => console.warn('[Shotgun] versão: não gravou', e && e.code));
     }).catch(() => {});
   }
-  window.sgLogSaiu = () => { ctx = null; batida(); };
+  window.sgLogSaiu = () => { presenca('saiu'); ctx = null; batida(); };
   // Envia o que estiver na fila e espera até ms (usado antes de sair, enquanto o login ainda vale)
   window.sgLogEnviarJa = (ms = 1500) => Promise.race([enviar(), new Promise(r => setTimeout(r, ms))]);
 
