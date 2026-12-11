@@ -897,64 +897,11 @@ const ICO_COLAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 // Imagem da área de transferência vira arquivo com nome (o envio reduz e grava como JPG)
 const arqDoPrint = (blob, tipo) => new File([blob], 'print-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ((tipo || 'image/png').split('/')[1] || 'png'), { type: tipo || 'image/png' });
 const ICO_CAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
-// 26.12.05 (pedido do Diego): resumo do que interessa a cada setor, no topo de Módulos. Só leitura, com dados que já existem
-// no card (datas, modalidade, start), nos dados dos outros setores (link da base, técnico, adquirente…) e nos acessos remotos.
-// Etapa 4: o dado que o módulo não guarda mais (repete o Pré TASK) vem da ficha do card
-function fichaPor(t, re) {
-  if (!t.ficha || !CFG4 || !SP()) return '';
-  const n = {}; (CFG4.secoes || []).forEach(s => (s.campos || []).forEach(c => { const r = SP().nz(c.label); n[r] = (n[r] || 0) + 1; }));
-  for (const s of CFG4.secoes || []) for (const c of s.campos || []) {
-    const r = SP().nz(c.label); if (!re.test(r)) continue;
-    const v = SP().valoresNaFicha(t.ficha, c, n[r] > 1, s).filter(x => !x.vazio && x.k).map(x => x.val);
-    if (v.length) return [...new Set(v)].join(', ');
-  }
-  return '';
-}
-function resumoSetor(t, m) {
-  const top = topDe(m) || m, id = top.id, tit = String(top.titulo || ''), dd = mid => (((t.mods || {})[mid] || {}).dados) || {};
-  const lk = linkBaseDe(t), b = baseLib(t), fone = dig(t.fone);
-  const acessos = []; Object.values(t.mods || {}).forEach(x => Object.values((x && x.proc) || {}).forEach(s => { if (s && s.acesso && s.acesso.id && !acessos.some(a => a.id === s.acesso.id)) acessos.push(s.acesso); }));
-  const vendStart = juntaNomes(vendsStart(t).map(v => v.nome).filter(Boolean)), tec = parseInt(t.startTec, 10) || 0, tecResp = dd('start').tecnico;
-  const I = {
-    link: lk ? { l: 'Link da base', v: lk.url, link: comHttp(lk.url), copia: lk.url } : { l: 'Link da base', v: 'ainda não informado', vazio: true },
-    base: t.dataBase ? { l: 'Data da base', v: fmtD(t.dataBase) + (b ? ' · liberada' : '') } : null,
-    start: t.start ? { l: 'Start', v: fmtD(t.start) + (t.modalidade ? ' · ' + t.modalidade : '') } : { l: 'Start', v: 'sem data', vazio: true },
-    tecs: tec ? { l: 'Técnicos enviados', v: String(tec) } : null,
-    tecResp: tecResp ? { l: 'Técnico responsável', v: String(tecResp) } : null,
-    vend: vendStart ? { l: vendsStart(t).length > 1 ? 'Vendedores do start' : 'Vendedor do start', v: vendStart } : null,
-    contato: t.contato || fone ? { l: 'Contato do cliente', v: [t.contato, fone ? fmtFone(fone) : ''].filter(Boolean).join(' · '), link: fone.length >= 10 ? `https://wa.me/${fone.length <= 11 ? '55' + fone : fone}` : '' } : null,
-    cnpj: t.cnpj ? { l: 'CNPJ', v: fmtCnpj(t.cnpj), copia: dig(t.cnpj) } : null,
-    local: t.cidade ? { l: 'Cidade', v: [t.cidade, t.uf].filter(Boolean).join(' - ') } : null,
-    acesso: acessos.length ? { l: 'Acesso remoto', v: acessos.map(a => (a.tipo ? a.tipo + ' ' : '') + a.id).join(' · '), copia: acessos[0].id } : null,
-    adq: (v => v ? { l: 'Adquirente', v } : null)([dd('tef').adqPrincipal, dd('tef').outrosAdq].filter(Boolean).join(', ') || fichaPor(t, /^adquirente principal|^adquirente$/)),
-    bandeira: (v => v ? { l: 'Bandeira', v } : null)(String(dd('integ').bandeira || '') || fichaPor(t, /^(qual )?bandeira$/)),
-  };
-  const por = /^impl/i.test(id) || /implanta/i.test(tit) ? ['base', 'link', 'start', 'cnpj', 'contato']
-    : /^prestart$/.test(id) || /pr[ée]\s*-?\s*start/i.test(tit) ? ['link', 'base', 'start', 'acesso', 'cnpj', 'contato']
-    : /^start$/.test(id) || /^start$/i.test(tit.trim()) ? ['start', 'tecs', 'vend', 'link', 'acesso', 'local', 'contato']
-    : /^posstart$/.test(id) || /p[óo]s\s*-?\s*start/i.test(tit) ? ['start', 'tecResp', 'link', 'acesso', 'contato']
-    : /^tef$/.test(id) || /tef|pix/i.test(tit) ? ['link', 'cnpj', 'start', 'contato']
-    : /^boletos$/.test(id) || /boleto/i.test(tit) ? ['link', 'cnpj', 'start', 'contato']
-    : /^integ$/.test(id) || /integra/i.test(tit) ? ['link', 'bandeira', 'cnpj', 'contato']
-    : /^conc$/.test(id) || /concilia/i.test(tit) ? ['link', 'adq', 'cnpj', 'contato']
-    : /^posvenda$/.test(id) || /p[óo]s\s*-?\s*venda/i.test(tit) ? ['start', 'tecResp', 'vend', 'contato', 'local']
-    : ['link', 'start', 'contato'];
-  return por.map(k => I[k]).filter(Boolean);
-}
-const fmtFone = d => d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
-const ICO_ABRIR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
-const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-function resumoHtml(t, m) {
-  const it = resumoSetor(t, m); if (!it.length) return '';
-  const ok = u => u && /^https?:\/\//i.test(u);
-  return `<div class="mdres"><b class="mdres-t">Resumo para esta etapa</b><dl>${it.map(x => `<div class="mdres-i${x.vazio ? ' vazio' : ''}"><dt>${esc(x.l)}</dt><dd><span>${ok(x.link) && !x.vazio ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.v)}</a>` : esc(x.v)}</span>${ok(x.link) && !x.vazio ? `<a class="tkc-ib" href="${esc(x.link)}" target="_blank" rel="noopener" title="Abrir" aria-label="Abrir ${esc(x.l)}">${ICO_ABRIR}</a>` : ''}${x.copia && !x.vazio ? `<button type="button" class="tkc-ib" data-mdcopia="${esc(x.copia)}" title="Copiar" aria-label="Copiar ${esc(x.l)}">${ICO_COPIAR}</button>` : ''}</dd></div>`).join('')}</dl></div>`;
-}
 /* ---------- Ficha do cliente no módulo (Etapa 2 do fluxo "um dado só") ----------
    Os campos do Pré TASK ligados a este setor (Parâmetros Pré TASK → Setores no TASK) aparecem lidos da ficha do card
    (tasks/{id}.ficha), que acompanha o último salvar final do Pré TASK. Só leitura nesta etapa: altera-se pelo Pré TASK (DADOS). */
 const SP = () => window.sgSetoresPre;
 let pedeFi = null; // { id, mid, k } enquanto o setor altera um dado do Pré TASK no módulo
-let fiVazios = false; // mostra também os campos vazios do Pré TASK que o setor pode preencher (escondidos por padrão: muitos não se aplicam)
 function fichaLista(t, m) {
   if (!SP() || !CFG4) return null;
   const top = topDe(m) || m, L = SP().camposDoSetor(CFG4, MODS, top.id); if (!L.length) return null;
@@ -974,13 +921,37 @@ function campoFi(c, v) {
   if (c.tipo === 'data') return `<input type="date" ${at} value="${esc(isoFi(v))}">`;
   return `<input ${at} value="${esc(v)}"${c.tipo === 'numero' ? ' inputmode="decimal"' : ''}>`;
 }
+// 1.12.10.055: o resto do Pré TASK (campos de outros setores e dados do cadastro), só leitura, por bloco do Pré TASK.
+// Só o que foi preenchido; o que já aparece acima (campos do setor) não repete.
+function fichaResto(t, L) {
+  if (!t.ficha || !CFG4 || !SP()) return '';
+  const meus = new Set(L.map(x => x.c)), n = {}, usados = new Set(), l = t.ficha.l || {};
+  const nada = c => c.show === false || ['nota', 'titulo', 'anexo', 'arquivo'].includes(c.tipo);
+  (CFG4.secoes || []).forEach(s => (s.campos || []).forEach(c => { const r = SP().nz(c.label); n[r] = (n[r] || 0) + 1; }));
+  const usa = lb => { usados.add(lb); Object.keys(l).forEach(k => { if (k.endsWith(' - ' + lb)) usados.add(k); }); };
+  const item = (lb, vals) => `<div class="mdfi"><dt>${esc(lb)}</dt>${vals.map(v => `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span>${esc(v.txt)}</span></dd>`).join('')}</div>`;
+  const grupos = [];
+  (CFG4.secoes || []).forEach(s => {
+    const it = [];
+    (s.campos || []).forEach(c => {
+      usa(c.label); if (c.tipo === 'multicond') Object.values(c.cond || {}).flatMap(x => x || []).forEach(y => usa(y.label));
+      if (nada(c) || meus.has(c)) return;
+      const vals = SP().valoresNaFicha(t.ficha, c, n[SP().nz(c.label)] > 1, s).filter(v => !v.vazio).map(v => ({ rot: v.rot, txt: mostraFi(c, v.val) }));
+      if (vals.length) it.push(item(c.label, vals));
+    });
+    if (it.length) grupos.push({ t: s.titulo || 'Pré TASK', h: it.join('') });
+  });
+  const sobra = Object.entries(l).filter(([k, v]) => !usados.has(k) && String(v || '').trim()).map(([k, v]) => item(k, [{ rot: '', txt: String(v) }]));
+  if (sobra.length) grupos.unshift({ t: 'Cadastro', h: sobra.join('') });
+  if (!grupos.length) return '';
+  return `<div class="mdfiresto"><b class="mdfiresto-t">Tudo o que foi lançado no Pré TASK</b>${grupos.map(g => `<div class="mdfigr"><h6>${esc(g.t)}</h6><dl class="mdficha">${g.h}</dl></div>`).join('')}</div>`;
+}
 function fichaHtml(t, m) {
   const L = fichaLista(t, m); if (!L) return '';
   const top = topDe(m) || m, fmtQ2 = ms => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const aberto = v => pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
-  const mostra = (x, v) => !v.vazio || (v.k && podeFi(t, m, x) && (fiVazios || aberto(v)));
-  const vis = L.filter(x => x.vals.some(v => mostra(x, v))), vazios = L.length - vis.length;
-  const preenchiveis = L.filter(x => podeFi(t, m, x) && x.vals.some(v => v.vazio && v.k)).length;
+  // 1.12.10.055 (pedido do Diego): mostra todos os campos ligados ao setor, preenchidos ou não, e embaixo o resto do Pré TASK
+  const mostra = () => true, vis = L;
   const dd = (x, v) => {
     const ed = v.k && podeFi(t, m, x), aqui = ed && pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
     if (aqui) return `<dd class="mdfied" data-fik="${esc(v.k)}">${v.rot ? `<small>${esc(v.rot)}</small>` : ''}${campoFi(x.c, v.val)}<span class="mdfibt"><button type="button" class="primary" data-fiok="${esc(v.k)}">Salvar</button><button type="button" data-ficanc="1">Cancelar</button></span><em class="mdfialt">Vale para todos os setores e para o Pré TASK. O valor de antes fica no diário.</em></dd>`;
@@ -988,10 +959,10 @@ function fichaHtml(t, m) {
     return `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span${v.vazio ? ' class="mdfivazio"' : ''}>${v.vazio ? 'Não preenchido' : esc(mostraFi(x.c, v.val))}</span>${ed ? `<button type="button" class="mdfibtalt" data-fialt="${esc(v.k)}" aria-label="${v.vazio ? 'Preencher' : 'Alterar'} ${esc(x.c.label)}${v.rot ? ' ' + esc(v.rot) : ''}">${v.vazio ? 'Preencher' : 'Alterar'}</button>` : ''}${a}</dd>`;
   };
   const corpo = !t.ficha ? `<p class="hint">${pronto(t) ? 'A ficha deste card ainda está sendo montada a partir do Pré TASK. Abra de novo em instantes.' : 'O Pré TASK ainda não foi lançado: os dados chegam aqui no salvar final.'}</p>`
-    : !vis.length ? '<p class="hint">Nenhum dos campos deste setor foi preenchido no Pré TASK.</p>'
+    : !vis.length ? '<p class="hint">Nenhum campo do Pré TASK está ligado a este setor.</p>'
     : `<dl class="mdficha">${vis.map(x => `<div class="mdfi"><dt>${esc(x.c.label)}</dt>${x.vals.filter(v => mostra(x, v)).map(v => dd(x, v)).join('')}${x.altera !== top.id ? `<em class="mdfialt" title="Quem altera depois do lançamento (Parâmetros Pré TASK)">altera: ${esc(x.altera === 'adm' ? 'só o Administrador' : nomeSetorFi(x.altera))}</em>` : ''}</div>`).join('')}</dl>`;
   const quando = t.ficha && t.ficha.em ? fmtQ2(t.ficha.em) : '';
-  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}${t.ficha && (vazios || preenchiveis) ? `<p class="hint mdfivaz">${vazios ? `${vazios} ${vazios > 1 ? 'campos ligados a este setor estão vazios ou não se aplicam' : 'campo ligado a este setor está vazio ou não se aplica'} neste cliente.` : ''}${preenchiveis ? ` <button type="button" class="mdfibtalt" data-fivaz="1">${fiVazios ? 'Esconder os campos vazios' : `Preencher campos vazios (${preenchiveis})`}</button>` : ''}</p>` : ''}</div>`;
+  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}${fichaResto(t, L)}</div>`;
 }
 // Setor alterou um dado do Pré TASK no módulo: grava na ficha do card (vale para todos) e anota no diário do módulo
 async function salvarFi(k) {
@@ -1013,7 +984,7 @@ async function salvarFi(k) {
 function pedirDados(id, mid, pp, fd) {
   const nomes = fd.map(f => f.c.label).join(', ');
   const f0 = fd[0], t = tasks.find(x => x.id === id) || {}, m = (MODS.secoes || []).find(x => x.id === mid);
-  if (f0.x) { const v = f0.x.vals.find(y => y.k); if (v && m && podeFi(t, m, f0.x)) { pedeFi = { id, mid, k: v.k }; formMods(id, mid); } else fiVazios = true, formMods(id, mid); }
+  if (f0.x) { const v = f0.x.vals.find(y => y.k); if (v && m && podeFi(t, m, f0.x)) { pedeFi = { id, mid, k: v.k }; formMods(id, mid); } else formMods(id, mid); }
   dmsg(`Para finalizar "${pp.t}", preencha e salve: ${nomes}.`);
   const el = f0.x ? document.querySelector('#tkMods [data-fival]') || document.querySelector('#tkMods .mdfichasec') : document.querySelector(`#mdDados [data-pk="${CSS.escape(f0.c.k)}"]`);
   if (el && window.sgFalta) sgFalta(el, { msg: 'Falta preencher: ' + f0.c.label + '.' }); else if (el) el.scrollIntoView({ block: 'center' });
@@ -1046,14 +1017,12 @@ function formMods(id, mid) {
     <div class="dgcorpo">
       <div class="mdtopo"><h4>${esc(m.titulo)}${m.pai ? `<small>etapa de ${esc((L.find(x => x.id === m.pai) || {}).titulo || '')}</small>` : ''}</h4><span class="hint">${c.f} de ${c.tot} processos finalizados${c.ne ? ` · <b class="mdnetxt">${txtNe(c.ne)}</b>` : ''}</span></div>
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
-      ${resumoHtml(t, m)}
       ${window.sgDespBloco && ehModStart(m) ? `<div id="mdDesp">${window.sgDespBloco('task', t.id, { nome: t.apelido || t.razao || '', cidade: t.cidade || '', cnpj: dig(t.cnpj), mod: m.id, modNome: m.titulo || '' })}</div>` : ''}
-      ${(() => { const d = String(m.desc != null ? m.desc : (window.MODULO_DESC ? window.MODULO_DESC(m.id) : '') || '').trim(); return d ? `<div class="mddesc"><b>Responsabilidades do setor</b><p>${esc(d)}</p></div>` : ''; })()}
       ${libHtml(t, m, lib)}
-      ${naHtml(t, m)}
       ${startHtml(t, m, pode)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${fichaHtml(t, m)}
+      ${naHtml(t, m)}
       ${camposModVis(t, m).length ? `<div class="ptsec"><h5>${fichaLista(t, m) ? 'Dados do setor' : 'Dados'}</h5><div class="ptgrid" id="mdDados">${window.PtCampos ? window.PtCampos.camposHtml(camposModVis(t, m), '', dados, {}) : ''}${pode ? '<div class="ptbtns full"><button type="button" class="primary" data-mdsalvar="1">Salvar dados</button></div>' : ''}</div></div>` : ''}
       <div class="ptsec"><h5>Processos</h5><div class="mdprocs">${(() => { const linha = p => { const s = procDe(t, m.id, p.id), st = s ? s.st : 'ni'; const lk = exigeLink(m, p), lkUrl = lk ? ((s && s.link) || (linkBaseDe(t) || {}).url || '') : '', pede = lk && pedeLink && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.pid === p.id; return `<div class="mdproc" data-pid="${esc(p.id)}"><div><div class="t">${esc(p.t)}</div><div class="d">${esc(meta(p, s))}</div>${fotoHtml(t, m, p, s, st, pode)}${acessoHtml(t, m, p, s, pode)}${pergHtml(t, m, p, s, st, pode)}${lk && st === 'fi' && lkUrl && !pede ? `<div class="mdlink"><span>Link da base:</span> <a href="${esc(lkUrl)}" target="_blank" rel="noopener">${esc(lkUrl)}</a>${pode ? `<button type="button" data-lkalt="${esc(p.id)}">Alterar</button>` : ''}</div>` : ''}${lk && !pede && st !== 'fi' ? `<div class="mdlkdica">Para finalizar, informe o link da base.</div>` : ''}${st !== 'fi' && st !== 'ne' ? ((fd) => fd.length ? `<div class="mdlkdica mdexdica">Para finalizar, preencha: ${esc(fd.map(f => f.c.label).join(', '))}.</div>` : '')(faltaDados(t, m.id, p)) : ''}${pede ? `<div class="mdmot mdlkbox"><input type="url" data-lk="${esc(p.id)}" value="${esc(lkUrl)}" placeholder="https://… link para acessar a base" aria-label="Link da base" inputmode="url"><button type="button" class="primary" data-lkok="${esc(p.id)}">${pedeLink.todos ? 'Finalizar todos com este link' : st === 'fi' ? 'Salvar link' : 'Finalizar com este link'}</button><button type="button" data-lkcanc="1">Cancelar</button></div>` : ''}${st === 'pa' ? `<div class="mdmot"><input data-mot="${esc(p.id)}" value="${esc(s.motivo || '')}" placeholder="Motivo da parada (ex.: aguardando o banco)" aria-label="Motivo da parada"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${st === 'ne' && !(pedeNe && pedeNe.pid === p.id) ? `<div class="mdmot"><input data-mot="${esc(p.id)}" data-motreq="1" value="${esc(s.motivo || '')}" placeholder="Por que não foi executado?" aria-label="Por que não se aplica" maxlength="300"><button type="button" data-motok="${esc(p.id)}">Salvar motivo</button></div>` : ''}${pedeNe && pedeNe.id === t.id && pedeNe.mid === m.id && pedeNe.pid === p.id ? `<div class="mdmot mdnebox"><input data-nemot="${esc(p.id)}" value="${esc((s && s.st === 'ne' && s.motivo) || '')}" placeholder="Por que não foi executado? (obrigatório)" aria-label="Por que não se aplica" maxlength="300"><button type="button" class="primary" data-neok="${esc(p.id)}">Salvar como Não se aplica</button><button type="button" data-necanc="1">Cancelar</button><small>O motivo é obrigatório e fica registrado no processo.</small></div>` : ''}${st === 'ne' ? '<div class="mdneloc">Não se aplica: este processo não pode mais ser finalizado.' + (admin ? ' Como administrador, você pode reabrir (Não iniciado, Iniciado ou Parado).' : '') + '</div>' : ''}${st === 'fi' && s.ress && !(pedeFr && pedeFr.pid === p.id) ? `<div class="mdmot"><input data-ress="${esc(p.id)}" value="${esc(s.ress)}" placeholder="Ressalva" aria-label="Ressalva" maxlength="300"><button type="button" data-ressok="${esc(p.id)}">Salvar ressalva</button></div>` : ''}${st === 'fi' && !s.ress && pode && !(pedeFr && pedeFr.pid === p.id) ? `<button type="button" class="linkbtn mdaddress" data-pst="fr" data-pid="${esc(p.id)}">Adicionar ressalva</button>` : ''}${pedeFr && pedeFr.id === t.id && pedeFr.mid === m.id && pedeFr.pid === p.id ? `<div class="mdmot mdfrbox"><input data-frmot="${esc(p.id)}" value="${esc((s && s.ress) || '')}" placeholder="Qual é a ressalva? (obrigatório)" aria-label="Ressalva" maxlength="300"><button type="button" class="primary" data-frok="${esc(p.id)}">Salvar como Finalizado com ressalvas</button><button type="button" data-frcanc="1">Cancelar</button><small>A ressalva é obrigatória e fica registrada no processo.</small></div>` : ''}</div>
         <div class="ptseg ps" role="group" aria-label="Status de ${esc(p.t)}">${Object.entries(PST).filter(([k]) => k !== 'fr').map(([k, n]) => `<button type="button" data-pst="${k}" data-pid="${esc(p.id)}" aria-pressed="${stTela(s) === k || (k === 'fi' && stTela(s) === 'fr')}"${!pode || (st === 'ne' && k !== 'ne' && (k === 'fi' || k === 'fr' || !admin)) ? ' disabled' : ''}${st === 'ne' && (k === 'fi' || k === 'fr') ? ' title="Processo marcado como Não se aplica não pode ser finalizado"' : ''}>${n}</button>`).join('')}</div></div>`; }; const G = window.procGrupos ? window.procGrupos(m) : [{ id: '', t: '', procs: m.processos || [] }]; if (G.length === 1 && !G[0].t) return G[0].procs.map(linha).join(''); return G.map(g => { const cg = contaProcs(t, m, g.procs), pg = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st) && !semFoto(t, m.id, p)).length, pctg = cg.tot ? cg.f * 100 / cg.tot : 0, pedeG = pedeLink && pedeLink.todos && pedeLink.id === id && pedeLink.mid === m.id && pedeLink.top === g.id; return `<div class="mdtopg" data-top="${esc(g.id)}"><div class="mdtopcab"><b>${esc(g.t)}</b><i aria-hidden="true"><b style="width:${pctg}%"></b>${cg.ne ? `<b class="ne" style="width:${cg.ne * 100 / cg.tot}%"></b>` : ''}</i><span class="mdtopn${cg.tot && cg.f === cg.tot ? ' ok' : ''}" title="${cg.f} de ${cg.tot} processos finalizados neste tópico">${cg.f}/${cg.tot}</span>${cg.ne ? `<span class="mdnetxt">${txtNe(cg.ne)}</span>` : ''}${(() => { const falta = g.procs.filter(p => !['fi', 'ne'].includes((procDe(t, m.id, p.id) || {}).st)), enc = topEncDe(t, m, g); if (!g.procs.length) return '</div>';
@@ -1930,7 +1899,6 @@ function ligar() {
   $('tkDlgBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-novo]')) { e.preventDefault(); e.target.closest('.tkck').querySelector('[data-ck=additem]').click(); } });
   $('tkDlgBody').addEventListener('click', async e => {
     const dg = e.target.closest('[data-dg]'); if (dg) return mostrarDg(dg.dataset.dg);
-    const cp = e.target.closest('[data-mdcopia]'); if (cp) { const v = cp.dataset.mdcopia; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => dmsg('Copiado: ' + v), () => dmsg('Não deu para copiar. Toque e segure no texto para copiar.')); return; }
     const md = e.target.closest('[data-md]'); if (md) return formMods($('tkMods').dataset.id, md.dataset.md);
     if (e.target.closest('[data-frcanc]') && $('tkMods')) { pedeFr = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
     const fok = e.target.closest('[data-frok]'), rok = e.target.closest('[data-ressok]');
@@ -2088,7 +2056,6 @@ function ligar() {
     // Dados do Pré TASK no módulo (Etapa 3): Alterar / Salvar / Cancelar
     const fa = e.target.closest('[data-fialt]');
     if (fa && $('tkMods')) { pedeFi = { id: $('tkMods').dataset.id, mid: $('tkMods').dataset.mid, k: fa.dataset.fialt }; formMods(pedeFi.id, pedeFi.mid); const el = document.querySelector('#tkMods [data-fival]'); if (el) el.focus(); return; }
-    if (e.target.closest('[data-fivaz]') && $('tkMods')) { fiVazios = !fiVazios; return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
     if (e.target.closest('[data-ficanc]') && $('tkMods')) { pedeFi = null; dmsg(''); return formMods($('tkMods').dataset.id, $('tkMods').dataset.mid); }
     const fo = e.target.closest('[data-fiok]');
     if (fo && $('tkMods')) return salvarFi(fo.dataset.fiok);
