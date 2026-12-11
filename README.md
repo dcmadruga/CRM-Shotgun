@@ -44,9 +44,17 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Grava `redesArgo/{id}` e o índice `argo/indice` (CNPJ → rede). A rede aparece no lead do CRM, em Contratos (filtro e bloco da rede) e no Pré TASK, sem gravar nada nas propostas. Detalhes em `docs/clientes-argo.md`.
 - Selo "Aqui tem Argo" (`icons/aqui-tem-argo.png`) em todo cliente da base: cards do CRM, Propostas e TASK, ficha do lead, Pré TASK, Nova proposta (embaixo do CNPJ) e Contratos.
 
+## Manutenção do app
+
+- Administração › Manutenção do app (só ADM) reúne três abas: **Versões do app** (`versoes-adm.js`), **Log de eventos** (`log-adm.js`) e **Inconsistências** (`inconsistencias.js`).
+- Versões do app: em qual versão cada pessoa está, por aparelho (coleção `versoes`, gravada pelo `log.js` uma vez por dia; para versões antigas, o Log de eventos dos últimos 7 dias).
+- **Exigir a versão publicada** grava `publico/app.minV`. Abaixo dela, `versao-app.js` cobre o app com "Atualize o app para continuar", e as regras recusam criar proposta, lead e card do TASK sem `appV` igual ou acima da mínima (o envoltório do Firestore no `log.js` põe `appV` nessas criações). Alterações de registros existentes não são barradas.
+- **Forçar atualização agora** grava `publico/app.forcar*`: as abas abertas numa versão anterior mostram um aviso e recarregam em 30 s (no máximo 2 vezes por pedido).
+- Prévias sem Firebase: `window.sgVersoesDemo(...)` e `window.sgVersaoDemo(...)`.
+
 ## Log do sistema
 
-- Administração → Log do sistema (só ADM): ações gravadas pelos usuários, erros do app, quedas de sessão, atualizações e fechamentos inesperados, com a trilha das últimas ações antes de cada problema. Guardado por 90 dias (TTL do Firestore em `logs.expiraEm`).
+- Administração → Manutenção do app → Log de eventos (só ADM): ações gravadas pelos usuários, erros do app, quedas de sessão, atualizações e fechamentos inesperados, com a trilha das últimas ações antes de cada problema. Guardado por 90 dias (TTL do Firestore em `logs.expiraEm`).
 - `log.js` grava (primeiro script do `<head>`), `log-adm.js` mostra. Aba Inconsistências (`inconsistencias.js`): registros sem dono ou ligados a algo que não existe mais, com a correção. Detalhes em `docs/log-sistema.md`.
 
 ## Cadastro no primeiro acesso

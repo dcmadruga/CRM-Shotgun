@@ -20,9 +20,11 @@
   const clsTipo = e => e.tipo === 'fechamento' ? (e.det && e.det.naTela ? 'fech' : 'fech2') : e.tipo;
   const msg = (t, erro) => { const el = $('logMsg'); el.textContent = t || ''; el.classList.toggle('erro', !!erro); };
 
-  window.addEventListener('argo-perfil', e => { ({ F, db, admin } = e.detail); carregado = false; todos = []; if (!$('viewLog').hidden) carregar(); });
+  const naAba = () => !$('viewLog').hidden && !$('logPainelEventos').hidden; // Manutenção do app: só lê o log com a aba Log de eventos aberta
+  window.addEventListener('argo-perfil', e => { ({ F, db, admin } = e.detail); carregado = false; todos = []; if (naAba()) carregar(); });
   window.addEventListener('argo-sair', () => { F = null; db = null; admin = false; carregado = false; todos = []; selId = ''; desenhar(); });
-  $('tabLog').addEventListener('click', () => { if (!carregado) carregar(); });
+  $('tabLog').addEventListener('click', () => setTimeout(() => { if (!carregado && naAba()) carregar(); }, 0));
+  window.addEventListener('sg-log-aba', e => { if (e.detail === 'eventos' && !carregado) carregar(); });
   $('logRecarregar').addEventListener('click', () => carregar());
   $('logPeriodo').addEventListener('change', e => { filtro.dias = +e.target.value; carregar(); });
   $('logUsuario').addEventListener('change', e => { filtro.uid = e.target.value; desenhar(); });

@@ -6,6 +6,13 @@ service cloud.firestore {
     function ativo() { return logado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && perfil().ativo == true; }
     function adm() { return ativo() && perfil().papel == 'adm'; }
     function task() { return ativo() && (perfil().papel == 'task' || 'task' in perfil().get('papeis', [])); }
+    // Manutenção do app (1.12.11.026): proposta, lead e card do TASK novos levam appV, a versão do app que criou (log.js).
+    // Com versão mínima exigida pelo ADM (publico/app.minV), a criação vinda de versão abaixo dela é recusada,
+    // inclusive de aparelhos que ainda rodam versão antiga (eles não mandam appV). Sem publico/app ou com minV 0, nada muda.
+    function appVerOk() {
+      return !exists(/databases/$(database)/documents/publico/app)
+        || request.resource.data.get('appV', 0) >= get(/databases/$(database)/documents/publico/app).data.get('minV', 0);
+    }
 
     // Parametros da equipe: usuarios liberados leem, so o administrador grava
     match /config/{doc} {
@@ -38,7 +45,7 @@ service cloud.firestore {
     match /tasks/{id} {
       allow read, delete: if adm() || task();
       // Finalizado pelo ADM (finManual): so o administrador marca ou desfaz
-      allow create: if adm() || (task() && !('finManual' in request.resource.data));
+      allow create: if (adm() || (task() && !('finManual' in request.resource.data))) && appVerOk();
       allow update: if adm() || (task() && request.resource.data.get('finManual', null) == resource.data.get('finManual', null));
     }
     match /taskTemplates/{id} {
@@ -52,7 +59,7 @@ service cloud.firestore {
     // CRM: leads e fichas de clientes. O vendedor ve e grava os seus; o administrador ve todos
     match /crm/{id} {
       allow read: if adm() || (ativo() && resource.data.owner == request.auth.uid);
-      allow create: if adm() || (ativo() && perfil().papel != 'task' && request.resource.data.owner == request.auth.uid);
+      allow create: if (adm() || (ativo() && perfil().papel != 'task' && request.resource.data.owner == request.auth.uid)) && appVerOk();
       allow update: if adm() || (ativo() && resource.data.owner == request.auth.uid && request.resource.data.owner == resource.data.owner);
       allow delete: if adm() || (ativo() && resource.data.owner == request.auth.uid);
     }
@@ -70,7 +77,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if adm() || (task() && resource.data.status == 'aprovada') || (ativo() && resource.data.owner == request.auth.uid);
       allow create: if ativo() && perfil().papel != 'task' && request.resource.data.owner == request.auth.uid
-        && request.resource.data.status == 'enviada' && cpTravaOk(id);
+        && request.resource.data.status == 'enviada' && cpTravaOk(id) && appVerOk();
       allow update: if adm()
         || (ativo() && resource.data.owner == request.auth.uid
             && request.resource.data.status == resource.data.status
@@ -365,7 +372,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     // ===== Shotgun: ADM atualiza (Atualizar / Refazer) a proposta de outro vendedor (docs/adm-propostas-firestore.rules) =====
     // A nova versão é criada no nome do vendedor dono da proposta original
     match /propostas/{id} {
-      allow create: if adm() && request.resource.data.status == 'enviada' && cpTravaOk(id);
+      allow create: if adm() && request.resource.data.status == 'enviada' && cpTravaOk(id) && appVerOk();
     }
 
     // ===== Shotgun: senha temporária definida pelo ADM (docs/senhas-temporarias-firestore.rules) =====
@@ -472,6 +479,20 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
 
     // Log do sistema (log.js / log-adm.js): cada pessoa logada grava eventos so com o proprio uid; so o ADM le.
     // Ninguem altera. So o ADM apaga (botao Limpar logs); o resto sai pela politica TTL do Firestore no campo expiraEm (90 dias), ver docs/log-sistema.md
+    // Manutenção do app › Versões do app: cada aparelho anota a versão em que está (log.js); só o ADM lê e apaga
+    match /versoes/{id} {
+      allow read, delete: if adm();
+      allow create, update: if logado()
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'aparelho', 'so', 'app', 'versao', 'versaoNum', 'em'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.versao is string && request.resource.data.versao.size() <= 20
+        && request.resource.data.versaoNum is int
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 120
+        && request.resource.data.aparelho is string && request.resource.data.aparelho.size() <= 80
+        && request.resource.data.em == request.time
+        && (resource == null || resource.data.uid == request.auth.uid);
+    }
+
     match /logs/{id} {
       allow read: if adm();
       allow create: if logado()
