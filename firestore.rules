@@ -81,6 +81,15 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'substituidaPor', 'substituidaEm'])
             && request.resource.data.substituidaPor is string
             && getAfter(/databases/$(database)/documents/propostas/$(request.resource.data.substituidaPor)).data.get('substitui', '') == id)
+        // Enviar proposta + Contrato (26.12.06.002): o dono libera a própria proposta 'enviada' direto para o Pré-Contrato,
+        // sem a aprovação do cliente pelo link. Só esses campos, com o carimbo do servidor e a marca de quem liberou.
+        || (ativo() && resource.data.owner == request.auth.uid
+            && resource.data.status == 'enviada' && request.resource.data.status == 'aprovada'
+            && request.resource.data.envioDireto == true
+            && request.resource.data.envioDiretoUid == request.auth.uid
+            && request.resource.data.aprovadoEm == request.time
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'aprovadoEm', 'pendenteEnvio', 'enviadaEm', 'envioDireto', 'envioDiretoPor', 'envioDiretoUid']))
         || (resource.data.status == 'enviada'
             && request.resource.data.status == 'aprovada'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'aprovadoNome', 'aprovadoCargo', 'aprovadoEm'])
