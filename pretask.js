@@ -1144,11 +1144,11 @@
     const base = [P.tipoBase, P.inclusao, P.potencial, P.nome].filter(Boolean).length + (P.filiais.length && P.filiais.every(f => dig(f.cnpj).length === 14 && f.tipo) ? 1 : 0) + (P.tipoBase !== 'Central' || P.f100 || P.inclusao === 'Filial Nova em Central' ? 1 : 0);
     const rg = (C.e2 || C.direto) && campoRegime();
     const m = { status: marca(nStatus, 4), base: rg ? marca(base + ((regFilOn() ? regFilOk() : C.v2[rg.k] && regConfOk()) ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
-    const conta2 = ss => { let ok = 0, tot = 0, al = 0, vi = 0; ss.forEach(s => { const r = contar(s.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); return marca(ok, tot, vi ? al : undefined); };
+    const conta2 = ss => { let ok = 0, tot = 0, al = 0, vi = 0; ss.forEach(s => { const rs = [contar(s.campos, '', C.v2)].concat(contabPorFil(s) ? C.pre.filiais.slice(1).map((_, j) => contar(s.campos, prefCt(j + 1), C.v)) : []); rs.forEach(r => { ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); }); return marca(ok, tot, vi ? al : undefined); };
     // cadastro direto: sem a aba Pré-Contrato; os complementares (que ficam nas outras abas) continuam valendo
     m.e2 = C.e2 && !C.direto ? conta2(secs2Cli()) : marca(0, 1); secs2Comp().forEach((sc, i) => { m['e2c' + i] = C.e2 ? conta2([sc]) : marca(0, 1); });
     const vv = { ...C.v }; Object.entries(C.anx || {}).forEach(([k, st]) => { if (st && st.salvos) vv[k] = st.salvos.concat(st.novos || []); }); // anexos escolhidos e ainda não salvos também contam
-    secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0, vi = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } const r = contar(sc.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); const prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); m['p' + i] = marca(ok, tot, vi ? al : undefined); });
+    secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0, vi = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } [contar(sc.campos, '', C.v2)].concat(contabPorFil(sc) ? C.pre.filiais.slice(1).map((_, j) => contar(sc.campos, prefCt(j + 1), C.v)) : []).forEach(r => { ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); }); const prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); m['p' + i] = marca(ok, tot, vi ? al : undefined); });
     m.anexos = marca(1, 1);
     // a aba Base e posto também mostra pendência das seções de anexos que estão dentro dela
     const psM = secoesParam(C.cfg4), pend = (dest, mk) => { const k = typeof dest === 'number' ? 'p' + dest : dest; if (k !== 'proprio' && !/dgm ok/.test(mk) && /dgm ok/.test(m[k] || '')) m[k] = marca(0, 1).replace('falta', 'parcial'); };
@@ -1169,6 +1169,10 @@
   const CONTAB_CENTRAL = 'Contabilidade mesma da Central';
   const ehContabCentral = v => String(v || '').trim().toUpperCase() === CONTAB_CENTRAL.toUpperCase();
   const ehSecContabil = s => /cont[aá]bil|contador/i.test((s && s.titulo) || '');
+  const ehSecFinanc = s => /financeir/i.test((s && s.titulo) || '');
+  const contabPorFil = sc => (ehSecContabil(sc) || ehSecFinanc(sc)) && !!C.pre && C.pre.tipoBase === 'Central' && (C.pre.filiais || []).length > 1;
+  const prefCt = j => 'f' + j + '__ct_';
+  const rotCt = (sc, l) => (ehSecFinanc(sc) ? 'Financeiro' : 'Contador') + ' · ' + l; // rótulo legível das filiais (não confunde com campos de outros blocos)
   const filialEmCentral = () => !!C.pre && C.pre.tipoBase === 'Central' && C.pre.inclusao === 'Filial Nova em Central';
   function contabilDaCentral() {
     if (!C.v2) return;
@@ -1177,6 +1181,7 @@
       if (!tipos.includes(c.tipo || 'texto')) return;
       const v = String(C.v2[c.k] || '').trim();
       if (on && !v) C.v2[c.k] = CONTAB_CENTRAL; else if (!on && ehContabCentral(v)) C.v2[c.k] = '';
+      if (C.pre.tipoBase === 'Central') C.pre.filiais.forEach((f, j) => { if (!j) return; const k = prefCt(j) + c.k, x = String(C.v[k] || '').trim(); if (on && !x) C.v[k] = CONTAB_CENTRAL; else if (!on && ehContabCentral(x)) C.v[k] = ''; });
     }));
   }
   const notaContabCentral = sc => ehSecContabil(sc) && filialEmCentral() ? `<p class="ptnote full">Filial Nova em Central: preenchido com "${CONTAB_CENTRAL}". Se esta filial tiver outra contabilidade, troque pelos dados dela.</p>` : '';
@@ -1580,7 +1585,7 @@
     || (/^respons[aá]vel\b/.test(t) && !/telefone|whats|celular|\bfone\b|e-?mail|cpf|cargo|legal\b/.test(t));
   const ehFone = i => i.dataset.tipo === 'telefone' || /telefone|whats|celular|\bfone\b/.test(rotuloDe(i));
   const ehEmail = i => i.type === 'email' || i.dataset.tipo === 'email' || /e-?mail/.test(rotuloDe(i));
-  const tituloGrid = g => { const h = g.closest('.ptsec')?.querySelector('h5'); return h ? String(h.childNodes[0]?.textContent || h.textContent).trim() : ''; };
+  const tituloGrid = g => { const sec = g.closest('.ptsec'), h = sec?.querySelector('h5'), fp = sec && +sec.dataset.ptfp > 0 ? ' #' + sec.dataset.ptfp : ''; return h ? String(h.childNodes[0]?.textContent || h.textContent).trim() + fp : ''; }; // F2 em diante: grupo próprio (Contábil e Financeiro por filial)
   const curtoSec = t => /cont[aá]bil|contador/i.test(t) ? 'Contador' : /respons[aá]vel legal/i.test(t) ? 'Responsável legal' : /t[eé]cnico/i.test(t) ? 'Contato técnico' : /financ/i.test(t) ? 'Financeiro' : /\btef\b|\bpix\b/i.test(t) && /contato/i.test(t) ? 'TEF / PIX' : t.length > 24 ? t.slice(0, 22) + '…' : t;
   const capNome = n => /[a-zà-ú]/.test(n) ? n : nomeBonito(n);
   function contatosConhecidos(corpo, fora) {
@@ -1801,14 +1806,22 @@
     if (!v && /boleto|banc[aá]ri/i.test(sc.titulo || '')) { const t = ps.find(x => /tef|pix/i.test(x.titulo || '')); v = t ? (t.id || t.titulo) : ''; } // padrão até o ADM escolher
     return alvoSetor(v || 'proprio', ps, -1);
   }
-  function blocoComp(sc) {
+  function blocoComp(sc, semAbas) {
     const tit = tituloComp(sc.titulo);
     if (!C.e2) return `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"><p class="ptnote full">Libera quando o cliente enviar o Pré-Contrato.</p></div></div>`;
+    if (contabPorFil(sc)) return contabFiliais(sc, tit, null, !semAbas);
     return `<div class="ptsec"><h5>${esc(tit)}<small>do Pré-Contrato · não entra no contrato</small></h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`;
+  }
+  // 1.12.10.044: Central com 2 ou mais filiais: os dados da empresa contábil e do contador e o Financeiro são filial por filial.
+  // A F1 continua no Pré-Contrato (chaves e2:); as outras ficam nos valores do Pré TASK (f{j}__ct_...), com "Copiar dados da F1"
+  function contabFiliais(sc, tit, tk, abas) {
+    const fils = C.pre.filiais, at = Math.min(C.filAtiva, fils.length - 1), si = secs2Comp().findIndex(x => x.titulo === sc.titulo);
+    return (abas ? `<div class="pttabs" role="tablist">${fils.map((f, j) => `<button type="button" role="tab" data-ptfi="${j}" aria-selected="${j === at}">${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}</button>`).join('')}</div>` : '') +
+      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid" data-e2>${j ? `<div class="ptbtns full"><button type="button" data-ptcopiact="${j}" data-ctsec="${si}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${notaContabCentral(sc)}${j ? camposHtml(sc.campos, prefCt(j), C.v, C.anx, tk) : camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`).join('');
   }
   const compDentro = i => secs2Comp().filter(sc => destinoComp(sc) === i);
   // Blocos que entram dentro de Status e datas ou Implantação: seções do Pré TASK e do Pré-Contrato com esse setor
-  const dentroDe = (alvo, ps) => ps.map((s, i) => setorSec(ps, i) === alvo ? painelParam(s, i, true) : '').join('') + compDentro(alvo).map(blocoComp).join('');
+  const dentroDe = (alvo, ps) => ps.map((s, i) => setorSec(ps, i) === alvo ? painelParam(s, i, true) : '').join('') + compDentro(alvo).map(sc => blocoComp(sc)).join('');
   function painelE2c() {
     return secs2Comp().map((sc, i) => {
       if (destinoComp(sc) !== 'proprio') return '';
@@ -1816,7 +1829,7 @@
       if (!C.e2) return painel(id, tit, 'dados complementares', '<p class="ptnote">Libera quando o cliente enviar o Pré-Contrato.</p>');
       // 1.12.10.007: a pergunta do setor (ex.: "Vai gerar boletos diretamente pelo sistema Argo?") vai para o quadro do topo, como no TEF / PIX
       const gc = (sc.campos || []).find(ehPergSetor), g = gc ? { sec: sc, c: gc, e2: true } : null, tk = g ? new Set([gc.k]) : null;
-      return painel(id, tit, 'completados pelo vendedor · não entram no contrato', (g ? caixaSetor(g, { titulo: tit }) : '') + '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`);
+      return painel(id, tit, 'completados pelo vendedor · não entram no contrato' + (contabPorFil(sc) ? ' · filial por filial' : ''), (g ? caixaSetor(g, { titulo: tit }) : '') + '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + (contabPorFil(sc) ? contabFiliais(sc, tit, tk, true) : `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`));
     }).join('');
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));
@@ -1950,7 +1963,7 @@
     // 1.12.10.006: a pergunta que define se o setor tem trabalho no cliente vai para um quadro logo abaixo do título do item
     const g = emb ? null : perguntaSetor(psX, i), tk = emb ? topoK : g ? new Set([g.c.k]) : null;
     const dentro = topo => emb ? '' : psX.map((x, k) => k !== i && !!x.topo === topo && setorSec(psX, k) === i ? painelParam(x, k, true, tk) : '').join('');
-    const antes = (g ? caixaSetor(g, s) : '') + dentro(true), extra = dentro(false) + compDentro(i).map(blocoComp).join('');
+    const antes = (g ? caixaSetor(g, s) : '') + dentro(true), extra = dentro(false) + compDentro(i).map(sc => blocoComp(sc, !emb && porFilial(s))).join('');
     const pn = emb ? (id, t, sub, html) => `<div class="ptemb" data-ptp="${id}">${html}${extra}</div>` : (id, t, sub, html) => painel(id, t, sub, antes + html + extra);
     const cols = s.colunas ? ` data-cols="${esc(s.colunas)}"` : '';
     if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx, tk)}</div></div>`);
@@ -2122,6 +2135,9 @@
       const t = ev.target.closest('[data-ptfi]'); if (t) { C.filAtiva = +t.dataset.ptfi; const p = t.closest('[data-ptp]'); p.querySelectorAll('[data-ptfi]').forEach(b => b.setAttribute('aria-selected', String(b === t))); p.querySelectorAll('[data-ptfp]').forEach(x => { x.hidden = x.dataset.ptfp !== t.dataset.ptfi; }); return; }
       const cp = ev.target.closest('[data-ptcopia]'); if (cp) { colherCampos(); const j = cp.dataset.ptcopia, s = secoesParam(C.cfg4)[+cp.dataset.sec]; const ks = []; s.campos.forEach(c => { ks.push(c.k, c.k + '__det'); Object.values(c.cond || {}).forEach(l => (l || []).forEach(x => ks.push(x.k))); });
         gruposLista(s.campos).gs.forEach(g => { g.deps.forEach(c => { for (let r = 1; r < 200; r++) delete C.v['f' + j + '__' + kLin(c.k, r)]; }); for (let r = 1, n = nLinhas(g, 'f0__', C.v); r < n; r++) g.deps.forEach(c => ks.push(kLin(c.k, r))); }); /* linhas das listas (PDV Móvel…) */ ks.forEach(k => { if (C.v['f0__' + k] !== undefined && !Array.isArray(C.v['f0__' + k])) C.v['f' + j + '__' + k] = C.v['f0__' + k]; }); colherCabecalho(); desenhar(); mostrar(C.aba); msg('Dados copiados. Confira e salve.'); return; }
+      const cc = ev.target.closest('[data-ptcopiact]'); if (cc) { colherCampos(); const pf = prefCt(cc.dataset.ptcopiact), sc = secs2Comp()[+cc.dataset.ctsec]; if (!sc) return; // Contábil / Financeiro: F1 (Pré-Contrato) para a filial
+        sc.campos.forEach(c => [c.k, c.k + '__det'].concat(Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.k))).forEach(k => { if (C.v2[k] !== undefined && !Array.isArray(C.v2[k])) C.v[pf + k] = C.v2[k]; }));
+        colherCabecalho(); desenhar(); mostrar(C.aba); msg('Dados copiados. Confira e salve.'); return; }
       if (ev.target.closest('[data-ptanp]')) return pesquisarAnp();
       const a = ev.target.closest('[data-pta]'); if (a) { if (a.dataset.pta === 'pdf') return verPdf(a); if (a.dataset.pta === 'contrato' && C.verContrato) return C.verContrato(C.pid, a); }
       const ax = ev.target.closest('[data-ptanexo]'); if (ax) return baixar(ax);
@@ -2245,10 +2261,17 @@
       });
     });
     if (faltaP) faltas.push([abaP.aba, 'campos obrigatórios em ' + ps[+abaP.aba.slice(1)].titulo]);
+    // 1.12.10.044: Contábil e Financeiro das filiais F2 em diante (Central): gravados com o Pré TASK, rótulo "F2 - Financeiro · E-mail…"
+    let ctFi = null;
+    if (C.e2) secs2Comp().forEach((sc, si) => { if (!contabPorFil(sc)) return; P.filiais.forEach((f, j) => { if (!j) return;
+      const r = lerCampos(corpo, sc.campos, prefCt(j), C.anx, l => f.cod + ' - ' + rotCt(sc, l));
+      Object.assign(valores, r.valores); Object.assign(campos, r.legiveis);
+      if (r.falta) { const pn = r.falta.closest('[data-ptp]'), id = pn ? pn.dataset.ptp : 'e2c' + si; if (!ctFi) ctFi = { aba: id, fi: j }; faltas.push([id, 'campos obrigatórios de ' + tituloComp(sc.titulo) + ' (' + f.cod + ')']); secFalta.push(id); }
+    }); });
     blocosBase().forEach(b => { const rb = lerCampos(corpo, b.campos, '', C.anx); Object.assign(valores, rb.valores); Object.assign(campos, rb.legiveis); if (rb.falta) faltas.push(['base', 'campos de ' + b.titulo]);
       // anexos dos blocos da aba (ex.: arquivos da conversão quando o sistema legado é Outros), com o nome original
       b.campos.forEach(c => { if (c.tipo !== 'anexo' || rb.valores[c.k] === undefined) return; const st = C.anx[c.k]; if (!st) return; valores[c.k] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: c.label, nome: f.name })); }); });
-    return { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP, secFalta };
+    return { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP, secFalta, ctFi };
     } finally { SILENCIO = false; }
   }
   // Leva o cursor ao primeiro campo obrigatório vazio da tela aberta, pisca o destaque e escreve embaixo dele o que falta
@@ -2285,7 +2308,7 @@
     // Confere de novo todos os certificados antes de validar (a conferência da tela pode ainda estar em andamento)
     const comCert = Object.entries(C.anx || {}).filter(([, st]) => pfxDoCampo(st));
     if (comCert.length) { msg('Conferindo o certificado digital…'); await Promise.all(comCert.map(async ([k, st]) => aplicarCert(k, st, await checarCert(st), null))); msg(''); }
-    const vres = validar(!parcial), { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP } = vres;
+    const vres = validar(!parcial), { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP, ctFi } = vres;
     // Certificado inválido (senha errada, vencido ou de outro CNPJ) não salva, nem parcial
     const certErr = faltas.filter(x => x[2]);
     if (certErr.length) {
@@ -2296,6 +2319,7 @@
     if (!parcial && faltas.length) {
       const [aba] = faltas[0]; mostrar(aba); validar(true); // marca de novo (abrir o Pré-Contrato pode redesenhar a tela)
       if (abaP && aba === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${aba}"] [data-ptfi="${abaP.fi}"]`)?.click();
+      else if (ctFi && aba === ctFi.aba) document.querySelector(`#ptCorpo [data-ptp="${aba}"] [data-ptfi="${ctFi.fi}"]`)?.click();
       msg(faltaTxt(faltas) + ' Para guardar assim mesmo, use "Salvar parcial".'); irParaFalta(faltas[0][1]); return;
     }
     // Cadastro direto: o salvar parcial já cria o card no TASK, então exige o mínimo para identificar o cliente:
@@ -2321,6 +2345,7 @@
       const alvo = faltas.find(x => painelDe(x[0]) === C.aba) || abertas[0] || faltas[0];
       mostrar(alvo[0]); validar(true);
       if (abaP && alvo[0] === abaP.aba && abaP.fi != null) document.querySelector(`#ptCorpo [data-ptp="${alvo[0]}"] [data-ptfi="${abaP.fi}"]`)?.click();
+      else if (ctFi && alvo[0] === ctFi.aba) document.querySelector(`#ptCorpo [data-ptp="${alvo[0]}"] [data-ptfi="${ctFi.fi}"]`)?.click();
       msg((C.direto ? 'Salvo parcial (o card já está no TASK como "Em preparação"). ' : 'Salvo parcial. ') + faltaTxt(faltas) + (lib && painelDe(alvo[0]) === primeiraAberta() ? ' Preencha os obrigatórios desta seção e salve para liberar a próxima.' : ' Preencha para usar o salvar final.')); irParaFalta(alvo[1]);
     };
     bt.disabled = true; document.querySelectorAll('#ptCorpo [data-ptparc]').forEach(x => { x.disabled = true; }); msg(parcial ? 'Salvando parcial…' : 'Salvando…');
@@ -2340,7 +2365,8 @@
       const secoes = [{ titulo: 'Status', labels: ['Data da Base', 'Data do Start', 'Modalidade'] }, { titulo: 'Base', labels: ['Tipo de Base', 'Inclusão', 'Central que recebe a filial', 'Cliente Potencial + de 5 Unidades'] }]
         // Conversão de Dados logo abaixo da Base, antes do Posto simples / Central (mesma ordem do formulário)
         .concat(blocosBase().map(b => ({ titulo: b.titulo, labels: b.campos.flatMap(c => [c.label, c.label + ' - ' + (c.detalhe || '')]) })))
-        .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })));
+        .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })))
+        .concat(C.e2 ? secs2Comp().filter(contabPorFil).map(sc => ({ titulo: tituloComp(sc.titulo) + ' (filiais)', labels: sc.campos.flatMap(c => [rotCt(sc, c.label)].concat(c.detalhe ? [rotCt(sc, c.label) + ' - ' + c.detalhe] : [])) })) : []);
       const libAntes = liberadas(), valOk = proxValOk(secsComFalta(vres));
       const doc = { pre, parcial: !!parcial, valores, campos: { ...cab, ...campos }, secoes, valOk: [...valOk], em: F.serverTimestamp(), por, porUid: perfil.uid, porEmail: perfil.email || '' };
       C.preFaltas = parcial ? [...new Set(faltas.map(x => String(x[1])))].slice(0, 12) : []; // 1.13.11: o card mostra o que falta
