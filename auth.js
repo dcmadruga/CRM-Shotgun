@@ -433,7 +433,7 @@ async function iniciar() {
     window.dispatchEvent(new CustomEvent('shotgun-entrou', { detail: { uid: user.uid } })); // abre as Novidades se a versão é nova
     aplicarModo();
     await carregar(false);
-    if (fb.admin) { ouvirUsuarios(); ouvirRevendas(); carregarE2(); carregarE3(); }
+    if (fb.admin) { ouvirUsuarios(); ouvirRevendas(); carregarE2(); carregarE3(); } else if (fb.gerente) ouvirRevendaGerente();
     carregarE4(); if (fb.admin) { carregarMod(); carregarBand(); }
     ouvirPropostas(); if (fb.gerente) ouvirEquipe(); ouvirEstados();
     window.dispatchEvent(new CustomEvent('shotgun-crm', { detail: { F, db, perfil, admin: fb.admin, temTask: fb.temTask } }));
@@ -3354,7 +3354,7 @@ async function iniciar() {
 
   /* ---------- Revendas (ADM) ----------
      revendas/{id}: nome, estados (UFs de atuação), gerentes (uids; "gerente" guarda o primeiro, por compatibilidade). O vínculo de cada pessoa fica no cadastro dela (usuarios/{uid}.revenda),
-     então cada usuário pertence a uma revenda só. Cada gerente tem acesso aos Parâmetros Proposta. */
+     então cada usuário pertence a uma revenda só. Cada gerente tem acesso aos Parâmetros Proposta e vê a própria revenda nesta tela (ouvirRevendaGerente), mexendo só no campo "base". */
   let unsubR = null, revendas = [], excluirRevArm = {}, geraisArm = {};
   const revPar = {}; // parâmetros próprios publicados por revenda (null = usa os gerais)
   const rStatus = t => { $('rStatus').textContent = t; if (rvAtual && rvEstado[rvAtual]) { rvEstado[rvAtual].msg = t; pintarRodapeRev(rvAtual); } };
@@ -3392,7 +3392,23 @@ async function iniciar() {
       revendas.filter(r => !(r.id in revPar)).forEach(r => { revPar[r.id] = undefined; F.getDoc(paramRev(r.id)).then(sn => { revPar[r.id] = sn.exists() ? sn.data() : null; desenharRevendas(); }).catch(() => {}); });
     }, err => { revendas = []; desenharRevendas(); rStatus(err.code === 'permission-denied' ? 'As regras do Firestore ainda não liberam as revendas. Publique as regras de docs/revendas-firestore.rules.' : 'Não foi possível carregar as revendas.'); });
   }
-  A.onAuthStateChanged(auth, u => { if (!u && unsubR) { unsubR(); unsubR = null; revendas = []; } });
+  // Gerente da revenda: Administração → Revendas mostra só a revenda dele (o cadastro dela e a equipe, para os nomes).
+  // As regras do Firestore só deixam o gerente ler a própria revenda e gravar o campo "base" (logo, templates, referências, valores de base).
+  let unsubRU = null;
+  function ouvirRevendaGerente() {
+    if (unsubR || !fb.gerente || !fb.revenda) return;
+    const rid = fb.revenda.id;
+    unsubR = F.onSnapshot(F.doc(db, 'revendas', rid), sn => {
+      revendas = sn.exists() ? [{ id: sn.id, ...sn.data() }] : [];
+      if (revendas[0]) { fb.revenda = revendas[0]; try { comBaseRev(CFG); lsSet(CFG_KEY, CFG); aplicarLogo(); } catch (e) {} try { mostrarBaseRev(); } catch (e) {} }
+      desenharRevendas();
+    }, () => { revendas = []; desenharRevendas(); });
+    unsubRU = F.onSnapshot(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', rid)), qs => {
+      lista = qs.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => !u.excluido); desenharRevendas();
+    }, () => {});
+    F.getDoc(paramRev(rid)).then(sn => { revPar[rid] = sn.exists() ? sn.data() : null; desenharRevendas(); }).catch(() => {});
+  }
+  A.onAuthStateChanged(auth, u => { if (!u && unsubR) { unsubR(); unsubR = null; revendas = []; } if (!u && unsubRU) { unsubRU(); unsubRU = null; lista = []; } });
   // Muda a revenda de uma pessoa; quem sai deixa de ser um dos gerentes da revenda antiga
   async function vincularRevenda(uid, rid) {
     const u = lista.find(x => x.uid === uid), antes = u && u.revenda || '';
@@ -3428,14 +3444,26 @@ async function iniciar() {
   };
   RF.forEach(id => $(id)?.addEventListener('change', () => desenharRevendas()));
   $('rfLimpar')?.addEventListener('click', () => { RF.forEach(id => { $(id).value = ''; }); desenharRevendas(); });
+  // Logo, templates, referências e valores de base: a parte do cadastro que o gerente também ajusta (campo "base")
+  const blocoBaseRev = r => { const b = r.base || {}, v = k => b[k] === undefined || b[k] === null ? '' : esc(b[k]), ph = k => esc(String(((!fb.admin && fb.geral) || (typeof CFG === 'object' && CFG) || {})[k] ?? '')); /* o cinza é sempre o valor geral */ return `<div class="rvbase">${blocoLogoRev(b, 'data-rlogo')}${blocoTplRev(b, 'data-rtpl', true)}${blocoRefsRev(b)}<span class="ulabt" style="margin-top:8px">Valores de base <small class="uufn">usados no cálculo e nas observações da proposta</small></span>
+          <div class="rvbasegrid">
+            <label class="ulab">Deslocamento (R$ por km)<input data-rb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
+            <label class="ulab">Validade da condição (dias)<input data-rb="validDias" type="number" step="1" min="0" value="${v('validDias')}" placeholder="${ph('validDias')}"></label>
+            <label class="ulab">Porte Pequeno: tancagem até (m³)<input data-rb="portePeq" type="number" step="1" min="1" value="${v('portePeq')}" placeholder="${ph('portePeq')}"></label>
+            <label class="ulab">Porte Médio: tancagem até (m³)<input data-rb="porteMed" type="number" step="1" min="1" value="${v('porteMed')}" placeholder="${ph('porteMed')}"></label>
+          </div>
+          <label class="ulab">Bases de deslocamento (uma por linha)<textarea data-rb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
+          <p class="rvaviso">Campo vazio usa o valor geral (o cinza dentro do campo). O porte do posto vem da tancagem total registrada na ANP; acima do limite do Médio, o posto é Grande.</p></div>`; };
   function desenharRevendas() {
     const el = $('revBody'); if (!el) return;
     opcoesFiltroRev();
     const uf = $('rfUf') ? $('rfUf').value : '', ger = $('rfGer') ? $('rfGer').value : '', ativo = !!(uf || ger);
     RF.forEach(id => $(id) && $(id).classList.toggle('ativo', !!$(id).value)); if ($('rfLimpar')) $('rfLimpar').hidden = !ativo;
-    const vis = revendas.filter(r => passaRev(r, uf, ger));
-    $('rCount').textContent = revendas.length ? (ativo ? vis.length + ' de ' : '') + revendas.length + (revendas.length === 1 ? ' revenda' : ' revendas') : '';
-    if (!revendas.length) { el.innerHTML = '<p class="rvvazio">Nenhuma revenda cadastrada ainda. Comece pelo nome, logo acima.</p>'; return; }
+    const soGer = !fb.admin; // gerente: só a própria revenda, e só o que é dele mexer
+    const vis = soGer ? revendas : revendas.filter(r => passaRev(r, uf, ger));
+    if ($('rTit')) $('rTit').firstChild.textContent = soGer ? 'Sua revenda ' : 'Revendas cadastradas ';
+    $('rCount').textContent = soGer ? '' : revendas.length ? (ativo ? vis.length + ' de ' : '') + revendas.length + (revendas.length === 1 ? ' revenda' : ' revendas') : '';
+    if (!revendas.length) { el.innerHTML = soGer ? '<p class="rvvazio">Carregando a sua revenda…</p>' : '<p class="rvvazio">Nenhuma revenda cadastrada ainda. Comece pelo nome, logo acima.</p>'; return; }
     if (!vis.length) { el.innerHTML = '<p class="rvvazio">Nenhuma revenda com esses filtros.</p>'; return; }
     const xis = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
     // Redesenhar depois de salvar não pode tirar o foco de quem está digitando (ex.: Tab de uma célula das referências para a próxima)
@@ -3448,6 +3476,21 @@ async function iniciar() {
       const es = Array.isArray(r.estados) ? r.estados : [];
       const outros = ativos().filter(u => u.revenda !== r.id);
       const podeGer = ativos().filter(u => !gs.includes(u.uid)).sort((a, b) => (b.revenda === r.id) - (a.revenda === r.id) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+      const nmSit = u => u.ativo === true ? '' : u.desativado ? ' <em>desativado</em>' : ' <em>bloqueado</em>';
+      if (soGer) return `<div class="rvcard rvger" data-rid="${esc(r.id)}">
+        <div class="rvtopo"><div class="ulab">Nome da revenda<b class="rvnome">${esc(r.nome)}</b></div>
+          <span class="pill">${membros.length} ${membros.length === 1 ? 'usuário' : 'usuários'}</span></div>
+        <p class="rvaviso rvsoadm">Você é gerente desta revenda: ajusta o logo, os templates, as referências e os valores de base. Nome, gerentes, usuários e Estados de atuação ficam com o administrador.</p>
+        <div class="rvbloco"><span class="ulabt">Gerentes da revenda <small class="uufn">${gs.length} ${gs.length === 1 ? 'gerente' : 'gerentes'}</small></span>
+          <div class="rvmembros rvgers">${gs.map(uid => { const u = lista.find(x => x.uid === uid); return `<span class="rvmembro ger">${esc(u ? u.nome : 'Usuário removido')}${u ? nmSit(u) : ''}</span>`; }).join('')}</div>
+          <p class="rvaviso">${revPar[r.id] ? `Parâmetros próprios publicados${revPar[r.id]._publicado ? ' em ' + esc(fmtQuando(revPar[r.id]._publicado)) : ''}${revPar[r.id]._por ? ' por ' + esc(revPar[r.id]._por) : ''}.` : revPar[r.id] === null ? 'Usa os parâmetros gerais até ' + (gs.length > 1 ? 'um dos gerentes' : 'o gerente') + ' publicar os da revenda em Parâmetros Proposta.' : ''}</p>
+          <span class="ulabt" style="margin-top:8px">Usuários da revenda</span>
+          <div class="rvmembros">${membros.map(u => `<span class="rvmembro${eG(u) ? ' ger' : ''}">${esc(u.nome)}${eG(u) ? ' <em>Gerente</em>' : ''}${nmSit(u)}</span>`).join('') || '<span class="rvaviso">Nenhum usuário vinculado.</span>'}</div></div>
+        <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
+          <div class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('') || '<span class="rvaviso">O administrador ainda não marcou os Estados.</span>'}</div></div>
+        ${blocoBaseRev(r)}
+        ${rodapeRev(r.id)}
+      </div>`;
       return `<div class="rvcard" data-rid="${esc(r.id)}">
         <div class="rvtopo"><label class="ulab">Nome da revenda<input data-rf="nome" value="${esc(r.nome)}" maxlength="80" aria-label="Nome da revenda"></label>
           <span class="pill">${membros.length} ${membros.length === 1 ? 'usuário' : 'usuários'}</span>
@@ -3463,15 +3506,7 @@ async function iniciar() {
         <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
           <div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-ruf="${uf}"${es.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>
           <p class="rvaviso">Valem para todos os usuários desta revenda: TASK, Telemetria, ANP, avisos do sino e mensagens ao cliente.</p></div>
-        ${(() => { const b = r.base || {}, v = k => b[k] === undefined || b[k] === null ? '' : esc(b[k]), ph = k => esc(String(((typeof CFG === 'object' && CFG) || {})[k] ?? '')); return `<div class="rvbase">${blocoLogoRev(b, 'data-rlogo')}${blocoTplRev(b, 'data-rtpl', true)}${blocoRefsRev(b)}<span class="ulabt" style="margin-top:8px">Valores de base <small class="uufn">usados no cálculo e nas observações da proposta</small></span>
-          <div class="rvbasegrid">
-            <label class="ulab">Deslocamento (R$ por km)<input data-rb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
-            <label class="ulab">Validade da condição (dias)<input data-rb="validDias" type="number" step="1" min="0" value="${v('validDias')}" placeholder="${ph('validDias')}"></label>
-            <label class="ulab">Porte Pequeno: tancagem até (m³)<input data-rb="portePeq" type="number" step="1" min="1" value="${v('portePeq')}" placeholder="${ph('portePeq')}"></label>
-            <label class="ulab">Porte Médio: tancagem até (m³)<input data-rb="porteMed" type="number" step="1" min="1" value="${v('porteMed')}" placeholder="${ph('porteMed')}"></label>
-          </div>
-          <label class="ulab">Bases de deslocamento (uma por linha)<textarea data-rb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
-          <p class="rvaviso">Campo vazio usa o valor geral (o cinza dentro do campo). O porte do posto vem da tancagem total registrada na ANP; acima do limite do Médio, o posto é Grande.</p></div>`; })()}
+        ${blocoBaseRev(r)}
         <p class="rvaviso">Notas fiscais: cada vendedor desta revenda emite do próprio CNPJ, com o próprio certificado. O cadastro fiscal de cada um fica na aba Notas fiscais.</p>
         ${rodapeRev(r.id)}
       </div>`;
@@ -3494,6 +3529,7 @@ async function iniciar() {
   $('revBody').addEventListener('change', async e => {
     const card = e.target.closest('[data-rid]'); if (!card || e.target.closest('[data-nf]')) return; // os campos da nota fiscal salvam pelo nfse.js
     if (!(e.target.dataset.ruf || e.target.dataset.rref || e.target.dataset.rlogo || e.target.dataset.rb || e.target.dataset.rf || ((e.target.dataset.ra === 'add' || e.target.dataset.ra === 'addger') && e.target.value))) return;
+    if (!fb.admin && !(e.target.dataset.rref || e.target.dataset.rlogo || e.target.dataset.rb)) return; // gerente: só o campo "base"
     rvAtual = card.dataset.rid; window.sgRevMarca(rvAtual, 'salvando');
     rvErroSalvar = false; await trocaRev(e, card);
     window.sgRevMarca(card.dataset.rid, rvErroSalvar ? 'erro' : 'ok');
@@ -3555,6 +3591,7 @@ async function iniciar() {
   }
   $('revBody').addEventListener('click', async e => {
     const b = e.target.closest('button[data-ra],button[data-rlogo],button[data-rtpl],button[data-rrefa],button[data-rrefdel]'), card = e.target.closest('[data-rid]'); if (!b || !card) return;
+    if (!fb.admin && b.dataset.ra && b.dataset.ra !== 'salvar') return; // gerente: excluir, gerentes, usuários e parâmetros gerais ficam com o ADM
     if (b.dataset.rrefa || b.dataset.rrefdel !== undefined) {
       const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
       const proprio = Array.isArray((r.base || {}).refs); let arr = proprio ? refsDoCartao(card) : [], msg = '', foco = -1;
