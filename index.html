@@ -139,7 +139,9 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .vcd{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 14px;background:var(--surface-2)}
 .vcd h4{margin:0 0 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .vci{display:grid;grid-template-columns:minmax(0,1fr) 40px 116px 92px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
-.vci .q{text-align:center;color:var(--muted)}.vci .t{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.vci .q{text-align:center;color:var(--muted)}
+.vci.vccab{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em;padding:0 0 4px;border-bottom:1px solid var(--line);margin-bottom:4px}.vci.vccab .pu{text-align:right;padding-right:9px}
+.vcindef{margin:6px 0 0;font-size:12px;color:var(--muted)}.vcindef b{display:inline-block;min-width:14px;text-align:center;color:var(--fg)}.vci .t{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 .vci input{width:100%;text-align:right;font:inherit;font-size:13px;padding:6px 8px}
 .vci input.aj{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .vci .old{display:block;font-size:11px;color:var(--muted);text-decoration:line-through;text-align:right}
@@ -4181,6 +4183,13 @@ function vcDestinos(k, r, fs){
   if(k==='men' && ehPdvAdic(r)){ const l=tf.map(x=>({i:x.i, qty:cenPdv(x.f)-1})).filter(x=>x.qty>0); if(l.length) return l }
   const regra=(CEN_REGRAS[k]?CEN_REGRAS[k].regras:[]).find(([ini])=> ini==='mensalidade tef' ? ehTef(r) : vcChave(r).startsWith(ini));
   if(regra){ const l=tf.filter(x=>regra[1]==='Todos'||x.f.tipo===regra[1]).map(x=>({i:x.i, qty:1})); if(l.length) return l }
+  // Nomes de catálogo fora do padrão das regras (ex.: "Sistema de Gestão Argo - Posto", "TEF Fixo"): reconhece pelas palavras.
+  // Posto só nos postos, Loja só nas lojas, TEF e NFE/NFC-e em todas. PDV Móvel, espelho e PIX ficam na F1.
+  const t=vcChave(r);
+  if(!/m[oó]vel|espelho|\bpix\b/.test(t)){
+    const po=/\bpostos?\b/.test(t), lo=/\blojas?\b/.test(t), alvo=/\btef\b|\bnf-?c?-?e\b|\bnfce\b/.test(t) ? 'Todos' : po&&!lo ? 'Posto' : lo&&!po ? 'Loja' : '';
+    if(alvo){ const l=tf.filter(x=>alvo==='Todos'||x.f.tipo===alvo).map(x=>({i:x.i, qty:1})); if(l.length) return l }
+  }
   return [{i:0, qty:r.qty}];
 }
 const vcPreco = (f,k,r,base) => { const v=f&&f.precos&&f.precos[k]&&f.precos[k][vcChave(r)]; return (v!==undefined && v!==null && String(v).trim()!=='') ? num(v) : num(base) };
@@ -4221,6 +4230,9 @@ function vcRepartir(){
   });
   vcResumo(); save(); renderItems('lic'); renderItems('men'); renderValCnpj();
 }
+// Títulos das colunas dos itens da filial e a explicação da quantidade "?" (a definir: cobrado por unidade, fora do subtotal)
+const VC_CAB='<div class="vci vccab" aria-hidden="true"><span>Item</span><span class="q">Qtd.</span><span class="pu">Valor unitário</span><span class="t">Total</span></div>';
+const vcIndef = l => l.some(x=>qtyNum(x.qty)===null) ? '<p class="vcindef"><b>?</b> Quantidade a definir: o item é cobrado por unidade (ex.: por aparelho ativo) e não entra no subtotal.</p>' : '';
 function renderValCnpj(){
   const sec=$('secValCnpj'); if(!sec) return;
   const on=S.tipoCli==='Central' && !!S.central; sec.hidden=!on; if(!on) return;
@@ -4234,7 +4246,7 @@ function renderValCnpj(){
   const dist=vcDistribuir(), soma=l=>l.reduce((a,x)=>a+vcTotal(x),0);
   let TL=0, TM=0;
   const linha=(k,i,x)=>{ const aj=x.price!==x.base, isen=x.r.isento&&!isentoTemp(x.r);
-    return `<div class="vci"><span>${esc(x.r.desc)}</span><span class="q">${esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(vcChave(x.r))}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}</span></div>` };
+    return `<div class="vci"><span>${esc(x.r.desc)}</span><span class="q"${qtyNum(x.qty)===null?' title="Quantidade a definir: cobrado por unidade"':''}>${esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(vcChave(x.r))}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}</span></div>` };
   box.innerHTML='<div class="vcl">'+fs.map((f,i)=>{
     const d=dist[i], tl=soma(d.lic), tm=soma(d.men), aj=[...d.lic,...d.men].some(x=>x.price!==x.base), ab=vcAberto.has(i);
     TL+=tl; TM+=tm;
@@ -4245,8 +4257,8 @@ function renderValCnpj(){
       <span class="cn">${tipos}${aj?'<span class="pil aj">ajustado</span>':''}<br>${esc(cn)}${info?`<small>${esc(info)}</small>`:''}</span>
       <span class="vv l"><small>Licenças</small>${brl(tl)}</span><span class="vv m"><small>Mensalidade</small>${brl(tm)}</span>
       <button type="button" aria-expanded="${ab}" aria-label="${ab?'Fechar':'Abrir'} os valores da ${esc(f.cod)}">${ab?'▴':'▾'}</button></div>
-      ${ab?`<div class="vcd"><div><h4>Licenças da ${esc(f.cod)}</h4>${d.lic.map(x=>linha('lic',i,x)).join('')||'<p class="hint">Nenhuma licença nesta filial.</p>'}<div class="vcsub"><span>Subtotal licenças</span><b>${brl(tl)}</b></div></div>
-        <div><h4>Mensalidades da ${esc(f.cod)}</h4>${d.men.map(x=>linha('men',i,x)).join('')||'<p class="hint">Nenhuma mensalidade nesta filial.</p>'}<div class="vcsub"><span>Subtotal mensal</span><b>${brl(tm)}</b></div></div>
+      ${ab?`<div class="vcd"><div><h4>Licenças da ${esc(f.cod)}</h4>${d.lic.length?VC_CAB+d.lic.map(x=>linha('lic',i,x)).join(''):'<p class="hint">Nenhuma licença nesta filial.</p>'}<div class="vcsub"><span>Subtotal licenças</span><b>${brl(tl)}</b></div>${vcIndef(d.lic)}</div>
+        <div><h4>Mensalidades da ${esc(f.cod)}</h4>${d.men.length?VC_CAB+d.men.map(x=>linha('men',i,x)).join(''):'<p class="hint">Nenhuma mensalidade nesta filial.</p>'}<div class="vcsub"><span>Subtotal mensal</span><b>${brl(tm)}</b></div>${vcIndef(d.men)}</div>
         ${trav?'':`<div class="vcacts">${aj?`<button type="button" data-vreset="${i}">Voltar aos preços do template</button>`:''}${outros?`<button type="button" data-vcopy="${i}">Copiar para ${f.tipo==='Loja'?'as outras lojas':'os outros postos'}</button>`:''}</div>`}</div>`:''}</div>`;
   }).join('')+'</div>'
     +`<div class="vctot"><span class="m">Total da Central · ${fs.length} CNPJ${fs.length===1?'':'s'}</span><span>Licenças <b>${brl(TL)}</b></span><span>Mensalidade <b>${brl(TM)}</b>/mês</span></div>`
