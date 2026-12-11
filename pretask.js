@@ -100,7 +100,7 @@
 .pttabs{display:flex;gap:6px;flex-wrap:wrap}
 .ptemb{display:flex;flex-direction:column;gap:8px;scroll-margin-top:12px}
 /* bloco embutido sem nenhum campo à mostra na filial aberta (ex.: Contato Cliente: Conciliação de Cartões com Não) some inteiro, com as abas */
-.ptemb:not(:has(.ptsec:not([hidden]):not(.ptvazio) > .ptgrid > :not([hidden]))){display:none}
+.ptemb:not(:has(.ptsec:not([hidden]):not(.ptvazio) > .ptgrid:not([hidden]) > :not([hidden]))){display:none}
 .pttabs button{border-radius:999px;padding:6px 12px;font-size:13px}
 .pttabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .ptfnada{padding:12px 14px;border:1px dashed var(--line);border-radius:12px}.ptfnada.ptcheio{display:none}.ptfnada b{color:var(--fg)}
@@ -482,7 +482,7 @@
     root.querySelectorAll('[data-outro]').forEach(o => { o.hidden = !ehOutro(valorDe(o.dataset.outro)); });
     root.querySelectorAll('button[data-manual]').forEach(b => { b.hidden = !manualDe(valorDe(b.dataset.manual)); });
     // 1.12.10.006: item com a pergunta do setor no topo: bloco que ficou sem nenhum campo à mostra (ex.: TEF com Não) some inteiro
-    root.querySelectorAll('.ptsetq').forEach(q => { const pn = q.parentElement; if (pn) pn.querySelectorAll('.ptsec').forEach(sec => { const g = sec.querySelector(':scope > .ptgrid'); if (g) sec.classList.toggle('ptvazio', ![...g.children].some(ch => !ch.hidden && !ch.classList.contains('ptbtns'))); }); });
+    root.querySelectorAll('.ptsetq').forEach(q => { const pn = q.parentElement; if (pn) pn.querySelectorAll('.ptsec').forEach(sec => { const g = sec.querySelector(':scope > .ptgrid'); if (g) sec.classList.toggle('ptvazio', g.hidden || ![...g.children].some(ch => !ch.hidden && !ch.classList.contains('ptbtns'))); }); });
     // 1.12.10.050: filial sem nenhum bloco à mostra (pergunta do setor sem resposta ou com Não): aviso logo abaixo da barra de filiais, no lugar da tela vazia
     root.querySelectorAll('.ptfnada').forEach(n => { const pn = n.parentElement, q = pn && pn.querySelector(':scope > .ptsetq'); if (!pn || !q) return;
       const fp = n.dataset.ptfp, cheio = [...pn.querySelectorAll(`.ptsec[data-ptfp="${fp}"]`)].some(sec => !sec.classList.contains('ptvazio')); n.classList.toggle('ptcheio', cheio); if (cheio) return;
@@ -1158,7 +1158,7 @@
     // cadastro direto: sem a aba Pré-Contrato; os complementares (que ficam nas outras abas) continuam valendo
     m.e2 = C.e2 && !C.direto ? conta2(secs2Cli()) : marca(0, 1); secs2Comp().forEach((sc, i) => { m['e2c' + i] = C.e2 ? conta2([sc]) : marca(0, 1); });
     const vv = { ...C.v }; Object.entries(C.anx || {}).forEach(([k, st]) => { if (st && st.salvos) vv[k] = st.salvos.concat(st.novos || []); }); // anexos escolhidos e ainda não salvos também contam
-    secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0, vi = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } [contar(sc.campos, '', C.v2)].concat(contabPorFil(sc) ? C.pre.filiais.slice(1).map((_, j) => contar(sc.campos, prefCt(j + 1), C.v)) : []).forEach(r => { ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); }); const prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); m['p' + i] = marca(ok, tot, vi ? al : undefined); });
+    secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0, vi = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } [contar(sc.campos, '', C.v2)].concat(contabPorFil(sc) ? C.pre.filiais.slice(1).map((_, j) => contar(sc.campos, prefCt(j + 1), C.v)) : []).forEach(r => { ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); }); const gk = chaveSetorFil(secoesParam(C.cfg4), i), prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__').filter(pf => !gk || vv[pf + gk] === 'Sim') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); m['p' + i] = marca(ok, tot, vi ? al : undefined); });
     m.anexos = marca(1, 1);
     // a aba Base e posto também mostra pendência das seções de anexos que estão dentro dela
     const psM = secoesParam(C.cfg4), pend = (dest, mk) => { const k = typeof dest === 'number' ? 'p' + dest : dest; if (k !== 'proprio' && !/dgm ok/.test(mk) && /dgm ok/.test(m[k] || '')) m[k] = marca(0, 1).replace('falta', 'parcial'); };
@@ -1961,6 +1961,12 @@
     for (const k of ks) { const c = (psX[k].campos || []).find(ehPergSetor); if (c) return { sec: psX[k], c }; }
     return null;
   }
+  // 1.12.10.050: pergunta do setor respondida filial por filial: com Não (ou sem resposta) o setor inteiro some para aquela filial.
+  // Devolve a chave da pergunta que fecha a seção k (seção por filial do item, menos a que tem a própria pergunta, que já se fecha sozinha)
+  function chaveSetorFil(psX, k) {
+    const sk = psX[k], it = setorSec(psX, k) === 'proprio' ? k : setorSec(psX, k); if (typeof it !== 'number' || !porFilial(sk)) return null;
+    const g = perguntaSetor(psX, it); return g && g.sec !== sk && porFilial(g.sec) ? g.c.k : null;
+  }
   function caixaSetor(g, s) {
     // e2: campo do Pré-Contrato (um só, sem filial); 1.12.10.047: na Central com 2+ filiais, Homologação de Boleto é por filial (F1 no Pré-Contrato)
     const e2f = g.e2 && contabPorFil(g.sec), fils = (!g.e2 && porFilial(g.sec)) || e2f ? C.pre.filiais : null, nome = String(s.titulo || '').trim();
@@ -1980,7 +1986,7 @@
     // 1.12.10.006: a pergunta que define se o setor tem trabalho no cliente vai para um quadro logo abaixo do título do item
     const g = emb ? null : perguntaSetor(psX, i), tk = emb ? topoK : g ? new Set([g.c.k]) : null;
     const dentro = topo => emb ? '' : psX.map((x, k) => k !== i && !!x.topo === topo && setorSec(psX, k) === i ? painelParam(x, k, true, tk, porFilial(s)) : '').join('');
-    const at = Math.min(C.filAtiva, fils.length - 1), abas = porFilial(s) && !abasFora;
+    const at = Math.min(C.filAtiva, fils.length - 1), abas = porFilial(s) && !abasFora; const gk = chaveSetorFil(psX, i);
     // aviso da filial sem nada à mostra (pergunta do setor sem resposta ou com Não): chave da pergunta daquela filial
     const kFil = g && !g.e2 && porFilial(g.sec) ? (j => 'f' + j + '__' + g.c.k) : null;
     const antes = (g ? caixaSetor(g, s) : '') + (abas && !emb ? barraFil(fils, at, kFil) : '') + dentro(true), extra = dentro(false) + compDentro(i).map(sc => blocoComp(sc, porFilial(s) || !!abasFora)).join('');
@@ -1988,7 +1994,7 @@
     const cols = s.colunas ? ` data-cols="${esc(s.colunas)}"` : '';
     if (!porFilial(s)) return pn('p' + i, s.titulo, 'Parâmetros Pré TASK', `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid"${cols}>${camposHtml(s.campos, '', C.v, C.anx, tk)}</div></div>`);
     return pn('p' + i, s.titulo, 'preenchido filial por filial', (abas && emb ? barraFil(fils, at) : '') +
-      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx, tk)}</div></div>`).join(''));
+      fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid"${cols}${gk ? ` data-dep="${esc('f' + j + '__' + gk)}"` : ''}>${j ? `<div class="ptbtns full"><button type="button" data-ptcopia="${j}" data-sec="${i}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${camposHtml(s.campos, 'f' + j + '__', C.v, C.anx, tk)}</div></div>`).join(''));
   }
   // Troca a filial aberta em todas as barras e blocos por filial da tela (a filial escolhida vale para todos os itens)
   function filial(j) {
