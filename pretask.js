@@ -32,7 +32,7 @@
 .ptgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:start}
 /* 1.12.10.006: pergunta do setor no topo do item */
 .ptsetq{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:14px 16px;margin:0 0 16px;border-radius:12px;border:1px solid var(--accent,#652C90);background:var(--accent-soft,rgba(101,44,144,.1))}
-.ptsetq>.ptf{margin:0;flex:0 0 auto}.ptsetq>.ptf>span:first-child,.ptsetq .ptsetqt>span{font-size:15px;font-weight:700;color:var(--fg)}
+.ptsetq>.ptf{margin:0;flex:0 1 auto;min-width:0;max-width:100%}.ptsetq .ptsetqt>span{white-space:normal;overflow-wrap:anywhere}.ptsetq>.ptf>span:first-child,.ptsetq .ptsetqt>span{font-size:15px;font-weight:700;color:var(--fg)}
 .ptsetq>p{flex:1 1 260px;margin:0;font-size:12.5px;color:var(--muted);line-height:1.4}.ptsetq>p b{color:var(--fg)}
 .ptsec.ptvazio{display:none}
 .ptsetqf{display:flex;flex-wrap:wrap;gap:8px 18px;flex-basis:100%;order:3}.ptsetqf .ptf{margin:0}
@@ -1170,9 +1170,10 @@
   const ehContabCentral = v => String(v || '').trim().toUpperCase() === CONTAB_CENTRAL.toUpperCase();
   const ehSecContabil = s => /cont[aá]bil|contador/i.test((s && s.titulo) || '');
   const ehSecFinanc = s => /financeir/i.test((s && s.titulo) || '');
-  const contabPorFil = sc => (ehSecContabil(sc) || ehSecFinanc(sc)) && !!C.pre && C.pre.tipoBase === 'Central' && (C.pre.filiais || []).length > 1;
+  const ehSecBoleto = s => /boleto|banc[aá]ri/i.test((s && s.titulo) || '');
+  const contabPorFil = sc => (ehSecContabil(sc) || ehSecFinanc(sc) || ehSecBoleto(sc)) && !!C.pre && C.pre.tipoBase === 'Central' && (C.pre.filiais || []).length > 1;
   const prefCt = j => 'f' + j + '__ct_';
-  const rotCt = (sc, l) => (ehSecFinanc(sc) ? 'Financeiro' : 'Contador') + ' · ' + l; // rótulo legível das filiais (não confunde com campos de outros blocos)
+  const rotCt = (sc, l) => (ehSecFinanc(sc) ? 'Financeiro' : ehSecBoleto(sc) ? 'Boleto' : 'Contador') + ' · ' + l; // rótulo legível das filiais (não confunde com campos de outros blocos)
   const filialEmCentral = () => !!C.pre && C.pre.tipoBase === 'Central' && C.pre.inclusao === 'Filial Nova em Central';
   function contabilDaCentral() {
     if (!C.v2) return;
@@ -1812,7 +1813,7 @@
     if (contabPorFil(sc)) return contabFiliais(sc, tit, null, !semAbas);
     return `<div class="ptsec"><h5>${esc(tit)}<small>do Pré-Contrato · não entra no contrato</small></h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`;
   }
-  // 1.12.10.044: Central com 2 ou mais filiais: os dados da empresa contábil e do contador e o Financeiro são filial por filial.
+  // 1.12.10.044: Central com 2 ou mais filiais: os dados da empresa contábil e do contador, o Financeiro e (1.12.10.047) a Homologação de Boleto são filial por filial.
   // A F1 continua no Pré-Contrato (chaves e2:); as outras ficam nos valores do Pré TASK (f{j}__ct_...), com "Copiar dados da F1"
   function contabFiliais(sc, tit, tk, abas) {
     const fils = C.pre.filiais, at = Math.min(C.filAtiva, fils.length - 1), si = secs2Comp().findIndex(x => x.titulo === sc.titulo);
@@ -1951,8 +1952,10 @@
     return null;
   }
   function caixaSetor(g, s) {
-    const fils = !g.e2 && porFilial(g.sec) ? C.pre.filiais : null, nome = String(s.titulo || '').trim(); // e2: campo do Pré-Contrato (um só, sem filial)
-    const campo = fils ? `<div class="ptf ptsetqt"><span>${esc(g.c.label)}</span></div><div class="ptsetqf">${fils.map((f, j) => campoHtml({ ...g.c, label: f.cod || 'F' + (j + 1) }, 'f' + j + '__' + g.c.k, C.v, C.anx)).join('')}</div>` : g.e2 ? campoHtml(g.c, 'e2:' + g.c.k, prefixar(C.v2, 'e2:'), C.anx) : campoHtml(g.c, g.c.k, C.v, C.anx);
+    // e2: campo do Pré-Contrato (um só, sem filial); 1.12.10.047: na Central com 2+ filiais, Homologação de Boleto é por filial (F1 no Pré-Contrato)
+    const e2f = g.e2 && contabPorFil(g.sec), fils = (!g.e2 && porFilial(g.sec)) || e2f ? C.pre.filiais : null, nome = String(s.titulo || '').trim();
+    const chave = j => e2f ? (j ? prefCt(j) : 'e2:') + g.c.k : 'f' + j + '__' + g.c.k, vals = j => e2f && !j ? prefixar(C.v2, 'e2:') : C.v;
+    const campo = fils ? `<div class="ptf ptsetqt"><span>${esc(g.c.label)}</span></div><div class="ptsetqf">${fils.map((f, j) => campoHtml({ ...g.c, label: f.cod || 'F' + (j + 1) }, chave(j), vals(j), C.anx)).join('')}</div>` : g.e2 ? campoHtml(g.c, 'e2:' + g.c.k, prefixar(C.v2, 'e2:'), C.anx) : campoHtml(g.c, g.c.k, C.v, C.anx);
     return `<div class="ptsetq">${campo}<p>Define se o setor <b>${esc(nome)}</b> tem trabalho neste cliente.${fils ? ' Responda por filial.' : ''} Com Não, as perguntas do setor somem${fils ? ' para aquela filial' : ''}.</p></div>`;
   }
   function painelParam(s, i, emb, topoK) {
