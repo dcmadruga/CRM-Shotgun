@@ -536,7 +536,9 @@
       }
       let val = lerCampo(root, c, key); if (val && typeof val === 'string' && /^crc\b/i.test(String(c.label || '').trim()) && !ehContabCentral(val)) val = val.toUpperCase();
       const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`);
-      if (el && !oculto(el, root)) { marca(el, c.req && !val); if (c.req && !val) falta = falta || el; }
+      // 1.12.11.008: nome de pessoa com @ ou ponto (ex.: Nome do contato = financeiro@rapadura.com) conta como pendente, com aviso próprio
+      const emNome = !!el && nomeComEmail(c, val); if (el) el.toggleAttribute('data-ptemail', emNome);
+      if (el && !oculto(el, root)) { const ruim = (c.req && !val) || emNome; marca(el, ruim); if (ruim) falta = falta || el; }
       if (val) { valores[key] = val; legiveis[lab] = c.tipo === 'data' ? fmtD(val) : val; }
       if (c.tipo === 'multicond' && val) ((c.cond || {})[val] || []).filter(x => x.tipo !== 'filiais').forEach(um);
       if (c.tipo === 'opcoes' && val) { const d = lerCampo(root, { tipo: 'textolongo' }, key + '__det'); if (d) { valores[key + '__det'] = d; legiveis[lab + ' - ' + c.detalhe] = d; } }
@@ -716,6 +718,8 @@
       sincronizar(root);
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
+    // 1.12.11.008: ao sair de um campo de nome de pessoa com um e-mail, avisa embaixo do campo
+    root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !window.sgFaltaMarcar) return; if (nomeComEmail({ tipo: el.dataset.tipo, label: rotuloDe(el) }, el.value)) { el.classList.add('erro'); el.setAttribute('data-ptemail', ''); sgFaltaMarcar(el, { caixa: el.closest('.ptf'), msg: 'Nome de pessoa não pode ter @ nem ponto. Digite só o nome.' }); } });
     // CRC do contador: sempre em maiúsculo (ex.: mt-012345/o vira MT-012345/O ao sair do campo)
     root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !/^crc\b/.test(rotuloDe(el)) || ehContabCentral(el.value)) return; const up = el.value.toUpperCase(); if (up !== el.value) { el.value = up; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } });
     // "Posto é bandeirado?" = Não: o "Qual bandeira" da mesma tela (que some) já fica em Branca
@@ -1617,6 +1621,7 @@
   // 1.12.52: também "Responsável …" sem a palavra nome (ex.: Responsável no posto (custos de ativação do Baratão), Responsável por promoções…)
   const nomePessoa = t => (/\bnome\b/.test(t) && !/empresa|fantasia|raz[aã]o|posto|filial|central|bandeira|banco|fantasia|social|m[aã]e|pai\b/.test(t))
     || (/^respons[aá]vel\b/.test(t) && !/telefone|whats|celular|\bfone\b|e-?mail|cpf|cargo|legal\b/.test(t));
+  const nomeComEmail = (c, v) => (!c.tipo || c.tipo === 'texto') && typeof v === 'string' && /[@.]/.test(v) && nomePessoa(String(c.label || '').toLowerCase());
   const ehFone = i => i.dataset.tipo === 'telefone' || /telefone|whats|celular|\bfone\b/.test(rotuloDe(i));
   const ehEmail = i => i.type === 'email' || i.dataset.tipo === 'email' || /e-?mail/.test(rotuloDe(i));
   const tituloGrid = g => { const sec = g.closest('.ptsec'), h = sec?.querySelector('h5'), fp = sec && +sec.dataset.ptfp > 0 ? ' #' + sec.dataset.ptfp : ''; return h ? String(h.childNodes[0]?.textContent || h.textContent).trim() + fp : ''; }; // F2 em diante: grupo próprio (Contábil e Financeiro por filial)
@@ -1624,7 +1629,7 @@
   const capNome = n => /[a-zà-ú]/.test(n) ? n : nomeBonito(n);
   function contatosConhecidos(corpo, fora) {
     const lista = [], add = (nome, fone, email, origem) => {
-      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || ehContabCentral(nome)) return; // "Contabilidade mesma da Central" não é um contato
+      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || /[@.]/.test(nome) || ehContabCentral(nome)) return; // 1.12.11.008: nome com @ ou ponto (e-mail) não é sugerido // "Contabilidade mesma da Central" não é um contato
       const k = nome.toLowerCase(), ja = lista.find(x => x.k === k), fd = dig(fone).replace(/^55(?=\d{10,11}$)/, ''), em = String(email || '').trim().toLowerCase();
       if (ja) { if (!ja.fone && fd.length >= 10) ja.fone = fd; if (!ja.email && em) ja.email = em; return; }
       lista.push({ k, nome: capNome(nome), fone: fd.length >= 10 ? fd : '', email: em, origem });
@@ -2407,7 +2412,7 @@
       const els = [...corpo.querySelectorAll('.erro')].filter(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!els.length) return;
       if (!window.sgFaltaMarcar) { els[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (els[0].focus) els[0].focus({ preventScroll: true }); return; }
       sgFaltaLimpar(corpo);
-      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : el.matches('[data-ff="f100"]') ? { msg: 'Marque a F100.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
+      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-ptemail]') ? { msg: 'Nome de pessoa não pode ter @ nem ponto. Digite só o nome.' } : el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : el.matches('[data-ff="f100"]') ? { msg: 'Marque a F100.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
       if (regs[0]) sgFaltaIr(regs[0]);
     }, 80);
   }
