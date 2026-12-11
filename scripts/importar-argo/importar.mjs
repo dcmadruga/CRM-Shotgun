@@ -304,7 +304,7 @@ log(`Planilhas em ${path.resolve(SAIDA)}`);
 if (!GRAVAR) { log(db ? 'Simulação: nada foi gravado.' : 'Simulação sem Firestore: nada foi gravado e não deu para comparar com o que já existe.'); process.exit(0); }
 
 /* ---------- Gravação ---------- */
-const semDono = [...acoesLead.map(x => x.l), ...propsLegado].filter(x => !usuariosSg.some(u => u.id === x.owner));
+const semDono = [...(SO_PROPS ? [] : acoesLead.map(x => x.l)), ...propsLegado.filter(p => p._acao === 'criar' && (!opt('so-abertas') || p.legadoAberta))].filter(x => !usuariosSg.some(u => u.id === x.owner));
 if (semDono.length) { log(`${semDono.length} registros com dono que não existe no Shotgun (ex.: ${semDono[0].vendedor}). Ajuste o de-para.json e rode de novo.`); process.exit(1); }
 const limpo = o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_') && k !== 'id' && k !== 'k'));
 const novos = SO_PROPS ? [] : acoesLead.filter(x => x.acao === 'criar').map(x => ({ caminho: 'crm/' + x.l.id, dados: { ...limpo(x.l), alterado: new Date() } }));
@@ -315,6 +315,6 @@ for (let i = 0; i < junt.length; i += 200) await db.gravar(junt.slice(i, i + 200
   const tem = new Set((ja.notas || []).map(n => n && n.legadoId).filter(Boolean));
   return { caminho: 'crm/' + ja.id, mesclar: true, dados: { notas: [...(ja.notas || []), ...l.notas.filter(n => !tem.has(n.legadoId))].sort((a, b) => String(a.em).localeCompare(String(b.em))), legadoJuntado: MARCA, legadoIds: l.legadoIds, ...(ja.fantasia === undefined ? { fantasia: '' } : {}) } };
 }));
-const ps = propsLegado.filter(p => p._acao === 'criar').map(p => ({ caminho: 'propostas/' + p.id, dados: limpo(p) }));
+const ps = propsLegado.filter(p => p._acao === 'criar' && (!opt('so-abertas') || p.legadoAberta)).map(p => ({ caminho: 'propostas/' + p.id, dados: limpo(p) }));
 log(`Gravando ${ps.length} propostas legado…`); await db.gravar(ps);
 log('Pronto. Para desfazer: --desfazer');
