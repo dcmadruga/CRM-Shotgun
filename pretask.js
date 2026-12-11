@@ -54,6 +54,8 @@
 .pttermo .outra{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin-left:auto;font-size:13px;font-weight:500;letter-spacing:0;color:var(--fg);cursor:pointer}.pttermo .outra input{width:auto;min-width:0;margin:0;padding:0;flex:none}
 @media (max-width:600px){.pttermo .ac{flex-basis:100%}.pttermo .ac button{flex:1 1 auto}}
 .pttermo .outraf{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}.pttermo .outraf input{flex:1;min-width:180px}
+[data-pttc]{display:contents}
+.pttcok,.pttcag{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,#1f7a46 16%,transparent);color:#1f7a46}.pttcag{background:color-mix(in srgb,#d69e2e 18%,transparent);color:#8a5a00}:root:not([data-theme="light"]) .pttcok{color:#6fd39a}:root:not([data-theme="light"]) .pttcag{color:#f0c060}
 .pttermo .falta{flex-basis:100%;font-size:12.5px;color:var(--danger,#b42335)}
 /* Status e datas: Status e Modalidade lado a lado; datas e responsáveis em linhas próprias, com as colunas do resto da tela */
 .ptlin1{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:start}
@@ -1239,7 +1241,7 @@
     const g = t => `<span class="ptnote" style="padding:10px 14px 2px;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600">${t}</span>`;
     body.innerHTML = `<div class="dgwrap" id="ptWrap">
       <nav class="dgmenu" aria-label="Seções do Pré TASK">${g('Validação')}${nav('status', 'Status e datas', 'status')}${nav('base', 'Implantação', 'posto')}${secs2Comp().map((sc, i) => destinoComp(sc) !== 'proprio' ? '' : nav('e2c' + i, tituloComp(sc.titulo), 'contato')).join('')}${ps.map((s, i) => setorSec(ps, i) === 'proprio' && ehSecVal(s) ? nav('p' + i, s.titulo, s.titulo) : '').join('')}
-        ${g('Dos passos anteriores')}${nav('proposta', 'Proposta', 'lista')}${C.direto ? '' : nav('e2', 'Pré-Contrato', 'pessoas')}${nav('contrato', 'Contrato', 'lista')}${nav('anexos', 'Anexos', 'clipe')}
+        ${g('Dos passos anteriores')}${nav('proposta', 'Proposta', 'lista')}${C.direto ? '' : nav('e2', 'Pré-Contrato', 'pessoas')}${nav('contrato', 'Contratos e Termos', 'lista')}${nav('anexos', 'Anexos', 'clipe')}
         ${ps.some((s, i) => setorSec(ps, i) === 'proprio' && !ehSecVal(s)) ? g('Parâmetros Pré TASK') : ''}${ps.map((s, i) => setorSec(ps, i) !== 'proprio' || ehSecVal(s) ? '' : nav('p' + i, s.titulo, s.titulo)).join('')}</nav>
       <div class="dgcorpo" id="ptCorpo">
         ${injeta(painelStatus(), dentroDe('status', ps))}${painelBase(dentroDe('base', ps))}${painelE2c()}${painelProposta()}${painelE2()}${painelContrato()}${painelAnexos()}${ps.map((s, i) => setorSec(ps, i) === 'proprio' ? painelParam(s, i) : '').join('')}
@@ -1249,7 +1251,7 @@
     corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
     ligarAnexosCli(corpo);
-    ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo); ligarNomeCentral(corpo);
+    ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarTermosCt(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo); ligarNomeCentral(corpo);
     corpo.addEventListener('pt-mudou', ev => { cabecalhoMudou(ev); conferirFinal(); });
     corpo.addEventListener('input', () => conferirFinal()); corpo.addEventListener('change', () => conferirFinal());
     conferirFinal(true);
@@ -1319,7 +1321,7 @@
       travarCampos(sec);
     });
   }
-  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-sgavis],[data-sgabx],[data-sgaf]';
+  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf],[data-sgavis],[data-sgabx],[data-sgaf]';
   let obsLeitura = null;
   function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
   function aplicarLeitura() {
@@ -1859,12 +1861,42 @@
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));
   function painelContrato() {
-    if (C.direto) return painel('contrato', 'Contrato', 'não se aplica ao cadastro direto', '<p class="ptnote">Cadastro direto no TASK: o contrato não é obrigatório para seguir com a implantação.</p>');
+    if (C.direto) return painel('contrato', 'Contratos e Termos', 'não se aplica ao cadastro direto', '<p class="ptnote">Cadastro direto no TASK: o contrato não é obrigatório para seguir com a implantação.</p>');
     const p = C.p, l = (t, v) => `<div class="ptf"><span>${t}</span><div class="ptro">${v || '<small>—</small>'}</div></div>`;
-    return painel('contrato', 'Contrato', 'contrato aceito fica só para leitura', `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
+    return painel('contrato', 'Contratos e Termos', 'contrato e termos aceitos ficam só para leitura', `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
       ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'} O Pré TASK pode ser preenchido agora; o card entra no TASK quando o cliente aceitar.</p>`}
       ${l('Aceito por', esc(p.ctAceitoNome))}${l('CPF', esc(p.ctAceitoCpf))}${l('Cargo', esc(p.ctAceitoCargo))}${l('Data do aceite', esc(fmtTs(p.ctAceitoEm)))}
-      ${C.verContrato && p.ctEm ? '<div class="ptbtns full">' + (window.sgVerContratoTela ? '<button type="button" class="verprop" data-pta="ctver" title="Abre o contrato aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar contrato</button>' : '') + '<button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>`);
+      ${C.verContrato && p.ctEm ? '<div class="ptbtns full">' + (window.sgVerContratoTela ? '<button type="button" class="verprop" data-pta="ctver" title="Abre o contrato aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar contrato</button>' : '') + '<button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>${C.pid && window.TermoPix ? '<div data-pttc><div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Carregando os termos…</p></div></div></div>' : ''}`);
+  }
+  /* 1.12.10.061: Contrato também lista os termos do TEF / PIX (termosPix da proposta), um bloco por termo (por filial na Central),
+     com a situação da assinatura e os botões Visualizar termo (mesmo visualizador do contrato) e Ver termo (PDF) */
+  const termoInfo = t => { const m = String(t.origem || '').split('|'), pref = m[1] && m[1] !== 'base' ? m[1] : '', j = +((pref.match(/^f(\d+)__/) || [])[1] || 0); return { pref, j, tipo: t.tipo || (m[2] === 'gpos' ? 'gpos' : 'tef') }; };
+  const termoArq = t => (termoInfo(t).tipo === 'gpos' ? 'Termo de adesao PIX PDV movel - ' : 'Termo de adesao PIX TEF - ') + String((t.cliente && t.cliente.razao) || 'cliente').replace(/[\\/:*?"<>|]/g, '') + '.pdf';
+  async function ligarTermosCt(root) {
+    const box = root.querySelector('[data-pttc]'); if (!box) return;
+    const l = (t, v) => `<div class="ptf"><span>${t}</span><div class="ptro">${v || '<small>—</small>'}</div></div>`;
+    try {
+      const { F, db } = C, q = await F.getDocs(F.query(F.collection(db, 'termosPix'), F.where('pid', '==', C.pid)));
+      const fils = (C.pre && C.pre.filiais) || [], varias = fils.length > 1;
+      const ts = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => { const x = termoInfo(a), y = termoInfo(b); return x.j - y.j || (x.tipo === 'gpos') - (y.tipo === 'gpos'); });
+      C.termosCt = ts;
+      if (!ts.length) { box.innerHTML = '<div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Nenhum termo gerado para este cliente. O termo é enviado no item TEF / PIX, quando o PIX TEF Fixo ou o PIX Integrado GPOS está como Sim.</p></div></div>'; return; }
+      box.innerHTML = ts.map((t, i) => {
+        const inf = termoInfo(t), f = fils[inf.j] || {}, a = t.aceitoEm && t.aceite;
+        const sub = varias ? [f.cod, f.razao || (t.cliente && t.cliente.razao)].filter(Boolean).join(' · ') : '';
+        const env = t.enviadoEm || t.criadoEm, envTxt = env ? 'enviado em ' + fmtTs(env) : 'gerado, ainda não enviado';
+        return `<div class="ptsec"><h5>${esc(termoNome(inf.tipo))}${sub ? `<small>${esc(sub)}</small>` : ''}</h5><div class="ptgrid">
+          ${a ? '' : `<p class="ptnote full">Aguardando a assinatura do cliente (${esc(envTxt)}). O envio fica no item TEF / PIX.</p>`}
+          ${l('Assinado por', a ? esc(t.aceite.nome) : '')}${l('CPF', a ? esc(t.aceite.cpf) : '')}${l('Situação', a ? '<span class="pttcok">Assinado</span>' : '<span class="pttcag">Aguardando assinatura</span>')}${l('Data da assinatura', a ? esc(fmtTs(t.aceitoEm) || window.TermoPix.dataHora(t.aceite)) : '')}
+          <div class="ptbtns full">${window.sgVerArquivo ? `<button type="button" class="verprop" data-pttc-ver="${i}" title="Abre o termo aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar termo</button>` : ''}<button type="button" data-pttc-pdf="${i}">Ver termo (PDF)</button></div></div></div>`;
+      }).join('');
+    } catch (e) { console.error('Termos no Contrato:', e); box.innerHTML = '<div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Não foi possível carregar os termos agora.</p></div></div>'; }
+  }
+  function abrirTermoCt(bt) {
+    const ver = bt.dataset.pttcVer != null, t = (C.termosCt || [])[+(ver ? bt.dataset.pttcVer : bt.dataset.pttcPdf)]; if (!t) return;
+    const blob = () => window.TermoPix.pdf(t).output('blob'), nome = termoArq(t);
+    if (ver) return window.sgVerArquivo(termoNome(termoInfo(t).tipo), [(t.cliente && t.cliente.razao), t.cliente && t.cliente.cnpj].filter(Boolean).join(' · ') || 'Termo do cliente', async () => ({ blob: blob(), nome }), { direto: true });
+    try { const url = URL.createObjectURL(blob()); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000); } catch (e) { msg('Não foi possível gerar o PDF do termo agora.'); }
   }
   /* 1.12.91: Termo de adesão PIX TEF (SiTef – Software Express). Com Sim no Pix TEF Fixo, o bloco mostra o termo: botão de envio
      pelo WhatsApp (link termo-pix.html#<id>), Copiar link, o status (aguardando / assinado) e o PDF assinado.
@@ -2213,6 +2245,7 @@
         colherCabecalho(); desenhar(); mostrar(C.aba); msg('Dados copiados. Confira e salve.'); return; }
       if (ev.target.closest('[data-ptanp]')) return pesquisarAnp();
       const a = ev.target.closest('[data-pta]'); if (a) { if (a.dataset.pta === 'pdf') return verPdf(a); if (a.dataset.pta === 'ver') return verTela(); if (a.dataset.pta === 'ctver' && window.sgVerContratoTela) return window.sgVerContratoTela(C.pid, C.p); if (a.dataset.pta === 'contrato' && C.verContrato) return C.verContrato(C.pid, a); }
+      const tc = ev.target.closest('[data-pttc-ver],[data-pttc-pdf]'); if (tc) return abrirTermoCt(tc);
       const ax = ev.target.closest('[data-ptanexo]'); if (ax) return baixar(ax);
     });
   }
