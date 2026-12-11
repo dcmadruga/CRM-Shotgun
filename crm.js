@@ -5,6 +5,7 @@ let F, db, perfil, admin = false, gerente = false, temTask = false, unsubC = nul
 let docs = [], props = [], tasksCache = null, aba = 'funil', docsOk = false, propsOk = false;
 // Filtros da lista: usuário responsável (o ADM vê de todos; o gerente, os da equipe da revenda) e estado (UF da cidade do lead ou da proposta)
 let fUser = '', fUf = '', usuarios = {}, nomesRev = {};
+const fP = { user: '', uf: '' }; // filtros de usuário e estado da tela Propostas (os mesmos do CRM, com escolha própria)
 // Período do funil: '5', '10' e '15' (últimos N dias, contando hoje), 'mes' (mês corrente) ou '' (todo o período). Abre sempre em 5 dias.
 let fPer = '5';
 const $ = id => document.getElementById(id);
@@ -38,7 +39,7 @@ const MOTIVOS = ['Preço', 'Escolheu concorrente', 'Sem interesse no momento', '
 const TIPOS_NOTA = ['Ligação', 'WhatsApp', 'Visita', 'E-mail', 'Reunião', 'Anotação'];
 
 window.addEventListener('shotgun-crm', e => { ({ F, db, perfil, admin, temTask } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; fPer = '5'; usuarios = {}; });
+window.addEventListener('argo-sair', () => { if (unsubC) unsubC(); if (unsubP) unsubP(); unsubC = unsubP = null; gerente = false; docs = []; props = []; tasksCache = null; docsOk = propsOk = false; fUser = fUf = ''; fP.user = fP.uf = ''; fPer = '5'; usuarios = {}; });
 
 function iniciar() {
   // Logos das Bandeiras publicados pelo ADM: usados no cartão da ANP e na lista de leads
@@ -65,7 +66,7 @@ function iniciar() {
   };
   if (gerente) ouvirEquipeCrm(col, pc, aoLerP, erroCrm, sohMeus); else sohMeus();
   $('crmUsuario').hidden = !verEquipe();
-  fUser = fUf = ''; fPer = '5'; if (!gerente) usuarios = {};
+  fUser = fUf = ''; fP.user = fP.uf = ''; fPer = '5'; if (!gerente) usuarios = {};
   // ADM: nomes e estados de atuação dos usuários para o filtro (se a leitura falhar, usa os nomes gravados nos leads).
   // Os estados de cada usuário são os da revenda dele (revendas/{id}.estados); sem revenda, nenhum.
   if (admin) Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]).then(([qs, rs]) => {
@@ -234,7 +235,13 @@ window.sgVendedoresNf = () => Object.entries(usuarios).filter(([, u]) => u.ativo
 
 /* ---------- Filtros por usuário e estado ---------- */
 function montarFiltros() {
-  const todos = [...docs.filter(d => d.tipo === 'lead'), ...props];
+  const st = { user: fUser, uf: fUf };
+  montarFiltrosEm([...docs.filter(d => d.tipo === 'lead'), ...props], st, { u: 'crmUsuario', uf: 'crmUf', box: 'crmFiltro' });
+  fUser = st.user;
+}
+// Monta os seletores de usuário e estado e o "Mostrando… Limpar filtros" (CRM e Propostas). st = { user, uf }; ids = { u, uf, box }.
+function montarFiltrosEm(todos, st, ids) {
+  let fUser = st.user; const fUf = st.uf;
   // Usuários: os cadastrados como vendedor ou ADM e quem já tem lead/proposta. Com um estado escolhido, só quem atua nele ou tem algo lá.
   if (verEquipe()) {
     const us = new Map();
@@ -246,7 +253,7 @@ function montarFiltros() {
     lista.sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'pt-BR'));
     if (fUser && fUser !== perfil.uid && !lista.some(([uid]) => uid === fUser)) fUser = '';
     const ufsTxt = uid => { const e = estadosDe(uid); return e.length ? ' · ' + (e.length > 4 ? e.slice(0, 4).join(', ') + '…' : e.join(', ')) : ''; };
-    const sel = $('crmUsuario');
+    const sel = $(ids.u);
     sel.innerHTML = `<option value="">Todos os usuários</option><option value="${esc(perfil.uid)}">Só os meus${esc(ufsTxt(perfil.uid))}</option>` + lista.map(([uid, nome]) => `<option value="${esc(uid)}">${esc(nome + ufsTxt(uid))}</option>`).join('');
     sel.value = fUser; sel.classList.toggle('on', !!fUser);
   }
@@ -258,17 +265,27 @@ function montarFiltros() {
   const outros = [...comDados].filter(u => !vinc.includes(u)).sort();
   const opt = u => `<option value="${u}">${u} · ${UF_NOMES[u]}</option>`;
   const nomeDono = !dono ? '' : dono === perfil.uid ? (verEquipe() ? 'Seus estados' : 'Seus estados de atuação') : 'Estados de ' + String(usuarios[dono]?.nome || 'usuário').split(' ')[0];
-  const sel = $('crmUf');
+  const sel = $(ids.uf);
   sel.innerHTML = '<option value="">Todos os estados</option>' + (vinc.length ? `<optgroup label="${esc(nomeDono)}">${vinc.slice().sort().map(opt).join('')}</optgroup>${outros.length ? `<optgroup label="Outros estados">${outros.map(opt).join('')}</optgroup>` : ''}` : outros.map(opt).join(''));
   sel.value = fUf; sel.classList.toggle('on', !!fUf);
   // Resumo do filtro ativo, com atalho para limpar
   const partes = [];
   if (fUser) partes.push(fUser === perfil.uid ? 'só os seus' : 'de ' + (usuarios[fUser]?.nome || todos.find(x => x.owner === fUser)?.vendedor || 'usuário'));
   if (fUf) partes.push('em ' + UF_NOMES[fUf] + ' (' + fUf + ')');
-  const box = $('crmFiltro');
+  const box = $(ids.box);
   box.hidden = !partes.length;
   box.innerHTML = partes.length ? `<span>Mostrando ${esc(partes.join(', '))}.</span><button type="button" data-a="limparfiltro">Limpar filtros</button>` : '';
+  st.user = fUser;
 }
+
+// Propostas (auth.js): aplica os filtros de usuário e estado na lista do quadro e monta os seletores. Vendedor só filtra por estado.
+window.sgPropFiltro = lista => {
+  if (!perfil || !$('pUsuario')) return lista;
+  $('pUsuario').hidden = !verEquipe(); if (!verEquipe()) fP.user = '';
+  montarFiltrosEm(lista, fP, { u: 'pUsuario', uf: 'pUf', box: 'pFiltroTxt' });
+  return lista.filter(p => (!fP.user || p.owner === fP.user) && (!fP.uf || ufDe(p) === fP.uf));
+};
+
 
 /* ---------- Telas ---------- */
 function desenhar() {
@@ -825,6 +842,12 @@ function ligar() {
   $('crmUf').addEventListener('change', e => { fUf = e.target.value; desenhar(); });
   $('crmPer').addEventListener('change', e => { fPer = e.target.value; funQtd = {}; leadsQtd = 0; const l = document.querySelector('#crm-leads .crmlist'); if (l) l.scrollTop = 0; desenhar(); });
   $('crmFiltro').addEventListener('click', e => { if (e.target.closest('[data-a=limparfiltro]')) { fUser = fUf = ''; desenhar(); } });
+  const redesenharP = () => window.sgDesenharPropostas && window.sgDesenharPropostas();
+  if ($('pUsuario')) {
+    $('pUsuario').addEventListener('change', e => { fP.user = e.target.value; redesenharP(); });
+    $('pUf').addEventListener('change', e => { fP.uf = e.target.value; redesenharP(); });
+    $('pFiltroTxt').addEventListener('click', e => { if (e.target.closest('[data-a=limparfiltro]')) { fP.user = fP.uf = ''; redesenharP(); } });
+  }
   $('crmNovo').addEventListener('click', () => formLead());
   // Telemetria ANP: abre o Novo lead com o CNPJ do posto e já busca os dados (Receita e ANP)
   window.crmLeadDoPosto = cnpj => {

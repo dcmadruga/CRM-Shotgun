@@ -1493,7 +1493,7 @@ async function iniciar() {
   }
   if ($('pInat')) $('pInat').addEventListener('click', e => { if (e.target.dataset.a !== 'irusuarios') return; $('tabUsers').click(); setTimeout(() => { const b = $('uInat'); if (b && !b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); });
   function desenharPropostas() {
-    const props = propsQuadro();
+    const props = window.sgPropFiltro ? window.sgPropFiltro(propsQuadro()) : propsQuadro(); // usuário e estado (crm.js): os contadores do topo seguem os filtros
     const busca = $('pBusca').value.trim().toLowerCase(), filtro = $('pFiltro').value;
     const passa = p => !filtro || (filtro === 'ctok' ? !!p.ctAceitoEm : filtro === 'ctenv' ? (!!p.ctEm && !p.ctAceitoEm) : filtro === 'pendente' ? ehPend(p) : filtro === 'enviada' ? p.status === 'enviada' && !ehPend(p) : p.status === filtro);
     const vis = props.filter(p => passa(p) && noPeriodo(p) &&
@@ -1912,6 +1912,7 @@ async function iniciar() {
   $('pBusca').addEventListener('input', desenharPropostas);
   $('pFiltro').addEventListener('change', desenharPropostas);
   $('pPer').addEventListener('change', () => { pQtd = {}; desenharPropostas(); });
+  window.sgDesenharPropostas = () => { pQtd = {}; desenharPropostas(); };
   window.addEventListener('argo-sair', () => { $('pPer').value = '5'; pQtd = {}; });
   $('pList').addEventListener('click', async e => {
     { const v = e.target.closest('.peq [data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } }
