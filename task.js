@@ -1006,7 +1006,7 @@ function notasExige(m, box) {
 function statusSetorHtml(t) {
   const st = !parado(t) && !pronto(t) ? 'Em preparação' : STATUS[statusDe(t)] || '', p = propostaDe(t), rc = t.respCadastro || {};
   const ro = (l, v, sub, html) => `<div class="ptf"><span>${esc(l)}</span><div class="ptro">${html || (v ? esc(v) : '<small>não informado</small>')}${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
-  // 1.12.11.005: nome e e-mail do responsável em linhas próprias (o e-mail quebra), para não estourar o campo
+  // 1.12.11.006: nome e e-mail do responsável em linhas próprias (o e-mail quebra), para não estourar o campo
   const quem = (n, e) => (n || e) ? `<span class="ptquem">${n ? `<span>${esc(n)}</span>` : ''}${e ? `<span class="ptmail" title="${esc(e)}">${esc(e)}</span>` : ''}</span>` : '';
   const cad = quem(rc.nome || (t.ficha && t.ficha.por) || '', rc.email);
   const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', '', p ? 'elaborou e enviou a proposta' : '', p ? quem(p.vendedor, p.vendedorEmail) : '');

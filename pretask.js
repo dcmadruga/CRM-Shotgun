@@ -8,7 +8,7 @@
   const nomePosto = (raz, tipo) => (raz = String(raz || '').trim()) ? (tipo === 'Loja' ? 'Loja - ' : 'Posto - ') + raz : ''; // sugestão do Nome do Posto (Posto simples), conforme o Tipo da unidade
   const fmtD = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || ''); };
   const isoDe = v => { v = String(v || ''); let m = v.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; m = v.match(/^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\s*$/); if (!m) return ''; const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
-  // Responsável (nome e e-mail): cada um na sua linha, para caber no campo (1.12.11.005)
+  // Responsável (nome e e-mail): cada um na sua linha, para caber no campo (1.12.11.006)
   const quemHtml = (n, e) => (n || e) ? `<span class="ptquem">${n ? `<span>${esc(n)}</span>` : ''}${e ? `<span class="ptmail" title="${esc(e)}">${esc(e)}</span>` : ''}</span>` : '';
   const fmtTs = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
   const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -83,13 +83,13 @@
 .ptseg.erro{border-color:var(--danger)}
 .ptro{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--field);color:var(--fg);font-weight:400;font-size:14px;min-height:38px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ptro small{color:var(--muted)}
-/* 1.12.11.005: nome e e-mail do responsável em linhas próprias; o e-mail quebra onde precisar para não estourar o campo */
+/* 1.12.11.006: nome e e-mail do responsável em linhas próprias; o e-mail quebra onde precisar para não estourar o campo */
 .ptro{min-width:0;overflow-wrap:anywhere}
 .ptquem{display:flex;flex-direction:column;gap:1px;flex-basis:100%;min-width:0}
 .ptquem .ptmail{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .ptvcnpj{overflow-x:auto;border:1px solid var(--line);border-radius:8px}.ptvcnpj table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px;font-weight:400;color:var(--fg)}.ptvcnpj th{text-align:left;font-weight:600;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--line)}.ptvcnpj td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}.ptvcnpj td small{display:block;color:var(--muted);font-size:12px}.ptvcnpj .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ptvcnpj tfoot td{font-weight:700;border-bottom:0;background:var(--accent-soft)}
 .ptsec{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
-.ptsec>h5{margin:0;background:var(--accent);color:var(--accent-fg);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ptsec>h5{margin:0;background:var(--ink-2);color:var(--ink-fg);border-left:3px solid var(--accent);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ptsec>h5 small{font-family:var(--body);font-weight:500;font-size:12px;opacity:.92}
 .ptsec>.ptgrid,.ptsec>.ptin{padding:14px}
 .ptpainel{display:flex;flex-direction:column;gap:14px}
