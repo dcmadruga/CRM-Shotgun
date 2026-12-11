@@ -47,7 +47,10 @@ async function iniciar() {
   // Parâmetros Proposta próprios de uma revenda (publicados pelo gerente dela)
   const paramRev = rid => F.doc(db, 'revendas', rid, 'parametros', 'proposta');
   // Valores de base (km, validade, portes, bases de deslocamento) ficam no cadastro da revenda; campo vazio = valor geral
-  const BASE_REV = ['vkm', 'validDias', 'portePeq', 'porteMed', 'bases'];
+  const BASE_REV = ['vkm', 'validDias', 'bases'];
+  // Faixas de porte do posto (tancagem): sempre as gerais dos Parâmetros Proposta, para todas as revendas.
+  // Valor antigo gravado na revenda (base.portePeq / base.porteMed) ou nos parâmetros dela é ignorado.
+  const PORTE_GERAL = ['portePeq', 'porteMed'];
   // Logo da revenda (cabeçalho do PDF): vem só do cadastro da revenda; quem não tem revenda fica sem
   const LOGO_REV = ['logoRev', 'logoRevW', 'logoRevH'];
   // A revenda pode ter dois logos: base.logoRev (fundo escuro, o que vai no cabeçalho escuro do PDF) e base.logoRevClaro (fundo branco).
@@ -460,6 +463,7 @@ async function iniciar() {
       if (rsnap && rsnap.exists()) {
         const j = rsnap.data();
         CFG = comBaseRev({ ...cfgModelo(), ...semVend(j), ...vendData() });
+        try { const gs = await F.getDoc(PARAM), g = gs.exists() ? gs.data() : {}; PORTE_GERAL.forEach(k => { if (g[k] !== undefined) CFG[k] = g[k]; else delete CFG[k]; }); } catch (e) { /* sem conexão: fica o que veio */ }
         lsSet(CFG_KEY, CFG); if (forcar) lsSet(PEND_KEY, false); cfgDirty = false;
         renderCfg(); aplicarValidade(); totals(); aplicarPerfil(); mostrarBaseRev();
         teamStatus('Parâmetros da revenda ' + fb.revenda.nome + (j._publicado ? ' (publicados em ' + fmtQuando(j._publicado) + (j._por ? ' por ' + j._por : '') + ').' : '.'));
@@ -535,10 +539,8 @@ async function iniciar() {
     el.innerHTML = blocoLogoRev(bs, 'data-glogo') + blocoTplRev(bs, 'data-gtpl') + `<div class="grid" style="margin-top:14px">
       <label>Deslocamento (R$ por km)<input data-gb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
       <label>Validade da condição (dias)<input data-gb="validDias" type="number" step="1" min="0" value="${v('validDias')}" placeholder="${ph('validDias')}"></label>
-      <label>Porte Pequeno: tancagem até (m³)<input data-gb="portePeq" type="number" step="1" min="1" value="${v('portePeq')}" placeholder="${ph('portePeq')}"></label>
-      <label>Porte Médio: tancagem até (m³)<input data-gb="porteMed" type="number" step="1" min="1" value="${v('porteMed')}" placeholder="${ph('porteMed')}"></label>
     </div>
-    <p class="hint">O porte do posto vem da tancagem total registrada na ANP. Acima do limite do Médio, o posto é Grande. Campo vazio usa o valor geral (o cinza dentro do campo).</p>
+    <p class="hint">Campo vazio usa o valor geral (o cinza dentro do campo). As faixas de porte do posto são as mesmas para todas as revendas.</p>
     <label>Bases de deslocamento (uma por linha)<textarea data-gb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
     <p class="hint" id="baseRevMsg">Estes valores ficam no cadastro da revenda e são salvos na hora, sem precisar publicar.</p>`;
   }
@@ -594,8 +596,7 @@ async function iniciar() {
     const k = e.target.dataset.gb; if (!k || !fb.gerente || !fb.revenda) return;
     const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
     const val = k === 'bases' ? e.target.value.split('\n').map(x => x.trim()).filter(Boolean).join('\n') : e.target.value.trim();
-    const peq = $('baseRevInfo').querySelector('[data-gb="portePeq"]').value || (fb.geral || {}).portePeq || 0;
-    if (k === 'porteMed' && val && Number(val) <= Number(peq)) { msg('O limite do Porte Médio precisa ser maior que o do Pequeno.'); e.target.value = (fb.revenda.base || {}).porteMed ?? ''; return; }
+    if (!BASE_REV.includes(k)) return;
     try {
       await F.updateDoc(F.doc(db, 'revendas', fb.revenda.id), { ['base.' + k]: val === '' ? F.deleteField() : (k === 'bases' ? val : Number(val)), atualizado: F.serverTimestamp() });
       const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }; if (val === '') delete bs[k]; else bs[k] = k === 'bases' ? val : Number(val);
@@ -619,7 +620,7 @@ async function iniciar() {
     const btn = $('btnPublish'); btn.disabled = true; pubStatus('Publicando…');
     try {
       const dados = JSON.parse(JSON.stringify(cfgParaPublicar()));
-      if (fb.gerente) { dados._porUid = perfil.uid; if (fb.geral) BASE_REV.forEach(k => { if (fb.geral[k] !== undefined) dados[k] = fb.geral[k]; }); } // valores de base da revenda ficam no cadastro dela
+      if (fb.gerente) { dados._porUid = perfil.uid; if (fb.geral) BASE_REV.forEach(k => { if (fb.geral[k] !== undefined) dados[k] = fb.geral[k]; }); PORTE_GERAL.forEach(k => delete dados[k]); } // valores de base da revenda ficam no cadastro dela
       await F.setDoc(fb.admin ? PARAM : paramRev(fb.revenda.id), dados);
       if (fb.admin) sincMarca(dados);
       lsSet(PEND_KEY, false); cfgDirty = false; status('');
@@ -3449,11 +3450,9 @@ async function iniciar() {
           <div class="rvbasegrid">
             <label class="ulab">Deslocamento (R$ por km)<input data-rb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
             <label class="ulab">Validade da condição (dias)<input data-rb="validDias" type="number" step="1" min="0" value="${v('validDias')}" placeholder="${ph('validDias')}"></label>
-            <label class="ulab">Porte Pequeno: tancagem até (m³)<input data-rb="portePeq" type="number" step="1" min="1" value="${v('portePeq')}" placeholder="${ph('portePeq')}"></label>
-            <label class="ulab">Porte Médio: tancagem até (m³)<input data-rb="porteMed" type="number" step="1" min="1" value="${v('porteMed')}" placeholder="${ph('porteMed')}"></label>
           </div>
           <label class="ulab">Bases de deslocamento (uma por linha)<textarea data-rb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
-          <p class="rvaviso">Campo vazio usa o valor geral (o cinza dentro do campo). O porte do posto vem da tancagem total registrada na ANP; acima do limite do Médio, o posto é Grande.</p></div>`; };
+          <p class="rvaviso">Campo vazio usa o valor geral (o cinza dentro do campo). As faixas de porte do posto ficam só nos Parâmetros Proposta e valem para todas as revendas.</p></div>`; };
   function desenharRevendas() {
     const el = $('revBody'); if (!el) return;
     opcoesFiltroRev();
@@ -3560,7 +3559,7 @@ async function iniciar() {
       }
       if (e.target.dataset.rb) {
         const k = e.target.dataset.rb, val = k === 'bases' ? e.target.value.split('\n').map(s => s.trim()).filter(Boolean).join('\n') : e.target.value.trim();
-        if (k === 'porteMed' && val && Number(val) <= Number(card.querySelector('[data-rb="portePeq"]').value || ((typeof CFG === 'object' && CFG) || {}).portePeq || 0)) { rStatus('O limite do Porte Médio precisa ser maior que o do Pequeno.'); e.target.value = (r.base || {}).porteMed ?? ''; return; }
+        if (!BASE_REV.includes(k)) return; // faixas de porte: só nos Parâmetros Proposta gerais
         await F.updateDoc(ref, { ['base.' + k]: val === '' ? F.deleteField() : (k === 'bases' ? val : Number(val)), atualizado: F.serverTimestamp() });
         rStatus(val === '' ? 'Esse valor volta a seguir o geral.' : 'Valor de base de ' + r.nome + ' salvo. Vale para a equipe no próximo acesso.'); return;
       }
