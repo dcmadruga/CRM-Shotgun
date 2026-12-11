@@ -739,6 +739,27 @@ async function iniciar() {
   // Pendente de envio: a proposta nasce como as outras (status 'enviada', que as regras do Firestore aceitam)
   // e ganha a marca pendenteEnvio, que sai quando o vendedor envia pelo WhatsApp ou pelo link
   const ehPend = p => !!p && p.pendenteEnvio === true && p.status !== 'aprovada';
+  // 1.12.11.016: uma proposta ativa por CNPJ. Ativa = qualquer uma que não foi substituída nem perdida sem contrato
+  // (aguardando, pendente de envio, aprovada ou com contrato aceito). Com uma ativa, o app não cria outra para o mesmo CNPJ:
+  // só deixa Atualizar / Refazer a existente. A trava fica também no Firestore: cnpj_propostas/{CNPJ só números} aponta para
+  // a proposta ativa do CNPJ e é gravado junto com a proposta nova; as regras recusam se já houver outra ativa (dois vendedores
+  // ao mesmo tempo, ou o colega cuja proposta o vendedor não enxerga).
+  const propAtivaCnpj = p => !!p && p.status !== 'substituida' && !(p.crmPerdida && !p.ctAceitoEm);
+  const travaCnpjRef = d => F.doc(db, 'cnpj_propostas', d);
+  const ST_ATIVA = p => p.ctAceitoEm ? 'com contrato aceito' : p.status === 'aprovada' ? 'aprovada' : ehPend(p) ? 'pendente de envio' : 'aguardando aprovação';
+  async function propostaAtivaDoCnpj(cnpj, ignorar = '') {
+    const d = dig(cnpj); if (d.length !== 14) return null;
+    const loc = propsTodas.find(p => p.id !== ignorar && dig(p.cnpj) === d && propAtivaCnpj(p));
+    if (loc) return loc;
+    try {
+      const t = await F.getDoc(travaCnpjRef(d)); if (!t.exists()) return null;
+      const pid = t.data().propId; if (!pid || pid === ignorar) return null;
+      const s = await F.getDoc(F.doc(db, 'propostas', pid));
+      return s.exists() && propAtivaCnpj(s.data()) && dig(s.data().cnpj) === d ? { id: s.id, ...s.data() } : null;
+    } catch (e) { console.warn('trava do CNPJ', e.code || e); return null; }
+  }
+  window.sgPropostaAtivaDoCnpj = propostaAtivaDoCnpj; // aviso logo abaixo do CNPJ na Nova proposta (index.html)
+  const erroCnpjJa = p => new Error(`este CNPJ já tem a proposta nº ${p.numero} (${ST_ATIVA(p)}${p.vendedor ? ', de ' + p.vendedor : ''}). Não é permitido criar outra proposta para o mesmo CNPJ. ${p.status === 'aprovada' || p.ctAceitoEm ? 'Siga pela proposta existente no quadro de Propostas' : 'Abra a proposta existente no quadro de Propostas e use Atualizar / Refazer'}`);
   // enviar = false: "Salvar proposta" guarda como pendente de envio (o vendedor envia depois)
   async function salvarProposta(n, enviar = true) {
     const assin = JSON.stringify(S);
@@ -761,9 +782,11 @@ async function iniciar() {
       const ab = iguais.find(p => p.status === 'enviada');
       if (ab) { refazer = { id: ab.id, numero: ab.numero, owner: ab.owner, vendedor: ab.vendedor, vendedorFone: ab.vendedorFone, leadId: ab.leadId || '', versao: ab.versao || 1, pend: ehPend(ab) }; mostrarRefazer(); }
     }
+    // Sem refazer: o CNPJ não pode ter outra proposta ativa
+    if (!refazer) { const ja = await propostaAtivaDoCnpj(S.cnpj); if (ja) throw erroCnpjJa(ja); }
     // 1.12.73: refazer a proposta de outro vendedor grava a nova versão no nome dele, e o Firestore só deixa o dono (ou o ADM) gravar.
     // Avisa antes, em vez de dar permission-denied
-    if (refazer && refazer.owner && refazer.owner !== perfil.uid && !fb.admin) throw new Error(`a proposta nº ${refazer.numero} é de ${refazer.vendedor || 'outro vendedor'}. Só ele ou um ADM atualiza. Para fazer uma proposta sua para este cliente, toque em Cancelar no aviso "Atualizando a proposta" e salve de novo`);
+    if (refazer && refazer.owner && refazer.owner !== perfil.uid && !fb.admin) throw new Error(`a proposta nº ${refazer.numero} é de ${refazer.vendedor || 'outro vendedor'}. Só ele ou um ADM atualiza (não é permitido ter duas propostas para o mesmo CNPJ)`);
     const ref = F.doc(F.collection(db, 'propostas'));
     const rf = refazer, versao = rf ? rf.versao + 1 : 1;
     const numero = rf ? String(rf.numero || '').replace(/-R\d+$/, '') + '-R' + versao : hojeIso().replace(/-/g, '').slice(2) + '-' + ref.id.slice(0, 4).toUpperCase();
@@ -776,14 +799,33 @@ async function iniciar() {
       ...(window.crmLeadId ? { leadId: window.crmLeadId } : {}),
       ...(rf ? { owner: rf.owner || perfil.uid, vendedor: rf.vendedor || perfil.nome || '', vendedorFone: rf.vendedorFone || dig(perfil.fone), substitui: rf.id, substituiNumero: rf.numero || '', versao, ...(rf.leadId ? { leadId: rf.leadId } : {}) } : {})
     };
-    const lote = F.writeBatch(db);
-    lote.set(ref, meta);
-    lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
     // 1.12.74: cópia do logo da revenda do dono da proposta, para as páginas do cliente (aprovar, contrato, complementar), que abrem sem login
-    try { const mr = await marcaRevPara(meta.owner, rf); if (mr) lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'marca'), mr); } catch (e) { console.warn('logo da revenda na proposta', e.code || e); }
-    try { await lote.commit(); }
-    catch (e) {
-      if (e.code === 'permission-denied' && rf && rf.owner && rf.owner !== perfil.uid) throw new Error(`o Firestore não deixou gravar a nova versão no nome de ${rf.vendedor || 'outro vendedor'} (dono da proposta nº ${rf.numero}). Peça a ele, ou toque em Cancelar no aviso "Atualizando a proposta" para salvar como proposta sua`);
+    let mr = null; try { mr = await marcaRevPara(meta.owner, rf); } catch (e) { console.warn('logo da revenda na proposta', e.code || e); }
+    const cnpjD = dig(meta.cnpj), comTrava = cnpjD.length === 14;
+    // completo = com a trava do CNPJ e, no Refazer, a versão anterior marcada como substituída no mesmo lote (não sobra duas ativas)
+    const montarLote = completo => {
+      const lote = F.writeBatch(db);
+      lote.set(ref, meta);
+      lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
+      if (mr) lote.set(F.doc(db, 'propostas', ref.id, 'arquivo', 'marca'), mr);
+      if (completo && comTrava) lote.set(travaCnpjRef(cnpjD), { propId: ref.id, numero, owner: meta.owner, vendedor: meta.vendedor, em: F.serverTimestamp() });
+      if (completo && rf) lote.update(F.doc(db, 'propostas', rf.id), { status: 'substituida', substituidaPor: ref.id, substituidaEm: F.serverTimestamp() });
+      return lote;
+    };
+    let marcouAnt = !!rf;
+    try {
+      try { await montarLote(true).commit(); }
+      catch (e) {
+        if (e.code !== 'permission-denied' || !(comTrava || rf)) throw e;
+        // Recusado: outra proposta ativa ficou com o CNPJ (dois salvando ao mesmo tempo) ou as regras publicadas ainda são as
+        // antigas. Confere: se outra tem o CNPJ, avisa; se não, grava só a proposta, como antes, e marca a anterior depois
+        const ja = await propostaAtivaDoCnpj(meta.cnpj, rf ? rf.id : '');
+        if (ja && ja.id !== ref.id) throw erroCnpjJa(ja);
+        marcouAnt = false;
+        await montarLote(false).commit();
+      }
+    } catch (e) {
+      if (e.code === 'permission-denied' && rf && rf.owner && rf.owner !== perfil.uid) throw new Error(`o Firestore não deixou gravar a nova versão no nome de ${rf.vendedor || 'outro vendedor'} (dono da proposta nº ${rf.numero}). Peça a ele ou a um ADM`);
       throw e;
     }
     // UF do cliente num campo próprio (leitura por Estado de atuação na tela Hoje). Gravado à parte, como o pendenteEnvio:
@@ -796,7 +838,7 @@ async function iniciar() {
       catch (e) { meta.erroPend = e.code || 'erro'; }
     }
     if (rf) {
-      try { await F.updateDoc(F.doc(db, 'propostas', rf.id), { status: 'substituida', substituidaPor: ref.id, substituidaEm: F.serverTimestamp() }); }
+      if (!marcouAnt) try { await F.updateDoc(F.doc(db, 'propostas', rf.id), { status: 'substituida', substituidaPor: ref.id, substituidaEm: F.serverTimestamp() }); }
       catch (e) { pMsg('A nova versão foi salva, mas não consegui marcar a nº ' + rf.numero + ' como substituída (' + (e.code || 'erro') + ').'); }
       limparRefazer();
     }
@@ -1077,6 +1119,9 @@ async function iniciar() {
   document.addEventListener('mousedown', e => { if ($('pVendMenu') && !e.target.closest('#pVendMenu')) fecharMenuVend(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenuVend(); });
   window.sgAbrirProposta = (id, a) => { const p = propsTodas.find(x => x.id === id); if (p) abrirProposta(p, a); };
+  // Aviso de CNPJ já com proposta (index.html): quem pode refazer (o dono ou o ADM, como o botão do card) e abrir a proposta no quadro
+  window.sgPodeRefazer = p => !!p && (!p.owner || p.owner === perfil.uid || !!fb.admin);
+  window.sgAbrirJornada = id => abrirJornada(id, 0);
   // Propostas já salvas com este CNPJ (para o aviso na Nova proposta). A proposta aberta agora não entra.
   let propAberta = '';
   $('btnNova').addEventListener('click', () => { propAberta = ''; });
