@@ -51,7 +51,7 @@
   let tela = 'lista', R = null, somenteLer = false, sujo = false;
   let atual = 0, etapaDia = 'parada', V = null, pulando = false; // modo do dia: parada aberta, passo e formulário do resultado
   let postos = [], ufAtual = '', sits = new Map();
-  const fil = { cid: '', band: '', porte: '', sit: '', q: '' };
+  const fil = { cid: '', band: '', porte: '', sit: '', argo: '', q: '' };
   let mapa = null, camadaPostos = null, camadaRota = null, renderer = null, linhaRota = null, rotaInfo = null, calcSeq = 0;
 
   /* ---------- Leaflet (mesmo CDN do Radar) ---------- */
@@ -96,8 +96,9 @@
   // Clientes Argo (Administração › Clientes Argo): selo "Aqui tem Argo" e filtro na situação
   const ehArgo = cnpj => !!(window.sgArgo && window.sgArgo.de(cnpj));
   const seloArgo = (cnpj, modo) => window.sgArgo ? window.sgArgo.tag(cnpj, modo) : '';
-  const ARGO_SIT = { argo: 'Clientes Argo', semargo: 'Não são clientes Argo' };
-  const passaSit = cnpj => !fil.sit || (fil.sit === 'argo' ? ehArgo(cnpj) : fil.sit === 'semargo' ? !ehArgo(cnpj) : sitDe(cnpj) === fil.sit);
+  const ARGO_OPS = [['', 'Aqui tem Argo: todos'], ['argo', 'Aqui tem Argo'], ['semargo', 'Não tem Argo']];
+  const argoSel = id => `<select id="${id}" aria-label="Aqui tem Argo">${ARGO_OPS.map(([k, v]) => `<option value="${k}"${k === fil.argo ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
+  const passaSit = cnpj => (!fil.sit || sitDe(cnpj) === fil.sit) && (!fil.argo || (fil.argo === 'argo') === ehArgo(cnpj));
   function filtrados() {
     const q = norm(fil.q), cid = norm(fil.cid);
     return postos.filter(p => p.lat != null && (!cid || p.cidN === cid) && (!fil.band || p.band === fil.band) && (!fil.porte || p.porte === fil.porte)
@@ -261,7 +262,8 @@
       <input id="rtCid" list="rtCids" type="search" placeholder="Cidade" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtCids">${cids.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <select id="rtBand" aria-label="Bandeira">${bandHtml}</select>
       <select id="rtPorte" aria-label="Porte"><option value="">Todos os portes</option>${['Pequeno', 'Médio', 'Grande'].map(p => `<option${p === fil.porte ? ' selected' : ''}>${p}</option>`).join('')}</select>
-      <select id="rtSit" aria-label="Situação no CRM"><option value="">Toda situação no CRM</option>${Object.entries({ ...SIT, ...ARGO_SIT }).map(([k, v]) => `<option value="${k}"${k === fil.sit ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="rtSit" aria-label="Situação no CRM"><option value="">Toda situação no CRM</option>${Object.entries(SIT).map(([k, v]) => `<option value="${k}"${k === fil.sit ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      ${argoSel('rtArgo')}
       <input id="rtQ" type="search" placeholder="Nome ou CNPJ" aria-label="Buscar posto" value="${esc(fil.q)}" autocomplete="off">
       <span class="rtcont" role="status">${cont}</span>`;
   }
@@ -310,6 +312,7 @@
         <input id="rtACid" list="rtACids" type="search" placeholder="Todas as cidades" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtACids">${cids.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
         <select id="rtABand" aria-label="Bandeira"><option value="">Todas as bandeiras</option>${Object.keys(cBand).sort((a, b) => bandTxt(a).localeCompare(bandTxt(b), 'pt-BR')).map(b => `<option value="${esc(b)}"${b === fil.band ? ' selected' : ''}>${esc(bandTxt(b))} (${cBand[b]})</option>`).join('')}</select>
         <select id="rtAOrd" aria-label="Ordem"><option value="nome"${anpOrd === 'nome' ? ' selected' : ''}>Por nome</option><option value="tanc"${anpOrd === 'tanc' ? ' selected' : ''}>Maior porte</option><option value="rota"${anpOrd === 'rota' ? ' selected' : ''}>Perto do caminho</option></select>
+        ${argoSel('rtAArgo')}
       </div>
       ${!ufAtual ? '<p class="hint">Escolha o Estado.</p>' : !postos.length ? '<p class="hint">Carregando os postos da ANP…</p>'
         : !fs.length ? '<p class="hint">Nenhum posto com esses filtros.</p>'
@@ -1088,6 +1091,7 @@
       else if (id === 'rtBand') { fil.band = e.target.value; pintarPostos(true); }
       else if (id === 'rtPorte') { fil.porte = e.target.value; pintarPostos(true); }
       else if (id === 'rtSit') { fil.sit = e.target.value; pintarPostos(true); }
+      else if (id === 'rtArgo' || id === 'rtAArgo') { fil.argo = e.target.value; anpLim = 40; ['rtArgo', 'rtAArgo'].forEach(x => { const el = $(x); if (el) el.value = fil.argo; }); pintarPostos(true); desenharAnp(); }
       else if (id === 'rtPartida') localizarPartida();
       else if (id === 'rtDono') { R.owner = e.target.value; R.vendedor = R.owner === perfil.uid ? (perfil.nome || '') : nomeDe(R.owner); sujo = true; $('rtSub').textContent = R.owner !== perfil.uid ? `Montando o roteiro de ${R.vendedor}. Ele vê o roteiro no celular dele.` : 'Escolha os postos no mapa e toque em Adicionar. O app calcula os horários.'; }
       else if (id === 'rtData') { lerCampos(); sujo = true; desenharDemos(); }

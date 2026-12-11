@@ -33,7 +33,7 @@ Todo CNPJ que está no `argo/indice` ganha o selo (`icons/aqui-tem-argo.png`), f
 | `selo` | linha própria nos cards do CRM (funil e Leads), das Propostas (quadro e cards) e da TASK (na Central, vale o CNPJ de qualquer filial) |
 | `bloco` | faixa no topo da ficha do lead: selo, rede, papel e código |
 | `cnpj` | Nova proposta, embaixo do campo CNPJ (`#cnpjArgo`, atualizado ao digitar e em `cnpjJa()`) |
-| padrão | selo pequeno + rede e papel: Contratos, lista de Clientes do CRM e cabeçalho do Pré TASK e popup do posto no Roteiro (a lista Postos da ANP usa `selo`; o filtro de situação tem Clientes Argo / Não são clientes Argo) |
+| padrão | selo pequeno + rede e papel: Contratos, lista de Clientes do CRM e cabeçalho do Pré TASK e popup do posto no Roteiro (a lista Postos da ANP usa `selo`; o filtro "Aqui tem Argo" fica na lista e no mapa, sincronizados) |
 
 Enquanto o índice não carregou, o app deixa um marcador vazio (`data-argo-cnpj`) que é trocado pelo selo quando o índice chega.
 
