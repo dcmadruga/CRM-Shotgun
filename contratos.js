@@ -3,7 +3,8 @@
 //   ADM: todos, com filtro por revenda. Lê as propostas com contrato aceito (ctAceitoEm), de qualquer data.
 //   Gerente da revenda: os contratos da equipe (propostas dos usuários da revenda).
 //   Vendedor: só os próprios.
-// Contrato = proposta com ctAceitoEm. As importadas do sistema antigo (legado) entram como "Só registro": sem PDF, Pré TASK ou TASK.
+// Contrato = proposta com ctAceitoEm. As importadas do sistema antigo (legado) entram como "Só registro": sem Pré TASK ou TASK.
+// O PDF assinado no sistema antigo, quando anexado (scripts/importar-argo/anexar-pdfs.mjs), fica em propostas/{id}/arquivo/legado (+ legado-000…).
 // Implantação: Aguardando Pré TASK (sem e4Em), No TASK (card aberto ou Pré TASK salvo), Implantado (card do TASK finalizado),
 // Suspenso (card suspenso). O card do TASK só é lido por quem tem acesso ao TASK (ADM e TASK); para os demais, Pré TASK salvo = No TASK.
 // Os dados só são lidos quando a tela abre pela primeira vez.
@@ -134,7 +135,7 @@
     const quem = `<div><dt>Vendedor</dt><dd>${esc(vendDe(p))}</dd></div><div><dt>Revenda</dt><dd>${esc(nomeRev(revDe(p)))}</dd></div>`;
     let meio;
     if (p.legado) {
-      meio = `<div class="ctds"><h4>Origem</h4><div class="ctaviso"><b>Importado do sistema antigo (Argo Sistemas).</b>${p.legadoTitulo ? ` Contrato "${esc(p.legadoTitulo)}",` : ''} assinado em ${esc(fmtD(aceiteEm(p)))}. Fica como registro: sem PDF, Pré TASK ou TASK no Shotgun. Selfies e documentos continuam no backup.</div><dl class="ctgr ctgr-m">${quem}</dl></div>`;
+      meio = `<div class="ctds"><h4>Origem</h4><div class="ctaviso"><b>Importado do sistema antigo (Argo Sistemas).</b>${p.legadoTitulo ? ` Contrato "${esc(p.legadoTitulo)}",` : ''} assinado em ${esc(fmtD(aceiteEm(p)))}. Fica como registro: ${p.legadoPdf ? 'o PDF assinado está aqui, mas sem' : 'sem PDF,'} Pré TASK ou TASK no Shotgun. Selfies e documentos continuam no backup.</div><dl class="ctgr ctgr-m">${quem}</dl></div>`;
     } else {
       const forma = p.ctAceite?.porVendedor ? 'Pelo vendedor' : p.aceiteForma === 'simples' ? 'Aceite simples' : 'Aceite completo';
       const passos = [['Proposta enviada', dt(p.enviadaEm) || dt(p.criado)], ['Proposta aprovada', dt(p.aprovadoEm)], ['Contrato aceito', aceiteEm(p)], ['Pré TASK preenchido', dt(p.e4Em)]];
@@ -147,7 +148,7 @@
     }
     const temLead = !!(p.leadId || dig(p.cnpj).length === 14);
     const acts = p.legado
-      ? `${temLead ? '<button type="button" class="primary" data-ct="lead">Abrir lead no CRM</button>' : ''}<button type="button" data-ct="prop">Ver nas Propostas</button>`
+      ? `${p.legadoPdf ? '<button type="button" class="primary" data-ct="pdfleg">Ver contrato assinado (PDF)</button>' : ''}${temLead ? `<button type="button"${p.legadoPdf ? '' : ' class="primary"'} data-ct="lead">Abrir lead no CRM</button>` : ''}<button type="button" data-ct="prop">Ver nas Propostas</button>`
       : `<button type="button" class="primary" data-ct="pdf">Ver contrato aceito (PDF)</button><button type="button" data-ct="prop">Ver nas Propostas</button>${t && window.TK_abrirProposta ? '<button type="button" data-ct="task">Card no TASK</button>' : ''}${temLead ? '<button type="button" data-ct="lead">Lead no CRM</button>' : ''}`;
     return `<div class="ctdh"><div class="av" aria-hidden="true">${esc(ini || '?')}</div><div class="ctdhn"><h3>${esc(p.cliente || '(sem nome)')}</h3>${fantasia(p) ? `<p class="ctfan">${esc(fantasia(p))}</p>` : ''}<p>${esc([p.numero, fmtCnpj(p.cnpj), p.cidade].filter(Boolean).join(' · '))}</p>${pill(k)}</div><button type="button" class="x" data-ct="fechar" aria-label="Fechar">✕</button></div>
       ${valores}${blocoRede(p)}${meio}<div class="ctds"><div class="ctacts">${acts}</div><p class="ctmsg" id="ctMsg" aria-live="polite"></p></div>`;
@@ -307,6 +308,23 @@
         if (achou) window.crmAbrirLead(id);
         if (!document.getElementById('crmDlg')?.open && outros[0]) window.crmAbrirLead(outros[0].id);
       }, 50);
+      return;
+    }
+    if (a === 'pdfleg') { // PDF assinado no sistema antigo: guardado em pedaços (arquivo/legado + arquivo/legado-000…)
+      if (!F || !db) return;
+      const janela = window.open('', '_blank'); bt.disabled = true; alertaMsg('Abrindo o contrato…');
+      try {
+        const m = await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'legado'));
+        if (!m.exists()) throw new Error('PDF não encontrado');
+        const info = m.data(), n = Number(info.partes) || 0;
+        const partes = await Promise.all(Array.from({ length: n }, (_, i) => F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'legado-' + String(i).padStart(3, '0')))));
+        const b64 = partes.map(s => (s.exists() && s.data().d) || '').join('');
+        const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+        if (janela && !janela.closed) janela.location.href = url; else window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 120000); alertaMsg('');
+      } catch (e) { if (janela) janela.close(); alertaMsg('Não foi possível abrir o contrato (' + (e.code || e.message) + ').'); }
+      finally { bt.disabled = false; }
       return;
     }
     if (a === 'pdf') {
