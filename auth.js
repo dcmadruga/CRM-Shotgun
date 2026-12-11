@@ -441,7 +441,7 @@ async function iniciar() {
     ouvirPropostas(); if (fb.gerente) ouvirEquipe(); ouvirEstados();
     window.dispatchEvent(new CustomEvent('shotgun-crm', { detail: { F, db, perfil, admin: fb.admin, temTask: fb.temTask } }));
     abrirAba('tabHoje');
-    if (!fb.admin) F.getDoc(F.doc(db, 'publico', 'etapa2')).then(s => { if (s.exists() && s.data().json) E2PUB = JSON.parse(s.data().json); }).catch(() => {});
+    if (!fb.admin) F.getDoc(F.doc(db, 'publico', 'etapa2')).then(s => { if (s.exists() && s.data().json) E2PUB = (window.sgCnpjContabOpc || (x => x))(JSON.parse(s.data().json)); }).catch(() => {});
     if (!fb.admin) F.getDoc(F.doc(db, 'publico', 'etapa3')).then(s => { if (s.exists() && s.data().json) E3PUB = JSON.parse(s.data().json); }).catch(() => {});
   });
 
@@ -2208,6 +2208,7 @@ async function iniciar() {
     try {
       const snap = await F.getDoc(E2DOC);
       E2 = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.ETAPA2_PADRAO);
+      if (window.sgCnpjContabOpc) window.sgCnpjContabOpc(E2); // CNPJ da contabilidade nunca é obrigatório (1.12.11)
       e2Status(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando o formulário padrão. Ajuste e publique.');
     } catch (e) { E2 = copia(window.ETAPA2_PADRAO); e2Status('Não foi possível carregar o formulário publicado; mostrando o padrão.'); }
     // o modelo do contrato publicado decide o que precisa ficar com o cliente
@@ -2271,7 +2272,7 @@ async function iniciar() {
           <td><input data-f="label" value="${esc(c.label)}" aria-label="Nome do campo"></td>
           <td class="t"><select data-f="tipo" ${c.custom ? '' : 'disabled'} aria-label="Tipo">${Object.entries(TIP).map(([k, v]) => `<option value="${k}"${c.tipo === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
           <td class="c"><input type="checkbox" data-f="show" ${c.show !== false || c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Mostrar"></td>
-          <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Obrigatório"></td>
+          <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo || (window.sgEhCnpjContab && window.sgEhCnpjContab(c, s)) ? 'disabled' : ''} aria-label="Obrigatório"${window.sgEhCnpjContab && window.sgEhCnpjContab(c, s) ? ' title="O CNPJ e o Nome da contabilidade nunca são obrigatórios"' : ''}></td>
           ${quem === 'o vendedor' ? `<td class="st">${setoresCelula(c)}</td>` : ''}
           ${quem === 'a equipe' ? `<td class="ex">${exigeCelula(s, c)}</td>` : ''}
           ${quem === 'o cliente' ? `<td class="c"><input type="checkbox" data-f="pretask" ${c.pretask && !c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Pedir na Pré TASK" title="O cliente não vê o campo: o vendedor completa na Pré TASK">${c.pretask && !c.fixo && ctUsa.has(c.k) ? '<span class="hint" style="display:block;color:var(--danger)">usado no contrato</span>' : ''}</td>` : ''}

@@ -1005,12 +1005,14 @@ function notasExige(m, box) {
 // altera-se no Pré TASK (DADOS → Status e datas).
 function statusSetorHtml(t) {
   const st = !parado(t) && !pronto(t) ? 'Em preparação' : STATUS[statusDe(t)] || '', p = propostaDe(t), rc = t.respCadastro || {};
-  const ro = (l, v, sub) => `<div class="ptf"><span>${esc(l)}</span><div class="ptro">${v ? esc(v) : '<small>não informado</small>'}${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
-  const cad = [rc.nome || (t.ficha && t.ficha.por) || '', rc.email].filter(Boolean).join(' · ');
-  const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', p ? [p.vendedor, p.vendedorEmail].filter(Boolean).join(' · ') : '', p ? 'elaborou e enviou a proposta' : '');
+  const ro = (l, v, sub, html) => `<div class="ptf"><span>${esc(l)}</span><div class="ptro">${html || (v ? esc(v) : '<small>não informado</small>')}${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
+  // 1.12.11.006: nome e e-mail do responsável em linhas próprias (o e-mail quebra), para não estourar o campo
+  const quem = (n, e) => (n || e) ? `<span class="ptquem">${n ? `<span>${esc(n)}</span>` : ''}${e ? `<span class="ptmail" title="${esc(e)}">${esc(e)}</span>` : ''}</span>` : '';
+  const cad = quem(rc.nome || (t.ficha && t.ficha.por) || '', rc.email);
+  const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', '', p ? 'elaborou e enviou a proposta' : '', p ? quem(p.vendedor, p.vendedorEmail) : '');
   return `<div class="ptsec mdstatus"><h5>Contatos, status e datas<small>do Pré TASK · só leitura</small></h5><div class="ptgrid">
     ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade de Implantação', t.modalidade || '')}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
-    ${ro('Responsável pelo Cadastro', cad)}${prop}</div>${contatosSetorHtml(t, p)}</div>`;
+    ${ro('Responsável pelo Cadastro', '', '', cad)}${prop}</div>${contatosSetorHtml(t, p)}</div>`;
 }
 // 1.12.10.059: todos os contatos do cliente, juntos (Dados gerais do card, Pré TASK por bloco, proposta e CRM). Nome repetido entra uma vez.
 const nomePessoaFi = t => (/\bnome\b/.test(t) && !/empresa|fantasia|raz[aã]o|posto|filial|central|bandeira|banco|social|m[aã]e|pai\b/.test(t)) || (/^respons[aá]vel\b/.test(t) && !/telefone|whats|celular|\bfone\b|e-?mail|cpf|cargo|legal\b/.test(t));

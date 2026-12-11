@@ -224,9 +224,9 @@ async function carregarConfig(){
   if(C.apiKey && C.projectId){
     try{
       const r=await fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/publico/etapa2?key=${C.apiKey}`);
-      if(r.ok){ const j=await r.json(); const t=j.fields&&j.fields.json&&j.fields.json.stringValue; if(t){ const cfg=JSON.parse(t); try{ localStorage.setItem('argo-etapa2-cfg',t) }catch(e){} return cfg } }
+      if(r.ok){ const j=await r.json(); const t=j.fields&&j.fields.json&&j.fields.json.stringValue; if(t){ const cfg=JSON.parse(t); if(window.sgCnpjContabOpc) window.sgCnpjContabOpc(cfg); try{ localStorage.setItem('argo-etapa2-cfg',t) }catch(e){} return cfg } }
     }catch(e){}
-    try{ const t=localStorage.getItem('argo-etapa2-cfg'); if(t) return JSON.parse(t) }catch(e){}
+    try{ const t=localStorage.getItem('argo-etapa2-cfg'); if(t) return (window.sgCnpjContabOpc||(x=>x))(JSON.parse(t)) }catch(e){}
   }
   return window.ETAPA2_PADRAO;
 }

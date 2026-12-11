@@ -189,3 +189,28 @@
     raiz.querySelectorAll('.sg-falta,.sg-faltou').forEach(x => x.classList.remove('sg-falta', 'sg-faltou', 'sg-faltapisca'));
   };
 })();
+
+// CNPJ e Nome da contabilidade nunca são obrigatórios (pedido do Diego, 1.12.11): nem no Pré-Contrato, nem no Pré TASK (Central
+// ou por filial), nem nos setores do TASK. Vale para o formulário publicado pelo ADM (mesmo que ele marque "Obrigatório", ao
+// carregar volta a ser opcional). Se o CNPJ for preenchido, a busca continua igual. Os outros campos do bloco (contador, CPF,
+// CRC, e-mail...) não mudam.
+// sgEhContabOpc(campo, seção): é o CNPJ ou o Nome da empresa contábil?
+// sgCnpjContabOpc(cfg): tira o "Obrigatório" desses dois campos em todas as seções (e nas sub-perguntas) e devolve o cfg.
+(function () {
+  const CONTAB = /cont[aá]bil|contador|contabilidade/i;
+  const daSec = s => CONTAB.test((s && (s.titulo || '') + ' ' + (s.bloco || '')) || '');
+  const ehCnpj = c => !!c && (c.tipo === 'cnpj' || /\bcnpj\b/i.test(c.label || ''));
+  const NOME = /(nome|raz[aã]o)\s*(social\s*)?(d[aoe]s?\s*)?(empresa|contabilidade|escrit[oó]rio)|^\s*(contabilidade|escrit[oó]rio)\s*$/i;
+  const ehNome = c => !!c && !['cnpj', 'cpf', 'email', 'telefone'].includes(c.tipo) && NOME.test(c.label || '') && !/contador|respons/i.test(c.label || '');
+  window.sgEhContabOpc = (c, s) => (ehCnpj(c) || ehNome(c)) && (daSec(s) || CONTAB.test(c.label || ''));
+  window.sgEhCnpjContab = window.sgEhContabOpc;
+  window.sgCnpjContabOpc = cfg => {
+    const anda = (cs, s) => (Array.isArray(cs) ? cs : []).forEach(c => {
+      if (!c) return;
+      if (c.req && window.sgEhContabOpc(c, s)) c.req = false;
+      Object.values(c.cond || {}).forEach(xs => anda(xs, s));
+    });
+    (cfg && Array.isArray(cfg.secoes) ? cfg.secoes : []).forEach(s => anda(s && s.campos, s));
+    return cfg;
+  };
+})();
