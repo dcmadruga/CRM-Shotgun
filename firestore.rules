@@ -70,7 +70,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if adm() || (task() && resource.data.status == 'aprovada') || (ativo() && resource.data.owner == request.auth.uid);
       allow create: if ativo() && perfil().papel != 'task' && request.resource.data.owner == request.auth.uid
-        && request.resource.data.status == 'enviada';
+        && request.resource.data.status == 'enviada' && cpTravaOk(id);
       allow update: if adm()
         || (ativo() && resource.data.owner == request.auth.uid
             && request.resource.data.status == resource.data.status
@@ -310,6 +310,14 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       let p = get(cpProp(pid)).data;
       return p.get('status', '') == 'substituida' || (p.get('crmPerdida', false) == true && p.get('ctAceitoEm', null) == null);
     }
+    // 1.12.11.023: proposta nova com CNPJ de 14 números só entra junto com a trava apontando para ela (o app de antes da
+    // 1.12.11.016 não grava a trava e criava a segunda proposta para o mesmo CNPJ; agora é recusado e a pessoa atualiza o app)
+    function cpTravaOk(pid) {
+      let c = string(request.resource.data.get('cnpj', '')).replace('[^0-9]', '');
+      return c.size() != 14
+        || (existsAfter(/databases/$(database)/documents/cnpj_propostas/$(c))
+            && getAfter(/databases/$(database)/documents/cnpj_propostas/$(c)).data.propId == pid);
+    }
     match /cnpj_propostas/{cnpj} {
       allow get: if ativo();
       allow list, delete: if adm();
@@ -357,7 +365,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     // ===== Shotgun: ADM atualiza (Atualizar / Refazer) a proposta de outro vendedor (docs/adm-propostas-firestore.rules) =====
     // A nova versão é criada no nome do vendedor dono da proposta original
     match /propostas/{id} {
-      allow create: if adm() && request.resource.data.status == 'enviada';
+      allow create: if adm() && request.resource.data.status == 'enviada' && cpTravaOk(id);
     }
 
     // ===== Shotgun: senha temporária definida pelo ADM (docs/senhas-temporarias-firestore.rules) =====
