@@ -1794,7 +1794,7 @@ function sgaDlg(titulo, html) {
     d.querySelector('.tkdlghead button').addEventListener('click', () => d.close()); document.body.appendChild(d); }
   $('sgaDlgTit').textContent = titulo; $('sgaDlgBody').innerHTML = html; if (!d.open) d.showModal(); return $('sgaDlgBody');
 }
-async function verArquivo(titulo, rotulo, carregar) {
+async function verArquivo(titulo, rotulo, carregar, op = {}) { // op.direto: já abre o documento inteiro (sem a miniatura)
   sgaDlg(titulo, `<div class="tksga"><p id="tkSgaRot">${esc(rotulo)}</p><div class="tksgaprev" id="tkSgaPrev"><span class="hint">Carregando…</span></div><div class="tkacts"><button type="button" id="tkSgaVer" disabled>Visualizar</button><button type="button" class="primary" id="tkSgaBt" disabled>⬇ Baixar</button></div></div>`);
   let A; try { A = await carregar(); } catch (e) { $('sgaDlgBody').innerHTML = `<p class="hint">Não foi possível abrir (${esc(e.code === 'permission-denied' ? 'sem acesso com este login' : e.code || e.message)}).</p>`; return; }
   const prev = $('tkSgaPrev'); if (!prev) return;
@@ -1818,7 +1818,9 @@ async function verArquivo(titulo, rotulo, carregar) {
     } catch (e) { box.innerHTML = `<span class="hint">Não deu para mostrar na tela. Use o botão Baixar.</span>`; }
   };
   ver.disabled = false; ver.addEventListener('click', visualizar); prev.querySelector('.tksgami')?.addEventListener('click', visualizar);
+  if (op.direto) visualizar();
 }
+window.sgVerArquivo = verArquivo; // Visualizar proposta (auth.js, Envio para aprovação)
 async function blobAnexo(R, aid, meta) {
   const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
   const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, '');
