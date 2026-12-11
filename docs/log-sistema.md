@@ -29,7 +29,8 @@ Ninguém consegue gravar nada no instante em que o app cai. Por isso:
 
 - Coleção `logs` do Firestore, um documento por evento: `uid`, `nome`, `tipo`, `acao`, `det` (detalhe), `tela`, `versao`, `aparelho`, `so`, `app`, `aba`, `n` (repetições), `quando` (hora no aparelho), `em` (hora do servidor), `expiraEm`.
 - O app junta os eventos numa fila no aparelho (`sg-log-fila`, até 300) e grava em lote a cada 30 s, ao ir para segundo plano e antes de sair. Sem internet, a fila do próprio Firestore guarda e envia depois. Eventos de antes do login (ou de outra pessoa no mesmo aparelho) esperam o login certo, por até 7 dias.
-- Regras (`firestore.rules`, `match /logs/{id}`): qualquer pessoa logada cria eventos só com o próprio `uid`; só o ADM lê; ninguém altera nem apaga.
+- Regras (`firestore.rules`, `match /logs/{id}`): qualquer pessoa logada cria eventos só com o próprio `uid`; só o ADM lê e apaga; ninguém altera.
+- **Limpar logs** (só ADM, ao lado de Baixar planilha): apaga de vez os eventos que os filtros mostram (período, usuário, tipo e busca). Abre uma confirmação com o resumo e pede para digitar LIMPAR. Se o período tem mais de 1.000 eventos, o app percorre o período de 500 em 500 e apaga também os que não couberam na tela. A limpeza fica registrada no próprio log como uma ação ("Limpou N eventos do log").
 - **Retenção de 90 dias**: política TTL do Firestore no campo `expiraEm`. O robô **Retenção do log do sistema** (`.github/workflows/log-retencao.yml`) liga sozinho depois do merge. Se a conta do robô não tiver permissão, rode uma vez no Cloud Shell:
 
   ```bash

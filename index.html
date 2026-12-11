@@ -444,6 +444,9 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .logabas{margin:0 0 16px}
 .incbadge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--danger);color:#fff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}.incbadge[hidden]{display:none}
 .logkpi.erro2 b{color:var(--danger)}
+/* Log do sistema: Limpar logs (só ADM, apaga o que os filtros mostram) */
+button.lnk.loglimpar{color:var(--danger)}button.lnk.loglimpar:disabled{opacity:.45;cursor:not-allowed}
+.deldlglista li.logl{flex-direction:row;justify-content:space-between;gap:12px}.deldlglista li.logl b{font-variant-numeric:tabular-nums}
 .incrow{grid-template-columns:96px minmax(0,1fr) 200px}
 .incrow .logtxt b{font-weight:600}
 .logpill.inc-grave{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}.logpill.inc-atencao{background:var(--warn-soft);color:var(--warn-text)}
@@ -3316,6 +3319,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label class="logbusca">Buscar<input id="logBusca" type="search" autocomplete="off" placeholder="Evento, tela, aparelho, versão ou nº da proposta"></label>
       <button type="button" class="lnk" id="logRecarregar">Recarregar</button>
       <button type="button" class="lnk" id="logBaixar">Baixar planilha</button>
+      <button type="button" class="lnk loglimpar" id="logLimpar" disabled>Limpar logs</button>
     </div>
     <div id="logChips" class="logchips" role="group" aria-label="Tipo de evento"></div>
     <p id="logMsg" class="hint logmsg" role="status" aria-live="polite"></p>
@@ -3324,6 +3328,16 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <aside id="logDet" class="logdet" aria-label="Detalhe do evento" aria-live="polite"></aside>
     </div>
     </div>
+    <dialog id="logLimparDlg" class="tkdlg deldlg" aria-labelledby="logLimparTit">
+      <div class="tkdlghead"><h3 id="logLimparTit">Limpar o log?</h3><button type="button" id="logLimparFechar" aria-label="Fechar">✕</button></div>
+      <div class="deldlgbody">
+        <p id="logLimparResumo"></p>
+        <ul id="logLimparLista" class="deldlglista"></ul>
+        <label class="delconf">Para confirmar, digite LIMPAR<input id="logLimparConf" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="LIMPAR"></label>
+        <p id="logLimparMsg" class="hint" role="status" aria-live="polite"></p>
+        <div class="tools deldlgbtns"><button type="button" id="logLimparCancelar">Cancelar</button><button type="button" class="delbtn" id="logLimparOk" disabled>Apagar de vez</button></div>
+      </div>
+    </dialog>
     <div id="logPainelInc" hidden>
     <p class="hint logintro">Registros que ficaram sem dono ou apontam para algo que não existe mais: proposta de vendedor excluído (some para o gerente), revenda apagada, versão substituída por uma proposta que sumiu, card do TASK sem a proposta. Corrija antes que vire problema para a equipe.</p>
     <div id="incResumo" class="logresumo" aria-live="polite"></div>

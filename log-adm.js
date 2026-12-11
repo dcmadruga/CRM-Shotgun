@@ -2,6 +2,7 @@
 // com resumo, filtros, detalhe de cada evento (trilha de ações antes de um erro ou fechamento) e exportação em Excel.
 // Lê só quando a tela abre ou em Recarregar (sem escuta contínua, para não gastar leituras). Filtros de tipo, usuário e busca
 // são feitos no aparelho, sobre o que veio do período (até 1.000 eventos), para não precisar de índices compostos.
+// Limpar logs apaga de vez só os eventos que os filtros mostram (período, usuário, tipo e busca), com confirmação; as regras só deixam o ADM apagar.
 (function () {
   const $ = id => document.getElementById(id);
   if (!$('viewLog')) return;
@@ -29,13 +30,13 @@
   $('logChips').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; filtro.tipo = b.dataset.t; desenhar(); });
   $('logLista').addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (!r) return; selId = r.dataset.id; desenhar(); if (matchMedia('(max-width: 980px)').matches) $('logDet').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('logBaixar').addEventListener('click', baixar);
+  $('logLimpar').addEventListener('click', abrirLimpar);
 
   async function carregar() {
     if (!F || !db || !admin || carregando) return;
     carregando = true; msg('Carregando o log…'); $('logLista').innerHTML = '';
     try {
-      const desde = new Date(); desde.setHours(0, 0, 0, 0); desde.setDate(desde.getDate() - (filtro.dias - 1));
-      const q = F.query(F.collection(db, 'logs'), F.where('em', '>=', F.Timestamp.fromDate(desde)), F.orderBy('em', 'desc'), F.limit(LIMITE));
+      const q = F.query(F.collection(db, 'logs'), F.where('em', '>=', F.Timestamp.fromDate(inicioPeriodo())), F.orderBy('em', 'desc'), F.limit(LIMITE));
       const s = await F.getDocs(q);
       todos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => quando(b) - quando(a));
       carregado = true;
@@ -46,6 +47,7 @@
     } finally { carregando = false; desenhar(); }
   }
 
+  function inicioPeriodo() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (filtro.dias - 1)); return d; }
   const doUsuario = e => !filtro.uid || e.uid === filtro.uid;
   const daBusca = e => !filtro.busca || norm([e.acao, e.nome, e.tela, e.aparelho, e.versao, e.det && e.det.caminho].join(' ')).includes(filtro.busca);
   const doTipo = e => !filtro.tipo || (filtro.tipo === 'fechamento' ? e.tipo === 'fechamento' : e.tipo === filtro.tipo);
@@ -75,6 +77,7 @@
     $('logUsuario').innerHTML = '<option value="">Todos</option>' + us.map(([u, n]) => `<option value="${esc(u)}"${u === filtro.uid ? ' selected' : ''}>${esc(n)}</option>`).join('');
     // Lista
     $('logCount').textContent = carregado ? `${lista.length} evento(s)` : '';
+    $('logLimpar').disabled = !admin || !carregado || !lista.length || limpando;
     $('logLista').innerHTML = !carregado ? '' : lista.length ? lista.slice(0, 600).map(e => {
       const d = quando(e);
       return `<button type="button" class="logrow${e.id === selId ? ' on' : ''}" data-id="${esc(e.id)}">
@@ -131,5 +134,89 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `log-shotgun-${new Date().toISOString().slice(0, 10)}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) { msg('Não foi possível gerar a planilha.', true); }
   }
+  /* ---------- Limpar logs: apaga de vez os eventos que os filtros mostram ---------- */
+  const dlgL = $('logLimparDlg');
+  let limpando = false;
+  const PERIODOS = { 1: 'Hoje', 2: 'Ontem e hoje', 7: '7 dias', 30: '30 dias', 90: '90 dias' };
+  const CHIPS = { '': 'Tudo', fechamento: 'Fechamentos', erro: 'Erros', atualizacao: 'Atualizações', sessao: 'Sessão', acao: 'Ações' };
+  const vale = e => doUsuario(e) && daBusca(e) && doTipo(e);
+  const plural = (n, s, p) => n === 1 ? s : p;
+  const nomeUsuario = () => filtro.uid ? ((todos.find(e => e.uid === filtro.uid) || {}).nome || filtro.uid) : 'Todos';
+  const descFiltro = () => [PERIODOS[filtro.dias] || filtro.dias + ' dias', 'usuário ' + nomeUsuario(), CHIPS[filtro.tipo] || filtro.tipo, filtro.busca ? 'busca "' + $('logBusca').value.trim() + '"' : ''].filter(Boolean).join(' · ');
+  const limparMsg = t => { $('logLimparMsg').textContent = t || ''; };
+
+  function abrirLimpar() {
+    if (!admin || limpando || !todos.some(vale)) return;
+    $('logLimparConf').value = ''; $('logLimparConf').disabled = false; $('logLimparOk').disabled = true; $('logLimparCancelar').disabled = false; limparMsg('');
+    resumoLimpar();
+    if (dlgL.showModal) dlgL.showModal(); else dlgL.setAttribute('open', '');
+    setTimeout(() => $('logLimparConf').focus(), 50);
+  }
+  function resumoLimpar() {
+    const l = todos.filter(vale), n = l.length, mais = todos.length >= LIMITE;
+    $('logLimparResumo').innerHTML = `Você vai apagar <b>${mais ? 'pelo menos ' : ''}${n} ${plural(n, 'evento', 'eventos')}</b> do log: só ${plural(n, 'o que aparece', 'os que aparecem')} com os filtros abaixo. Não dá para desfazer.`
+      + (mais ? ' O período tem mais de 1.000 eventos, então o app procura e apaga também os que não couberam na tela.' : '');
+    const porTipo = {}; l.forEach(e => { porTipo[e.tipo] = (porTipo[e.tipo] || 0) + 1; });
+    const linhas = [['Período', PERIODOS[filtro.dias] || filtro.dias + ' dias'], ['Usuário', nomeUsuario()], ['Tipo', CHIPS[filtro.tipo] || filtro.tipo]];
+    if (filtro.busca) linhas.push(['Busca', $('logBusca').value.trim()]);
+    Object.keys(CHIPS).filter(t => t && porTipo[t]).forEach(t => linhas.push([CHIPS[t], porTipo[t]]));
+    $('logLimparLista').innerHTML = linhas.map(([k, v]) => `<li class="logl"><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('');
+  }
+  $('logLimparConf').addEventListener('input', () => { $('logLimparOk').disabled = limpando || $('logLimparConf').value.trim().toUpperCase() !== 'LIMPAR'; });
+  const fecharLimpar = () => { if (limpando) return; if (dlgL.close) dlgL.close(); else dlgL.removeAttribute('open'); };
+  $('logLimparFechar').addEventListener('click', fecharLimpar);
+  $('logLimparCancelar').addEventListener('click', fecharLimpar);
+  dlgL.addEventListener('cancel', e => { if (limpando) e.preventDefault(); });
+
+  // Apaga em lotes de 400 (o Firestore aceita até 500 gravações por lote). A coleção logs não entra no log de ações.
+  async function apagarIds(ids, feitos, total) {
+    for (let i = 0; i < ids.length; i += 400) {
+      const b = F.writeBatch(db);
+      ids.slice(i, i + 400).forEach(id => b.delete(F.doc(db, 'logs', id)));
+      await b.commit();
+      feitos += Math.min(400, ids.length - i);
+      limparMsg(`Apagando… ${feitos}${total ? ' de ' + total : ''}`);
+    }
+    return feitos;
+  }
+  $('logLimparOk').addEventListener('click', async () => {
+    if (!F || !db || !admin || limpando || $('logLimparConf').value.trim().toUpperCase() !== 'LIMPAR') return;
+    limpando = true; $('logLimparOk').disabled = true; $('logLimparCancelar').disabled = true; $('logLimparConf').disabled = true;
+    const desc = descFiltro(), mais = todos.length >= LIMITE;
+    let feitos = 0, erro = null;
+    try {
+      const naTela = todos.filter(vale).map(e => e.id);
+      feitos = await apagarIds(naTela, 0, mais ? 0 : naTela.length);
+      if (mais) {
+        // Período com mais de 1.000 eventos: percorre o período de 500 em 500 (até a hora em que tocou em Apagar) e apaga o que passa nos filtros
+        const ate = F.Timestamp.now(), desde = F.Timestamp.fromDate(inicioPeriodo());
+        let ultimo = null;
+        for (let pag = 0; pag < 2000; pag++) {
+          const partes = [F.collection(db, 'logs'), F.where('em', '>=', desde), F.where('em', '<=', ate), F.orderBy('em', 'desc')];
+          if (ultimo) partes.push(F.startAfter(ultimo));
+          partes.push(F.limit(500));
+          const s = await F.getDocs(F.query(...partes));
+          if (!s.docs.length) break;
+          ultimo = s.docs[s.docs.length - 1];
+          feitos = await apagarIds(s.docs.filter(d => vale({ id: d.id, ...d.data() })).map(d => d.id), feitos, 0);
+          if (s.docs.length < 500) break;
+        }
+      }
+    } catch (e) { console.warn('[Shotgun] limpar log', e); erro = e; }
+    limpando = false; $('logLimparCancelar').disabled = false; $('logLimparConf').disabled = false;
+    if (feitos) try { window.sgLog?.('acao', `Limpou ${feitos} ${plural(feitos, 'evento', 'eventos')} do log (${desc})`, { apagados: feitos, dias: filtro.dias, uid: filtro.uid, tipo: filtro.tipo, busca: filtro.busca }); } catch (_) { /* só log */ }
+    if (erro) {
+      limparMsg((feitos ? `${feitos} ${plural(feitos, 'evento apagado', 'eventos apagados')}. ` : '') + (erro.code === 'permission-denied'
+        ? 'O Firestore não deixou apagar. As regras novas são publicadas sozinhas depois do merge; se acabou de publicar, espere um minuto e tente de novo.'
+        : 'Não foi possível apagar (' + (erro.code || erro.message || 'erro') + ').'));
+      $('logLimparConf').value = ''; $('logLimparOk').disabled = true;
+      if (feitos) { carregado = false; await carregar(); resumoLimpar(); }
+      return;
+    }
+    fecharLimpar(); selId = '';
+    await carregar();
+    msg(`${feitos} ${plural(feitos, 'evento apagado', 'eventos apagados')} do log (${desc}).`);
+  });
+
   desenhar();
 })();
