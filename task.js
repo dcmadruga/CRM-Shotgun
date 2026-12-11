@@ -1018,7 +1018,7 @@ const foneFi = t => /telefone|whats|celular|\bfone\b/.test(t), emailFi = t => /e
 const curtoFi = t => /cont[aá]bil|contador/i.test(t) ? 'Contador' : /respons[aá]vel legal/i.test(t) ? 'Responsável legal' : /t[eé]cnico/i.test(t) ? 'Contato técnico' : /financ/i.test(t) ? 'Financeiro' : /boleto/i.test(t) ? 'Boleto' : /\btef\b|\bpix\b/i.test(t) ? 'TEF / PIX' : String(t || '').length > 26 ? String(t).slice(0, 24) + '…' : String(t || '');
 function contatosDoCard(t, p) {
   const L = [], add = (nome, fone, email, origem) => {
-    nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || nome.includes('@') || /mesma da central/i.test(nome)) return; // e-mail no lugar do nome não vira contato
+    nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || /[@.]/.test(nome) || /mesma da central/i.test(nome)) return; // nome com @ ou ponto (e-mail) não vira contato
     const k = nome.toLowerCase(), fd = dig(fone).replace(/^55(?=\d{10,11}$)/, ''), em = String(email || '').trim().toLowerCase(), ja = L.find(x => x.k === k);
     if (ja) { if (!ja.fone && fd.length >= 10) ja.fone = fd; if (!ja.email && em.includes('@')) ja.email = em; if (origem && !ja.origens.includes(origem)) ja.origens.push(origem); return; }
     L.push({ k, nome, fone: fd.length >= 10 ? fd : '', email: em.includes('@') ? em : '', origens: origem ? [origem] : [] });
