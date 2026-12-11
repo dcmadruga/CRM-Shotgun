@@ -157,11 +157,17 @@
     if (a === null) return '';
     const attr = `data-argo-cnpj="${esc(dig(cnpj))}" data-argo-modo="${esc(modo || '')}"`;
     if (a === undefined) return `<span class="argotag vazio" ${attr}></span>`;
-    const txt = a.semRede ? 'Cliente Argo · sem rede' : `${a.rede} · ${a.papel}`;
-    const tit = `Base de clientes Argo · ${a.semRede ? 'sem rede' : a.rede} · código${a.codigos.length > 1 ? 's' : ''} ${a.codigos.join(', ')}`;
-    const ic = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>';
-    if (modo === 'bloco') return `<p class="argotag bloco" ${attr} title="${esc(tit)}">${ic}<span>Cliente Argo: <b>${esc(a.semRede ? 'sem rede' : a.rede)}</b>${a.semRede ? '' : ' · ' + esc(a.papel)} · cód. ${esc(a.codigos.join(', '))}</span></p>`;
-    return `<span class="argotag" ${attr} title="${esc(tit)}">${ic}${esc(txt)}</span>`;
+    const rede = a.semRede ? 'sem rede' : a.rede, cods = a.codigos.join(', ');
+    const tit = `Cliente Argo · ${rede}${a.semRede ? '' : ' · ' + a.papel} · código${a.codigos.length > 1 ? 's' : ''} ${cods}`;
+    const selo = '<span class="ata" role="img" aria-label="Aqui tem Argo"></span>';
+    // selo sozinho, numa linha própria (cards do CRM, Propostas e TASK)
+    if (modo === 'selo') return `<span class="ata linha" ${attr} role="img" aria-label="${esc(tit)}" title="${esc(tit)}"></span>`;
+    // faixa no topo da ficha do lead
+    if (modo === 'bloco') return `<div class="sgfaixa" ${attr} title="${esc(tit)}">${selo}<span>Cliente Argo · <b>${esc(rede)}</b>${a.semRede ? '' : ' · ' + esc(a.papel)} · cód. ${esc(cods)}<br><small>Já está na base de clientes do sistema financeiro Argo</small></span></div>`;
+    // linha embaixo do CNPJ na nova proposta
+    if (modo === 'cnpj') return `<span class="sgcnpj" ${attr} title="${esc(tit)}">${selo}<span>Cliente Argo · <b>${esc(rede)}</b>${a.semRede ? '' : ' · ' + esc(a.papel)} (cód. ${esc(cods)})</span></span>`;
+    // selo pequeno + rede (Contratos, listas, cabeçalhos)
+    return `<span class="ctata" ${attr} title="${esc(tit)}">${selo}<span>${esc(a.semRede ? 'Sem rede' : `${a.rede} · ${a.papel}`)}</span></span>`;
   }
   function preencherTags() {
     document.querySelectorAll('[data-argo-cnpj]').forEach(el => {
@@ -179,7 +185,15 @@
     const p = F.getDoc(F.doc(db, 'redesArgo', id)).then(s => s.exists() ? { id, ...s.data() } : null).catch(() => null);
     redesCache.set(id, p); const r = await p; redesCache.set(id, r); return r;
   }
-  window.sgArgo = { de, tag: tagHtml, carregar: carregarIndice, rede: redeDoc, nomeRede, pronto: () => !!indice, temBase: () => !!(indice && indice.c.size) };
+  // Nova proposta: linha com o selo embaixo do CNPJ quando o cliente já está na base Argo
+  function cnpjNova() {
+    const box = document.getElementById('cnpjArgo'), i = document.getElementById('cnpj'); if (!box || !i) return;
+    const h = tagHtml(i.value, 'cnpj'); if (box.innerHTML !== h) box.innerHTML = h; box.hidden = !h;
+  }
+  document.addEventListener('input', e => { if (e.target && e.target.id === 'cnpj') cnpjNova(); });
+  document.addEventListener('focusout', e => { if (e.target && e.target.id === 'cnpj') cnpjNova(); });
+  window.addEventListener('sg-argo-indice', cnpjNova);
+  window.sgArgo = { de, tag: tagHtml, cnpjNova, carregar: carregarIndice, rede: redeDoc, nomeRede, pronto: () => !!indice, temBase: () => !!(indice && indice.c.size) };
 
   /* ---------- Vínculo com o Shotgun (tela do ADM) ---------- */
   // CNPJs de um contrato: o do cliente e, na Central, os das filiais da proposta
@@ -508,12 +522,16 @@
 .agsai{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}.agsai small{display:block;color:var(--muted);font-size:11.5px}
 .agvazio{background:var(--surface);border:1px dashed var(--line);border-radius:var(--raio-lg);padding:32px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
 .agvazio .finic{width:32px;height:32px;color:var(--accent-text)}.agvazio p{margin:0;color:var(--muted);max-width:460px;font-size:13.5px}
-.argotag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);border-radius:999px;padding:2px 9px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
-.argotag svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .argotag.vazio{display:none}
-.argotag.bloco{display:flex;white-space:normal;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-weight:400;color:var(--fg)}
-.argotag.bloco b{font-weight:600;color:var(--accent-text)}.argotag.bloco svg{color:var(--accent-text);width:16px;height:16px}
-.ctargo{margin-top:4px}
+.ata{display:inline-block;flex:none;background:url(icons/aqui-tem-argo.png) center/contain no-repeat;aspect-ratio:360/197;height:26px;vertical-align:middle}
+.ata.linha{display:block;height:26px;width:48px;align-self:flex-start;margin:4px 0 1px}
+.sgfaixa{display:flex;align-items:center;gap:12px;background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13px;line-height:1.4;color:var(--fg)}
+.sgfaixa .ata{height:52px}.sgfaixa b{color:var(--accent-text)}.sgfaixa small{color:var(--muted);font-size:11.5px}
+.sgcnpj{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12.5px;padding:6px 10px;border-radius:8px;background:var(--accent-soft);color:var(--fg);font-weight:400}
+.sgcnpj .ata{height:34px}.sgcnpj b{color:var(--accent-text)}
+.ctata{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent-text);max-width:100%;vertical-align:middle}
+.ctata>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ctargo{display:block;margin-top:4px}.ptargo .ctata{font-size:13px}.ptargo .ata{height:32px}
 .ctredebox .agpostos{max-height:260px;overflow:auto}
 .ctredebox p{margin:0 0 8px;font-size:13px}
 @media (max-width:1180px){#viewArgo .agkpis{grid-template-columns:repeat(3,1fr)}#viewArgo .agkpis .hero{grid-column:1/-1}.aglay.com{grid-template-columns:minmax(0,1fr) 360px}.aglay.com .cttab th:nth-child(2),.aglay.com .cttab td:nth-child(2){display:none}}

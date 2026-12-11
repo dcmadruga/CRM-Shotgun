@@ -42,6 +42,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 - Administração › Clientes Argo (só ADM), em `clientes-argo.js`: importa o .csv de clientes do sistema financeiro da Argo (Rede, Unidade de Negócio, Código Argo Cliente, CNPJ...), com prévia antes de gravar. Unidade 100 = Central Administrativa da rede; 1, 2, 3... = postos.
 - Grava `redesArgo/{id}` e o índice `argo/indice` (CNPJ → rede). A rede aparece no lead do CRM, em Contratos (filtro e bloco da rede) e no Pré TASK, sem gravar nada nas propostas. Detalhes em `docs/clientes-argo.md`.
+- Selo "Aqui tem Argo" (`icons/aqui-tem-argo.png`) em todo cliente da base: cards do CRM, Propostas e TASK, ficha do lead, Pré TASK, Nova proposta (embaixo do CNPJ) e Contratos.
 
 ## Log do sistema
 

@@ -2566,7 +2566,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="impmod tipocli" id="tipoCliBox"><span>Tipo de cliente <b>*</b></span><div class="impseg" role="group" aria-label="Tipo de cliente"><button type="button" data-tipocli="Posto" aria-pressed="false">Posto</button><button type="button" data-tipocli="Central" aria-pressed="false">Central</button><button type="button" data-tipocli="UN nova de Central" aria-pressed="false" title="Unidade de negócio nova de uma Central que já é cliente">UN nova de Central</button></div></div>
     <p class="hint" id="tipoCliDica">Escolha o tipo de cliente para começar a proposta. Os outros campos aparecem em seguida.</p>
     <div class="grid">
-      <label class="cnpjlbl">CNPJ<span class="cnpjrow"><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"><a id="btnCnpj" class="btn" href="https://receitaws.com.br/" target="_blank" rel="noopener" aria-disabled="true">Buscar</a></span><span class="anpacao"><button type="button" id="btnAnpBusca"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar na ANP</button><small>quando não souber o CNPJ</small></span></label>
+      <label class="cnpjlbl">CNPJ<span class="cnpjrow"><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"><a id="btnCnpj" class="btn" href="https://receitaws.com.br/" target="_blank" rel="noopener" aria-disabled="true">Buscar</a></span><span id="cnpjArgo" hidden></span><span class="anpacao"><button type="button" id="btnAnpBusca"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>Pesquisar na ANP</button><small>quando não souber o CNPJ</small></span></label>
       <label>Cliente (razão social)<input id="cliente"></label>
       <label>A/C (contato) <b class="obr" aria-hidden="true">*</b><input id="contato" required aria-required="true"></label>
       <div class="sugs full" id="contatoSug" hidden></div>
@@ -4590,6 +4590,7 @@ let cnpjJaOk='', cnpjJaLead='', cnpjJaVez=0;
 const ST_PROP = p => p.ctAceitoEm ? 'Contrato aceito' : p.status==='aprovada' ? 'Aprovada' : p.pendenteEnvio ? 'Pendente de envio' : p.crmPerdida ? 'Perdida' : 'Aguardando aprovação';
 const propAtivaCnpj = p => !!p && p.status!=='substituida' && !(p.crmPerdida && !p.ctAceitoEm);
 async function cnpjJa(){
+  window.sgArgo && window.sgArgo.cnpjNova && window.sgArgo.cnpjNova();
   const box=$('cnpjJa'), d=onlyDigits($('cnpj').value), vez=++cnpjJaVez;
   const fechar=()=>{ box.hidden=true; box.innerHTML=''; box.classList.remove('bloq') };
   if(!cnpjOk(d) && cnpjJaLead){ if(window.crmLeadId===cnpjJaLead) window.crmLeadId=''; cnpjJaLead='' }
