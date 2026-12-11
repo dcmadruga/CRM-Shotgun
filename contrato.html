@@ -1333,7 +1333,17 @@ function rMontarItens(D){
   const base=esc(soCidade(D.base)), cid=esc(soCidade(D.cidade))||'Cliente', km=num(D.km);
   const rota=base?`${base} → ${cid} → ${base}`:'';
   let imp='';
-  if(P.implantacao==='Remota') imp=bloco('Implantação','',`<li><div class="d">Implantação remota<small>Sem deslocamento de técnico</small></div><div class="v"><strong>Sem custo</strong></div></li>`,'Total implantação','Sem custo');
+  // Central com filiais em cidades diferentes (1.12.10.042): o deslocamento de cada filial, ou a rota única com o rateio
+  const IR=D.central&&D.central.impRes&&Array.isArray(D.central.impRes.itens)?D.central.impRes:null;
+  if(IR){
+    const vk=num(IR.vkm), ic=x=>esc([x.cod, x.cidade].filter(Boolean).join(' · '));
+    const li=IR.modo==='rota'
+      ? `<li><div class="d">Rota única<small>${esc((IR.rota&&IR.rota.trechos||[]).length?[IR.rota.trechos[0].de,...IR.rota.trechos.map(t=>t.para)].join(' → '):'')} · ${km1(IR.km)} km × ${brl(vk)} por km</small></div><div class="v"><strong>${brl(IR.total)}</strong></div></li>`
+        + IR.itens.filter(x=>!x.mesma&&x.cidade).map(x=>{ const cs=[x.cod,...IR.itens.filter(y=>y.mesma===x.cod).map(y=>y.cod)]; return `<li><div class="d">${esc(cs.join(', '))}<small>${esc(x.cidade)} · rateio pela distância até a base (${km1(x.km)} km)</small></div><div class="v"><strong>${brl(x.valor)}</strong></div></li>` }).join('')
+      : IR.itens.map(x=>`<li><div class="d">${ic(x)}<small>${x.mesma?(x.mod==='Remota'?'Implantação remota, como a ':'Mesma viagem da ')+esc(x.mesma):x.mod==='Remota'?'Implantação remota, sem deslocamento de técnico':x.mod==='Combustível'?`${esc(soCidade(x.base))} (ida e volta) · ${km1(x.km)} km · cobrado apenas o combustível`:!(num(x.km)>0)?esc(x.nota||''):`${esc(soCidade(x.base))} (ida e volta) · ${km1(x.km)} km × ${brl(vk)} por km`}</small></div><div class="v"><strong>${x.mesma?brl(0):x.mod==='Remota'?'Sem custo':x.mod==='Combustível'?'Só combustível':brl(x.valor)}</strong></div></li>`).join('');
+    imp=bloco('Deslocamento da implantação', IR.modo==='rota'?'rota única, valor aproximado':'por filial, valor aproximado', li, 'Total deslocamento', brl(IR.total)+(IR.itens.some(x=>x.mod==='Combustível'&&!x.mesma)?' + combustível':''));
+  }
+  else if(P.implantacao==='Remota') imp=bloco('Implantação','',`<li><div class="d">Implantação remota<small>Sem deslocamento de técnico</small></div><div class="v"><strong>Sem custo</strong></div></li>`,'Total implantação','Sem custo');
   else if(km>0 || Number(P.totDes)>0){
     const vkm=km>0?Number(P.totDes)/km:0;
     const det=P.implantacao==='Combustível'?'Cobrado apenas o valor do combustível':`${km1(km)} km × ${brl(vkm)} por km`;
@@ -1348,7 +1358,7 @@ function rMontarItens(D){
   // Central com valores por CNPJ (1.12.10.034): o que cada unidade paga, já somado nos totais acima
   const VCC=D.central&&D.central.porCnpj&&Array.isArray(D.central.valores)?D.central.valores.filter(v=>v&&v.cod):[];
   const unid=VCC.length?bloco('Valores por unidade (CNPJ)', D.central.cobranca==='f1'?'cobrança da mensalidade toda no CNPJ da F1':'cobrança da mensalidade: uma por CNPJ',
-    VCC.map(v=>`<li><div class="d">${esc(v.cod)}${v.tipo?' · '+esc(v.tipo):''}<small>${esc([v.cnpj?'CNPJ '+v.cnpj:'', v.razao, v.cidade].filter(Boolean).join(' · '))}</small></div><div class="v"><small>Licenças ${brl(v.lic)}</small><strong>${brl(v.men)}/mês</strong></div></li>`).join(''),
+    VCC.map(v=>`<li><div class="d">${esc(v.cod)}${v.tipo?' · '+esc(v.tipo):''}<small>${esc([v.cnpj?'CNPJ '+v.cnpj:'', v.razao, v.cidade].filter(Boolean).join(' · '))}</small></div><div class="v"><small>Licenças ${brl(v.lic)}${v.imp?' · Implantação '+(v.imp.mesma?brl(0):v.imp.mod==='Remota'?'sem custo':v.imp.mod==='Combustível'?'só combustível':brl(v.imp.valor)):''}</small><strong>${brl(v.men)}/mês</strong></div></li>`).join(''),
     'Total da Central', brl(VCC.reduce((a,v)=>a+num(v.lic),0))+' · '+brl(VCC.reduce((a,v)=>a+num(v.men),0))+'/mês'):'';
   const h=grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+unid+imp+obs;
   $('rItens').innerHTML=h; $('rItens').hidden=!h;
