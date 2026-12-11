@@ -1309,7 +1309,7 @@ async function iniciar() {
     const alt = cs[P_VISIVEIS].offsetTop + 40;
     if (alt > 60) pl.style.maxHeight = alt + 'px';
   }
-  // Período: pela data de criação da proposta. '5'/'10'/'15' = últimos N dias contando hoje, 'mes' = mês corrente, '' = todo o período. Abre em 10 dias.
+  // Período: pela data de criação da proposta. '5'/'10'/'15' = últimos N dias contando hoje, 'mes' = mês corrente, '' = todo o período. Abre sempre em 5 dias (também ao sair e entrar de novo).
   function noPeriodo(p) {
     const v = $('pPer').value; if (!v) return true;
     const s = p.criado?.seconds ?? (p.criado ? Date.parse(p.criado) / 1000 : NaN); if (!(s >= 0)) return true; // sem data (gravando agora): conta como hoje
@@ -1873,6 +1873,7 @@ async function iniciar() {
   $('pBusca').addEventListener('input', desenharPropostas);
   $('pFiltro').addEventListener('change', desenharPropostas);
   $('pPer').addEventListener('change', () => { pQtd = {}; desenharPropostas(); });
+  window.addEventListener('argo-sair', () => { $('pPer').value = '5'; pQtd = {}; });
   $('pList').addEventListener('click', async e => {
     { const v = e.target.closest('.peq [data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } }
     { const b = e.target.closest('.peq [data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } }
