@@ -949,36 +949,11 @@ function campoFi(c, v) {
   if (c.tipo === 'data') return `<input type="date" ${at} value="${esc(isoFi(v))}">`;
   return `<input ${at} value="${esc(v)}"${c.tipo === 'numero' ? ' inputmode="decimal"' : ''}>`;
 }
-// 1.12.10.055: o resto do Pré TASK (campos de outros setores e dados do cadastro), só leitura, por bloco do Pré TASK.
-// Só o que foi preenchido; o que já aparece acima (campos do setor) não repete.
-function fichaResto(t, L) {
-  if (!t.ficha || !CFG4 || !SP()) return '';
-  const meus = new Set(L.map(x => x.c)), n = {}, usados = new Set(), l = t.ficha.l || {};
-  const nada = c => c.show === false || ['nota', 'titulo', 'anexo', 'arquivo'].includes(c.tipo);
-  (CFG4.secoes || []).forEach(s => (s.campos || []).forEach(c => { const r = SP().nz(c.label); n[r] = (n[r] || 0) + 1; }));
-  const usa = lb => { usados.add(lb); Object.keys(l).forEach(k => { if (k.endsWith(' - ' + lb)) usados.add(k); }); };
-  const item = (lb, vals) => `<div class="mdfi"><dt>${esc(lb)}</dt>${vals.map(v => `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span>${esc(v.txt)}</span></dd>`).join('')}</div>`;
-  const grupos = [];
-  (CFG4.secoes || []).forEach(s => {
-    const it = [];
-    (s.campos || []).forEach(c => {
-      usa(c.label); if (c.tipo === 'multicond') Object.values(c.cond || {}).flatMap(x => x || []).forEach(y => usa(y.label));
-      if (nada(c) || meus.has(c)) return;
-      const vals = SP().valoresNaFicha(t.ficha, c, n[SP().nz(c.label)] > 1, s).filter(v => !v.vazio).map(v => ({ rot: v.rot, txt: mostraFi(c, v.val) }));
-      if (vals.length) it.push(item(c.label, vals));
-    });
-    if (it.length) grupos.push({ t: s.titulo || 'Pré TASK', h: it.join('') });
-  });
-  const sobra = Object.entries(l).filter(([k, v]) => !usados.has(k) && String(v || '').trim()).map(([k, v]) => item(k, [{ rot: '', txt: String(v) }]));
-  if (sobra.length) grupos.unshift({ t: 'Cadastro', h: sobra.join('') });
-  if (!grupos.length) return '';
-  return `<div class="mdfiresto"><b class="mdfiresto-t">Tudo o que foi lançado no Pré TASK</b>${grupos.map(g => `<div class="mdfigr"><h6>${esc(g.t)}</h6><dl class="mdficha">${g.h}</dl></div>`).join('')}</div>`;
-}
 function fichaHtml(t, m) {
   const L = fichaLista(t, m); if (!L) return '';
   const top = topDe(m) || m, fmtQ2 = ms => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const aberto = v => pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
-  // 1.12.10.055 (pedido do Diego): mostra todos os campos ligados ao setor, preenchidos ou não, e embaixo o resto do Pré TASK
+  // 1.12.10.055 (pedido do Diego): mostra todos os campos ligados ao setor, preenchidos ou não (1.12.10.058: só os do setor)
   const mostra = () => true, vis = L;
   const dd = (x, v) => {
     const ed = v.k && podeFi(t, m, x), aqui = ed && pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
@@ -990,7 +965,7 @@ function fichaHtml(t, m) {
     : !vis.length ? '<p class="hint">Nenhum campo do Pré TASK está ligado a este setor.</p>'
     : `<dl class="mdficha">${vis.map(x => `<div class="mdfi"><dt>${esc(x.c.label)}</dt>${x.vals.filter(v => mostra(x, v)).map(v => dd(x, v)).join('')}${x.altera !== top.id ? `<em class="mdfialt" title="Quem altera depois do lançamento (Parâmetros Pré TASK)">altera: ${esc(x.altera === 'adm' ? 'só o Administrador' : nomeSetorFi(x.altera))}</em>` : ''}</div>`).join('')}</dl>`;
   const quando = t.ficha && t.ficha.em ? fmtQ2(t.ficha.em) : '';
-  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}${fichaResto(t, L)}</div>`;
+  return `<div class="ptsec mdfichasec"><h5>Dados do Pré TASK<small>${t.ficha ? `ficha do cliente${quando ? ' · ' + esc(quando) : ''}${t.ficha.por ? ' · ' + esc(t.ficha.por) : ''}` : ''}</small></h5>${corpo}</div>`;
 }
 // Setor alterou um dado do Pré TASK no módulo: grava na ficha do card (vale para todos) e anota no diário do módulo
 async function salvarFi(k) {
