@@ -4,7 +4,7 @@
 //   tasks/{id}/anexos (cadastro direto e fotos dos processos dos setores)
 // Os anexos do Pré TASK que foram tirados do campo (× e salvar) continuam no banco, mas não aparecem aqui:
 // só entram os que ainda estão nos valores do Pré TASK, e cada um mostra a filial do campo (Central).
-// Usado no Pré TASK (item Anexos, em Dos passos anteriores). Só leitura. A tela dos setores do TASK fica para depois (o Diego vai mostrar como quer).
+// Usado no Pré TASK (item Anexos, em Dos passos anteriores) e na tela Módulos do TASK (grupo Do cliente). Só leitura.
 (function () {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const CATS = [

@@ -1046,14 +1046,94 @@ function contatosSetorHtml(t, p) {
   return `<div class="mdcttsec"><b class="mdctt-t">Contatos (${L.length})</b>${corpo}</div>`;
 }
 const fmtFoneCt = d => d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
+/* 1.12.11.003 (pedido do Diego): na tela Módulos, comum a todos os setores, o grupo "Do cliente · todos os setores" no fim do menu:
+   Proposta, Contratos e Termos e Anexos, as mesmas informações de "Dos passos anteriores" do Pré TASK. Só leitura; nada é gravado.
+   O item abre no lugar da tela do setor (mid = 'cli:prop' | 'cli:ct' | 'cli:anx') */
+const OLHO_SVG = '<svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+function navCli(t, cli) {
+  const p = propostaDe(t), ok = '<span class="dgm ok" title="Completo">✓</span>', vazio = '<span class="dgm vazio"></span>';
+  const it = (k, tit, ic, marca) => `<button type="button" class="dgnav" data-md="cli:${k}" aria-selected="${cli === k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[ic]}</svg><span>${esc(tit)}</span>${marca}</button>`;
+  return `<span class="mdcligt">Do cliente · todos os setores</span>${it('prop', 'Proposta', 'lista', p ? ok : vazio)}${it('ct', 'Contratos e Termos', 'lista', p && p.ctAceitoEm ? ok : vazio)}${it('anx', 'Anexos', 'clipe', `<small class="mdn" data-mdanxn>${anxCont[t.id] != null ? anxCont[t.id] : ''}</small>`)}`;
+}
+const anxCont = {};
+async function anexosDoCard(t) {
+  const p = propostaDe(t), pid = t.propostaId || (p && p.id) || '';
+  let e4 = t.pre4 || null; if (pid) try { const r = await F.getDoc(F.doc(db, 'propostas', pid, 'etapa4', 'dados')); if (r.exists()) e4 = r.data(); } catch (e) {}
+  const fils = (e4 && e4.pre && e4.pre.filiais) || (t.central && t.central.filiais) || [];
+  const itens = await window.SgAnexos.listar(F, db, { pid, tid: t.id, valores: (e4 && e4.valores) || null, filiais: fils, setores: Object.fromEntries((MODS.secoes || []).map(x => [x.id, x.titulo || ''])) });
+  anxCont[t.id] = itens.length; const n = document.querySelector(`#tkMods[data-id="${CSS.escape(t.id)}"] [data-mdanxn]`); if (n) n.textContent = itens.length;
+  return { itens, fils };
+}
+const roCli = (l, v) => `<div class="ptf"><span>${esc(l)}</span><div class="ptro">${v || '<small>—</small>'}</div></div>`;
+const tsTxt = ts => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+const brlCli = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+async function propostaPdfBlob(pid) {
+  const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'pdf')); if (!snap.exists()) throw new Error('PDF não encontrado');
+  const bin = atob(snap.data().b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Blob([u8], { type: 'application/pdf' });
+}
+async function mostrarCli(t, cli) {
+  const corpo = document.querySelector('#tkMods .dgcorpo'); if (!corpo) return;
+  window.PtCampos && window.PtCampos.estilos();
+  const p = propostaDe(t), sem = txt => `<p class="ptnote">${esc(txt)}</p>`;
+  const cab = (tit, sub) => `<div class="mdtopo"><h4>${esc(tit)}<small>${esc(sub)}</small></h4></div>`;
+  if (cli === 'prop') {
+    if (!p) { corpo.innerHTML = cab('Proposta', 'do cliente · todos os setores') + sem(direto(t) ? 'Cadastro direto no TASK: a proposta não se aplica.' : 'Sem proposta aprovada vinculada a este card.'); return; }
+    corpo.innerHTML = cab('Proposta', 'valores da proposta só para leitura · todos os setores') + `<div class="ptsec"><h5>Proposta nº ${esc(p.numero || '')}</h5><div class="ptgrid">
+      ${roCli('Cliente', esc(p.cliente))}${roCli('CNPJ', esc(fmtCnpj(p.cnpj)))}${roCli('Cidade', esc(p.cidade))}${roCli('Contato', esc(p.contato))}${roCli('Vendedor', esc(p.vendedor))}
+      ${roCli('Licenças', brlCli(p.totLic))}${roCli('Mensalidade', brlCli(p.totMen))}${p.implantacao === 'Remota' ? roCli('Implantação', 'Remota (sem custo)') : roCli('Deslocamento', brlCli(p.totDes))}
+      ${roCli('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(tsTxt(p.aprovadoEm))}</small>` : '')}
+      <div class="ptbtns full"><button type="button" class="verprop" data-mdcli="pver">${OLHO_SVG}Visualizar proposta</button><button type="button" data-mdcli="ppdf">Ver proposta (PDF)</button></div></div></div>`;
+    corpo.onclick = ev => { const b = ev.target.closest('[data-mdcli]'); if (!b) return;
+      if (b.dataset.mdcli === 'ppdf') return verProposta(p.id, b);
+      if (b.dataset.mdcli === 'pver') return verArquivo('Proposta nº ' + (p.numero || ''), p.cliente || 'Proposta do cliente', async () => ({ blob: await propostaPdfBlob(p.id), nome: 'Proposta ' + (p.numero || '') + '.pdf' }), { direto: true }); };
+    return;
+  }
+  if (cli === 'ct') {
+    if (!p) { corpo.innerHTML = cab('Contratos e Termos', 'do cliente · todos os setores') + sem(direto(t) ? 'Cadastro direto no TASK: o contrato não se aplica.' : 'Sem proposta aprovada vinculada a este card.'); return; }
+    corpo.innerHTML = cab('Contratos e Termos', 'contrato e termos aceitos ficam só para leitura · todos os setores') + `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
+      ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'}</p>`}
+      ${roCli('Aceito por', esc(p.ctAceitoNome))}${roCli('CPF', esc(p.ctAceitoCpf))}${roCli('Cargo', esc(p.ctAceitoCargo))}${roCli('Data do aceite', esc(tsTxt(p.ctAceitoEm)))}
+      ${p.ctEm ? `<div class="ptbtns full"><button type="button" class="verprop" data-mdcli="cver">${OLHO_SVG}Visualizar contrato</button><button type="button" data-mdcli="cpdf">Ver contrato (PDF)</button></div>` : ''}</div></div><div id="mdCliTermos"><p class="hint">Carregando os termos…</p></div>`;
+    let termos = [];
+    corpo.onclick = ev => { const b = ev.target.closest('[data-mdcli],[data-mdtv],[data-mdtp]'); if (!b) return;
+      if (b.dataset.mdcli === 'cpdf') return verContrato(p.id, b);
+      if (b.dataset.mdcli === 'cver') return window.sgVerContratoTela(p.id, p);
+      const tm = termos[+(b.dataset.mdtv ?? b.dataset.mdtp)]; if (!tm || !window.TermoPix) return;
+      const tipo = tm.tipo || (String(tm.origem || '').split('|')[2] === 'gpos' ? 'gpos' : 'tef'), nome = (tipo === 'gpos' ? 'Termo de adesao PIX PDV movel - ' : 'Termo de adesao PIX TEF - ') + String((tm.cliente && tm.cliente.razao) || 'cliente').replace(/[\\/:*?"<>|]/g, '') + '.pdf';
+      if (b.dataset.mdtv != null) return verArquivo(window.TermoPix.nomeTermo({ tipo }), [(tm.cliente && tm.cliente.razao), tm.cliente && tm.cliente.cnpj].filter(Boolean).join(' · ') || 'Termo do cliente', async () => ({ blob: window.TermoPix.pdf(tm).output('blob'), nome }), { direto: true });
+      try { const url = URL.createObjectURL(window.TermoPix.pdf(tm).output('blob')); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000); } catch (e) { dmsg('Não foi possível gerar o PDF do termo agora.'); } };
+    try {
+      const q = await F.getDocs(F.query(F.collection(db, 'termosPix'), F.where('pid', '==', p.id)));
+      const fils = (t.central && t.central.filiais) || [], j = x => +((String(x.origem || '').split('|')[1] || '').match(/^f(\d+)__/) || [0, 0])[1];
+      termos = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => j(a) - j(b));
+      const box = $('mdCliTermos'); if (!box) return;
+      box.innerHTML = !termos.length ? '<div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Nenhum termo gerado para este cliente.</p></div></div>' : termos.map((tm, i) => {
+        const tipo = tm.tipo || (String(tm.origem || '').split('|')[2] === 'gpos' ? 'gpos' : 'tef'), f = fils[j(tm)] || {}, a = tm.aceitoEm && tm.aceite;
+        const sub = fils.length > 1 ? [f.cod, f.razao || (tm.cliente && tm.cliente.razao)].filter(Boolean).join(' · ') : '';
+        return `<div class="ptsec"><h5>${esc(window.TermoPix ? window.TermoPix.nomeTermo({ tipo }) : 'Termo do PIX')}${sub ? `<small>${esc(sub)}</small>` : ''}</h5><div class="ptgrid">
+          ${a ? '' : '<p class="ptnote full">Aguardando a assinatura do cliente.</p>'}${roCli('Assinado por', a ? esc(tm.aceite.nome) : '')}${roCli('CPF', a ? esc(tm.aceite.cpf) : '')}${roCli('Situação', a ? 'Assinado' : 'Aguardando assinatura')}${roCli('Data da assinatura', a ? esc(tsTxt(tm.aceitoEm) || (window.TermoPix ? window.TermoPix.dataHora(tm.aceite) : '')) : '')}
+          <div class="ptbtns full"><button type="button" class="verprop" data-mdtv="${i}">${OLHO_SVG}Visualizar termo</button><button type="button" data-mdtp="${i}">Ver termo (PDF)</button></div></div></div>`; }).join('');
+    } catch (e) { const box = $('mdCliTermos'); if (box) box.innerHTML = '<div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Não foi possível carregar os termos agora.</p></div></div>'; }
+    return;
+  }
+  // Anexos: os mesmos do Pré TASK (proposta e card), com a filial do campo na Central
+  if (!window.SgAnexos) { corpo.innerHTML = cab('Anexos', 'do cliente · todos os setores') + sem('Não foi possível carregar os anexos. Atualize o app.'); return; }
+  window.SgAnexos.estilos();
+  corpo.innerHTML = cab('Anexos', 'todos os arquivos do cliente, em um só lugar · só leitura · todos os setores') + '<div id="mdCliAnx"><p class="hint">Carregando os anexos…</p></div>';
+  const { itens, fils } = await anexosDoCard(t);
+  const box = $('mdCliAnx'); if (!box) return;
+  box.innerHTML = window.SgAnexos.html(itens, { filiais: fils }); window.SgAnexos.ligar(box, F, db, itens, dmsg);
+}
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
   if (modsFonte === 'padrao') { abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(mid || '')}"><p class="hint" style="padding:16px">Carregando os processos publicados em Parâmetros Módulos TASK…</p></div>`); return; }
   const L = MODS.secoes || [], ordem = []; L.filter(m => !m.pai).forEach(m => { ordem.push(m); L.filter(x => x.pai === m.id).forEach(x => ordem.push(x)); });
+  const cli = String(mid || '').startsWith('cli:') ? mid.slice(4) : ''; // 1.12.11.003: Proposta / Contratos e Termos / Anexos (Do cliente)
   const m = ordem.find(x => x.id === mid) || ordem[0]; if (pedeLink && (pedeLink.id !== id || !m || pedeLink.mid !== m.id)) pedeLink = null; if (pedeFoto && (pedeFoto.id !== id || !m || pedeFoto.mid !== m.id)) pedeFoto = null; if (pedeNe && (pedeNe.id !== id || !m || pedeNe.mid !== m.id)) pedeNe = null; if (pedeFr && (pedeFr.id !== id || !m || pedeFr.mid !== m.id)) pedeFr = null; if (pedePerg && (pedePerg.id !== id || !m || pedePerg.mid !== m.id)) pedePerg = null; if (pedeFi && (pedeFi.id !== id || !m || pedeFi.mid !== m.id)) pedeFi = null; if (!m) { abrirDlg('mods', 'Módulos', '<p class="hint">Nenhum módulo configurado. O administrador cria em Administração → Parâmetros Módulos TASK.</p>'); return; }
   const d = dlg(), top = d.open ? d.scrollTop : 0;
-  const nav = x => { const c = contaMod(t, [x]), e = x.pai ? null : estadoMod(t, x); return `<button type="button" class="dgnav${x.pai ? ' sub' : ''}" data-md="${esc(x.id)}" aria-selected="${x.id === m.id}">${iconeDe(x.titulo)}<span>${esc(x.titulo)}${e ? `<em class="mdest ${e.k}">${esc(e.txt)}</em>` : ''}</span><small class="mdn${c.pa.length ? ' pa' : c.ne ? ' ne' : c.tot && c.f === c.tot ? ' ok' : ''}"${c.ne ? ` title="${esc(txtNe(c.ne))}"` : ''}>${c.f}/${c.tot}${c.ne ? ' +' + c.ne : ''}</small></button>`; };
+  const nav = x => { const c = contaMod(t, [x]), e = x.pai ? null : estadoMod(t, x); return `<button type="button" class="dgnav${x.pai ? ' sub' : ''}" data-md="${esc(x.id)}" aria-selected="${!cli && x.id === m.id}">${iconeDe(x.titulo)}<span>${esc(x.titulo)}${e ? `<em class="mdest ${e.k}">${esc(e.txt)}</em>` : ''}</span><small class="mdn${c.pa.length ? ' pa' : c.ne ? ' ne' : c.tot && c.f === c.tot ? ' ok' : ''}"${c.ne ? ` title="${esc(txtNe(c.ne))}"` : ''}>${c.f}/${c.tot}${c.ne ? ' +' + c.ne : ''}</small></button>`; };
   const c = contaMod(t, [m]), pct = c.tot ? Math.round(c.f * 100 / c.tot) : 0, dados = ((t.mods || {})[m.id] || {}).dados || {};
   const fmtDia = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '';
   const prazo = p => { const d = prazoDe(t, p); return d ? 'prazo ' + fmtD(d) : ''; };
@@ -1061,7 +1141,7 @@ function formMods(id, mid) {
   const meta = (p, s) => { const st = s ? s.st : 'ni'; const quem = s && s.por ? ' · ' + s.por : ''; const txt = st === 'fi' ? `${s.ress ? 'Finalizado com ressalvas' : 'Finalizado'} em ${fmtDia(s.em)}${quem}` : st === 'pa' ? `Parado desde ${fmtDia(s.desde || s.em)}${quem}` : st === 'ne' ? `Não se aplica em ${fmtDia(s.desde || s.em)}${quem}` : st === 'in' ? `Iniciado em ${fmtDia(s.desde || s.em)}${quem}` : 'Não iniciado'; return [txt, p.resp ? 'resp.: ' + p.resp : '', prazo(p)].filter(Boolean).join(' · '); };
   window.PtCampos && window.PtCampos.estilos();
   abrirDlg('mods', 'Módulos · ' + (t.apelido || t.razao || ''), `<div class="dgwrap" id="tkMods" data-id="${esc(id)}" data-mid="${esc(m.id)}">${avisoFabrica()}
-    <nav class="dgmenu" aria-label="Módulos">${ordem.map(nav).join('')}</nav>
+    <nav class="dgmenu" aria-label="Módulos">${ordem.map(nav).join('')}${navCli(t, cli)}</nav>
     <div class="dgcorpo">
       <div class="mdtopo"><h4>${esc(m.titulo)}${m.pai ? `<small>etapa de ${esc((L.find(x => x.id === m.pai) || {}).titulo || '')}</small>` : ''}</h4><span class="hint">${c.f} de ${c.tot} processos finalizados${c.ne ? ` · <b class="mdnetxt">${txtNe(c.ne)}</b>` : ''}</span></div>
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
@@ -1086,6 +1166,8 @@ function formMods(id, mid) {
   if ($('mdDados')) { notasExige(m, $('mdDados')); doPreTask(t, { ...m, campos: camposModVis(t, m) }, dados, $('mdDados')); }
   if (!pode) d.querySelectorAll('[data-mot],[data-motok]').forEach(x => { x.disabled = true; });
   d.scrollTop = top; carregarFotos(id);
+  if (cli) { mostrarCli(t, cli); return; }
+  if (anxCont[t.id] == null && window.SgAnexos) { anxCont[t.id] = ''; anexosDoCard(t).catch(() => { delete anxCont[t.id]; }); } // número ao lado de Anexos
   const li = pedeLink && d.querySelector('[data-lk]'); if (li) { li.focus(); li.select(); }
 }
 // Dados do módulo que ainda estão vazios vêm do que foi preenchido no Pré TASK (e no Pré-Contrato / informações complementares),
