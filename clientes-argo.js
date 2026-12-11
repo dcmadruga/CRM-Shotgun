@@ -167,7 +167,7 @@
     // linha embaixo do CNPJ na nova proposta
     if (modo === 'cnpj') return `<span class="sgcnpj" ${attr} title="${esc(tit)}">${selo}<span>Cliente Argo · <b>${esc(rede)}</b>${a.semRede ? '' : ' · ' + esc(a.papel)} (cód. ${esc(cods)})</span></span>`;
     // selo pequeno + rede (Contratos, listas, cabeçalhos)
-    return `<span class="ctata" ${attr} title="${esc(tit)}">${selo}<span>${esc(a.semRede ? 'Sem rede' : `${a.rede} · ${a.papel}`)}</span></span>`;
+    return `<span class="ctata" ${attr} title="${esc(tit)}">${selo}<span>${esc(a.semRede ? 'Cliente Argo · sem rede' : `${a.rede} · ${a.papel}`)}</span></span>`;
   }
   function preencherTags() {
     document.querySelectorAll('[data-argo-cnpj]').forEach(el => {
