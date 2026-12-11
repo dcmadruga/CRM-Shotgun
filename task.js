@@ -1009,7 +1009,7 @@ function statusSetorHtml(t) {
   const cad = [rc.nome || (t.ficha && t.ficha.por) || '', rc.email].filter(Boolean).join(' · ');
   const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', p ? [p.vendedor, p.vendedorEmail].filter(Boolean).join(' · ') : '', p ? 'elaborou e enviou a proposta' : '');
   return `<div class="ptsec mdstatus"><h5>Contatos, status e datas<small>do Pré TASK · só leitura</small></h5><div class="ptgrid">
-    ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade', t.modalidade || '')}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
+    ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade de Implantação', t.modalidade || '')}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
     ${ro('Responsável pelo Cadastro', cad)}${prop}</div>${contatosSetorHtml(t, p)}</div>`;
 }
 // 1.12.10.059: todos os contatos do cliente, juntos (Dados gerais do card, Pré TASK por bloco, proposta e CRM). Nome repetido entra uma vez.

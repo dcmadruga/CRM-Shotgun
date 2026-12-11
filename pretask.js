@@ -1404,7 +1404,7 @@
     const stTxt = (tid && window.TK_statusTxt && window.TK_statusTxt(tid)) || (C.task && C.task.preOk ? ST[C.task.status] || ST.fut : 'Em preparação');
     return painel('status', 'Status e datas', 'o status do TASK muda sozinho conforme os setores trabalham', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
       <div class="full ptlin1"><div class="ptf"><span>Status do TASK</span><div class="ptro">${esc(stTxt)}<small>automático: muda sozinho conforme os setores trabalham</small></div></div>
-        <div class="ptf"><span>Modalidade <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
+        <div class="ptf"><span>Modalidade de Implantação <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
       <div class="full ptlin"><label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label>
         <label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}" title="${esc(notaBase())}"><small class="ptauto" data-notabase>${esc(notaBase())}</small></label></div>
       <div class="full ptlin"><div class="ptf"><span>Responsável pelo Cadastro</span><div class="ptro">${respCadastro()}</div></div>
@@ -2275,7 +2275,7 @@
     // 1) Cabeçalho, base e filiais
     const faltas = [];
     const segErro = k => { const s = corpo.querySelector(`[data-hk="${k}"]`); if (s && marcar) s.classList.add('erro'); };
-    if (!P.modalidade) { faltas.push(['status', 'Modalidade']); segErro('modalidade'); }
+    if (!P.modalidade) { faltas.push(['status', 'Modalidade de Implantação']); segErro('modalidade'); }
     ['tipoBase', 'inclusao', 'potencial'].forEach(k => { if (!P[k]) { faltas.push(['base', { tipoBase: 'Tipo de Base', inclusao: 'Inclusão', potencial: 'Cliente Potencial' }[k]]); segErro(k); } });
     if (P.inclusao === 'Filial Nova em Central' && !P.centralExistente) { faltas.push(['base', 'Central que recebe a filial']); segErro('centralExistente'); }
     // Com a lista de Centrais carregada, o nome tem que ser um da lista (busca ou Criar Central). Um nome salvo antes continua valendo
