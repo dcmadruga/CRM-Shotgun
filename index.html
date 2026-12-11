@@ -292,6 +292,7 @@ body.is-gerente:not(.is-admin) #viewCfg .admin{display:revert!important}
 body.is-gerente:not(.is-admin) #viewCfg .noadmin{display:none!important}
 #viewCfg .sogerente{display:none}body.is-gerente:not(.is-admin) #viewCfg .sogerente{display:revert}
 body.is-gerente:not(.is-admin) #viewCfg .soadm{display:none!important}
+body.is-gerente:not(.is-admin) #tabRev{display:revert!important}
 body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important}
 .ulista{display:flex;flex-direction:column}
 .ucard{display:grid;grid-template-columns:48px minmax(0,1.4fr) minmax(0,.8fr) auto;grid-template-areas:"f n t a" "f n t b" "f p p p";gap:8px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
@@ -1917,6 +1918,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .rvlogo .rvsemlogo input{width:auto;flex:none;margin:0}
 .rvlogo .rvsemlogo+.hint{display:block;margin-top:4px}
 .rvlogo.off .logoprev img{opacity:.35}
+.rvger .rvnome{display:block;font-size:17px;font-weight:700;color:var(--fg);margin-top:4px}.rvger .rvsoadm{margin:0 0 10px}.rvger .uufrevl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.rvger .tabuf{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 4px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;font-weight:600}.rvger .tabuf img{height:14px;width:auto;max-width:22px;border-radius:2px}
 .rvtpl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
 .rvrefs{margin-top:14px}.rvrefs .rvrefst{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.rvrefs .rvrefst b{font-size:14px}.rvrefs table.refs input{text-align:left}.rvrefs table.refs td.n input{text-align:center}.rvrefs .rvaviso{margin:6px 0 0}.rvrefs .tablewrap{overflow-x:auto;margin-top:6px}.rvrefsbt{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
 .rvtpl b{font-size:14px}
@@ -3214,20 +3216,20 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   </dialog>
 </main>
 <main id="viewRev" hidden>
-  <section class="sec"><h2>Nova revenda <span>só o administrador vê esta tela</span></h2><div class="body">
+  <section class="sec admin"><h2>Nova revenda <span>só o administrador vê esta parte</span></h2><div class="body">
     <div class="grid">
       <label>Nome da revenda<input id="r-nome" autocomplete="off" maxlength="80"></label>
     </div>
     <div class="tools"><button type="button" class="primary" id="btnAddRev">Cadastrar revenda</button><span id="rStatus" class="hint" role="status"></span></div>
   </div></section>
-  <section class="sec"><h2>Revendas cadastradas <span id="rCount"></span></h2><div class="body">
-    <div class="ufiltros" role="search" aria-label="Filtrar revendas">
+  <section class="sec"><h2 id="rTit">Revendas cadastradas <span id="rCount"></span></h2><div class="body">
+    <div class="ufiltros admin" role="search" aria-label="Filtrar revendas">
       <label>Estado de atuação<select id="rfUf"><option value="">Todos</option></select></label>
       <label>Gerente de revenda<select id="rfGer"><option value="">Todos</option></select></label>
       <button type="button" class="lnk" id="rfLimpar" hidden>Limpar filtros</button>
     </div>
     <div id="revBody" class="rvlista"></div>
-    <p class="hint">Cada usuário pertence a uma revenda só: ao adicionar alguém que já está em outra revenda, ele muda de revenda. A revenda pode ter mais de um gerente, todos com acesso aos Parâmetros Proposta. Tudo é salvo na hora.</p>
+    <p class="hint admin">Cada usuário pertence a uma revenda só: ao adicionar alguém que já está em outra revenda, ele muda de revenda. A revenda pode ter mais de um gerente, todos com acesso aos Parâmetros Proposta. Tudo é salvo na hora.</p>
   </div></section>
 </main>
 <main id="viewDel" hidden>
