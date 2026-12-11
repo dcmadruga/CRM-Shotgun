@@ -471,7 +471,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     function rtRevendaDe(uid) { return get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', ''); }
 
     // Log do sistema (log.js / log-adm.js): cada pessoa logada grava eventos so com o proprio uid; so o ADM le.
-    // Ninguem altera nem apaga: quem apaga e a politica TTL do Firestore pelo campo expiraEm (90 dias), ver docs/log-sistema.md
+    // Ninguem altera. So o ADM apaga (botao Limpar logs); o resto sai pela politica TTL do Firestore no campo expiraEm (90 dias), ver docs/log-sistema.md
     match /logs/{id} {
       allow read: if adm();
       allow create: if logado()
@@ -482,7 +482,8 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         && request.resource.data.em == request.time
         && request.resource.data.expiraEm is timestamp
         && request.resource.data.expiraEm < request.time + duration.value(100, 'd');
-      allow update, delete: if false;
+      allow delete: if adm();
+      allow update: if false;
     }
 
     match /roteiros/{id} {
