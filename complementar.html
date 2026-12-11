@@ -546,7 +546,7 @@ function validar(){
     if(!v) return marca(el,c.label);
     if(c.tipo==='banco'&&!BANCOS.includes(v)&&!F_().querySelector(`[data-bout="${c.k}"]`).checked) return marca(el,c.label+' (escolha da lista)','Escolha o banco na lista (ou marque que ele não está na lista).');
     if(c.tipo==='email'&&!emailOk(v)) return marca(el,c.label+' (confira)','Confira o e-mail: ele não parece válido.');
-    // 1.12.11.007: nome de pessoa (contato de cobrança, contador) não pode ser um e-mail
+    // 1.12.11.008: nome de pessoa (contato de cobrança, contador) não pode ser um e-mail
     if(c.tipo==='texto'&&/nome/i.test(c.label)&&v.includes('@')) return marca(el,c.label+' (é um e-mail)','Isto é um e-mail. Digite o nome da pessoa.');
     if(c.tipo==='telefone'&&dig(v).length<10) return marca(el,c.label+' (com DDD)','Digite o telefone com DDD.');
     if(c.tipo==='cpf'&&!cpfOk(v)) return marca(el,c.label+' (inválido)','CPF inválido. Confira os números.');

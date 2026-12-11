@@ -530,7 +530,7 @@
       }
       let val = lerCampo(root, c, key); if (val && typeof val === 'string' && /^crc\b/i.test(String(c.label || '').trim()) && !ehContabCentral(val)) val = val.toUpperCase();
       const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`);
-      // 1.12.11.007: nome de pessoa com um e-mail (ex.: Nome do contato = financeiro@...) conta como pendente, com aviso próprio
+      // 1.12.11.008: nome de pessoa com um e-mail (ex.: Nome do contato = financeiro@...) conta como pendente, com aviso próprio
       const emNome = !!el && nomeComEmail(c, val); if (el) el.toggleAttribute('data-ptemail', emNome);
       if (el && !oculto(el, root)) { const ruim = (c.req && !val) || emNome; marca(el, ruim); if (ruim) falta = falta || el; }
       if (val) { valores[key] = val; legiveis[lab] = c.tipo === 'data' ? fmtD(val) : val; }
@@ -712,7 +712,7 @@
       sincronizar(root);
     });
     root.addEventListener('input', ev => { if (ev.target.classList) ev.target.classList.remove('erro', 'falta'); });
-    // 1.12.11.007: ao sair de um campo de nome de pessoa com um e-mail, avisa embaixo do campo
+    // 1.12.11.008: ao sair de um campo de nome de pessoa com um e-mail, avisa embaixo do campo
     root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !window.sgFaltaMarcar) return; if (nomeComEmail({ tipo: el.dataset.tipo, label: rotuloDe(el) }, el.value)) { el.classList.add('erro'); el.setAttribute('data-ptemail', ''); sgFaltaMarcar(el, { caixa: el.closest('.ptf'), msg: 'Isto é um e-mail. Digite o nome da pessoa.' }); } });
     // CRC do contador: sempre em maiúsculo (ex.: mt-012345/o vira MT-012345/O ao sair do campo)
     root.addEventListener('focusout', ev => { const el = ev.target; if (!el.matches || !el.matches('input[data-pk]') || !/^crc\b/.test(rotuloDe(el)) || ehContabCentral(el.value)) return; const up = el.value.toUpperCase(); if (up !== el.value) { el.value = up; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } });
@@ -1622,7 +1622,7 @@
   const capNome = n => /[a-zà-ú]/.test(n) ? n : nomeBonito(n);
   function contatosConhecidos(corpo, fora) {
     const lista = [], add = (nome, fone, email, origem) => {
-      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || nome.includes('@') || ehContabCentral(nome)) return; // 1.12.11.007: e-mail no lugar do nome não é sugerido // "Contabilidade mesma da Central" não é um contato
+      nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || nome.includes('@') || ehContabCentral(nome)) return; // 1.12.11.008: e-mail no lugar do nome não é sugerido // "Contabilidade mesma da Central" não é um contato
       const k = nome.toLowerCase(), ja = lista.find(x => x.k === k), fd = dig(fone).replace(/^55(?=\d{10,11}$)/, ''), em = String(email || '').trim().toLowerCase();
       if (ja) { if (!ja.fone && fd.length >= 10) ja.fone = fd; if (!ja.email && em) ja.email = em; return; }
       lista.push({ k, nome: capNome(nome), fone: fd.length >= 10 ? fd : '', email: em, origem });

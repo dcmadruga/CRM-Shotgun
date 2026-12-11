@@ -369,7 +369,7 @@ function preencher(o){ Object.entries(o||{}).forEach(([k,v])=>{ const els=f.elem
   if(els instanceof RadioNodeList && els[0] && els[0].type==='radio'){ els.forEach(r=>r.checked=(r.value===v)) } else if(!els.value) els.value=v }) }
 
 /* Validações */
-// 1.12.11.007: campo de nome de pessoa (Nome do contato, Nome completo...) preenchido com um e-mail (digitado ou pelo preenchimento automático do navegador)
+// 1.12.11.008: campo de nome de pessoa (Nome do contato, Nome completo...) preenchido com um e-mail (digitado ou pelo preenchimento automático do navegador)
 const emailNoNome=el=>(!el.dataset.v||el.dataset.v==='texto')&&String(el.value||'').includes('@')&&!!el.closest('label')&&nomePessoaD((el.closest('label').querySelector('span')?.textContent||'').replace(/\*/g,'').trim().toLowerCase());
 const fmtCnpj=v=>dig(v).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2}).*/,'$1.$2.$3/$4-$5');
 function cnpjOk(v){ const d=dig(v); if(d.length!==14||/^(\d)\1+$/.test(d)) return false;
@@ -386,7 +386,7 @@ function valida(el){
   else if(v && t==='cpf') ok=cpfOk(v);
   else if(v && t==='rg') ok=/^[0-9A-Za-z]{4,16}$/.test(v.replace(/[.\-\/\s]/g,''));
   else if(v && t==='email') ok=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-  else if(v && emailNoNome(el)) ok=false; // 1.12.11.007: nome do contato com um e-mail
+  else if(v && emailNoNome(el)) ok=false; // 1.12.11.008: nome do contato com um e-mail
   else if(v && t==='telefone') ok=dig(v).length>=10;
   else if(v && t==='cep') ok=dig(v).length===8;
   el.classList.toggle('bad',!ok); return ok;
