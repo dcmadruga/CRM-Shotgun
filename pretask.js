@@ -1174,7 +1174,7 @@
     m.e2 = C.e2 && !C.direto ? conta2(secs2Cli()) : marca(0, 1); secs2Comp().forEach((sc, i) => { m['e2c' + i] = C.e2 ? conta2([sc]) : marca(0, 1); });
     const vv = { ...C.v }; Object.entries(C.anx || {}).forEach(([k, st]) => { if (st && st.salvos) vv[k] = st.salvos.concat(st.novos || []); }); // anexos escolhidos e ainda não salvos também contam
     secoesParam(C.cfg4).forEach((s, i) => { let ok = 0, tot = 0, al = 0, vi = 0; compDentro(i).forEach(sc => { if (!C.e2) { tot++; return; } [contar(sc.campos, '', C.v2)].concat(contabPorFil(sc) ? C.pre.filiais.slice(1).map((_, j) => contar(sc.campos, prefCt(j + 1), C.v)) : []).forEach(r => { ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); }); const gk = chaveSetorFil(secoesParam(C.cfg4), i), prefs = porFilial(s) ? C.pre.filiais.map((_, j) => 'f' + j + '__').filter(pf => !gk || vv[pf + gk] === 'Sim') : ['']; prefs.forEach(pf => { const r = contar(s.campos, pf, vv); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); m['p' + i] = marca(ok, tot, vi ? al : undefined); });
-    m.anexos = marca(1, 1);
+    m.anexos = `<small class="mdn" title="Arquivos do cliente">${anexosCli().length}</small>`; // 1.12.10.061: quantos arquivos, em vez do ✓
     // a aba Base e posto também mostra pendência das seções de anexos que estão dentro dela
     const psM = secoesParam(C.cfg4), pend = (dest, mk) => { const k = typeof dest === 'number' ? 'p' + dest : dest; if (k !== 'proprio' && !/dgm ok/.test(mk) && /dgm ok/.test(m[k] || '')) m[k] = marca(0, 1).replace('falta', 'parcial'); };
     psM.forEach((s, i) => pend(setorSec(psM, i), m['p' + i]));
@@ -1241,15 +1241,16 @@
     const g = t => `<span class="ptnote" style="padding:10px 14px 2px;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600">${t}</span>`;
     body.innerHTML = `<div class="dgwrap" id="ptWrap">
       <nav class="dgmenu" aria-label="Seções do Pré TASK">${g('Validação')}${nav('status', 'Status e datas', 'status')}${nav('base', 'Implantação', 'posto')}${secs2Comp().map((sc, i) => destinoComp(sc) !== 'proprio' ? '' : nav('e2c' + i, tituloComp(sc.titulo), 'contato')).join('')}${ps.map((s, i) => setorSec(ps, i) === 'proprio' && ehSecVal(s) ? nav('p' + i, s.titulo, s.titulo) : '').join('')}
-        ${g('Dos passos anteriores')}${nav('proposta', 'Proposta', 'lista')}${C.direto ? '' : nav('e2', 'Pré-Contrato', 'pessoas')}${nav('contrato', 'Contratos e Termos', 'lista')}
+        ${g('Dos passos anteriores')}${nav('proposta', 'Proposta', 'lista')}${C.direto ? '' : nav('e2', 'Pré-Contrato', 'pessoas')}${nav('contrato', 'Contratos e Termos', 'lista')}${nav('anexos', 'Anexos', 'clipe')}
         ${ps.some((s, i) => setorSec(ps, i) === 'proprio' && !ehSecVal(s)) ? g('Parâmetros Pré TASK') : ''}${ps.map((s, i) => setorSec(ps, i) !== 'proprio' || ehSecVal(s) ? '' : nav('p' + i, s.titulo, s.titulo)).join('')}</nav>
       <div class="dgcorpo" id="ptCorpo">
-        ${injeta(painelStatus(), dentroDe('status', ps))}${painelBase(dentroDe('base', ps))}${painelE2c()}${painelProposta()}${painelE2()}${painelContrato()}${ps.map((s, i) => setorSec(ps, i) === 'proprio' ? painelParam(s, i) : '').join('')}
+        ${injeta(painelStatus(), dentroDe('status', ps))}${painelBase(dentroDe('base', ps))}${painelE2c()}${painelProposta()}${painelE2()}${painelContrato()}${painelAnexos()}${ps.map((s, i) => setorSec(ps, i) === 'proprio' ? painelParam(s, i) : '').join('')}
       </div></div>`;
     const corpo = document.getElementById('ptCorpo');
     // Salvar parcial também no fim de cada tela de Validação
     corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
+    ligarAnexosCli(corpo);
     ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarTermosCt(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo); ligarNomeCentral(corpo);
     corpo.addEventListener('pt-mudou', ev => { cabecalhoMudou(ev); conferirFinal(); });
     corpo.addEventListener('input', () => conferirFinal()); corpo.addEventListener('change', () => conferirFinal());
@@ -1320,7 +1321,7 @@
       travarCampos(sec);
     });
   }
-  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf]';
+  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf],[data-sgavis],[data-sgabx],[data-sgaf]';
   let obsLeitura = null;
   function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
   function aplicarLeitura() {
@@ -2047,10 +2048,38 @@
     corpo.querySelectorAll('[data-ptfi]').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.ptfi === j)));
     corpo.querySelectorAll('[data-ptfp]').forEach(x => { x.hidden = +x.dataset.ptfp !== j; });
   }
+  // 1.12.10.061 (pedido do Diego): Anexos, em Dos passos anteriores. Todos os arquivos do cliente num lugar só (Pré-Contrato,
+  // aceite do contrato, Pré TASK e fotos dos processos do TASK), por grupo e, na Central, por filial. Só leitura: nada do que é
+  // gravado muda; enviar ou trocar arquivo continua nos campos de cada seção. Montagem em anexos-cliente.js (window.SgAnexos)
+  function anexosCli() {
+    if (!window.SgAnexos || !C) return [];
+    const R = raizC(), an = (C.an || []).map(a => ({ ...a, R })).concat(C.anTask || []);
+    return window.SgAnexos.montar({ an, valores: C.v, filiais: C.pre.filiais, setores: Object.fromEntries(((window.TK_MODS && window.TK_MODS.secoes) || []).map(x => [x.id, x.titulo || ''])) });
+  }
   function painelAnexos() {
-    const an = C.an, pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [];
-    const avisoPend = pend.length ? `<p class="ptnote" style="color:var(--danger);font-weight:600;margin-bottom:6px">Pendente: ${esc(pend.join(', '))}. O cliente vai enviar depois pelo link do Pré-Contrato.</p>` : '';
-    return painel('anexos', 'Anexos', 'todos os arquivos recebidos nesta proposta', avisoPend + (an.length ? `<div class="ptanx"><div class="lista">${an.map(a => `<button type="button" class="it" data-ptanexo="${esc(a.id)}" data-nome="${esc(a.nome)}">⬇ ${esc(a.nome)} <small>${esc(a.campo || '')} · ${Math.max(1, Math.round((a.tamanho || 0) / 1024))} KB</small></button>`).join('')}</div></div>` : '<p class="ptnote">Nenhum anexo.</p>'));
+    if (!window.SgAnexos) return painel('anexos', 'Anexos', '', '<p class="ptnote">Não foi possível carregar os anexos. Atualize o app.</p>');
+    window.SgAnexos.estilos();
+    const pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [];
+    return painel('anexos', 'Anexos', 'todos os arquivos do cliente, em um só lugar · só leitura', `<div id="ptAnxCli">${window.SgAnexos.html(anexosCli(), { filiais: C.pre.filiais, pend })}</div>`);
+  }
+  // Liga Visualizar / Baixar / filial e, uma vez por abertura, busca as fotos dos processos no card do TASK
+  function ligarAnexosCli(corpo) {
+    const box = corpo.querySelector('#ptAnxCli'); if (!box || !window.SgAnexos) return;
+    window.SgAnexos.ligar(box, C.F, C.db, anexosCli(), msg);
+    if (C.anTask || C.direto) return; C.anTask = [];
+    const c0 = C;
+    (async () => {
+      let tid = (C.task && C.task.id) || '';
+      if (!tid && C.pid) try { const q = await C.F.getDocs(C.F.query(C.F.collection(C.db, 'tasks'), C.F.where('propostaId', '==', C.pid))); tid = (q.docs[0] || {}).id || ''; } catch (e) {}
+      if (!tid || C !== c0) return;
+      let l = []; try { l = (await C.F.getDocs(C.F.collection(C.db, 'tasks', tid, 'anexos'))).docs.map(d => ({ id: d.id, R: ['tasks', tid], ...d.data() })); } catch (e) { return; }
+      if (C !== c0 || !l.length) return;
+      C.anTask = l;
+      const b2 = document.getElementById('ptAnxCli'); if (!b2) return;
+      const pend = (C.p && C.p.e2Pendentes) || (C.e2 && C.e2.pendentes) || [], it = anexosCli();
+      b2.innerHTML = window.SgAnexos.html(it, { filiais: C.pre.filiais, pend }); window.SgAnexos.ligar(b2, C.F, C.db, it, msg);
+      const n = document.querySelector('#ptWrap .dgnav[data-pt="anexos"] .mdn'); if (n) n.textContent = it.length;
+    })();
   }
   // Campos que faltam ficam destacados em amarelo
   function destacarFaltas() {
