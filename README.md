@@ -46,7 +46,8 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 ## Manutenção do app
 
-- Administração › Manutenção do app (só ADM) reúne três abas: **Versões do app** (`versoes-adm.js`), **Log de eventos** (`log-adm.js`) e **Inconsistências** (`inconsistencias.js`).
+- Administração › Manutenção do app (só ADM) reúne quatro abas: **Quem está online** (`online-adm.js`), **Versões do app** (`versoes-adm.js`), **Log de eventos** (`log-adm.js`) e **Inconsistências** (`inconsistencias.js`).
+- Quem está online: lê ao vivo (só com a aba aberta) a coleção `presenca`, um documento por pessoa e aparelho, gravado pelo `log.js` ao entrar, ao trocar de tela (no máximo 1 vez por minuto), a cada 3 min com o app na frente, ao ir para 2º plano e ao sair. Com o app escondido, nada é gravado. Online = app na frente com sinal nos últimos 5 min; 2º plano = escondido com sinal na última hora; ausente = 7 dias ou mais sem acesso.
 - Versões do app: em qual versão cada pessoa está, por aparelho (coleção `versoes`, gravada pelo `log.js` uma vez por dia; para versões antigas, o Log de eventos dos últimos 7 dias).
 - **Exigir a versão publicada** grava `publico/app.minV`. Abaixo dela, `versao-app.js` cobre o app com "Atualize o app para continuar", e as regras recusam criar proposta, lead e card do TASK sem `appV` igual ou acima da mínima (o envoltório do Firestore no `log.js` põe `appV` nessas criações). Alterações de registros existentes não são barradas.
 - **Forçar atualização agora** grava `publico/app.forcar*`: as abas abertas numa versão anterior mostram um aviso e recarregam em 30 s (no máximo 2 vezes por pedido).

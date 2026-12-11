@@ -15,10 +15,12 @@
 //   2. Coloque uma entrada NO TOPO da lista abaixo com a mesma versão, entre aspas:
 //        { v: 'A.MM.DD.NNN', data: 'AAAA-MM-DD', titulo: 'Frase curta', itens: ['O que a pessoa vê de diferente.', '...'] },
 //      Escreva para quem usa o app: o que mudou na tela e onde encontrar. Sem nomes de código ou de arquivo.
-//   3. Mudança só interna (sem nada visível para o usuário)? Pode pular a entrada: a janela não abre para essa versão.
+//   3. Mudança que não deve aparecer nas Novidades (interna, ou o ADM pediu para não divulgar)? Use { v: 'A.MM.DD.NNN', data: 'AAAA-MM-DD', interna: true }:
+//      a versão fica registrada (o PR confere com --conferir), mas a entrada não aparece na janela e não faz ela abrir.
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.11.027', data: '2026-12-11', interna: true },
   { v: '1.12.11.026', data: '2026-12-11', titulo: 'Manutenção do app: versão mínima e atualização forçada', itens: ['ADM: o Log do sistema virou Administração › Manutenção do app. A aba Versões do app mostra em qual versão cada pessoa está, em cada aparelho, e quem está desatualizado. O Log de eventos e as Inconsistências continuam lá, nas outras abas.', 'ADM: em Versões do app, "Exigir a versão publicada" passa a exigir a versão mais nova. Quem estiver abaixo vê a tela "Atualize o app para continuar", e o servidor recusa proposta, lead e TASK novos vindos de versão antiga.', 'ADM: "Forçar atualização agora" faz os aparelhos com o app aberto numa versão anterior mostrarem um aviso e recarregarem em 30 segundos.', 'Para todos: se aparecer a tela "Atualize o app para continuar" ou o aviso de atualização, toque em Atualizar agora. Leva poucos segundos.'] },
   { v: '1.12.11.025', data: '2026-12-11', titulo: 'Limpar logs no Log do sistema', itens: ['ADM: em Administração › Log do sistema, aba Eventos, entrou o botão Limpar logs, ao lado de Baixar planilha. Ele apaga de vez só os eventos que aparecem com os filtros escolhidos (período, usuário, tipo e busca).', 'Antes de apagar aparece um resumo do que vai sair, e é preciso digitar LIMPAR para confirmar.'] },
   { v: '1.12.11.024', data: '2026-12-11', titulo: 'Correção no registro de atualizações', itens: ['Quando o app atualiza com uma tela já aberta, a atualização volta a ficar registrada direitinho, sem aparecer um erro no lugar.'] },
@@ -897,7 +899,7 @@ window.SHOTGUN_NOVIDADES = [
 ];
 
 (function () {
-  const LISTA = window.SHOTGUN_NOVIDADES || [];
+  const LISTA = (window.SHOTGUN_NOVIDADES || []).filter(n => !n.interna); // interna: true não aparece nas Novidades
   // Ordem das versões: '1.12.06.007' (A.MM.DD.NNN, A = ano do app, 1 = 2026) vale 1e12 + AAMMDD*1000 + NNN, sempre maior que as antigas.
   // '26.12.06.006' (ano com 2 dígitos, 05 e 06/12/2026) vale o mesmo que '1.12.06.006'.
   // '1.13.11' (A.M.R) vale A*1e8 + M*1e6 + R; número antigo (301) vale ele mesmo, sempre menor
