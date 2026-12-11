@@ -154,6 +154,24 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .vcajl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
 .vcaj select[data-vpick]{margin:8px 0 12px;max-width:100%}
 @media (max-width:700px){.vcajl{grid-template-columns:1fr;gap:4px}}
+/* Implantação da Central por filial (filiais em cidades diferentes): cada filial com modalidade, base e km, ou uma rota única com rateio */
+.icmodo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}.icmodo>span{font-weight:600;font-size:14px}
+.ictab{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.ictab th{font-size:11.5px;font-weight:600;color:var(--muted);text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+.ictab td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ictab .cod{font-weight:700;color:var(--accent-text);white-space:nowrap}
+.ictab small{display:block;color:var(--muted);font-size:12px}
+.ictab .r{text-align:right;font-variant-numeric:tabular-nums}.ictab td.r b{white-space:nowrap}
+.ictab .impseg button{padding:6px 12px;font-size:12.5px}
+.ictab select{min-width:150px}.ictab input[type=number]{width:96px;text-align:right}
+.ictab tfoot td{background:var(--accent-soft);font-weight:700;border-bottom:0}
+.icchip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--accent-soft);color:var(--accent-text)}
+.icchip.ok{background:var(--ok-soft);color:var(--ok-text)}
+.icrota{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 4px;font-size:13px}.icrota b{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-weight:600;background:var(--field)}.icrota i{font-style:normal;color:var(--muted);font-size:12px}
+.icacts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}.icacts label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.vcf.vcimp>.vch{grid-template-columns:48px minmax(0,1fr) 130px 130px 130px 40px}
+.vctot.vcimp{gap:20px}
+@media (max-width:720px){.ictab thead{display:none}.ictab tr{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;border-bottom:1px solid var(--line);padding:8px 0}.ictab td{border:0;padding:2px 4px}.ictab td.r{text-align:left}.vcf.vcimp>.vch{grid-template-columns:40px minmax(0,1fr) 40px}.vcf.vcimp>.vch .vv{grid-column:2}}
 .vcnota{background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
 /* Por CNPJ: quantidade e preço das licenças e mensalidades vêm das filiais (os demais campos seguem editáveis) */
 .item .filtag{display:inline-block;align-self:flex-start;width:auto;margin:0 0 2px;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--accent-soft);color:var(--accent-text)}
@@ -2574,7 +2592,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   </div></section>
 
   <section class="sec"><h2>Implantação <span>valor aproximado</span></h2><div class="body">
-    <div class="impmod"><span>Modalidade da implantação</span><div class="impseg" role="group" aria-label="Modalidade da implantação"><button type="button" data-imp="Presencial" aria-pressed="true">Presencial</button><button type="button" data-imp="Remota" aria-pressed="false">Remota</button><button type="button" data-imp="Combustível" aria-pressed="false">Só combustível</button></div></div>
+    <div id="impCen" hidden></div>
+    <div class="impmod" id="impModGeral"><span>Modalidade da implantação</span><div class="impseg" role="group" aria-label="Modalidade da implantação"><button type="button" data-imp="Presencial" aria-pressed="true">Presencial</button><button type="button" data-imp="Remota" aria-pressed="false">Remota</button><button type="button" data-imp="Combustível" aria-pressed="false">Só combustível</button></div></div>
     <p class="hint imprem" id="impRemMsg" hidden><b>Implantação remota:</b> sem custo de deslocamento para o cliente. A proposta mostra a implantação como "Sem custo".</p>
     <p class="hint impcomb" id="impCombMsg" hidden><b>Só combustível:</b> o cliente paga apenas o combustível. A proposta mostra só a quilometragem (ida e volta), sem calcular valores.</p>
     <div id="impPres">
@@ -3520,7 +3539,7 @@ const rowTotal = r => (r.oculto || (r.isento && !isentoTemp(r))) ? 0 : Math.max(
 const sumRows = rows => rows.reduce((a,r)=>a+rowTotal(r),0);
 const impRemota = () => S.implantacao==='Remota';
 const impComb = () => S.implantacao==='Combustível'; // só combustível: informa os km, sem calcular valor
-const deslocamento = () => (impRemota()||impComb()) ? 0 : num(S.km)*num(CFG.vkm);
+const deslocamento = () => icOn() ? icTotal() : (impRemota()||impComb()) ? 0 : num(S.km)*num(CFG.vkm); // Central em cidades diferentes: soma das filiais
 const fmtDate = iso => { if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}` };
 const basesList = () => String(CFG.bases||'').split('\n').map(s=>s.trim()).filter(Boolean);
 const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -3682,10 +3701,10 @@ function totals(){
     const isenTot = key==='lic' && !!r.isento && !isentoTemp(r) && !r.oculto; // só nas licenças el.closest('.item').classList.toggle('isen', isenTot);
     if(isenTot) el.innerHTML = `<s>${brl(qtyNum(r.qty)===null ? num(r.price) : integralDe(r))}</s> Isento (não soma)` + (r.semContrato ? ' · Não consta no contrato' : '');
   }));
-  const tl=sumRows(S.lic), tm=sumRows(S.men), d=deslocamento();
+  icResumo(); const tl=sumRows(S.lic), tm=sumRows(S.men), d=deslocamento();
   $('totLic').textContent=$('sLic').textContent=brl(tl);
   $('totMen').textContent=$('sMen').textContent=brl(tm);
-  $('desl').textContent=brl(d); $('sDes').textContent=impRemota()?'Remota · sem custo':impComb()?`Só combustível · ${km1(S.km)} km`:brl(d);
+  $('desl').textContent=brl(d); $('sDes').textContent=icOn()?(impGeral()==='Remota'?'Remota · sem custo':brl(d)+(icLinhas().some(x=>x.mod==='Combustível'&&!x.mesma)?' + combustível':'')):impRemota()?'Remota · sem custo':impComb()?`Só combustível · ${km1(S.km)} km`:brl(d);
   $('kmInfo').textContent=`(R$ ${dec(CFG.vkm)} por km, definido em Parâmetros)`;
 }
 const REF_F=['nome','postos','regiao','contato','fone'];
@@ -3703,7 +3722,7 @@ function parseRefs(v){
     return {nome:(m?m[1]:t.split(/ - |\./)[0]).trim(), postos:m?m[2]:'', regiao:'', contato:c?c[1].trim():'', fone:f?f[1]:''};
   });
 }
-function renderImp(){ const r=impRemota(), c=impComb(), m=r?'Remota':c?'Combustível':'Presencial'; document.querySelectorAll('[data-imp]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.imp===m))); $('impPres').hidden=r; $('impRemMsg').hidden=!r; $('impCombMsg').hidden=!c; $('deslLinha').hidden=c }
+function renderImp(){ const r=impRemota(), c=impComb(), m=r?'Remota':c?'Combustível':'Presencial'; document.querySelectorAll('[data-imp]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.imp===m))); $('impPres').hidden=r; $('impRemMsg').hidden=!r; $('impCombMsg').hidden=!c; $('deslLinha').hidden=c; icRender(); if(icOn()){ $('impPres').hidden=true; $('impRemMsg').hidden=true; $('impCombMsg').hidden=true } }
 document.querySelectorAll('[data-imp]').forEach(b=>b.addEventListener('click',()=>{ S.implantacao=b.dataset.imp; save(); renderImp(); totals() }));
 // Tipo de cliente: Posto, Central ou UN nova de Central (unidade nova de uma Central que já é cliente). Vai junto com a proposta salva.
 const TIPOS_CLI=['Posto','Central','UN nova de Central'];
@@ -4234,10 +4253,11 @@ const vcTotal = x => rowTotal({...x.r, qty:x.qty, price:x.price});
 function vcResumo(){
   const C=S.central; if(!C) return;
   if(!vcOn() || !vcFiliaisTipo().length){ delete C.valores; return }
-  const fs=C.filiais||[], dist=vcDistribuir();
+  const fs=C.filiais||[], dist=vcDistribuir(), IL=icOn()?icLinhas():null;
   C.valores=fs.map((f,i)=>{ const it=[...dist[i].lic.map(x=>['lic',x]),...dist[i].men.map(x=>['men',x])].map(([k,x])=>({k, desc:String(x.r.desc||'').trim(), qty:x.qty, price:x.price, total:Math.round(vcTotal(x)*100)/100, isento:!!(x.r.isento&&!isentoTemp(x.r)), semContrato:!!x.r.semContrato}));
     const t=k=>Math.round(it.filter(y=>y.k===k).reduce((a,y)=>a+y.total,0)*100)/100;
-    return {cod:String(f.cod||('F'+(i+1))), tipo:f.tipo||'', cnpj:f.cnpj||'', razao:f.razao||'', cidade:cenCid(f), lic:t('lic'), men:t('men'), itens:it} }).filter(v=>v.itens.length);
+    const im=IL&&IL[i], imp=im?{valor:im.valor, mod:im.mod, km:im.km, nota:im.nota||'', mesma:im.mesma||''}:null;
+    return {cod:String(f.cod||('F'+(i+1))), tipo:f.tipo||'', cnpj:f.cnpj||'', razao:f.razao||'', cidade:cenCid(f), lic:t('lic'), men:t('men'), ...(imp?{imp}:{}), itens:it} }).filter(v=>v.itens.length);
 }
 const VC_COBR = {cnpj:'Um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade', f1:'Tudo no CNPJ da F1, com a mensalidade total da Central'};
 const vcCobr = () => (S.central && S.central.cobranca==='f1') ? 'f1' : 'cnpj';
@@ -4275,6 +4295,7 @@ function vcAjustesHtml(trav){
     <h4>Mensalidades</h4>${it('men').map(r=>linha('men',r)).join('')||'<p class="hint">Nenhuma mensalidade.</p>'}${pick('men','catMen','Adicionar mensalidade do catálogo')}</details>`;
 }
 function renderValCnpj(){
+  icResumo(); renderImp(); $('sDes') && totals();
   const sec=$('secValCnpj'); if(!sec) return;
   const esconde=vcOn() && vcFiliaisTipo().length>0; ['secLic','secMen'].forEach(id=>{ const el=$(id); if(el) el.hidden=esconde }); // Por CNPJ: valores só por filial
   const on=S.tipoCli==='Central' && !!S.central; sec.hidden=!on; if(!on) return;
@@ -4286,7 +4307,7 @@ function renderValCnpj(){
   if(!por){ box.innerHTML=''; return }
   if(!vcFiliaisTipo().length){ box.innerHTML='<p class="vcnota">Escolha o tipo (Posto ou Loja) das filiais no bloco Central para repartir os valores.</p>'; return }
   const dist=vcDistribuir(), soma=l=>l.reduce((a,x)=>a+vcTotal(x),0);
-  let TL=0, TM=0;
+  let TL=0, TM=0, TI=0; const IL=icOn()?icLinhas():null, ivv=x=>!x?'':x.mesma?`${brl(0)}<small>${esc(x.nota)}</small>`:x.mod==='Remota'?'Sem custo':x.mod==='Combustível'?`Só combustível<small>${icKmF(x.km)} km</small>`:brl(x.valor);
   const linha=(k,i,x)=>{ const aj=x.price!==x.base, isen=x.r.isento&&!isentoTemp(x.r);
     return `<div class="vci"><span>${esc(x.r.desc)}</span><span class="q"${qtyNum(x.qty)===null?' title="Quantidade a definir: cobrado por unidade"':''}>${esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(vcChave(x.r))}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}</span></div>` };
   box.innerHTML='<div class="vcl">'+fs.map((f,i)=>{
@@ -4295,15 +4316,16 @@ function renderValCnpj(){
     const cn=cnpjOk(f.cnpj)?fmtCnpj(f.cnpj):'CNPJ a preencher', info=[f.razao, cenCid(f)].filter(Boolean).join(' · ');
     const tipos=f.tipo?`<span class="pil">${esc(f.tipo)}</span><span class="pil">${cenPdv(f)} PDV${cenPdv(f)===1?'':'s'}</span>`:'<span class="pil aj">sem tipo</span>';
     const outros=fs.filter((g,j)=>j!==i&&g.tipo&&g.tipo===f.tipo).length;
-    return `<div class="vcf${ab?' open':''}" data-vf="${i}"><div class="vch" data-vtog="${i}"><span class="cod">${esc(f.cod)}</span>
+    if(IL&&IL[i]) TI+=IL[i].valor;
+    return `<div class="vcf${IL?' vcimp':''}${ab?' open':''}" data-vf="${i}"><div class="vch" data-vtog="${i}"><span class="cod">${esc(f.cod)}</span>
       <span class="cn">${tipos}${aj?'<span class="pil aj">ajustado</span>':''}<br>${esc(cn)}${info?`<small>${esc(info)}</small>`:''}</span>
-      <span class="vv l"><small>Licenças</small>${brl(tl)}</span><span class="vv m"><small>Mensalidade</small>${brl(tm)}</span>
+      <span class="vv l"><small>Licenças</small>${brl(tl)}</span><span class="vv m"><small>Mensalidade</small>${brl(tm)}</span>${IL?`<span class="vv i"><small>Implantação</small>${ivv(IL[i])}</span>`:''}
       <button type="button" aria-expanded="${ab}" aria-label="${ab?'Fechar':'Abrir'} os valores da ${esc(f.cod)}">${ab?'▴':'▾'}</button></div>
       ${ab?`<div class="vcd"><div><h4>Licenças da ${esc(f.cod)}</h4>${d.lic.length?VC_CAB+d.lic.map(x=>linha('lic',i,x)).join(''):'<p class="hint">Nenhuma licença nesta filial.</p>'}<div class="vcsub"><span>Subtotal licenças</span><b>${brl(tl)}</b></div>${vcIndef(d.lic)}</div>
         <div><h4>Mensalidades da ${esc(f.cod)}</h4>${d.men.length?VC_CAB+d.men.map(x=>linha('men',i,x)).join(''):'<p class="hint">Nenhuma mensalidade nesta filial.</p>'}<div class="vcsub"><span>Subtotal mensal</span><b>${brl(tm)}</b></div>${vcIndef(d.men)}</div>
         ${trav?'':`<div class="vcacts">${aj?`<button type="button" data-vreset="${i}">Voltar aos preços do template</button>`:''}${outros?`<button type="button" data-vcopy="${i}">Copiar para ${f.tipo==='Loja'?'as outras lojas':'os outros postos'}</button>`:''}</div>`}</div>`:''}</div>`;
   }).join('')+'</div>'
-    +`<div class="vctot"><span class="m">Total da Central · ${fs.length} CNPJ${fs.length===1?'':'s'}</span><span>Licenças <b>${brl(TL)}</b></span><span>Mensalidade <b>${brl(TM)}</b>/mês</span></div>`
+    +`<div class="vctot"><span class="m">Total da Central · ${fs.length} CNPJ${fs.length===1?'':'s'}</span><span>Licenças <b>${brl(TL)}</b></span><span>Mensalidade <b>${brl(TM)}</b>/mês</span>${IL?`<span>Implantação <b>${brl(TI)}</b>${IL.some(x=>x.mod==='Combustível'&&!x.mesma)?' + combustível':''}</span>`:''}</div>`
     +vcAjustesHtml(trav)
     +`<div class="vcmodo vccobr"><span>Cobrança da mensalidade</span><div class="tplseg" role="group" aria-label="Cobrança da mensalidade"><button type="button" data-vccobr="cnpj" aria-pressed="${vcCobr()==='cnpj'}"${trav?' disabled':''}>Uma por CNPJ</button><button type="button" data-vccobr="f1" aria-pressed="${vcCobr()==='f1'}"${trav?' disabled':''}>Tudo na F1</button></div><small>${esc(VC_COBR[vcCobr()])}. Vai para o PDF, o contrato e o Pré TASK.</small></div>`
     +'<p class="vcnota">Com "Por CNPJ", tudo é lançado aqui: preço por filial, ajustes dos itens e a cobrança. As seções Licenças e Mensalidades ficam escondidas e voltam com "Iguais para todas as filiais". O PDF e o contrato continuam com a lista somada.</p>';
@@ -4637,6 +4659,168 @@ $('btnKm').addEventListener('click',()=>calcularKm());
 $('cidade').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); calcularKm() } });
 $('base').addEventListener('change',()=>{ if($('cidade').value.trim()) calcularKm($('base').value) });
 
+/* ---------- Implantação da Central por filial (1.12.10.0xx) ----------
+   Central com filiais em cidades diferentes: o deslocamento é calculado por filial (modalidade, base de saída e km de cada uma,
+   filiais na mesma cidade dividem a viagem) ou por uma rota única que passa por todas as cidades, com o valor repartido pela
+   distância de cada cidade até a base. O valor de cada filial entra nos Valores da Central, no PDF, na aprovação, no contrato e no Pré TASK.
+   Só declarações de função: totals() e renderImp() rodam antes desta parte do script na abertura da página. */
+function icNorm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim() }
+function icKey(f){ return icNorm(f&&f.cidade)+'|'+String(f&&f.uf||'').toUpperCase() }
+function icKmF(n){ return (Number(n)||0).toLocaleString('pt-BR',{maximumFractionDigits:1}) }
+function icFiliais(){ return (S.tipoCli==='Central' && S.central && Array.isArray(S.central.filiais)) ? S.central.filiais : [] }
+function icCidades(){ return [...new Set(icFiliais().filter(f=>String(f.cidade||'').trim()).map(icKey))] }
+// '' = uma cidade só (a implantação de sempre), 'filial' (padrão com 2 ou mais cidades) ou 'rota'
+function icModo(){ if(icCidades().length<2) return ''; const m=S.central.impModo; return m==='uma'?'':m==='rota'?'rota':'filial' }
+function icOn(){ return !!icModo() }
+function icBaseDe(f){ const b=basesList(); return (f.imp&&f.imp.base) || S.base || b[0] || '' }
+// Uma linha por filial: {i, cod, cid, tipo, cnpj, mod, base, km, valor, mesma (filial que paga a viagem), nota}
+function icLinhas(){
+  const fs=icFiliais(), modo=icModo(), vkm=num(CFG.vkm), dono=new Map(), L=[];
+  if(modo==='rota'){
+    const R=S.central.rota||{}, dist=R.dist||{}, ks=icCidades(), tot=num(R.km)*vkm;
+    const sd=ks.reduce((a,k)=>a+num(dist[k]),0);
+    fs.forEach((f,i)=>{ const k=icKey(f), cod=String(f.cod||('F'+(i+1))), o={i, cod, cid:cenCid(f), tipo:f.tipo||'', cnpj:f.cnpj||'', mod:'Presencial', base:R.base||'', km:0, valor:0};
+      if(!String(f.cidade||'').trim()){ o.nota='sem cidade'; L.push(o); return }
+      if(dono.has(k)){ o.mesma=L[dono.get(k)].cod; o.nota='já paga na '+o.mesma; L.push(o); return }
+      dono.set(k,L.length); o.km=num(dist[k]); o.valor=Math.round((sd>0 ? tot*num(dist[k])/sd : tot/ks.length)*100)/100; o.nota=icKmF(o.km)+' km da base'; L.push(o) });
+    // o arredondamento do rateio fica na última cidade, para a soma bater com o total da rota
+    const soma=L.reduce((a,x)=>a+x.valor,0), ult=[...L].reverse().find(x=>!x.mesma&&x.cid); if(ult && Math.abs(soma-tot)>0.001) ult.valor=Math.round((ult.valor+tot-soma)*100)/100;
+    return L;
+  }
+  fs.forEach((f,i)=>{ const k=icKey(f), im=f.imp||{}, cod=String(f.cod||('F'+(i+1)));
+    const o={i, cod, cid:cenCid(f), tipo:f.tipo||'', cnpj:f.cnpj||'', mod:['Presencial','Remota','Combustível'].includes(im.mod)?im.mod:'Presencial', base:icBaseDe(f), km:0, valor:0};
+    if(String(f.cidade||'').trim() && dono.has(k)){ const d=L[dono.get(k)]; o.mesma=d.cod; o.mod=d.mod; o.base=d.base; o.nota=d.mod==='Remota'?'remota, como a '+d.cod:'já paga na '+d.cod; L.push(o); return }
+    if(String(f.cidade||'').trim()) dono.set(k,L.length);
+    if(o.mod==='Remota'){ o.base=''; o.nota='sem custo'; L.push(o); return }
+    o.km=num(im.km); o.valor=o.mod==='Presencial'?Math.round(o.km*vkm*100)/100:0;
+    o.nota=o.mod==='Combustível'?icKmF(o.km)+' km':o.km>0?`${icKmF(o.km)} km × R$ ${dec(vkm)}`:!String(f.cidade||'').trim()?'sem cidade':im.km===undefined?'km a calcular':icNorm(splitCidade(o.base).cidade)===icNorm(f.cidade)?'mesma cidade da base':'0 km';
+    L.push(o) });
+  return L;
+}
+function icTotal(){ return Math.round(icLinhas().reduce((a,x)=>a+x.valor,0)*100)/100 }
+// Modalidade geral da proposta (P.implantacao): Remota ou Só combustível só quando todas as filiais forem assim
+function impGeral(){
+  if(!icOn()) return impRemota()?'Remota':impComb()?'Combustível':'Presencial';
+  if(icModo()==='rota') return 'Presencial';
+  const ms=icLinhas().map(x=>x.mod); return ms.every(m=>m==='Remota')?'Remota':ms.every(m=>m==='Combustível')?'Combustível':'Presencial';
+}
+function icModRot(){ return {Presencial:'Presencial', Remota:'Remota', 'Combustível':'Só combustível'} }
+// Resumo guardado na proposta (S.central.impRes): o PDF, a aprovação, o contrato e o Pré TASK leem daqui
+function icResumo(){
+  const C=S.tipoCli==='Central'&&S.central; if(!C) return;
+  if(!icOn()){ delete C.impRes; return }
+  const L=icLinhas(), R=C.rota||{};
+  C.impRes={modo:icModo(), vkm:num(CFG.vkm), total:Math.round(L.reduce((a,x)=>a+x.valor,0)*100)/100, km:icModo()==='rota'?num(R.km):Math.round(L.reduce((a,x)=>a+(x.mod==='Remota'?0:x.km),0)*10)/10,
+    itens:L.map(x=>({cod:x.cod, cidade:x.cid, tipo:x.tipo, cnpj:x.cnpj, mod:x.mod, base:x.base, km:x.km, valor:x.valor, mesma:x.mesma||'', nota:x.nota||''}))};
+  if(icModo()==='rota') C.impRes.rota={base:R.base||'', trechos:R.trechos||[], km:num(R.km)};
+}
+function icMsg(h){ const el=$('icMsg'); if(el) el.innerHTML=h }
+var icBusy=false;
+function icT(){ return window.__icTentou||(window.__icTentou=new Set()) }
+async function icMelhorBase(cidade, soBase){
+  const destino=await geocode(cidade), bases=soBase?[soBase]:basesList(); let melhor=null;
+  for(const b of bases){ try{ const rr=await rotaKm(await geocode(b), destino); if(!melhor||rr.km<melhor.km) melhor={base:b, km:rr.km, estimado:rr.estimado} }catch(e){} }
+  return melhor;
+}
+// Calcula o km (ida e volta) das filiais que pagam a viagem, a partir da base mais próxima (ou da base escolhida na linha)
+async function icCalcular(so){
+  if(icBusy) return; icBusy=true; icRender();
+  const L=icLinhas(), fs=icFiliais(), falhas=[]; let est=false;
+  try{
+    for(const x of L){
+      if(x.mesma || x.mod==='Remota' || !x.cid) continue;
+      if(so!==undefined && so!==x.i) continue;
+      const f=fs[x.i]; f.imp=f.imp||{};
+      try{ const m=await icMelhorBase(x.cid, so!==undefined && f.imp.base ? f.imp.base : ''); if(!m){ falhas.push(x.cod); continue }
+        f.imp.base=m.base; f.imp.km=Math.round(m.km*2*10)/10; if(m.estimado) est=true }
+      catch(e){ falhas.push(x.cod) }
+      icT().add(icKey(f));
+    }
+    save();
+    icMsg(falhas.length?`Não consegui calcular a rota da ${esc(falhas.join(', '))}. Informe os km na linha.`:est?'<i>Estimativa: o serviço de rotas não respondeu, então usei a distância em linha reta com acréscimo de 30% para estrada.</i>':'');
+  }finally{ icBusy=false; icAtualizar() }
+}
+// Rota única: base → cidades (da mais próxima para a seguinte mais próxima) → base. Guarda os trechos e a distância de cada cidade até a base, que dá o rateio
+async function icCalcRota(){
+  if(icBusy) return; icBusy=true; icRender();
+  const C=S.central, R=C.rota=C.rota||{}, fs=icFiliais(); R.base=R.base||S.base||basesList()[0]||'';
+  try{
+    const cid=new Map(); fs.forEach(f=>{ if(String(f.cidade||'').trim() && !cid.has(icKey(f))) cid.set(icKey(f), cenCid(f)) });
+    const b=await geocode(R.base), pts=[];
+    for(const [k,n] of cid){ pts.push({k, n, c:await geocode(n)}) }
+    const ordem=[]; let at=b, rest=pts.filter(q=>linhaReta(b,q.c)>=1); // a cidade da própria base não entra como parada
+    while(rest.length){ rest.sort((p,q)=>linhaReta(at,p.c)-linhaReta(at,q.c)); const p=rest.shift(); ordem.push(p); at=p.c }
+    const seq=[{n:R.base, c:b}, ...ordem, {n:R.base, c:b}];
+    let legs=null, est=false;
+    try{ const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${seq.map(p=>p.c.lon+','+p.c.lat).join(';')}?overview=false`).then(r=>{ if(!r.ok) throw new Error('rota HTTP '+r.status); return r.json() });
+      if(r.code==='Ok' && r.routes && r.routes[0] && r.routes[0].legs) legs=r.routes[0].legs.map(l=>l.distance/1000) }catch(e){}
+    if(!legs){ est=true; legs=seq.slice(1).map((p,j)=>linhaReta(seq[j].c,p.c)*FATOR_ESTRADA) }
+    R.trechos=seq.slice(1).map((p,j)=>({de:splitCidade(seq[j].n).cidade, para:splitCidade(p.n).cidade, km:Math.round(legs[j]*10)/10}));
+    R.km=Math.round(legs.reduce((a,x)=>a+x,0)*10)/10;
+    R.dist={}; pts.forEach(q=>{ R.dist[q.k]=0 }); for(const p of ordem){ const rr=await rotaKm(b,p.c); R.dist[p.k]=Math.round(rr.km*10)/10; if(rr.estimado) est=true }
+    R.cidades=icCidades().join(';'); save();
+    icMsg(est?'<i>Estimativa: o serviço de rotas não respondeu, então usei a distância em linha reta com acréscimo de 30% para estrada.</i>':'');
+  }catch(e){ icMsg(e&&e.semCidade?`Não encontrei a cidade "${esc(e.semCidade)}" no mapa. Confira o nome e a UF da filial.`:'Não consegui calcular a rota. Informe o total de km.') }
+  finally{ icBusy=false; icAtualizar() }
+}
+function icAtualizar(){ icResumo(); if(S.central&&S.central.porCnpj&&typeof vcResumo==='function') vcResumo(); save(); renderImp(); totals(); if(typeof renderValCnpj==='function') renderValCnpj() }
+function icRender(){
+  const box=$('impCen'); if(!box) return;
+  const nc=icCidades().length, modo=icModo();
+  box.hidden=nc<2; $('impModGeral').hidden=!!modo;
+  if(nc<2){ box.innerHTML=''; return }
+  const trav=typeof valTravado==='function'&&valTravado(), dis=trav||icBusy?' disabled':'';
+  const seg=`<div class="icmodo"><span>Como calcular</span><div class="impseg" role="group" aria-label="Como calcular a implantação da Central">${[['uma','Uma cidade só'],['filial','Por filial'],['rota','Rota única']].map(([v,t])=>`<button type="button" data-icmodo="${v}" aria-pressed="${(modo||'uma')===v}"${trav?' disabled':''}>${t}</button>`).join('')}</div></div>`;
+  if(!modo){ box.innerHTML=seg+`<p class="hint">As filiais estão em ${nc} cidades. Com "Uma cidade só", vale a cidade e o km abaixo para a Central toda.</p>`; return }
+  const L=icLinhas(), bases=basesList(), vkm=num(CFG.vkm);
+  const sub=x=>`<small>${esc([x.tipo, cnpjOk(x.cnpj)?fmtCnpj(x.cnpj):''].filter(Boolean).join(' · '))}</small>`;
+  const tot=L.reduce((a,x)=>a+x.valor,0), temComb=L.some(x=>x.mod==='Combustível'&&!x.mesma);
+  if(modo==='filial'){
+    const pend=L.some(x=>!x.mesma&&x.cid&&x.mod!=='Remota'&&!(num(x.km)>0)&&!icT().has(icKey(icFiliais()[x.i])));
+    if(pend && !icBusy && !trav){ clearTimeout(window.__icTm); window.__icTm=setTimeout(()=>{ if(!icBusy && icModo()==='filial') icCalcular() },1200) }
+    const kmTot=L.reduce((a,x)=>a+(x.mesma||x.mod==='Remota'?0:x.km),0);
+    box.innerHTML=seg+`<p class="hint">As filiais estão em ${nc} cidades. Cada filial tem a sua modalidade, base de saída e km. Filiais na mesma cidade dividem uma viagem. O deslocamento de cada filial entra no valor do CNPJ dela.</p>
+    <table class="ictab"><thead><tr><th>Filial</th><th>Cidade</th><th>Modalidade</th><th>Base de saída</th><th class="r">Km (ida e volta)</th><th class="r">Deslocamento</th></tr></thead><tbody>${L.map(x=>{
+      const val=x.mesma?`<b>${brl(0)}</b><small>${esc(x.nota)}</small>`:x.mod==='Remota'?'<span class="icchip ok">Sem custo</span>':x.mod==='Combustível'?`<b>Só combustível</b><small>${icKmF(x.km)} km</small>`:`<b>${brl(x.valor)}</b><small>${esc(x.nota)}</small>`;
+      const bs=x.base && !bases.includes(x.base) ? [x.base,...bases] : bases;
+      return `<tr data-ici="${x.i}"><td class="cod">${esc(x.cod)}</td><td>${esc(x.cid||'Cidade a preencher')}${sub(x)}</td>
+        <td>${x.mesma?`<span class="icchip">${x.mod==='Remota'?'Remota, como a ':'Mesma viagem da '}${esc(x.mesma)}</span>`:`<div class="impseg" role="group" aria-label="Modalidade da ${esc(x.cod)}">${Object.entries(icModRot()).map(([m,t])=>`<button type="button" data-icmod="${m}" aria-pressed="${x.mod===m}"${dis}>${t}</button>`).join('')}</div>`}</td>
+        <td>${x.mesma||x.mod==='Remota'?'—':`<select data-icbase aria-label="Base de saída da ${esc(x.cod)}"${dis}>${bs.map(b=>`<option${b===x.base?' selected':''}>${esc(b)}</option>`).join('')}</select>`}</td>
+        <td class="r">${x.mesma||x.mod==='Remota'?'—':`<input type="number" min="0" step="0.1" data-ickm value="${num(x.km)||''}" placeholder="0" aria-label="Km ida e volta da ${esc(x.cod)}"${dis}>`}</td>
+        <td class="r">${val}</td></tr>` }).join('')}</tbody>
+    <tfoot><tr><td colspan="4">Total da implantação · ${L.length} filia${L.length===1?'l':'is'} em ${nc} cidades</td><td class="r">${icKmF(kmTot)} km</td><td class="r">${brl(tot)}${temComb?' + combustível':''}</td></tr></tfoot></table>
+    <div class="icacts"><button type="button" data-iccalc${dis}>${icBusy?'Calculando…':'Calcular km de todas'}</button><span class="hint" id="icMsg"></span></div>
+    <p class="hint">"Calcular km" faz a conta de cada cidade a partir da base mais próxima, pela rota de carro, ida e volta. A modalidade e a base podem ser trocadas por filial. R$ ${dec(vkm)} por km, definido em Parâmetros.</p>`;
+    return;
+  }
+  const R=S.central.rota||{}, ok=R.trechos&&R.trechos.length&&R.cidades===icCidades().join(';');
+  if(!ok && !icBusy && !trav && !icT().has('rota:'+icCidades().join(';'))){ clearTimeout(window.__icTm); window.__icTm=setTimeout(()=>{ if(icBusy || icModo()!=='rota') return; icT().add('rota:'+icCidades().join(';')); icCalcRota() },1200) }
+  const grupos=L.filter(x=>!x.mesma&&x.cid), bs=R.base&&!bases.includes(R.base)?[R.base,...bases]:bases;
+  box.innerHTML=seg+(ok?`<div class="icrota">${R.trechos.map((t,j)=>`${j?'':`<b>${esc(t.de)}</b>`}<i>${icKmF(t.km)} km →</i><b>${esc(t.para)}</b>`).join('')}</div>`:'')
+    +`<p class="hint">Uma viagem só, passando por todas as cidades. Total da rota: <b>${icKmF(R.km)} km × R$ ${dec(vkm)} = ${brl(num(R.km)*vkm)}</b>. Rateio por filial: cada uma paga em proporção à distância dela até a base.</p>
+    <div class="icacts"><label>Base de saída<select data-icrbase${dis}>${bs.map(b=>`<option${b===(R.base||S.base)?' selected':''}>${esc(b)}</option>`).join('')}</select></label><label>Total da rota (km)<input type="number" min="0" step="0.1" data-icrkm value="${num(R.km)||''}"${dis}></label><button type="button" data-icrcalc${dis}>${icBusy?'Calculando…':'Calcular rota'}</button><span class="hint" id="icMsg"></span></div>
+    <table class="ictab"><thead><tr><th>Filial</th><th>Cidade</th><th class="r">Distância da base</th><th class="r">Parte do deslocamento</th></tr></thead><tbody>${grupos.map(x=>{
+      const cods=[x.cod,...L.filter(y=>y.mesma===x.cod).map(y=>y.cod)];
+      return `<tr><td class="cod">${esc(cods.length>1?cods.slice(0,-1).join(', ')+' e '+cods[cods.length-1]:cods[0])}</td><td>${esc(x.cid)}</td><td class="r">${icKmF(x.km)} km</td><td class="r"><b>${brl(x.valor)}</b></td></tr>` }).join('')}</tbody>
+    <tfoot><tr><td colspan="2">Total da rota</td><td class="r">${icKmF(R.km)} km</td><td class="r">${brl(tot)}</td></tr></tfoot></table>`;
+}
+$('impCen').addEventListener('click',e=>{
+  const m=e.target.closest('[data-icmodo]');
+  if(m){ if(valTravado()) return; S.central.impModo=m.dataset.icmodo; icAtualizar(); return }
+  if(e.target.closest('[data-iccalc]')){ icT().clear(); icCalcular(); return }
+  if(e.target.closest('[data-icrcalc]')){ icCalcRota(); return }
+  const md=e.target.closest('[data-icmod]');
+  if(md){ if(valTravado()) return; const f=icFiliais()[+md.closest('[data-ici]').dataset.ici]; if(!f) return; f.imp=f.imp||{}; f.imp.mod=md.dataset.icmod; icAtualizar() }
+});
+$('impCen').addEventListener('change',e=>{
+  if(valTravado()){ icRender(); return }
+  const t=e.target, tr=t.closest('[data-ici]'), f=tr&&icFiliais()[+tr.dataset.ici];
+  if(t.matches('[data-icbase]') && f){ f.imp=f.imp||{}; f.imp.base=t.value; save(); icCalcular(f&&+tr.dataset.ici); return }
+  if(t.matches('[data-ickm]') && f){ f.imp=f.imp||{}; f.imp.km=Math.max(0,num(t.value)); icT().add(icKey(f)); icAtualizar(); return }
+  if(t.matches('[data-icrbase]')){ const R=S.central.rota=S.central.rota||{}; R.base=t.value; save(); icCalcRota(); return }
+  if(t.matches('[data-icrkm]')){ const R=S.central.rota=S.central.rota||{}; R.km=Math.max(0,num(t.value)); icAtualizar() }
+});
+
 /* ---------- Logo ---------- */
 function lerLogo(input, aplicar){
   input.addEventListener('change',e=>{
@@ -4780,10 +4964,11 @@ function buildPdf(){
   const vis = rows => rows.filter(r=>!r.oculto);
   // Central com valores por CNPJ (1.12.10.033): tabela por unidade, com os itens de cada uma, antes das listas somadas
   if(vcOn() && vcFiliaisTipo().length){
-    const fs=S.central.filiais||[], dist=vcDistribuir(), XL=163;
+    const fs=S.central.filiais||[], dist=vcDistribuir(), IL=icOn()?icLinhas():null, XL=IL?150:163, XI=IL?124:XL;
+    const ival=x=>!x?'':x.mesma?'R$ 0,00':x.mod==='Remota'?'Sem custo':x.mod==='Combustível'?'Combustível':brl(x.valor);
     const vbar=()=>{ ensure(24); color(C.accent,'setFillColor'); doc.rect(0,y,W,7,'F'); color([255,255,255]); font('normal',8.5);
-      doc.text('Investimento por unidade (CNPJ)',M,y+4.8); doc.text('Licenças',XL,y+4.8,{align:'right'}); doc.text('Mensalidade',R,y+4.8,{align:'right'}); y+=7 };
-    vbar(); let TL=0, TM=0;
+      doc.text('Investimento por unidade (CNPJ)',M,y+4.8); if(IL) doc.text('Implantação',XI,y+4.8,{align:'right'}); doc.text('Licenças',XL,y+4.8,{align:'right'}); doc.text('Mensalidade',R,y+4.8,{align:'right'}); y+=7 };
+    vbar(); let TL=0, TM=0, TI=0;
     fs.forEach((f,i)=>{
       const d=dist[i], its=[...d.lic.map(x=>['lic',x]),...d.men.map(x=>['men',x])]; if(!its.length) return;
       const tl=d.lic.reduce((a,x)=>a+vcTotal(x),0), tm=d.men.reduce((a,x)=>a+vcTotal(x),0); TL+=tl; TM+=tm;
@@ -4792,17 +4977,17 @@ function buildPdf(){
       if(y+h>H-8){ doc.addPage(); y=14; vbar() }
       color(C.text); font('bold',8.8);
       doc.text(pdfSafe(`${f.cod} · ${f.tipo||''}${cnpjOk(f.cnpj)?'   CNPJ '+fmtCnpj(f.cnpj):''}`),M,y+5);
-      doc.text(brl(tl),XL,y+5,{align:'right'}); doc.text(brl(tm),R,y+5,{align:'right'});
+      if(IL&&IL[i]){ doc.text(ival(IL[i]),XI,y+5,{align:'right'}); TI+=IL[i].valor } doc.text(brl(tl),XL,y+5,{align:'right'}); doc.text(brl(tm),R,y+5,{align:'right'});
       let ty=y+5;
-      if(info){ font('normal',7.8); doc.setTextColor(95,95,95); doc.text(doc.splitTextToSize(info,XL-M-30)[0],M,ty+3.6); ty+=3.6 }
+      if(info){ font('normal',7.8); doc.setTextColor(95,95,95); doc.text(doc.splitTextToSize(info,XI-M-30)[0],M,ty+3.6); ty+=3.6 }
       font('normal',7.6); doc.setTextColor(80,80,80);
       its.forEach(([k,x])=>{ ty+=3.5; const q=qtyNum(x.qty), isen=x.r.isento&&!isentoTemp(x.r);
-        doc.text(doc.splitTextToSize(pdfSafe(`${x.r.desc}${q!==null&&q!==1?`  (${String(x.qty).trim()} × ${brl(x.price)})`:''}`),XL-M-34)[0],M+4,ty);
+        doc.text(doc.splitTextToSize(pdfSafe(`${x.r.desc}${q!==null&&q!==1?`  (${String(x.qty).trim()} × ${brl(x.price)})`:''}`),XI-M-34)[0],M+4,ty);
         doc.text(isen?'Isento':q===null?brl(x.price)+' cada':brl(vcTotal(x)),k==='lic'?XL:R,ty,{align:'right'}) });
       y+=h; sep();
     });
     ensure(12); color(C.total,'setFillColor'); doc.rect(0,y,W,9,'F'); color(C.text);
-    font('normal',9); doc.text('Total da Central',M,y+5.8); font('bold',10.5); doc.text(brl(TL),XL,y+6,{align:'right'}); doc.text(brl(TM)+'/mês',R,y+6,{align:'right'});
+    font('normal',9); doc.text('Total da Central',M,y+5.8); font('bold',10.5); if(IL) doc.text(brl(TI),XI,y+6,{align:'right'}); doc.text(brl(TL),XL,y+6,{align:'right'}); doc.text(brl(TM)+'/mês',R,y+6,{align:'right'});
     y+=9; font('italic',8); doc.text(pdfSafe('Cobrança da mensalidade: '+VC_COBR[vcCobr()].replace(/^./,c=>c.toLowerCase())+'.'),R,y+4.5,{align:'right'});
     y+=9;
   }
@@ -4816,7 +5001,14 @@ function buildPdf(){
   const baseNome = pdfSafe(splitCidade(S.base).cidade);
   const titulo = t => String(t||'').toLowerCase().replace(/(^|[\s'-])(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/ (De|Da|Do|Das|Dos|E) /g,m=>m.toLowerCase());
   const cidadeCli = pdfSafe(titulo(splitCidade(S.cidade).cidade)) || 'Cliente';
-  const linhas = impRemota() ? [
+  // Central em cidades diferentes: uma linha por filial (ou a rota única com o rateio)
+  const IR=icOn()?(icResumo(),S.central.impRes):null;
+  const linhas = IR ? (IR.modo==='rota' ? [
+    ['Rota única', `${(IR.rota.trechos||[]).length?pdfSafe(IR.rota.trechos[0].de+' - '+IR.rota.trechos.map(t=>t.para).join(' - ')):''}\n${km1(IR.rota.km)} km x R$ ${dec(num(CFG.vkm))} por km`, brl(IR.total)],
+    ...IR.itens.filter(x=>!x.mesma&&x.cidade).map(x=>{ const cs=[x.cod,...IR.itens.filter(y=>y.mesma===x.cod).map(y=>y.cod)]; return [cs.join(', '), `${pdfSafe(x.cidade)}\nRateio pela distância até a base: ${km1(x.km)} km`, brl(x.valor)] })
+  ] : IR.itens.map(x=>[x.cod, `${pdfSafe(x.cidade||'')}\n`+(x.mesma?(x.mod==='Remota'?'Implantação remota, como a ':'Mesma viagem da ')+x.mesma:x.mod==='Remota'?'Implantação remota, sem deslocamento de técnico':x.mod==='Combustível'?`${pdfSafe(splitCidade(x.base).cidade)} (ida e volta): cobrado apenas o combustível`:!(x.km>0)?pdfSafe(x.nota.replace(/^./,c=>c.toUpperCase())):`${pdfSafe(splitCidade(x.base).cidade)} (ida e volta): ${km1(x.km)} km x R$ ${dec(num(CFG.vkm))} por km`),
+    x.mesma?'R$ 0,00':x.mod==='Remota'?'Sem custo':x.mod==='Combustível'?`${km1(x.km)} km`:brl(x.valor)]).concat([['Total', 'Deslocamento da Central', brl(IR.total)+(IR.itens.some(x=>x.mod==='Combustível'&&!x.mesma)?' + combustível':'')]]))
+  : impRemota() ? [
     ['Implantação remota', 'Implantação realizada de forma remota, sem deslocamento de técnico.\nSem custo para o cliente.', 'Sem custo'],
   ] : impComb() ? [
     ['Deslocamento', `${baseNome} - ${cidadeCli} - ${baseNome} (ida e volta)\nCobrado apenas o valor do combustível.`, `${km1(S.km)} km`],
@@ -4836,7 +5028,7 @@ function buildPdf(){
   y+=3;
 
   font('normal',7.5); color(C.text);
-  (impRemota() ? [] : impComb() ? obsParagrafos() : [ (String(CFG.detImp||'').trim()==='Detalhamento de custos de implantação (por dia 1 técnico). Valores normais de referência. A Hospedagem a escolha do contratante.' ? cfgModelo().detImp : CFG.detImp), ...obsParagrafos()]).filter(t=>String(t||'').trim()).forEach(p=>{
+  ((icOn()?impGeral()==='Remota':impRemota()) ? [] : (icOn()?impGeral()==='Combustível':impComb()) ? obsParagrafos() : [ (String(CFG.detImp||'').trim()==='Detalhamento de custos de implantação (por dia 1 técnico). Valores normais de referência. A Hospedagem a escolha do contratante.' ? cfgModelo().detImp : CFG.detImp), ...obsParagrafos()]).filter(t=>String(t||'').trim()).forEach(p=>{
     const l=doc.splitTextToSize(pdfSafe(p), W-2*M); ensure(l.length*3.3+2);
     doc.text(l,M,y+3); y+=l.length*3.3+1.6;
   });

@@ -734,7 +734,7 @@ async function iniciar() {
       numero, status: 'enviada', owner: perfil.uid, vendedor: perfil.nome || '', vendedorFone: dig(perfil.fone),
       cliente: String(S.cliente || '').trim(), cnpj: S.cnpj || '', contato: String(S.contato || '').trim(), cidade: S.cidade || '', tipoCli: S.tipoCli,
       waCli: n, data: S.data || hojeIso(), validade: S.validade || '',
-      totLic: sumRows(S.lic), totMen: sumRows(S.men), totDes: deslocamento(), implantacao: S.implantacao === 'Remota' || S.implantacao === 'Combustível' ? S.implantacao : 'Presencial', arquivo: fileName(),
+      totLic: sumRows(S.lic), totMen: sumRows(S.men), totDes: deslocamento(), implantacao: typeof impGeral === 'function' ? impGeral() : (S.implantacao === 'Remota' || S.implantacao === 'Combustível' ? S.implantacao : 'Presencial'), arquivo: fileName(),
       dados: JSON.parse(assin), criado: F.serverTimestamp(),
       ...(window.crmLeadId ? { leadId: window.crmLeadId } : {}),
       ...(rf ? { owner: rf.owner || perfil.uid, vendedor: rf.vendedor || perfil.nome || '', vendedorFone: rf.vendedorFone || dig(perfil.fone), substitui: rf.id, substituiNumero: rf.numero || '', versao, ...(rf.leadId ? { leadId: rf.leadId } : {}) } : {})
@@ -2046,7 +2046,7 @@ async function iniciar() {
     const c = dd && dd.central, vs = c && c.porCnpj && Array.isArray(c.valores) ? c.valores.filter(v => v && v.cod) : [];
     if (!vs.length) return '';
     const tot = (v, k) => (v.itens || []).filter(x => x.k === k && !x.semContrato).reduce((a, x) => a + num(x.total), 0);
-    const ls = vs.map(v => '- ' + v.cod + ' (' + [v.tipo, v.cnpj ? 'CNPJ ' + v.cnpj : '', v.razao].filter(Boolean).join(', ') + '): licenças ' + brl(tot(v, 'lic')) + '; mensalidade ' + brl(tot(v, 'men')) + ' por mês');
+    const ls = vs.map(v => '- ' + v.cod + ' (' + [v.tipo, v.cnpj ? 'CNPJ ' + v.cnpj : '', v.razao].filter(Boolean).join(', ') + '): licenças ' + brl(tot(v, 'lic')) + '; mensalidade ' + brl(tot(v, 'men')) + ' por mês' + (v.imp ? '; implantação ' + (v.imp.mesma ? 'na mesma viagem da ' + v.imp.mesma : v.imp.mod === 'Remota' ? 'remota, sem custo' : v.imp.mod === 'Combustível' ? 'só combustível' : brl(v.imp.valor)) : ''));
     return '\n\nValores por unidade (CNPJ), já somados nos totais:\n' + ls.join('\n') + '\nCobrança da mensalidade: ' + (c.cobranca === 'f1' ? 'tudo no CNPJ da F1, com a mensalidade total da Central.' : 'um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade.');
   }
   // Endereço da sede pelo CNPJ (1.12.16). Antes era só a BrasilAPI, sem limite de tempo: quando ela demorava,

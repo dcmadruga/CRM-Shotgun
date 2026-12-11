@@ -1721,10 +1721,21 @@
     const c = p && p.dados && p.dados.central, vs = c && c.porCnpj && Array.isArray(c.valores) ? c.valores.filter(v => v && v.cod) : [];
     if (!vs.length) return '';
     const soma = k => vs.reduce((a, v) => a + (Number(v[k]) || 0), 0);
-    return `<div class="ptsec"><h5>Valores por CNPJ</h5><div class="ptgrid"><div class="ptf full"><div class="ptvcnpj"><table><thead><tr><th>Filial</th><th>CNPJ · Razão social</th><th class="r">Licenças</th><th class="r">Mensalidade</th></tr></thead><tbody>`
-      + vs.map(v => `<tr><td><b>${esc(v.cod)}</b>${v.tipo ? ' · ' + esc(v.tipo) : ''}</td><td>${esc(v.cnpj || 'CNPJ a preencher')}${v.razao || v.cidade ? `<small>${esc([v.razao, v.cidade].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="r">${brl(v.lic)}</td><td class="r">${brl(v.men)}/mês</td></tr>`).join('')
-      + `</tbody><tfoot><tr><td colspan="2">Total da Central</td><td class="r">${brl(soma('lic'))}</td><td class="r">${brl(soma('men'))}/mês</td></tr></tfoot></table></div></div>
+    const ti = vs.some(v => v.imp);
+    return `<div class="ptsec"><h5>Valores por CNPJ</h5><div class="ptgrid"><div class="ptf full"><div class="ptvcnpj"><table><thead><tr><th>Filial</th><th>CNPJ · Razão social</th><th class="r">Licenças</th><th class="r">Mensalidade</th>${ti ? '<th class="r">Implantação</th>' : ''}</tr></thead><tbody>`
+      + vs.map(v => `<tr><td><b>${esc(v.cod)}</b>${v.tipo ? ' · ' + esc(v.tipo) : ''}</td><td>${esc(v.cnpj || 'CNPJ a preencher')}${v.razao || v.cidade ? `<small>${esc([v.razao, v.cidade].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="r">${brl(v.lic)}</td><td class="r">${brl(v.men)}/mês</td>${ti ? `<td class="r">${!v.imp ? '' : v.imp.mesma ? brl(0) : v.imp.mod === 'Remota' ? 'Sem custo' : v.imp.mod === 'Combustível' ? 'Só combustível' : brl(v.imp.valor)}</td>` : ''}</tr>`).join('')
+      + `</tbody><tfoot><tr><td colspan="2">Total da Central</td><td class="r">${brl(soma('lic'))}</td><td class="r">${brl(soma('men'))}/mês</td>${ti ? `<td class="r">${brl(vs.reduce((a, v) => a + (v.imp && !v.imp.mesma && v.imp.mod === 'Presencial' ? Number(v.imp.valor) || 0 : 0), 0))}</td>` : ''}</tr></tfoot></table></div></div>
       <div class="ptf full"><span>Cobrança da mensalidade</span><div class="ptro">${c.cobranca === 'f1' ? 'Tudo no CNPJ da F1, com a mensalidade total da Central' : 'Um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade'}</div></div></div></div>`;
+  }
+  // Central com filiais em cidades diferentes (1.12.10.0xx): modalidade, km e deslocamento de cada filial, como veio da proposta
+  function impFilialHtml(p) {
+    const r = p && p.dados && p.dados.central && p.dados.central.impRes, its = r && Array.isArray(r.itens) ? r.itens : [];
+    if (!its.length) return '';
+    const km = n => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 }), rot = { Presencial: 'Presencial', Remota: 'Remota', 'Combustível': 'Só combustível' };
+    const val = x => x.mesma ? 'Mesma viagem da ' + esc(x.mesma) : x.mod === 'Remota' ? 'Sem custo' : x.mod === 'Combustível' ? 'Só combustível' : brl(x.valor);
+    return `<div class="ptsec"><h5>Implantação por filial${r.modo === 'rota' ? ' · rota única' : ''}</h5><div class="ptgrid"><div class="ptf full"><div class="ptvcnpj"><table><thead><tr><th>Filial</th><th>Cidade</th><th>Modalidade</th><th class="r">Km</th><th class="r">Deslocamento</th></tr></thead><tbody>`
+      + its.map(x => `<tr><td><b>${esc(x.cod)}</b>${x.tipo ? ' · ' + esc(x.tipo) : ''}</td><td>${esc(x.cidade || '')}</td><td>${esc(rot[x.mod] || x.mod || '')}</td><td class="r">${x.mesma || x.mod === 'Remota' ? '—' : km(x.km) + ' km'}</td><td class="r">${val(x)}</td></tr>`).join('')
+      + `</tbody><tfoot><tr><td colspan="3">Total da implantação</td><td class="r">${km(r.km)} km</td><td class="r">${brl(r.total)}</td></tr></tfoot></table></div></div></div></div>`;
   }
   function painelProposta() {
     if (C.direto) {
@@ -1739,7 +1750,7 @@
       ${l('Cliente', esc(p.cliente))}${l('Tipo de cliente', esc(p.tipoCli || (p.dados && p.dados.tipoCli) || ''))}${l('CNPJ', esc(fmtCnpj(p.cnpj)))}${l('Cidade', esc(p.cidade))}${l('Contato', esc(p.contato))}${l('WhatsApp do contato', esc(p.fone || foneFmt(dig(p.waCli).replace(/^55(?=\d{10,11}$)/, ''))))}${l('Vendedor', esc(p.vendedor))}
       ${l('Licenças', brl(p.totLic))}${l('Mensalidade', brl(p.totMen))}${p.implantacao === 'Remota' ? l('Implantação', 'Remota (sem custo)') : p.implantacao === 'Combustível' ? l('Deslocamento', 'Só combustível' + (p.dados && p.dados.km ? ' · ' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km' : '')) : l('Deslocamento', brl(p.totDes))}
       ${p.envioDireto && !p.aprovadoNome ? l('Aprovação', 'Enviada com o contrato por ' + esc(p.envioDiretoPor || p.vendedor || 'vendedor') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>`) : ''}${l('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>` : '')}
-      <div class="ptbtns full"><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}`);
+      <div class="ptbtns full"><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}${impFilialHtml(p)}`);
   }
   function painelE2() {
     const e2 = C.e2;
