@@ -26,6 +26,10 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Logos em `icons/`: `shotgun-logo.png` (fundos claros), `shotgun-logo-negativo.png` (fundos escuros) `shotgun-simbolo-negativo.png` (o S, na tela de carregamento e no menu recolhido) e `shotgun-simbolo.png` (o S no menu recolhido do tema claro). Ícones do app e favicon usam só o S (`icons/shotgun-s-*.png`). Ao trocar um ícone, troque também o nome do arquivo: o Chrome e o Edge só atualizam o ícone do app instalado quando o endereço no manifest muda.
 - As páginas que o cliente abre (`aprovar.html`, `dados.html`) seguem com a marca Argo. `contrato.html` usa o visual Shotgun (cores, Montserrat, tema claro/escuro) com o logo e o nome Argo no cabeçalho, porque é a Argo quem assina o contrato.
 
+## Propostas
+
+- No CRM, abaixo do funil (`auth.js`). Filtros: busca, Quadro/Lista, Usuário (só ADM e gerente) e Estado (`window.sgPropFiltro`, em `crm.js`, a mesma lógica dos filtros do CRM, com escolha própria), situação e período (data de criação). Os contadores do topo seguem os filtros de usuário e estado.
+
 ## Contratos
 
 - Menu → Contratos (abaixo de Painel), em `contratos.js`: a carteira de contratos aceitos (propostas com `ctAceitoEm`), do Shotgun e do sistema antigo (`legado`, que aparecem como "Só registro"). ADM vê todos (com filtro de revenda), gerente vê os da equipe e vendedor os seus, como no Painel.

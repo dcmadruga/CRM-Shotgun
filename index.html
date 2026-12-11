@@ -883,6 +883,7 @@ body.locked>*:not(#loginBox):not(#senhaBox):not(#fotoBox):not(#falhaCarga):not(s
 #falhaCarga{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--bg);color:var(--fg);padding:16px}#falhaCarga[hidden]{display:none}#falhaCarga>div{max-width:420px;text-align:center;display:grid;gap:12px}
 table.users{min-width:640px}
 .ptools input{flex:1;min-width:180px}
+.ptools .crmfil{max-width:175px}.ptools #pFiltro{max-width:230px}.ptools .crmfil[hidden]{display:none}.ptools .crmfil.on{border-color:var(--sg-comercial);box-shadow:0 0 0 1px var(--sg-comercial) inset}
 .plist{display:flex;flex-direction:column;gap:10px}
 .pcard{border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--field)}
 .pcard .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -1603,7 +1604,7 @@ button.finkpi{font:inherit;color:var(--fg);text-align:left;cursor:pointer}button
 .crmtools .crmfil{max-width:175px}.crmtools .crmper{max-width:155px}.crmtools .crmper[hidden]{display:none}.crmtools .crmfil.on{border-color:var(--sg-comercial);box-shadow:0 0 0 1px var(--sg-comercial) inset}
 .crmfiltro{margin:0;font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}.crmfiltro[hidden]{display:none}
 .crmfiltro button{font:inherit;font-size:12.5px;border:0;background:none;color:var(--sg-comercial);padding:0;cursor:pointer;text-decoration:underline}
-@media (max-width:600px){.crmtools .crmfil,.crmtools .crmper{flex:1 1 140px;max-width:none}}
+@media (max-width:600px){.crmtools .crmfil,.crmtools .crmper,.ptools .crmfil,.ptools #pFiltro,.ptools #pPer{flex:1 1 140px;max-width:none}}
 /* Com login, a Nova proposta sai do menu principal e abre pelo CRM */
 body.fb #tabProp{display:none!important}
 .crmmsg{margin:0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent);font-size:13px}
@@ -2877,9 +2878,12 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="tools ptools">
       <input id="pBusca" placeholder="Buscar por cliente, CNPJ ou número" autocomplete="off">
       <span class="pmodo" role="group" aria-label="Modo de exibição"><button type="button" id="pModoQuadro" aria-pressed="true">Quadro</button><button type="button" id="pModoLista" aria-pressed="false">Lista</button></span>
+      <select id="pUsuario" class="crmfil" aria-label="Filtrar por usuário" title="Filtrar por usuário" hidden><option value="">Todos os usuários</option></select>
+      <select id="pUf" class="crmfil" aria-label="Filtrar por estado" title="Filtrar por estado"><option value="">Todos os estados</option></select>
       <select id="pFiltro" aria-label="Filtrar por status"><option value="">Todas</option><option value="pendente">Pendentes de envio</option><option value="enviada">Aguardando aprovação</option><option value="aprovada">Aprovadas</option><option value="ctenv">Contrato aguardando aceite</option><option value="ctok">Contrato aceito</option></select>
       <select id="pPer" autocomplete="off" aria-label="Período (data em que a proposta foi criada)" title="Período: pela data em que a proposta foi criada"><option value="5" selected>Últimos 5 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
     </div>
+    <p id="pFiltroTxt" class="crmfiltro" hidden></p>
     <div id="pInat" class="uaviso info" hidden></div>
     <div id="pBoard" class="pboard"></div>
     <div id="pList" class="plist"></div>
