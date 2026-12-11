@@ -905,7 +905,35 @@ let pedeFi = null; // { id, mid, k } enquanto o setor altera um dado do Pré TAS
 function fichaLista(t, m) {
   if (!SP() || !CFG4) return null;
   const top = topDe(m) || m, L = SP().camposDoSetor(CFG4, MODS, top.id); if (!L.length) return null;
-  return L.map(x => ({ ...x, vals: SP().valoresNaFicha(t.ficha, x.c, x.dup, x.s) }));
+  return L.map(x => {
+    const vals = SP().valoresNaFicha(t.ficha, x.c, x.dup, x.s);
+    if (!t.ficha || vals.some(v => !v.vazio)) return { ...x, vals };
+    const cab = cabDoCard(t, x.c); if (cab) return { ...x, vals: [{ k: null, rot: '', val: cab, vazio: false, cab: true }] };
+    const na = naoSeAplicaFi(t, x); if (na) return { ...x, vals: [{ k: null, rot: '', val: 'Não se aplica (' + na + ')', vazio: false, na: true }] };
+    return { ...x, vals };
+  });
+}
+// 1.12.10.057: campo dos Parâmetros Pré TASK que repete o cabeçalho fixo (Data da Base, Data do Start, Modalidade, Tipo de Base…).
+// No Pré TASK ele não aparece (o cabeçalho cobre), então a ficha não tem valor pela chave dele: vale o que foi lançado no cabeçalho.
+const CAB_FI = [[/da[dt]a\s*(d[aoe]\s*)?base/i, t => fmtD(t.dataBase), 'Data da Base'], [/da[dt]a\s*(d[aoe]\s*)?start|in[ií]cio da implanta/i, t => fmtD(t.start), 'Data do Start'],
+  [/tipo de start|modalidade/i, t => t.modalidade, 'Modalidade'], [/tipo de base|^\s*base\s*:?\s*$/i, null, 'Tipo de Base'], [/^\s*inclus[aã]o/i, null, 'Inclusão'],
+  [/nome do posto/i, null, 'Nome do Posto'], [/nome da central/i, null, 'Nome da Central'], [/quantidade de filiais/i, null, 'Quantidade de Filiais'], [/potencial/i, null, 'Cliente Potencial + de 5 Unidades']];
+function cabDoCard(t, c) {
+  const r = CAB_FI.find(([re]) => re.test(c.label || '')); if (!r) return '';
+  const l = (t.ficha && t.ficha.l) || {};
+  return String(l[r[2]] || (r[1] ? r[1](t) || '' : '')).trim();
+}
+// Campo vazio que vem depois de uma pergunta Sim/Não do mesmo bloco respondida Não (ex.: Sistema Legado com "Vai ter Conversão?" Não):
+// não foi preenchido porque não se aplica. Devolve o texto da pergunta e resposta, ou ''.
+function naoSeAplicaFi(t, x) {
+  if (x.c.tipo === 'simnao') return '';
+  const cs = (x.s && x.s.campos) || [], i = cs.indexOf(x.c); if (i <= 0) return '';
+  for (let j = i - 1; j >= 0; j--) {
+    const q = cs[j]; if (q.tipo !== 'simnao' || !/\?\s*$/.test(q.label || '')) continue;
+    const vs = SP().valoresNaFicha(t.ficha, q, false, x.s).filter(v => !v.vazio);
+    return vs.length && vs.every(v => v.val === 'Não') ? String(q.label).trim() + ' Não' : '';
+  }
+  return '';
 }
 const nomeSetorFi = id => id === 'adm' ? 'Administrador' : ((MODS.secoes || []).find(x => x.id === id) || {}).titulo || id;
 // Quem altera o dado do Pré TASK no módulo (Etapa 3): o setor marcado em "Quem altera depois" (Parâmetros Pré TASK), com o
@@ -956,7 +984,7 @@ function fichaHtml(t, m) {
     const ed = v.k && podeFi(t, m, x), aqui = ed && pedeFi && pedeFi.id === t.id && pedeFi.mid === m.id && pedeFi.k === v.k;
     if (aqui) return `<dd class="mdfied" data-fik="${esc(v.k)}">${v.rot ? `<small>${esc(v.rot)}</small>` : ''}${campoFi(x.c, v.val)}<span class="mdfibt"><button type="button" class="primary" data-fiok="${esc(v.k)}">Salvar</button><button type="button" data-ficanc="1">Cancelar</button></span><em class="mdfialt">Vale para todos os setores e para o Pré TASK. O valor de antes fica no diário.</em></dd>`;
     const a = v.alt ? `<em class="mdfimud">Alterado por ${esc(v.alt.por || '')}${v.alt.setor ? ' (' + esc(nomeSetorFi(v.alt.setor)) + ')' : ''}${v.alt.em ? ' em ' + esc(fmtQ2(v.alt.em)) : ''} · antes: ${esc(mostraFi(x.c, v.alt.antes) || 'vazio')}</em>` : '';
-    return `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span${v.vazio ? ' class="mdfivazio"' : ''}>${v.vazio ? 'Não preenchido' : esc(mostraFi(x.c, v.val))}</span>${ed ? `<button type="button" class="mdfibtalt" data-fialt="${esc(v.k)}" aria-label="${v.vazio ? 'Preencher' : 'Alterar'} ${esc(x.c.label)}${v.rot ? ' ' + esc(v.rot) : ''}">${v.vazio ? 'Preencher' : 'Alterar'}</button>` : ''}${a}</dd>`;
+    return `<dd>${v.rot ? `<small>${esc(v.rot)}</small>` : ''}<span${v.vazio || v.na ? ' class="mdfivazio"' : ''}>${v.vazio ? 'Não preenchido' : esc(mostraFi(x.c, v.val))}</span>${ed ? `<button type="button" class="mdfibtalt" data-fialt="${esc(v.k)}" aria-label="${v.vazio ? 'Preencher' : 'Alterar'} ${esc(x.c.label)}${v.rot ? ' ' + esc(v.rot) : ''}">${v.vazio ? 'Preencher' : 'Alterar'}</button>` : ''}${a}</dd>`;
   };
   const corpo = !t.ficha ? `<p class="hint">${pronto(t) ? 'A ficha deste card ainda está sendo montada a partir do Pré TASK. Abra de novo em instantes.' : 'O Pré TASK ainda não foi lançado: os dados chegam aqui no salvar final.'}</p>`
     : !vis.length ? '<p class="hint">Nenhum campo do Pré TASK está ligado a este setor.</p>'
