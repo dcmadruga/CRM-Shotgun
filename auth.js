@@ -504,8 +504,20 @@ async function iniciar() {
     <label class="chk rvsemlogo"><input type="checkbox" ${attr}="off"${b.semLogo ? ' checked' : ''}> Não vincular logo da revenda nas propostas</label>${b.semLogo ? '<span class="hint">Os PDFs desta revenda saem só com o logo principal.</span>' : ''}</div></div>`;
   };
   // Templates de proposta da revenda: base.templates (lista própria). Sem a lista, a equipe usa os templates gerais.
-  const blocoTplRev = (b, attr) => `<div class="rvtpl"><b>Templates de proposta</b><span class="hint">${Array.isArray(b.templates) ? `${b.templates.length} template(s) próprio(s) da revenda: ${esc(b.templates.map(t => t.nome).join(', ') || 'nenhum')}` : 'usa os templates gerais'}</span><button type="button" ${attr}="tpl">Editar templates</button></div>
-    <div class="rvtpl"><b>Referências</b><span class="hint">${Array.isArray(b.refs) ? `${b.refs.length} referência(s) própria(s) da revenda, na página 2 do PDF` : 'usa as referências gerais'}</span><button type="button" ${attr}="ref">Editar referências</button></div>`;
+  const blocoTplRev = (b, attr, semRefs) => `<div class="rvtpl"><b>Templates de proposta</b><span class="hint">${Array.isArray(b.templates) ? `${b.templates.length} template(s) próprio(s) da revenda: ${esc(b.templates.map(t => t.nome).join(', ') || 'nenhum')}` : 'usa os templates gerais'}</span><button type="button" ${attr}="tpl">Editar templates</button></div>
+    ${semRefs ? '' : `<div class="rvtpl"><b>Referências</b><span class="hint">${Array.isArray(b.refs) ? `${b.refs.length} referência(s) própria(s) da revenda, na página 2 do PDF` : 'usa as referências gerais'}</span><button type="button" ${attr}="ref">Editar referências</button></div>`}`;
+  // Referências da revenda abertas no cartão (ADM → Revendas): a mesma tabela dos Parâmetros Proposta, salva campo a campo em base.refs.
+  // Sem lista própria, a revenda usa as referências gerais.
+  const REFS_COLS = [['nome', 'Rede / posto'], ['postos', 'Nº de postos'], ['regiao', 'Região'], ['contato', 'Contato'], ['fone', 'Telefone']];
+  const refsGerais = () => { const g = typeof fb === 'object' && fb && fb.refsSemRev !== undefined ? fb.refsSemRev : ((typeof CFG === 'object' && CFG) || {}).refs; return (typeof parseRefs === 'function' ? parseRefs(g) : (Array.isArray(g) ? g : [])).filter(x => x && REFS_COLS.some(([k]) => String(x[k] || '').trim())); };
+  const blocoRefsRev = b => {
+    const proprio = Array.isArray(b.refs), refs = proprio ? b.refs : [], ng = refsGerais().length;
+    const linhas = refs.map((x, i) => `<tr data-i="${i}">${REFS_COLS.map(([k, t]) => `<td${k === 'postos' ? ' class="n"' : ''}><input data-rref="${k}" aria-label="${t}" value="${esc(x[k] ?? '')}"${k === 'postos' ? ' inputmode="numeric"' : ''}></td>`).join('')}<td><button type="button" class="del" data-rrefdel="${i}" aria-label="Remover referência">×</button></td></tr>`).join('');
+    return `<div class="rvrefs"><div class="rvrefst"><b>Referências</b><span class="hint">página 2 do PDF das propostas desta revenda</span></div>
+      ${proprio ? `<div class="tablewrap"><table class="refs"><thead><tr>${REFS_COLS.map(([k, t]) => `<th${k === 'postos' ? ' class="n"' : ''}>${t}</th>`).join('')}<th><span class="sr">Remover</span></th></tr></thead><tbody>${linhas || '<tr><td colspan="6" class="hint">Nenhuma referência. O PDF sai sem a lista de referências.</td></tr>'}</tbody></table></div>`
+        : `<p class="rvaviso">Esta revenda ainda não tem referências próprias e usa as ${ng} referência(s) gerais dos Parâmetros Proposta.</p>`}
+      <div class="rvrefsbt"><button type="button" data-rrefa="add">+ Referência</button>${proprio ? '<button type="button" class="lnk" data-rrefa="geral">Usar as referências gerais</button>' : (ng ? '<button type="button" data-rrefa="copiar">Começar com as gerais</button>' : '')}</div></div>`;
+  };
   const gravarTplRev = (rid, arr) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.templates': arr ? JSON.parse(JSON.stringify(arr)) : F.deleteField(), atualizado: F.serverTimestamp() });
   const gravarRefsRev = (rid, arr) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.refs': arr ? JSON.parse(JSON.stringify(arr)) : F.deleteField(), atualizado: F.serverTimestamp() });
   const gravarSemLogo = (rid, sim) => F.updateDoc(F.doc(db, 'revendas', rid), { 'base.semLogo': sim ? true : F.deleteField(), atualizado: F.serverTimestamp() });
@@ -3350,7 +3362,7 @@ async function iniciar() {
   // e o rodapé mostra se há alteração não salva e quando foi o último salvamento.
   const rvEstado = {}; let rvAtual = '';
   const horaCurta = d => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const CAMPO_REV = '[data-rf],[data-rb],[data-nf]';
+  const CAMPO_REV = '[data-rf],[data-rb],[data-nf],[data-rref]';
   function rodapeRev(rid) {
     const st = rvEstado[rid] || {}, ok = '<svg class="rvsic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>', pend = '<svg class="rvsic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
     const txt = st.salvando ? '<span class="rvsst">Salvando…</span>'
@@ -3426,6 +3438,10 @@ async function iniciar() {
     if (!revendas.length) { el.innerHTML = '<p class="rvvazio">Nenhuma revenda cadastrada ainda. Comece pelo nome, logo acima.</p>'; return; }
     if (!vis.length) { el.innerHTML = '<p class="rvvazio">Nenhuma revenda com esses filtros.</p>'; return; }
     const xis = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+    // Redesenhar depois de salvar não pode tirar o foco de quem está digitando (ex.: Tab de uma célula das referências para a próxima)
+    const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches('[data-rref],[data-rb],[data-rf]') ? (() => { const c = fa.closest('[data-rid]'), tr = fa.closest('tr[data-i]'), a = ['rref', 'rb', 'rf'].find(k => fa.dataset[k] !== undefined);
+      return c && { rid: c.dataset.rid, sel: `[data-${a}="${fa.dataset[a]}"]`, i: tr ? tr.dataset.i : null, v: fa.value, s: fa.selectionStart, e: fa.selectionEnd }; })() : null;
+    setTimeout(() => { if (!fk) return; const c = el.querySelector(`.rvcard[data-rid="${CSS.escape(fk.rid)}"]`); const i = c && c.querySelector((fk.i !== null ? `tr[data-i="${fk.i}"] ` : '') + fk.sel); if (!i || document.activeElement === i) return; if (i.value !== fk.v) i.value = fk.v; i.focus(); try { i.setSelectionRange(fk.s, fk.e); } catch (er) {} }, 0);
     el.innerHTML = vis.map(r => {
       const gs = gerentesDe(r), eG = u => gs.includes(u.uid);
       const membros = lista.filter(u => u.revenda === r.id).sort((a, b) => eG(b) - eG(a) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
@@ -3447,7 +3463,7 @@ async function iniciar() {
         <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
           <div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-ruf="${uf}"${es.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>
           <p class="rvaviso">Valem para todos os usuários desta revenda: TASK, Telemetria, ANP, avisos do sino e mensagens ao cliente.</p></div>
-        ${(() => { const b = r.base || {}, v = k => b[k] === undefined || b[k] === null ? '' : esc(b[k]), ph = k => esc(String(((typeof CFG === 'object' && CFG) || {})[k] ?? '')); return `<div class="rvbase">${blocoLogoRev(b, 'data-rlogo')}${blocoTplRev(b, 'data-rtpl')}<span class="ulabt" style="margin-top:8px">Valores de base <small class="uufn">usados no cálculo e nas observações da proposta</small></span>
+        ${(() => { const b = r.base || {}, v = k => b[k] === undefined || b[k] === null ? '' : esc(b[k]), ph = k => esc(String(((typeof CFG === 'object' && CFG) || {})[k] ?? '')); return `<div class="rvbase">${blocoLogoRev(b, 'data-rlogo')}${blocoTplRev(b, 'data-rtpl', true)}${blocoRefsRev(b)}<span class="ulabt" style="margin-top:8px">Valores de base <small class="uufn">usados no cálculo e nas observações da proposta</small></span>
           <div class="rvbasegrid">
             <label class="ulab">Deslocamento (R$ por km)<input data-rb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
             <label class="ulab">Validade da condição (dias)<input data-rb="validDias" type="number" step="1" min="0" value="${v('validDias')}" placeholder="${ph('validDias')}"></label>
@@ -3477,12 +3493,13 @@ async function iniciar() {
   });
   $('revBody').addEventListener('change', async e => {
     const card = e.target.closest('[data-rid]'); if (!card || e.target.closest('[data-nf]')) return; // os campos da nota fiscal salvam pelo nfse.js
-    if (!(e.target.dataset.ruf || e.target.dataset.rlogo || e.target.dataset.rb || e.target.dataset.rf || ((e.target.dataset.ra === 'add' || e.target.dataset.ra === 'addger') && e.target.value))) return;
+    if (!(e.target.dataset.ruf || e.target.dataset.rref || e.target.dataset.rlogo || e.target.dataset.rb || e.target.dataset.rf || ((e.target.dataset.ra === 'add' || e.target.dataset.ra === 'addger') && e.target.value))) return;
     rvAtual = card.dataset.rid; window.sgRevMarca(rvAtual, 'salvando');
     rvErroSalvar = false; await trocaRev(e, card);
     window.sgRevMarca(card.dataset.rid, rvErroSalvar ? 'erro' : 'ok');
   });
-  let rvErroSalvar = false;
+  let rvErroSalvar = false, refsArm = {};
+  const refsDoCartao = card => [...card.querySelectorAll('.rvrefs tbody tr[data-i]')].map(tr => REFS_COLS.reduce((o, [k]) => { const i = tr.querySelector(`[data-rref="${k}"]`); o[k] = i ? i.value.trim() : ''; return o; }, {}));
   async function trocaRev(e, card) {
     const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
     const ref = F.doc(db, 'revendas', r.id);
@@ -3500,6 +3517,10 @@ async function iniciar() {
         const tipo = tipoDoBotao(e.target.dataset.rlogo), f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
         try { await gravarLogoRev(r.id, conferirTransp(await lerImagemLogo(f), tipo), tipo); rStatus('Logo de ' + r.nome + ' para ' + LOGO_NOME[tipo] + ' salvo.'); } catch (err) { rStatus(err.message || 'Não foi possível salvar o logo.'); }
         return;
+      }
+      if (e.target.dataset.rref) {
+        await gravarRefsRev(r.id, refsDoCartao(card));
+        rStatus('Referências de ' + r.nome + ' salvas. Saem no PDF das propostas da equipe.'); return;
       }
       if (e.target.dataset.rb) {
         const k = e.target.dataset.rb, val = k === 'bases' ? e.target.value.split('\n').map(s => s.trim()).filter(Boolean).join('\n') : e.target.value.trim();
@@ -3533,7 +3554,23 @@ async function iniciar() {
     } catch (err) { rvErroSalvar = true; rStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); desenharRevendas(); }
   }
   $('revBody').addEventListener('click', async e => {
-    const b = e.target.closest('button[data-ra],button[data-rlogo],button[data-rtpl]'), card = e.target.closest('[data-rid]'); if (!b || !card) return;
+    const b = e.target.closest('button[data-ra],button[data-rlogo],button[data-rtpl],button[data-rrefa],button[data-rrefdel]'), card = e.target.closest('[data-rid]'); if (!b || !card) return;
+    if (b.dataset.rrefa || b.dataset.rrefdel !== undefined) {
+      const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;
+      const proprio = Array.isArray((r.base || {}).refs); let arr = proprio ? refsDoCartao(card) : [], msg = '', foco = -1;
+      if (b.dataset.rrefa === 'geral') {
+        if (refsArm.id !== r.id || Date.now() - refsArm.t > 5000) { refsArm = { id: r.id, t: Date.now() }; b.textContent = 'Confirmar: apagar as referências da revenda'; rStatus('Clique de novo para apagar as referências próprias de ' + r.nome + '. A equipe volta a usar as referências gerais.'); return; }
+        refsArm = {}; arr = null; msg = r.nome + ' volta a usar as referências gerais.';
+      } else if (b.dataset.rrefa === 'copiar') { arr = JSON.parse(JSON.stringify(refsGerais())); msg = 'Referências gerais copiadas para ' + r.nome + '. Agora é só ajustar.'; }
+      else if (b.dataset.rrefa === 'add') { arr.push({ nome: '', postos: '', regiao: '', contato: '', fone: '' }); foco = arr.length - 1; msg = 'Linha nova em ' + r.nome + '. Preencha e ela salva sozinha.'; }
+      else { arr.splice(+b.dataset.rrefdel, 1); msg = 'Referência removida de ' + r.nome + '.'; }
+      rvAtual = r.id; window.sgRevMarca(r.id, 'salvando');
+      try {
+        await gravarRefsRev(r.id, arr); rStatus(msg); window.sgRevMarca(r.id, 'ok');
+        if (foco >= 0) setTimeout(() => { const i = document.querySelector(`#revBody .rvcard[data-rid="${CSS.escape(r.id)}"] .rvrefs tr[data-i="${foco}"] [data-rref="nome"]`); if (i) i.focus(); }, 300);
+      } catch (err) { rStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); window.sgRevMarca(r.id, 'erro'); }
+      return;
+    }
     if (b.dataset.ra === 'salvar') {
       // Confirma o campo que ainda está sendo digitado (o "change" dele grava) e mostra o resultado no rodapé
       const rid = card.dataset.rid, st = rvEstado[rid] = rvEstado[rid] || {}, foco = document.activeElement;
