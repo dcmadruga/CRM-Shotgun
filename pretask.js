@@ -86,6 +86,8 @@
 .ptfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .ptfil input,.ptfil select{width:100%;font:inherit;font-size:13px}
 .ptfil td.cod{width:70px}.ptfil td.tp{width:110px}.ptfil td.cn{width:170px}.ptfil td.f1{width:70px;text-align:center}.ptfil td.pdv{width:118px}
+.ptfil th b{color:var(--danger)}.ptfil td.sg-faltou{outline-offset:0;box-shadow:none}
+.ptfil:has(td.rg){min-width:1000px}.ptfil td.rg{min-width:190px}.ptfil td.rg .ptauto{display:block;margin:2px 0}.ptfil td.rg .ptregok{margin-top:4px;width:auto}
 .ptfil tr.f100 td{background:color-mix(in srgb,var(--purple) 12%,transparent)}
 .ptfil .tag100{display:inline-block;margin-left:4px;font-size:10.5px;font-weight:700;background:var(--accent);color:var(--accent-fg);border-radius:999px;padding:1px 6px}
 .ptscroll{overflow-x:auto}
@@ -956,7 +958,7 @@
     const tc = task && task.central;
     let tipo = tc ? (tc.tipo === 'simples' ? 'Simples' : 'Central') : '';
     if (!tipo) { const b = campos.find(([, x]) => /^\s*(posto\s+)?simples\s*$/i.test(x) || /^\s*central\s*$/i.test(x)); if (b) tipo = /simples/i.test(b[1]) ? 'Simples' : 'Central'; else if (filAnt.length > 1) tipo = 'Central'; }
-    const filiais = ((tc && tc.filiais && tc.filiais.length) ? tc.filiais : filAnt).map((f, i) => ({ cod: f.cod || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || (f.info && f.info.razao) || '', cidade: f.cidade || (f.info && f.info.municipio) || '', uf: f.uf || (f.info && f.info.uf) || '', ...(f.pdv ? { pdv: f.pdv } : {}), ...(f.comPdv ? { comPdv: f.comPdv } : {}), info: f.info || null, dados: f.dados || null }));
+    const filiais = ((tc && tc.filiais && tc.filiais.length) ? tc.filiais : filAnt).map((f, i) => ({ cod: f.cod || 'F' + (i + 1), tipo: f.tipo || 'Posto', cnpj: fmtCnpj(f.cnpj), razao: f.razao || (f.info && f.info.razao) || '', cidade: f.cidade || (f.info && f.info.municipio) || '', uf: f.uf || (f.info && f.info.uf) || '', ...(f.pdv ? { pdv: f.pdv } : {}), ...(f.comPdv ? { comPdv: f.comPdv } : {}), ...(f.regime ? { regime: f.regime, regimeDe: f.regimeDe || '', regimeConf: f.regimeConf || '' } : {}), info: f.info || null, dados: f.dados || null }));
     if (!filiais.length) { const cn = (v2 && v2.cnpj) || p.cnpj; if (dig(cn).length === 14) filiais.push({ cod: 'F1', tipo: 'Posto', cnpj: fmtCnpj(cn), razao: (v2 && v2.razao) || '', cidade: (v2 && v2.cidade) || '', uf: (v2 && v2.uf) || '', info: null, dados: null }); }
     return {
       status: (task && task.status) || 'fut', dataBase: (task && task.dataBase) || achaData(/da[dt]a.*base|base.*da[dt]a/i), start: (task && task.start) || achaData(/start|in[ií]cio da implanta/i), modalidade: (task && task.modalidade) || modal,
@@ -1141,7 +1143,7 @@
     const nStatus = [P.status, P.modalidade, P.dataBase, P.start].filter(Boolean).length;
     const base = [P.tipoBase, P.inclusao, P.potencial, P.nome].filter(Boolean).length + (P.filiais.length && P.filiais.every(f => dig(f.cnpj).length === 14 && f.tipo) ? 1 : 0) + (P.tipoBase !== 'Central' || P.f100 || P.inclusao === 'Filial Nova em Central' ? 1 : 0);
     const rg = (C.e2 || C.direto) && campoRegime();
-    const m = { status: marca(nStatus, 4), base: rg ? marca(base + (C.v2[rg.k] && regConfOk() ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
+    const m = { status: marca(nStatus, 4), base: rg ? marca(base + ((regFilOn() ? regFilOk() : C.v2[rg.k] && regConfOk()) ? 1 : 0), 7) : marca(base, 6), proposta: marca(1, 1), contrato: marca(C.p.ctAceitoEm || C.direto ? 1 : 0, 1) };
     const conta2 = ss => { let ok = 0, tot = 0, al = 0, vi = 0; ss.forEach(s => { const r = contar(s.campos, '', C.v2); ok += r.ok; tot += r.tot; al += r.algum; vi += r.vis; }); return marca(ok, tot, vi ? al : undefined); };
     // cadastro direto: sem a aba Pré-Contrato; os complementares (que ficam nas outras abas) continuam valendo
     m.e2 = C.e2 && !C.direto ? conta2(secs2Cli()) : marca(0, 1); secs2Comp().forEach((sc, i) => { m['e2c' + i] = C.e2 ? conta2([sc]) : marca(0, 1); });
@@ -1392,7 +1394,7 @@
     return `<tr data-fi="${i}" class="${on ? 'f100' : ''}"><td class="cod"><input data-ff="cod" value="${esc(f.cod)}" aria-label="Código da filial ${i + 1}"></td>
       <td class="tp"><select data-ff="tipo" aria-label="Posto ou Loja"><option value="">Escolha</option>${['Posto', 'Loja'].map(o => `<option${f.tipo === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td>
       ${central ? `<td class="pdv"><select data-ff="compdv" aria-label="Com ou Sem PDV da filial ${i + 1}"><option value="">Escolha</option>${COMPDV.map(o => `<option${f.comPdv === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td>` : ''}
-      <td class="cn"><input data-ff="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ"></td>
+      <td class="cn"><input data-ff="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj)}" aria-label="CNPJ"></td>${regFilOn() ? regFilTd(f, i) : ''}
       <td><input data-ff="razao" placeholder="Vem da consulta do CNPJ" value="${esc(f.razao)}" aria-label="Razão social"></td>
       <td><input data-ff="cidade" placeholder="Cidade - UF" value="${esc([f.cidade, f.uf].filter(Boolean).join(' - '))}" aria-label="Cidade"></td>
       ${central && pedeF100() ? `<td class="f1"><input type="radio" name="ptf100" data-ff="f100" ${on ? 'checked' : ''} aria-label="Esta é a F100">${on ? '<span class="tag100">F100</span>' : ''}</td>` : ''}</tr>`;
@@ -1404,10 +1406,38 @@
   function campoRegime() { return [].concat(...secs2().map(s => s.campos)).find(ehRegime); }
   function regimeHtml() {
     const c = campoRegime(); if (!c) return '';
+    if (C.pre.tipoBase === 'Central' && (C.e2 || C.direto)) return ''; // Central: o regime vai em cada filial (tabela de filiais)
     if (!C.e2 && !C.direto) return `<div class="ptf"><span>Regime Tributário do Estabelecimento</span><div class="ptro"><small>Libera quando o cliente enviar o Pré-Contrato</small></div></div>`;
     const de = C.v2[c.k] && C.v2[c.k + '__de'], ok = !!C.v2[c.k] && C.pre.regimeConf === C.v2[c.k];
     return campoHtml({ ...c, ...regimeRotuloOps(c, C.v2[c.k]), req: true, detalhe: '', full: false }, 'e2:' + c.k, prefixar(C.v2, 'e2:'), {}).replace('</label>', `<small class="ptauto" data-regnota>${de ? '✓ Preenchido ' + (/^informa/i.test(de) ? 'pelas ' : /^(receita|sefaz|consulta)/i.test(de) ? 'pela ' : 'pelo ') + esc(de) + '. Confira.' : ''}</small><button type="button" class="ptregok" data-regconf aria-pressed="${ok}">${ok ? '✓ Regime confirmado' : 'Confirmar regime'}</button></label>`);
   }
+  // 1.12.10.044: Central: o regime tributário é de cada filial (cada CNPJ tem o seu). Sai o campo único da Base e entra uma
+  // coluna na tabela de filiais, com o regime de cada CNPJ (Pré-Contrato para o CNPJ do cliente, senão a Receita Federal) e o
+  // "Confirmar" de cada filial. Fica em f.regime / f.regimeDe / f.regimeConf. Simples continua com o campo único.
+  const regFilOn = () => !!C && !!C.pre && C.pre.tipoBase === 'Central' && (C.e2 || C.direto) && !!campoRegime();
+  function regOpReceita(ops, j) {
+    if (!j) return '';
+    const re = j.mei || j.simples ? /simples/i : /presumido/i.test(j.regime || '') ? /presumido/i : /real/i.test(j.regime || '') ? /\breal\b/i : null;
+    return (re && ops.find(o => re.test(o))) || '';
+  }
+  const regOps = f => String(regimeRotuloOps(campoRegime(), f && f.regime).opcoes || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  // Completa o regime das filiais que ainda não têm: o do Pré-Contrato para o CNPJ do cliente, senão o da consulta do CNPJ
+  function regFilSugerir() {
+    if (!regFilOn()) return;
+    const c = campoRegime(), cc = dig(C.v2.cnpj || C.p.cnpj || '');
+    C.pre.filiais.forEach((f, i) => {
+      if (f.regime) return;
+      const ops = regOps(f);
+      if (C.v2[c.k] && ((cc && dig(f.cnpj) === cc) || (!cc && i === 0))) { f.regime = C.v2[c.k]; f.regimeDe = C.v2[c.k + '__de'] || 'Pré-Contrato'; if (C.pre.regimeConf && C.pre.regimeConf === f.regime) f.regimeConf = f.regime; return; }
+      const v = regOpReceita(ops, f.info && dig(f.info.cnpj || f.cnpj) === dig(f.cnpj) ? f.info : null); if (v) { f.regime = v; f.regimeDe = 'Receita Federal'; }
+    });
+  }
+  function regFilTd(f, i) {
+    const ok = !!f.regime && f.regimeConf === f.regime;
+    return `<td class="rg"><select data-ff="regime" aria-label="Regime Tributário da ${esc(f.cod)}"><option value="">Escolha</option>${regOps(f).map(o => `<option${o === f.regime ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>
+      ${f.regime && f.regimeDe ? `<small class="ptauto">✓ ${esc(/^receita/i.test(f.regimeDe) ? 'Receita Federal' : String(f.regimeDe).replace(/^./, x => x.toUpperCase()))}. Confira.</small>` : ''}<button type="button" class="ptregok" data-fregconf aria-pressed="${ok}">${ok ? '✓ Confirmado' : 'Confirmar'}</button></td>`;
+  }
+  const regFilOk = () => !regFilOn() || C.pre.filiais.every(f => f.regime && f.regimeConf === f.regime);
   // 1.12.51: o vendedor confirma o regime aqui, mesmo quando veio de outra etapa (cartão, Receita, Pré-Contrato). Fica em
   // pre.regimeConf com o regime confirmado: se o regime mudar depois, pede de novo. Escolher o regime à mão já é confirmar
   const regAtual = () => { const c = campoRegime(), el = c && document.querySelector(`#ptCorpo [data-pk="${CSS.escape('e2:' + c.k)}"]`); return el ? el.value : (c ? C.v2[c.k] || '' : ''); };
@@ -1696,8 +1726,9 @@
   }
   function painelBase(anexos) {
     const P = C.pre, central = P.tipoBase === 'Central', simples = P.tipoBase === 'Simples';
+    regFilSugerir();
     const f100 = central && pedeF100() && P.f100 ? P.filiais.find(f => f.cod === P.f100) : null;
-    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo</th>${central ? '<th>Com ou Sem PDV</th>' : ''}<th>CNPJ</th><th>Razão social</th><th>Cidade</th>${central && pedeF100() ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
+    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo <b>*</b></th>${central ? '<th>Com ou Sem PDV <b>*</b></th>' : ''}<th>CNPJ <b>*</b></th>${regFilOn() ? '<th>Regime Tributário <b>*</b></th>' : ''}<th>Razão social</th><th>Cidade</th>${central && pedeF100() ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
     return painel('base', 'Implantação', '', `<div class="ptsec"><h5>Base</h5><div class="ptgrid">
       <div class="ptf"><span>Tipo de Base <b>*</b></span>${seg('tipoBase', ['Simples', 'Central'], P.tipoBase)}</div>
       <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao).replace('data-v="Filial Nova em Central"', P.tipoBase === 'Central' ? 'data-v="Filial Nova em Central"' : 'data-v="Filial Nova em Central" disabled title="Só com Tipo de Base Central"')}${P.tipoBase !== 'Central' ? '<small class="ptauto">Filial Nova em Central só com Tipo de Base Central</small>' : ''}</div>
@@ -1944,7 +1975,7 @@
     const P = C.pre;
     corpo.querySelectorAll('[data-hk]').forEach(el => { const k = el.dataset.hk; if (k === 'qtd') return; P[k] = el.dataset.seg ? (el.querySelector('[aria-pressed=true]')?.dataset.v || '') : el.value.trim(); });
     incluirPorTipo(P);
-    corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (!f) return; const g = k => tr.querySelector(`[data-ff="${k}"]`); f.cod = g('cod').value.trim() || ('F' + (+tr.dataset.fi + 1)); f.tipo = g('tipo').value; f.cnpj = g('cnpj').value.trim(); f.razao = g('razao').value.trim(); const cu = g('cidade').value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade = (cu && cu[1] || '').trim(); f.uf = (cu && cu[2] || '').toUpperCase(); if (g('compdv')) f.comPdv = g('compdv').value; if (g('f100') && g('f100').checked) P.f100 = f.cod; });
+    corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (!f) return; const g = k => tr.querySelector(`[data-ff="${k}"]`); f.cod = g('cod').value.trim() || ('F' + (+tr.dataset.fi + 1)); f.tipo = g('tipo').value; f.cnpj = g('cnpj').value.trim(); f.razao = g('razao').value.trim(); const cu = g('cidade').value.trim().match(/^(.*?)(?:\s*[-\/]\s*([A-Za-z]{2}))?$/); f.cidade = (cu && cu[1] || '').trim(); f.uf = (cu && cu[2] || '').toUpperCase(); if (g('compdv')) f.comPdv = g('compdv').value; if (g('regime')) f.regime = g('regime').value; if (g('f100') && g('f100').checked) P.f100 = f.cod; });
   }
   // Guarda o que já foi digitado nos campos dos parâmetros e do Pré-Contrato antes de redesenhar
   function colherCampos() {
@@ -2081,6 +2112,11 @@
       const pv = tr.querySelector('[data-ff="compdv"]'); if (pv) pv.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); colherCampos(); const pf = 'f' + tr.dataset.fi + '__'; camposPdv().forEach(([, c]) => { const k = pf + c.k; if (String(C.auto[k] || '').startsWith('Proposta · PDVs TEF')) { delete C.v[k]; delete C.auto[k]; } }); pdvsDaProposta(); desenhar(); mostrar('base'); }, 0));
       const r = tr.querySelector('[data-ff="f100"]'); if (r) r.addEventListener('change', () => setTimeout(() => { if (!C) return; colherCabecalho(); colherCampos(); desenhar(); mostrar('base'); }, 0));
       const d = dig(c.value); const f = C.pre.filiais[+tr.dataset.fi]; if (d.length === 14 && f && !f.info) buscarFil(tr, d, true);
+      // Regime da filial: escolher à mão já confirma; "Confirmar" confirma o que veio do Pré-Contrato ou da Receita
+      const rs = tr.querySelector('[data-ff="regime"]'), rb = tr.querySelector('[data-fregconf]');
+      const rPinta = () => { const g = C.pre.filiais[+tr.dataset.fi]; if (!g || !rb) return; const ok = !!g.regime && g.regimeConf === g.regime; rb.setAttribute('aria-pressed', String(ok)); rb.textContent = ok ? '✓ Confirmado' : 'Confirmar'; if (ok) rb.classList.remove('erro'); };
+      if (rs) rs.addEventListener('change', () => { const g = C.pre.filiais[+tr.dataset.fi]; if (!g) return; g.regime = rs.value; g.regimeConf = rs.value; g.regimeDe = ''; rs.classList.remove('erro'); const n = tr.querySelector('td.rg .ptauto'); if (n) n.remove(); rPinta(); conferirFinal(); });
+      if (rb) rb.addEventListener('click', () => { const g = C.pre.filiais[+tr.dataset.fi]; if (!g) return; if (!g.regime) { rs && rs.focus(); return; } g.regimeConf = g.regimeConf === g.regime ? '' : g.regime; rPinta(); conferirFinal(); });
     });
     corpo.addEventListener('click', ev => {
       const t = ev.target.closest('[data-ptfi]'); if (t) { C.filAtiva = +t.dataset.ptfi; const p = t.closest('[data-ptp]'); p.querySelectorAll('[data-ptfi]').forEach(b => b.setAttribute('aria-selected', String(b === t))); p.querySelectorAll('[data-ptfp]').forEach(x => { x.hidden = x.dataset.ptfp !== t.dataset.ptfi; }); return; }
@@ -2134,6 +2170,8 @@
     if (info && info.razao && (!r.value.trim() || r.dataset.auto === '1')) { r.value = info.razao; r.dataset.auto = '1'; }
     sugerirNomePosto(tr, silencioso); // abrindo a tela, só preenche se o nome estiver vazio
     if (info && info.municipio && !cid.value.trim()) cid.value = [info.municipio, info.uf].filter(Boolean).join(' - ');
+    const rs = tr.querySelector('[data-ff="regime"]');
+    if (info && f && rs && !rs.value) { const v = regOpReceita([...rs.options].map(o => o.value).filter(Boolean), info); if (v) { f.regime = v; f.regimeDe = 'Receita Federal'; f.regimeConf = ''; rs.value = v; const td = rs.closest('td'); if (td && !td.querySelector('.ptauto')) rs.insertAdjacentHTML('afterend', '<small class="ptauto">✓ Receita Federal. Confira.</small>'); } }
   }
   async function verPdf(bt) {
     const janela = window.open('', '_blank'); const txt = bt.textContent; bt.disabled = true; bt.textContent = 'Abrindo…';
@@ -2171,7 +2209,8 @@
     if (P.inclusao === 'Filial Nova em Central' && !P.centralExistente) { faltas.push(['base', 'Central que recebe a filial']); segErro('centralExistente'); }
     // Com a lista de Centrais carregada, o nome tem que ser um da lista (busca ou Criar Central). Um nome salvo antes continua valendo
     else if (P.inclusao === 'Filial Nova em Central' && C.centrais.length && !centralNaLista(P.centralExistente) && P.centralExistente !== ((C.e4 && C.e4.pre && C.e4.pre.centralExistente) || '')) { faltas.push(['base', 'Central que recebe a filial (escolha uma da lista)']); segErro('centralExistente'); }
-    if ((C.e2 || C.direto) && campoRegime() && regAtual() && !regConfOk()) { faltas.push(['base', 'confirmar o Regime Tributário']); if (marcar) { const b = corpo.querySelector('[data-regconf]'); if (b) b.classList.add('erro'); } }
+    if (regFilOn()) P.filiais.forEach((f, j) => { if (f.regime && f.regimeConf === f.regime) return; faltas.push(['base', (f.regime ? 'confirmar o Regime Tributário da ' : 'Regime Tributário da ') + f.cod]); if (marcar) { const tr = corpo.querySelector(`.ptfil tbody tr[data-fi="${j}"]`); const el = tr && tr.querySelector(f.regime ? '[data-fregconf]' : '[data-ff="regime"]'); if (el) el.classList.add('erro'); } });
+    else if ((C.e2 || C.direto) && campoRegime() && regAtual() && !regConfOk()) { faltas.push(['base', 'confirmar o Regime Tributário']); if (marcar) { const b = corpo.querySelector('[data-regconf]'); if (b) b.classList.add('erro'); } }
     if (P.tipoBase) {
       if (!P.nome) { faltas.push(['base', central ? 'Nome da Central' : 'Nome do Posto']); segErro('nome'); }
       corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (dig(f.cnpj).length !== 14) { if (marcar) tr.querySelector('[data-ff="cnpj"]').classList.add('erro'); faltas.push(['base', 'CNPJ da ' + f.cod]); } if (!f.tipo) { if (marcar) tr.querySelector('[data-ff="tipo"]').classList.add('erro'); faltas.push(['base', 'Tipo da ' + f.cod]); } const cp = tr.querySelector('[data-ff="compdv"]'); if (cp && !f.comPdv) { if (marcar) cp.classList.add('erro'); faltas.push(['base', 'Com ou Sem PDV da ' + f.cod]); } });
@@ -2221,7 +2260,7 @@
       const els = [...corpo.querySelectorAll('.erro')].filter(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!els.length) return;
       if (!window.sgFaltaMarcar) { els[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (els[0].focus) els[0].focus({ preventScroll: true }); return; }
       sgFaltaLimpar(corpo);
-      const regs = els.map(el => { const lab = el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null }); }).filter(Boolean);
+      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
       if (regs[0]) sgFaltaIr(regs[0]);
     }, 80);
   }
@@ -2290,12 +2329,12 @@
       const { F, db, pid, perfil } = C;
       await subirAnexos(F, db, raizC(), fila, msg);
       Object.values(C.anx).forEach(st => { st.novos = []; });
-      const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, ...(central && f.comPdv ? { comPdv: f.comPdv } : {}), info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && pedeF100() && f.cod === P.f100 }));
+      const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, ...(central && f.comPdv ? { comPdv: f.comPdv } : {}), ...(central && f.regime ? { regime: f.regime, regimeDe: f.regimeDe || '', regimeConf: f.regimeConf || '' } : {}), info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && pedeF100() && f.cod === P.f100 }));
       const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central && pedeF100() ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
       // Campos legíveis do cabeçalho (o TASK e a mensagem usam este texto)
       const cab = { 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
       cab[central ? 'Nome da Central' : 'Nome do Posto'] = pre.nome; if (central) { cab['Quantidade de Filiais'] = String(filiais.length); cab['F100'] = pre.f100; }
-      cab[central ? 'Filiais' : 'Unidade'] = filiais.map(f => [f.cod, f.tipo, f.cnpj, f.razao, [f.cidade, f.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' - ') + (f.f100 ? ' (F100)' : '')).join('\n');
+      cab[central ? 'Filiais' : 'Unidade'] = filiais.map(f => [f.cod, f.tipo, f.cnpj, f.razao, [f.cidade, f.uf].filter(Boolean).join(' - '), f.regime ? 'Regime: ' + f.regime : ''].filter(Boolean).join(' - ') + (f.f100 ? ' (F100)' : '')).join('\n');
       Object.keys(cab).forEach(k => { if (!cab[k]) delete cab[k]; });
       valores.base__fil = filiais;
       const secoes = [{ titulo: 'Status', labels: ['Data da Base', 'Data do Start', 'Modalidade'] }, { titulo: 'Base', labels: ['Tipo de Base', 'Inclusão', 'Central que recebe a filial', 'Cliente Potencial + de 5 Unidades'] }]
