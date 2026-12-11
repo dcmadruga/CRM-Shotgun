@@ -1602,6 +1602,7 @@ async function verContrato(pid, bt) {
     const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'));
     if (!snap.exists()) throw new Error('contrato não encontrado');
     const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
+    if (typeof logoAtual === 'function' && window.contratoPdfLogo) await window.contratoPdfLogo(logoAtual());
     const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: typeof logoAtual === 'function' ? logoAtual() : undefined, logoW: C.logoW, logoH: C.logoH, marca: window.marcaContrato ? window.marcaContrato() : null,
       aceite: window.sgAceitePdf ? await window.sgAceitePdf({ id: pid, ...p }, d) : null });
     const url = URL.createObjectURL(doc.output('blob'));
@@ -1780,6 +1781,7 @@ async function contratoBlob(pid) {
   const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'));
   if (!snap.exists()) throw new Error('contrato não encontrado');
   const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
+  if (typeof logoAtual === 'function' && window.contratoPdfLogo) await window.contratoPdfLogo(logoAtual());
   return window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: typeof logoAtual === 'function' ? logoAtual() : undefined, logoW: C.logoW, logoH: C.logoH, marca: window.marcaContrato ? window.marcaContrato() : null,
     aceite: window.sgAceitePdf ? await window.sgAceitePdf({ id: pid, ...p }, d) : null }).output('blob');
 }

@@ -483,7 +483,7 @@
     root.querySelectorAll('button[data-manual]').forEach(b => { b.hidden = !manualDe(valorDe(b.dataset.manual)); });
     // 1.12.10.006: item com a pergunta do setor no topo: bloco que ficou sem nenhum campo à mostra (ex.: TEF com Não) some inteiro
     root.querySelectorAll('.ptsetq').forEach(q => { const pn = q.parentElement; if (pn) pn.querySelectorAll('.ptsec').forEach(sec => { const g = sec.querySelector(':scope > .ptgrid'); if (g) sec.classList.toggle('ptvazio', g.hidden || ![...g.children].some(ch => !ch.hidden && !ch.classList.contains('ptbtns'))); }); });
-    // 1.12.10.050: filial sem nenhum bloco à mostra (pergunta do setor sem resposta ou com Não): aviso logo abaixo da barra de filiais, no lugar da tela vazia
+    // 1.12.10.051: filial sem nenhum bloco à mostra (pergunta do setor sem resposta ou com Não): aviso logo abaixo da barra de filiais, no lugar da tela vazia
     root.querySelectorAll('.ptfnada').forEach(n => { const pn = n.parentElement, q = pn && pn.querySelector(':scope > .ptsetq'); if (!pn || !q) return;
       const fp = n.dataset.ptfp, cheio = [...pn.querySelectorAll(`.ptsec[data-ptfp="${fp}"]`)].some(sec => !sec.classList.contains('ptvazio')); n.classList.toggle('ptcheio', cheio); if (cheio) return;
       const setor = (q.querySelector('p > b') || {}).textContent || 'este setor', perg = (q.querySelector('.ptsetqt > span') || {}).textContent || '', cod = n.dataset.ptfcod;
@@ -1961,7 +1961,7 @@
     for (const k of ks) { const c = (psX[k].campos || []).find(ehPergSetor); if (c) return { sec: psX[k], c }; }
     return null;
   }
-  // 1.12.10.050: pergunta do setor respondida filial por filial: com Não (ou sem resposta) o setor inteiro some para aquela filial.
+  // 1.12.10.051: pergunta do setor respondida filial por filial: com Não (ou sem resposta) o setor inteiro some para aquela filial.
   // Devolve a chave da pergunta que fecha a seção k (seção por filial do item, menos a que tem a própria pergunta, que já se fecha sozinha)
   function chaveSetorFil(psX, k) {
     const sk = psX[k], it = setorSec(psX, k) === 'proprio' ? k : setorSec(psX, k); if (typeof it !== 'number' || !porFilial(sk)) return null;
@@ -1974,7 +1974,7 @@
     const campo = fils ? `<div class="ptf ptsetqt"><span>${esc(g.c.label)}</span></div><div class="ptsetqf">${fils.map((f, j) => campoHtml({ ...g.c, label: f.cod || 'F' + (j + 1) }, chave(j), vals(j), C.anx)).join('')}</div>` : g.e2 ? campoHtml(g.c, 'e2:' + g.c.k, prefixar(C.v2, 'e2:'), C.anx) : campoHtml(g.c, g.c.k, C.v, C.anx);
     return `<div class="ptsetq">${campo}<p>Define se o setor <b>${esc(nome)}</b> tem trabalho neste cliente.${fils ? ' Responda por filial.' : ''} Com Não, as perguntas do setor somem${fils ? ' para aquela filial' : ''}.</p></div>`;
   }
-  // 1.12.10.050: barra de filiais única no item. Os blocos por filial que entram num item por filial (Contato Cliente: TEF / PIX,
+  // 1.12.10.051: barra de filiais única no item. Os blocos por filial que entram num item por filial (Contato Cliente: TEF / PIX,
   // PIX, Dados bancários…) não têm barra própria: trocam de filial junto com a barra do item, que fica logo abaixo da pergunta do setor
   const barraFil = (fils, at, k) => `<div class="pttabs ptfilbar" role="tablist" aria-label="Filial">${fils.map((f, j) => `<button type="button" role="tab" data-ptfi="${j}" aria-selected="${j === at}">${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}</button>`).join('')}</div>` +
     (k ? fils.map((f, j) => `<p class="ptnote ptfnada" data-ptfp="${j}" data-ptfk="${esc(k(j))}" data-ptfcod="${esc(f.cod || 'F' + (j + 1))}"${j === at ? '' : ' hidden'}></p>`).join('') : '');
