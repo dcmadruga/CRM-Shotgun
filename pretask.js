@@ -1787,7 +1787,7 @@
       ${l('Cliente', esc(p.cliente))}${l('Tipo de cliente', esc(p.tipoCli || (p.dados && p.dados.tipoCli) || ''))}${l('CNPJ', esc(fmtCnpj(p.cnpj)))}${l('Cidade', esc(p.cidade))}${l('Contato', esc(p.contato))}${l('WhatsApp do contato', esc(p.fone || foneFmt(dig(p.waCli).replace(/^55(?=\d{10,11}$)/, ''))))}${l('Vendedor', esc(p.vendedor))}
       ${l('Licenças', brl(p.totLic))}${l('Mensalidade', brl(p.totMen))}${p.implantacao === 'Remota' ? l('Implantação', 'Remota (sem custo)') : p.implantacao === 'Combustível' ? l('Deslocamento', 'Só combustível' + (p.dados && p.dados.km ? ' · ' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km' : '')) : l('Deslocamento', brl(p.totDes))}
       ${p.envioDireto && !p.aprovadoNome ? l('Aprovação', 'Enviada com o contrato por ' + esc(p.envioDiretoPor || p.vendedor || 'vendedor') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>`) : ''}${l('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>` : '')}
-      <div class="ptbtns full"><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}${impFilialHtml(p)}`);
+      <div class="ptbtns full"><button type="button" class="verprop" data-pta="ver" title="Abre o PDF da proposta aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar proposta</button><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}${impFilialHtml(p)}`);
   }
   function painelE2() {
     const e2 = C.e2;
@@ -1840,7 +1840,7 @@
     return painel('contrato', 'Contrato', 'contrato aceito fica só para leitura', `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
       ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'} O Pré TASK pode ser preenchido agora; o card entra no TASK quando o cliente aceitar.</p>`}
       ${l('Aceito por', esc(p.ctAceitoNome))}${l('CPF', esc(p.ctAceitoCpf))}${l('Cargo', esc(p.ctAceitoCargo))}${l('Data do aceite', esc(fmtTs(p.ctAceitoEm)))}
-      ${C.verContrato && p.ctEm ? '<div class="ptbtns full"><button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>`);
+      ${C.verContrato && p.ctEm ? '<div class="ptbtns full">' + (window.sgVerContratoTela ? '<button type="button" class="verprop" data-pta="ctver" title="Abre o contrato aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar contrato</button>' : '') + '<button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>`);
   }
   /* 1.12.91: Termo de adesão PIX TEF (SiTef – Software Express). Com Sim no Pix TEF Fixo, o bloco mostra o termo: botão de envio
      pelo WhatsApp (link termo-pix.html#<id>), Copiar link, o status (aguardando / assinado) e o PDF assinado.
@@ -2142,7 +2142,7 @@
         sc.campos.forEach(c => [c.k, c.k + '__det'].concat(Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.k))).forEach(k => { if (C.v2[k] !== undefined && !Array.isArray(C.v2[k])) C.v[pf + k] = C.v2[k]; }));
         colherCabecalho(); desenhar(); mostrar(C.aba); msg('Dados copiados. Confira e salve.'); return; }
       if (ev.target.closest('[data-ptanp]')) return pesquisarAnp();
-      const a = ev.target.closest('[data-pta]'); if (a) { if (a.dataset.pta === 'pdf') return verPdf(a); if (a.dataset.pta === 'contrato' && C.verContrato) return C.verContrato(C.pid, a); }
+      const a = ev.target.closest('[data-pta]'); if (a) { if (a.dataset.pta === 'pdf') return verPdf(a); if (a.dataset.pta === 'ver') return verTela(); if (a.dataset.pta === 'ctver' && window.sgVerContratoTela) return window.sgVerContratoTela(C.pid, C.p); if (a.dataset.pta === 'contrato' && C.verContrato) return C.verContrato(C.pid, a); }
       const ax = ev.target.closest('[data-ptanexo]'); if (ax) return baixar(ax);
     });
   }
@@ -2191,6 +2191,17 @@
     if (info && info.municipio && !cid.value.trim()) cid.value = [info.municipio, info.uf].filter(Boolean).join(' - ');
     const rs = tr.querySelector('[data-ff="regime"]');
     if (info && f && rs && !rs.value) { const v = regOpReceita([...rs.options].map(o => o.value).filter(Boolean), info); if (v) { f.regime = v; f.regimeDe = 'Receita Federal'; f.regimeConf = ''; rs.value = v; const td = rs.closest('td'); if (td && !td.querySelector('.ptauto')) rs.insertAdjacentHTML('afterend', '<small class="ptauto">✓ Receita Federal. Confira.</small>'); } }
+  }
+  // Visualizar proposta: o PDF salvo na própria tela (visualizador do TASK, task.js), com Baixar
+  function verTela() {
+    const p = C.p || {}, nome = p.arquivo || 'Proposta Argo.pdf';
+    const carregar = async () => {
+      const s = await C.F.getDoc(C.F.doc(C.db, 'propostas', C.pid, 'arquivo', 'pdf')); if (!s.exists()) throw new Error('PDF não encontrado');
+      const bin = atob(s.data().b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return { blob: new Blob([u8], { type: 'application/pdf' }), nome };
+    };
+    if (window.sgVerArquivo) return window.sgVerArquivo('Proposta nº ' + (p.numero || ''), `Proposta nº ${p.numero || ''} · ${p.cliente || ''}`, carregar, { direto: true });
+    const b = document.querySelector('[data-pta="pdf"]'); if (b) verPdf(b);
   }
   async function verPdf(bt) {
     const janela = window.open('', '_blank'); const txt = bt.textContent; bt.disabled = true; bt.textContent = 'Abrindo…';
