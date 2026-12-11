@@ -4659,7 +4659,7 @@ $('btnKm').addEventListener('click',()=>calcularKm());
 $('cidade').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); calcularKm() } });
 $('base').addEventListener('change',()=>{ if($('cidade').value.trim()) calcularKm($('base').value) });
 
-/* ---------- Implantação da Central por filial (1.12.10.0xx) ----------
+/* ---------- Implantação da Central por filial (1.12.10.042) ----------
    Central com filiais em cidades diferentes: o deslocamento é calculado por filial (modalidade, base de saída e km de cada uma,
    filiais na mesma cidade dividem a viagem) ou por uma rota única que passa por todas as cidades, com o valor repartido pela
    distância de cada cidade até a base. O valor de cada filial entra nos Valores da Central, no PDF, na aprovação, no contrato e no Pré TASK.

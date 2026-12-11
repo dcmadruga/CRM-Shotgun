@@ -1727,7 +1727,7 @@
       + `</tbody><tfoot><tr><td colspan="2">Total da Central</td><td class="r">${brl(soma('lic'))}</td><td class="r">${brl(soma('men'))}/mês</td>${ti ? `<td class="r">${brl(vs.reduce((a, v) => a + (v.imp && !v.imp.mesma && v.imp.mod === 'Presencial' ? Number(v.imp.valor) || 0 : 0), 0))}</td>` : ''}</tr></tfoot></table></div></div>
       <div class="ptf full"><span>Cobrança da mensalidade</span><div class="ptro">${c.cobranca === 'f1' ? 'Tudo no CNPJ da F1, com a mensalidade total da Central' : 'Um boleto e uma nota fiscal por CNPJ, cada um com a mensalidade da sua unidade'}</div></div></div></div>`;
   }
-  // Central com filiais em cidades diferentes (1.12.10.0xx): modalidade, km e deslocamento de cada filial, como veio da proposta
+  // Central com filiais em cidades diferentes (1.12.10.042): modalidade, km e deslocamento de cada filial, como veio da proposta
   function impFilialHtml(p) {
     const r = p && p.dados && p.dados.central && p.dados.central.impRes, its = r && Array.isArray(r.itens) ? r.itens : [];
     if (!its.length) return '';

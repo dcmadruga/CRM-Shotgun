@@ -189,7 +189,7 @@ function montarItens(D){
   const base=esc(soCidade(D.base)), cid=esc(soCidade(D.cidade))||'Cliente', km=num(D.km);
   const rota=base?`${base} → ${cid} → ${base}`:'';
   let imp='';
-  // Central com filiais em cidades diferentes (1.12.10.0xx): o deslocamento de cada filial, ou a rota única com o rateio
+  // Central com filiais em cidades diferentes (1.12.10.042): o deslocamento de cada filial, ou a rota única com o rateio
   const IR=D.central&&D.central.impRes&&Array.isArray(D.central.impRes.itens)?D.central.impRes:null;
   if(IR){
     const vk=num(IR.vkm), ic=x=>esc([x.cod, x.cidade].filter(Boolean).join(' · '));
