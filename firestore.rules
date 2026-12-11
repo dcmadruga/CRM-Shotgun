@@ -75,6 +75,12 @@ service cloud.firestore {
         || (ativo() && resource.data.owner == request.auth.uid
             && request.resource.data.status == resource.data.status
             && request.resource.data.owner == resource.data.owner)
+        // Atualizar / Refazer (1.12.11.016): o dono marca a versão anterior como substituída, no mesmo lote em que cria a nova
+        || (ativo() && resource.data.owner == request.auth.uid
+            && resource.data.status == 'enviada' && request.resource.data.status == 'substituida'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'substituidaPor', 'substituidaEm'])
+            && request.resource.data.substituidaPor is string
+            && getAfter(/databases/$(database)/documents/propostas/$(request.resource.data.substituidaPor)).data.get('substitui', '') == id)
         || (resource.data.status == 'enviada'
             && request.resource.data.status == 'aprovada'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'aprovadoNome', 'aprovadoCargo', 'aprovadoEm'])
@@ -283,6 +289,34 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
           allow read: if pgEquipe(id);
         }
       }
+    }
+
+    // ===== Shotgun: uma proposta ativa por CNPJ (1.12.11.016) =====
+    // cnpj_propostas/{CNPJ só números} aponta para a proposta ativa do CNPJ (propId). O app grava junto com a proposta nova,
+    // no mesmo lote. Só pode apontar para uma proposta criada nesse lote e com esse CNPJ, e só toma o lugar de outra se a
+    // anterior não existe mais, foi substituída, foi perdida sem contrato, ou se a nova é o Refazer dela (substitui).
+    // Ativa = aguardando, pendente de envio, aprovada ou com contrato aceito: com uma delas, o CNPJ não recebe outra proposta.
+    function cpProp(pid) { return /databases/$(database)/documents/propostas/$(pid); }
+    function cpEncerrada(pid) {
+      let p = get(cpProp(pid)).data;
+      return p.get('status', '') == 'substituida' || (p.get('crmPerdida', false) == true && p.get('ctAceitoEm', null) == null);
+    }
+    match /cnpj_propostas/{cnpj} {
+      allow get: if ativo();
+      allow list, delete: if adm();
+      allow create, update: if ativo() && cnpj.matches('[0-9]{14}')
+        && request.resource.data.keys().hasOnly(['propId', 'numero', 'owner', 'vendedor', 'em'])
+        && request.resource.data.propId is string
+        && !exists(cpProp(request.resource.data.propId))
+        && existsAfter(cpProp(request.resource.data.propId))
+        && string(getAfter(cpProp(request.resource.data.propId)).data.get('cnpj', '')).replace('[^0-9]', '') == cnpj
+        && (resource == null
+            || !exists(cpProp(resource.data.propId))
+            || cpEncerrada(resource.data.propId)
+            || getAfter(cpProp(request.resource.data.propId)).data.get('substitui', '') == resource.data.propId);
+      // ADM: preencher as travas das propostas que já existiam e corrigir à mão (Inconsistências)
+      allow create, update: if adm() && request.resource.data.keys().hasOnly(['propId', 'numero', 'owner', 'vendedor', 'em'])
+        && request.resource.data.propId is string && exists(cpProp(request.resource.data.propId));
     }
 
     // ===== Shotgun: Centrais (Pré TASK, "Central que recebe a filial") =====

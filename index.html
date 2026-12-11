@@ -336,6 +336,7 @@ body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important
 .cnpjja>p{margin:0}.cnpjja ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .cnpjja li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:7px 9px;border-radius:6px;background:var(--surface);border:1px solid var(--line)}
 .cnpjja li span{min-width:0;overflow-wrap:anywhere}.cnpjja li small{color:var(--muted)}
+.cnpjja.bloq{background:color-mix(in srgb,var(--danger) 9%,var(--field));border-color:color-mix(in srgb,var(--danger) 35%,var(--line));border-left-color:var(--danger)}
 .cnpjja button{padding:6px 12px;font-size:13px}.cnpjja .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .refaz{margin:8px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--purple) 10%,var(--field));border-left:3px solid var(--purple);font-size:13px}
 button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);text-decoration:underline;font:inherit;cursor:pointer}
@@ -4578,43 +4579,58 @@ function syncCnpjLink(){
 }
 let lastAuto='';
 $('cnpj').addEventListener('input',()=>{ syncCnpjLink(); const d=onlyDigits(S.cnpj); if(cnpjOk(d) && d!==lastAuto){ lastAuto=d; buscarAuto(d) } anpProposta(); cnpjJa(); cenSyncProp() });
-// Nova proposta com CNPJ que já tem proposta ou lead no CRM: avisa e oferece refazer a partir da anterior
-let cnpjJaOk='', cnpjJaLead='';
+// Nova proposta com CNPJ que já tem proposta ou lead no CRM.
+// 1.12.11.016: uma proposta ativa por CNPJ. Com proposta ativa (aguardando, pendente de envio, aprovada ou com contrato aceito),
+// o aviso bloqueia: não há "Continuar com proposta nova", só Refazer a existente (ou segui-la, se já aprovada). O auth.js confere
+// de novo ao salvar, inclusive a proposta de outro vendedor (trava cnpj_propostas no Firestore). Perdida ou substituída não bloqueia.
+let cnpjJaOk='', cnpjJaLead='', cnpjJaVez=0;
 const ST_PROP = p => p.ctAceitoEm ? 'Contrato aceito' : p.status==='aprovada' ? 'Aprovada' : p.pendenteEnvio ? 'Pendente de envio' : p.crmPerdida ? 'Perdida' : 'Aguardando aprovação';
-function cnpjJa(){
-  const box=$('cnpjJa'), d=onlyDigits($('cnpj').value);
-  const fechar=()=>{ box.hidden=true; box.innerHTML='' };
+const propAtivaCnpj = p => !!p && p.status!=='substituida' && !(p.crmPerdida && !p.ctAceitoEm);
+async function cnpjJa(){
+  const box=$('cnpjJa'), d=onlyDigits($('cnpj').value), vez=++cnpjJaVez;
+  const fechar=()=>{ box.hidden=true; box.innerHTML=''; box.classList.remove('bloq') };
   if(!cnpjOk(d) && cnpjJaLead){ if(window.crmLeadId===cnpjJaLead) window.crmLeadId=''; cnpjJaLead='' }
-  if(!cnpjOk(d) || d===cnpjJaOk || !window.sgPropostasDoCnpj) return fechar();
+  if(!cnpjOk(d) || !window.sgPropostasDoCnpj) return fechar();
   const aberta=window.sgPropAberta ? window.sgPropAberta() : '';
   if(aberta) return fechar(); // proposta aberta do quadro (abrir, refazer ou usar como base): não é uma proposta nova
-  const ps=window.sgPropostasDoCnpj(d), ls=window.crmLeadsDoCnpj ? window.crmLeadsDoCnpj(d) : [];
+  const todas=window.sgPropostasDoCnpj(d), ativas=todas.filter(propAtivaCnpj), ls=window.crmLeadsDoCnpj ? window.crmLeadsDoCnpj(d) : [];
+  // Proposta ativa de outro vendedor (que este usuário não enxerga no quadro): vem da trava do CNPJ no Firestore
+  if(!ativas.length && window.sgPropostaAtivaDoCnpj){ const o=await window.sgPropostaAtivaDoCnpj(d); if(vez!==cnpjJaVez) return; if(o) ativas.push({...o, _outro:true}) }
   if(cnpjJaLead && !ls.some(l=>l.id===cnpjJaLead)){ if(window.crmLeadId===cnpjJaLead) window.crmLeadId=''; cnpjJaLead='' } // CNPJ trocado: desfaz o vínculo automático
+  const ps=ativas.length ? ativas : todas; // sem ativa: só as perdidas, como informação
+  if(!ativas.length && d===cnpjJaOk) return fechar();
   if(!ps.length && !ls.length) return fechar();
   if(!ps.length && window.crmLeadId && window.crmLeadId!==cnpjJaLead && !ls.some(l=>l.id!==window.crmLeadId)) return fechar(); // proposta gerada do próprio lead no CRM: nada a avisar
   const fdata=iso=>{ const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}/${m[2]}/${m[1]}`:'' };
   let h='';
-  if(ps.length){
-    h+=`<p><b>Este CNPJ já tem ${ps.length===1?'uma proposta':ps.length+' propostas'} no sistema.</b> Para não duplicar, refaça a partir da proposta anterior:</p><ul>`+
-      ps.slice(0,3).map(p=>{ const ok=p.status==='aprovada'||p.ctAceitoEm;
+  if(ativas.length){
+    const p=ativas[0], ok=p.status==='aprovada'||p.ctAceitoEm, podeRefazer=!ok && !p._outro && window.sgPodeRefazer ? window.sgPodeRefazer(p) : !ok && !p._outro;
+    h+=`<p><b>Este CNPJ já tem uma proposta ${ok?(p.ctAceitoEm?'com contrato aceito':'aprovada'):'em andamento'}. Não é permitido criar outra proposta para o mesmo CNPJ.</b> `+
+      (ok?'Siga pela proposta existente.':podeRefazer?'Para mudar algo, refaça a proposta existente: a nova versão entra no lugar dela.':`Fale com ${p.vendedor?esc(p.vendedor):'o vendedor dela'} ou com um ADM.`)+'</p><ul>'+
+      ativas.slice(0,3).map(p=>{ const ok=p.status==='aprovada'||p.ctAceitoEm, pr=!ok && !p._outro && (window.sgPodeRefazer ? window.sgPodeRefazer(p) : true);
         return `<li><span>Nº ${esc(p.numero)} · ${esc(ST_PROP(p))}${p.data?' · '+fdata(p.data):''}<small>${p.vendedor?' · '+esc(p.vendedor):''}</small></span>`+
-          (ok?`<button type="button" data-cja="base" data-id="${esc(p.id)}" title="Carrega os itens desta proposta numa proposta nova">Usar como base</button>`
-             :`<button type="button" class="primary" data-cja="refazer" data-id="${esc(p.id)}" title="Abre esta proposta para ajustar: a nova versão entra no lugar dela">Refazer esta proposta</button>`)+'</li>' }).join('')+
-      (ps.length>3?`<li><small>e mais ${ps.length-3} no quadro de Propostas</small></li>`:'')+'</ul>';
+          (p._outro?'':pr?`<button type="button" class="primary" data-cja="refazer" data-id="${esc(p.id)}" title="Abre esta proposta para ajustar: a nova versão entra no lugar dela">Refazer esta proposta</button>`
+             :`<button type="button" data-cja="quadro" data-id="${esc(p.id)}" title="Abre a proposta no quadro de Propostas">Ver no quadro</button>`)+'</li>' }).join('')+
+      (ativas.length>3?`<li><small>e mais ${ativas.length-3} no quadro de Propostas</small></li>`:'')+'</ul>';
+  } else if(ps.length){
+    h+=`<p><b>Este CNPJ já teve ${ps.length===1?'uma proposta perdida':ps.length+' propostas perdidas'}.</b> Pode seguir com uma proposta nova ou usar a anterior como base:</p><ul>`+
+      ps.slice(0,3).map(p=>`<li><span>Nº ${esc(p.numero)} · ${esc(ST_PROP(p))}${p.data?' · '+fdata(p.data):''}<small>${p.vendedor?' · '+esc(p.vendedor):''}</small></span><button type="button" data-cja="base" data-id="${esc(p.id)}" title="Carrega os itens desta proposta numa proposta nova">Usar como base</button></li>`).join('')+'</ul>';
   }
   if(ls.length){
     const l=ls[0];
     if(!window.crmLeadId){ window.crmLeadId=l.id; cnpjJaLead=l.id } // a proposta nova fica vinculada ao lead
     h+=`<p>${ps.length?'Também já':'<b>Este CNPJ já'} é um lead no CRM${ps.length?'':'</b>'}: ${esc(l.empresa||'(sem nome)')} · ${esc(l.etapa)}${l.vendedor?' · '+esc(l.vendedor):''}. ${ps.length?'':'Esta proposta fica vinculada a ele.'}</p>`;
   }
-  h+=`<div class="acts">${ls.length&&window.crmAbrirLead?`<button type="button" data-cja="lead" data-id="${esc(ls[0].id)}">Abrir o lead</button>`:''}<button type="button" data-cja="ok">Continuar com proposta nova</button></div>`;
-  box.innerHTML=h; box.hidden=false;
+  const acts=(ls.length&&window.crmAbrirLead?`<button type="button" data-cja="lead" data-id="${esc(ls[0].id)}">Abrir o lead</button>`:'')+(ativas.length?'':`<button type="button" data-cja="ok">Continuar com proposta nova</button>`);
+  if(acts) h+=`<div class="acts">${acts}</div>`;
+  box.innerHTML=h; box.hidden=false; box.classList.toggle('bloq',!!ativas.length);
 }
 $('cnpjJa').addEventListener('click',e=>{
   const b=e.target.closest('[data-cja]'); if(!b) return;
   const a=b.dataset.cja;
   if(a==='ok'){ cnpjJaOk=onlyDigits($('cnpj').value); cnpjJa(); msg('Ok, segue como proposta nova.'); return }
   if(a==='lead'){ window.crmAbrirLead(b.dataset.id); return }
+  if(a==='quadro'){ if(window.sgAbrirJornada) window.sgAbrirJornada(b.dataset.id); return }
   $('cnpjJa').hidden=true; window.sgAbrirProposta(b.dataset.id,a);
 });
 $('btnNova').addEventListener('click',()=>{ cnpjJaOk=''; cnpjJaLead=''; setTimeout(()=>cnpjJa(),0) });
