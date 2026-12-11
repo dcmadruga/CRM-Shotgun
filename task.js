@@ -1001,6 +1001,17 @@ function notasExige(m, box) {
     lab.appendChild(n);
   });
 }
+// 1.12.10.059 (pedido do Diego): Status e datas do Pré TASK em todos os setores, logo abaixo do Liberado. Só leitura:
+// altera-se no Pré TASK (DADOS → Status e datas).
+function statusSetorHtml(t) {
+  const st = !parado(t) && !pronto(t) ? 'Em preparação' : STATUS[statusDe(t)] || '', p = propostaDe(t), rc = t.respCadastro || {};
+  const ro = (l, v, sub) => `<div class="ptf"><span>${esc(l)}</span><div class="ptro">${v ? esc(v) : '<small>não informado</small>'}${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
+  const cad = [rc.nome || (t.ficha && t.ficha.por) || '', rc.email].filter(Boolean).join(' · ');
+  const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', p ? [p.vendedor, p.vendedorEmail].filter(Boolean).join(' · ') : '', p ? 'elaborou e enviou a proposta' : '');
+  return `<div class="ptsec mdstatus"><h5>Status e datas<small>do Pré TASK · só leitura</small></h5><div class="ptgrid">
+    ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade', t.modalidade || '')}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
+    ${ro('Responsável pelo Cadastro', cad)}${prop}</div></div>`;
+}
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
@@ -1022,6 +1033,7 @@ function formMods(id, mid) {
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
       ${window.sgDespBloco && ehModStart(m) ? `<div id="mdDesp">${window.sgDespBloco('task', t.id, { nome: t.apelido || t.razao || '', cidade: t.cidade || '', cnpj: dig(t.cnpj), mod: m.id, modNome: m.titulo || '' })}</div>` : ''}
       ${libHtml(t, m, lib)}
+      ${statusSetorHtml(t)}
       ${startHtml(t, m, pode)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${fichaHtml(t, m)}
