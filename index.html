@@ -3335,11 +3335,29 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <p class="slogan">O cliente na mira, do primeiro contato ao pós-venda.</p>
   <p class="hint" id="loginMsg" role="status" aria-live="polite">Entre com o seu e-mail e a sua senha.</p>
   <label>E-mail<input id="l-email" type="email" autocomplete="username" required></label>
-  <label>Senha<input id="l-senha" type="password" autocomplete="current-password" required></label>
-  <label id="l-confBox" hidden>Repita a senha<input id="l-conf" type="password" autocomplete="new-password"></label>
+  <label>Senha<span class="olhow" style="max-width:none"><input id="l-senha" type="password" autocomplete="current-password" required><button type="button" class="olhobt" data-olho aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+  <label id="l-confBox" hidden>Repita a senha<span class="olhow" style="max-width:none"><input id="l-conf" type="password" autocomplete="new-password"><button type="button" class="olhobt" data-olho aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
   <button type="submit" class="primary" id="btnLogin">Entrar</button>
   <button type="button" class="linkbtn" id="btnEsqueci">Esqueci minha senha</button>
   <p class="loginAlt" id="loginAlt"><span id="loginAltTxt">Ainda não tem acesso?</span> <button type="button" class="lnk" id="btnCadastrar">Me cadastrar</button></p>
+  <!-- 1.12.11: Esqueci minha senha deixa claro para qual e-mail vai o link (auth.js trata) -->
+  <div class="esqPainel" id="esqPedir" hidden>
+    <h2>Criar nova senha</h2>
+    <p class="hint">Digite o e-mail da sua conta. Vamos mandar para ele um link para você criar a nova senha.</p>
+    <label>E-mail<input id="esq-email" type="email" autocomplete="username"></label>
+    <p class="hint" id="esqMsg" role="status" aria-live="polite"></p>
+    <button type="button" class="primary" id="btnEsqEnviar">Enviar link para o meu e-mail</button>
+    <button type="button" class="linkbtn" id="btnEsqVoltar1">Voltar para entrar</button>
+  </div>
+  <div class="esqPainel" id="esqEnviado" hidden role="status" aria-live="polite">
+    <span class="esqIco" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+    <h2>Confira o seu e-mail</h2>
+    <p class="esqTxt">Enviamos um link para criar a nova senha para:</p>
+    <p class="esqMail" id="esqMailTxt"></p>
+    <p class="hint">Abra esse e-mail e toque no link (ele vale por 1 hora). Não chegou em alguns minutos? Olhe no spam ou lixo eletrônico e confira se o e-mail acima é o da sua conta.</p>
+    <button type="button" class="primary" id="btnEsqVoltar2">Voltar para entrar</button>
+    <p class="esqAcoes"><button type="button" class="lnk" id="btnEsqReenviar">Reenviar e-mail</button><span aria-hidden="true">·</span><button type="button" class="lnk" id="btnEsqCorrigir">E-mail errado? Corrigir</button></p>
+  </div>
 </form></div>
 
 <div id="senhaBox" hidden><form id="senhaForm" class="loginCard" novalidate>

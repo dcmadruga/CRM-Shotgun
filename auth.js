@@ -120,12 +120,49 @@ async function iniciar() {
     setTimeout(() => $('l-email').focus(), 50);
   }
   $('btnCadastrar').addEventListener('click', () => modoCadastro(!modoCad));
-  $('btnEsqueci').addEventListener('click', async () => {
+  // Esqueci minha senha (1.12.11): o cartão troca o login por um passo que mostra, em destaque, para qual e-mail vai o link.
+  // Com e-mail válido digitado, envia direto e mostra "Confira o seu e-mail". Sem e-mail (ou inválido), pede o e-mail antes.
+  const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  let esqEspera = 0, esqTimer = null;
+  function esqEtapa(et) { // '' (volta ao login) | 'pedir' | 'enviado'
+    $('loginForm').classList.toggle('esq', !!et);
+    $('esqPedir').hidden = et !== 'pedir'; $('esqEnviado').hidden = et !== 'enviado';
+    if (et === 'pedir') setTimeout(() => $('esq-email').focus(), 50);
+    if (!et) { clearInterval(esqTimer); lmsg('Entre com o seu e-mail e a sua senha.'); setTimeout(() => $('l-email').focus(), 50); }
+  }
+  const esqMsg = (t, erro) => { const m = $('esqMsg'); m.textContent = t || ''; m.classList.toggle('erro', !!erro); };
+  function esqContagem() { // espera 60 s antes de reenviar, para não cair no limite de envios do servidor
+    const b = $('btnEsqReenviar'); esqEspera = 60; clearInterval(esqTimer);
+    const pinta = () => { b.disabled = esqEspera > 0; b.textContent = esqEspera > 0 ? `Reenviar em ${esqEspera} s` : 'Reenviar e-mail'; };
+    pinta(); esqTimer = setInterval(() => { esqEspera--; pinta(); if (esqEspera <= 0) clearInterval(esqTimer); }, 1000);
+  }
+  async function esqEnviar(email) {
+    email = String(email || '').trim().toLowerCase();
+    if (!email) { esqEtapa('pedir'); esqMsg(''); sgFalta('esq-email'); return; }
+    if (!emailOk(email)) { esqEtapa('pedir'); $('esq-email').value = email; esqMsg('Esse e-mail não parece certo. Confira e tente de novo.', true); sgFalta('esq-email'); return; }
+    const b = $('btnEsqEnviar'); b.disabled = true; esqMsg('Enviando…');
+    try {
+      await A.sendPasswordResetEmail(auth, email);
+      $('esqMailTxt').textContent = email; $('l-email').value = email; esqMsg(''); esqEtapa('enviado'); esqContagem();
+    } catch (err) {
+      const c = err.code || '';
+      esqEtapa('pedir'); $('esq-email').value = email;
+      esqMsg(/user-not-found/.test(c) ? 'Não achamos conta com esse e-mail. Confira se digitou certo.' :
+        /invalid-email/.test(c) ? 'Esse e-mail não parece certo. Confira e tente de novo.' :
+        /too-many-requests/.test(c) ? 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.' :
+        /network/.test(c) ? 'Sem internet. Conecte-se e tente de novo.' : 'Não foi possível enviar (' + (c || 'erro') + ').', true);
+    } finally { b.disabled = false; }
+  }
+  $('btnEsqueci').addEventListener('click', () => {
     const email = $('l-email').value.trim();
-    if (!email) { lmsg('Digite seu e-mail acima e toque de novo em "Esqueci minha senha".', true); sgFalta('l-email'); return; }
-    try { await A.sendPasswordResetEmail(auth, email); lmsg('Se o e-mail estiver cadastrado, chega um link para criar nova senha. Veja também o spam.'); }
-    catch (err) { lmsg('Não foi possível enviar (' + (err.code || 'erro') + ').', true); }
+    if (!emailOk(email)) { $('esq-email').value = email; esqMsg(''); esqEtapa('pedir'); return; }
+    esqEnviar(email);
   });
+  $('btnEsqEnviar').addEventListener('click', () => esqEnviar($('esq-email').value));
+  $('esq-email').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); esqEnviar($('esq-email').value); } });
+  $('btnEsqReenviar').addEventListener('click', () => { if (esqEspera <= 0) esqEnviar($('esqMailTxt').textContent); });
+  $('btnEsqCorrigir').addEventListener('click', () => { $('esq-email').value = $('esqMailTxt').textContent; esqMsg(''); esqEtapa('pedir'); });
+  ['btnEsqVoltar1', 'btnEsqVoltar2'].forEach(id => $(id).addEventListener('click', () => esqEtapa('')));
   $('btnSair').addEventListener('click', () => sair('botao'));
 
   /* ---------- Sessão: descobre e mostra por que a pessoa foi deslogada ---------- */
