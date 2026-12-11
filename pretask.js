@@ -100,10 +100,10 @@
 .pttabs{display:flex;gap:6px;flex-wrap:wrap}
 .ptemb{display:flex;flex-direction:column;gap:8px;scroll-margin-top:12px}
 /* bloco embutido sem nenhum campo à mostra na filial aberta (ex.: Contato Cliente: Conciliação de Cartões com Não) some inteiro, com as abas */
-.ptemb:not(:has(.ptsec:not([hidden]):not(.ptvazio) > .ptgrid:not([hidden]) > :not([hidden]))){display:none}
+.ptemb:not(:has(.ptsec:not([hidden]):not(.ptvazio):not(.ptfnao) > .ptgrid:not([hidden]) > :not([hidden]))){display:none}
 .pttabs button{border-radius:999px;padding:6px 12px;font-size:13px}
 .pttabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
-.ptfnada{padding:12px 14px;border:1px dashed var(--line);border-radius:12px}.ptfnada.ptcheio{display:none}.ptfnada b{color:var(--fg)}
+.ptfnada{padding:12px 14px;border:1px dashed var(--line);border-radius:12px}.ptfnada.ptcheio{display:none}.ptsec.ptfnao{display:none}.pttabs[hidden],.pttabs [hidden]{display:none}.ptfnada b{color:var(--fg)}
 .ptanx{display:flex;flex-direction:column;gap:6px}
 .ptbsel{display:block;margin-top:6px}.ptlogoband{display:inline-flex;align-items:center;height:50px;padding:6px 12px;background:#fff;border:1px solid #d6d6de;border-radius:8px;box-sizing:border-box}.ptlogoband img{height:34px;max-width:180px;object-fit:contain}.ptbsel:empty{display:none}.ptselo{display:inline-flex;flex-direction:column;justify-content:center;min-width:120px;height:50px;padding:0 14px;border-radius:8px;font-weight:700;font-size:15px;letter-spacing:.04em;text-transform:uppercase;line-height:1.05;box-shadow:inset 0 -6px 0 var(--b2);white-space:nowrap}.ptselo small{font-size:9.5px;font-weight:500;letter-spacing:.08em;opacity:.85}
 .ptanx .lista{display:flex;flex-wrap:wrap;gap:6px}
@@ -484,13 +484,26 @@
     // 1.12.10.006: item com a pergunta do setor no topo: bloco que ficou sem nenhum campo à mostra (ex.: TEF com Não) some inteiro
     root.querySelectorAll('.ptsetq').forEach(q => { const pn = q.parentElement; if (pn) pn.querySelectorAll('.ptsec').forEach(sec => { const g = sec.querySelector(':scope > .ptgrid'); if (g) sec.classList.toggle('ptvazio', g.hidden || ![...g.children].some(ch => !ch.hidden && !ch.classList.contains('ptbtns'))); }); });
     // 1.12.10.051: filial sem nenhum bloco à mostra (pergunta do setor sem resposta ou com Não): aviso logo abaixo da barra de filiais, no lugar da tela vazia
-    root.querySelectorAll('.ptfnada').forEach(n => { const pn = n.parentElement, q = pn && pn.querySelector(':scope > .ptsetq'); if (!pn || !q) return;
-      const fp = n.dataset.ptfp, cheio = [...pn.querySelectorAll(`.ptsec[data-ptfp="${fp}"]`)].some(sec => !sec.classList.contains('ptvazio')); n.classList.toggle('ptcheio', cheio); if (cheio) return;
-      const setor = (q.querySelector('p > b') || {}).textContent || 'este setor', perg = (q.querySelector('.ptsetqt > span') || {}).textContent || '', cod = n.dataset.ptfcod;
-      n.innerHTML = valorDe(n.dataset.ptfk) === 'Não' ? `<b>${esc(cod)}</b>: sem ${esc(setor)} nesta filial (respondido Não).` : `Responda <b>${esc(perg)}</b> da <b>${esc(cod)}</b> acima para abrir as perguntas desta filial.`; });
+    // 1.12.10.054: filial com Não sai da barra de filiais e não tem bloco nenhum; com uma filial só à mostra a barra some e o bloco dela aparece direto
+    const pnsFil = new Set([...root.querySelectorAll('.ptfnada')].map(n => n.parentElement).filter(Boolean));
+    pnsFil.forEach(pn => {
+      const q = pn.querySelector(':scope > .ptsetq'); if (!q) return;
+      const notas = [...pn.querySelectorAll(':scope > .ptfnada')], bar = pn.querySelector(':scope > .ptfilbar'), nao = {};
+      notas.forEach(n => { nao[n.dataset.ptfp] = valorDe(n.dataset.ptfk) === 'Não'; });
+      pn.querySelectorAll('.ptsec[data-ptfp]').forEach(sec => sec.classList.toggle('ptfnao', !!nao[sec.dataset.ptfp]));
+      const vis = notas.filter(n => !nao[n.dataset.ptfp]);
+      if (bar) { bar.querySelectorAll('[data-ptfi]').forEach(b => { b.hidden = !!nao[b.dataset.ptfi]; }); bar.hidden = vis.length < 2; }
+      const at = bar && bar.querySelector('[aria-selected=true]');
+      if (at && nao[at.dataset.ptfi] && vis.length && typeof filial === 'function') filial(+vis[0].dataset.ptfp);
+      const setor = (q.querySelector('p > b') || {}).textContent || 'este setor', perg = (q.querySelector('.ptsetqt > span') || {}).textContent || '';
+      notas.forEach(n => { const fp = n.dataset.ptfp, cod = n.dataset.ptfcod;
+        if (nao[fp]) { const todas = !vis.length; n.classList.toggle('ptcheio', !todas); if (todas) n.innerHTML = notas.length > 1 ? `Nenhuma filial com ${esc(setor)} (todas responderam Não).` : `Sem ${esc(setor)} (respondido Não).`; return; }
+        const cheio = [...pn.querySelectorAll(`.ptsec[data-ptfp="${fp}"]`)].some(sec => !sec.classList.contains('ptvazio')); n.classList.toggle('ptcheio', cheio); if (cheio) return;
+        n.innerHTML = `Responda <b>${esc(perg)}</b> da <b>${esc(cod)}</b> acima para abrir as perguntas desta filial.`; });
+    });
   }
   // Só os blocos condicionais contam como ocultos (painéis e abas fechados continuam valendo)
-  const oculto = (el, root) => { for (let x = el; x && x !== root; x = x.parentElement) if (x.hidden && x.dataset && (x.dataset.dep !== undefined || x.dataset.depou !== undefined || x.dataset.depnao !== undefined || x.dataset.naobranca !== undefined || x.dataset.cond !== undefined || x.dataset.det !== undefined || x.dataset.outro !== undefined || x.classList.contains('ptpfx'))) return true; return false; };
+  const oculto = (el, root) => { for (let x = el; x && x !== root; x = x.parentElement) if ((x.classList && x.classList.contains('ptfnao')) || (x.hidden && x.dataset && (x.dataset.dep !== undefined || x.dataset.depou !== undefined || x.dataset.depnao !== undefined || x.dataset.naobranca !== undefined || x.dataset.cond !== undefined || x.dataset.det !== undefined || x.dataset.outro !== undefined || x.classList.contains('ptpfx')))) return true; return false; };
   function lerCampo(root, c, key) {
     const el = root.querySelector(`[data-pk="${CSS.escape(key)}"]`); if (!el || oculto(el, root)) return '';
     if (el.dataset.seg) return el.querySelector('[aria-pressed=true]')?.dataset.v || '';
@@ -1825,9 +1838,9 @@
   }
   // 1.12.10.044: Central com 2 ou mais filiais: os dados da empresa contábil e do contador, o Financeiro e (1.12.10.047) a Homologação de Boleto são filial por filial.
   // A F1 continua no Pré-Contrato (chaves e2:); as outras ficam nos valores do Pré TASK (f{j}__ct_...), com "Copiar dados da F1"
-  function contabFiliais(sc, tit, tk, abas) {
+  function contabFiliais(sc, tit, tk, abas, kf) {
     const fils = C.pre.filiais, at = Math.min(C.filAtiva, fils.length - 1), si = secs2Comp().findIndex(x => x.titulo === sc.titulo);
-    return (abas ? barraFil(fils, at) : '') +
+    return (abas ? barraFil(fils, at, kf) : '') +
       fils.map((f, j) => `<div class="ptsec" data-ptfp="${j}"${j === at ? '' : ' hidden'}><h5>${esc(tit)}<small>${esc([f.cod, f.razao].filter(Boolean).join(' · '))}</small></h5><div class="ptgrid" data-e2>${j ? `<div class="ptbtns full"><button type="button" data-ptcopiact="${j}" data-ctsec="${si}">Copiar dados da ${esc(fils[0].cod)}</button></div>` : ''}${notaContabCentral(sc)}${j ? camposHtml(sc.campos, prefCt(j), C.v, C.anx, tk) : camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`).join('');
   }
   const compDentro = i => secs2Comp().filter(sc => destinoComp(sc) === i);
@@ -1840,7 +1853,7 @@
       if (!C.e2) return painel(id, tit, 'dados complementares', '<p class="ptnote">Libera quando o cliente enviar o Pré-Contrato.</p>');
       // 1.12.10.007: a pergunta do setor (ex.: "Vai gerar boletos diretamente pelo sistema Argo?") vai para o quadro do topo, como no TEF / PIX
       const gc = (sc.campos || []).find(ehPergSetor), g = gc ? { sec: sc, c: gc, e2: true } : null, tk = g ? new Set([gc.k]) : null;
-      return painel(id, tit, 'completados pelo vendedor · não entram no contrato' + (contabPorFil(sc) ? ' · filial por filial' : ''), (g ? caixaSetor(g, { titulo: tit }) : '') + '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + (contabPorFil(sc) ? contabFiliais(sc, tit, tk, true) : `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`));
+      return painel(id, tit, 'completados pelo vendedor · não entram no contrato' + (contabPorFil(sc) ? ' · filial por filial' : ''), (g ? caixaSetor(g, { titulo: tit }) : '') + '<p class="ptnote">' + (C.v2 && C.v2.compEm ? 'Já vem com o que o cliente respondeu no formulário de informações complementares. Confira e complete o que faltar.' : 'Estes dados não estão no Pré-Contrato. Envie ao cliente o formulário de informações complementares, ou confirme com ele e preencha aqui.') + '</p>' + (contabPorFil(sc) ? contabFiliais(sc, tit, tk, true, g ? (j => (j ? prefCt(j) : 'e2:') + gc.k) : null) : `<div class="ptsec"><h5>${esc(tit)}</h5><div class="ptgrid" data-e2>${notaContabCentral(sc)}${camposHtml(sc.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx, tk)}</div></div>`));
     }).join('');
   }
   const prefixar = (o, pre) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [pre + k, v]));
