@@ -4122,6 +4122,10 @@ const CEN_REGRAS={
   lic:{cat:'catLic', regras:[['licença sistema argo - posto','Posto'],['licença sistema argo (loja)','Loja'],['licença biblioteca nfe','Todos'],['licença e implantação de tef','Todos']]},
   men:{cat:'catMen', regras:[['mensalidade sistema argo - posto','Posto'],['mensalidade sistema argo - loja','Loja'],['mensalidade tef','Todos']]},
 };
+// Tipo do item pela regra da Central (Posto, Loja ou Todos) e, para nomes de catálogo fora do padrão das regras
+// (ex.: "Licença Sistema Argo - Loja", "Sistema de Gestão Argo - Posto"), o item principal de cada tipo pelas palavras
+const cenRegraTipo=(k,r)=>{ const R=CEN_REGRAS[k]; if(!R||!r) return ''; const g=R.regras.find(([ini])=> ini==='mensalidade tef' ? ehTef(r) : String(r.desc||'').trim().toLowerCase().startsWith(ini)); return g?g[1]:'' };
+const cenSistemaTipo=(k,r)=>{ if(!r||cenRegraTipo(k,r)) return ''; const t=String(r.desc||'').toLowerCase(); if(!/sistema|gest[aã]o/.test(t) || /\btef\b|nf-?c?-?e\b|nfce|\bpdv|m[oó]vel|\bpix\b/.test(t)) return ''; const po=/\bpostos?\b/.test(t), lo=/\blojas?\b/.test(t); return po&&!lo?'Posto':lo&&!po?'Loja':'' };
 function cenMensalidades0(){
   if(S.tipoCli!=='Central' || !S.central) return;
   const fs=S.central.filiais||[], nP=fs.filter(f=>f.tipo==='Posto').length, nL=fs.filter(f=>f.tipo==='Loja').length;
@@ -4134,10 +4138,21 @@ function cenMensalidades0(){
       const n = tp==='Posto' ? nP : tp==='Loja' ? nL : nP+nL, de = ini==='mensalidade tef' ? ehTef : r=>String(r&&r.desc||'').trim().toLowerCase().startsWith(ini);
       let i=L.findIndex(de);
       if(n>0){
+        if(i<0 && (tp==='Posto'||tp==='Loja') && L.some(r=>cenSistemaTipo(k,r)===tp)) return; // já tem o item desse tipo com outro nome
         if(i<0){ const c=(CFG[cat]||[]).find(de); if(!c) return; const {padrao,id,...o}=clone(c); i=ult>=0?ult+1:0; L.splice(i,0,o); mudou=true }
         if(String(L[i].qty)!==String(n)){ L[i].qty=String(n); mudou=true }
         ult=i;
       } else if(i>=0){ L.splice(i,1); mudou=true }
+    });
+    // Item principal de Posto e de Loja com nome fora das regras: entra do catálogo quando há filial desse tipo,
+    // acompanha a quantidade de filiais e sai quando o tipo não tem filial
+    ['Posto','Loja'].forEach(tp=>{
+      const n=tp==='Posto'?nP:nL, ehTp=r=>cenSistemaTipo(k,r)===tp;
+      let i=L.findIndex(ehTp);
+      if(n>0){
+        if(i<0 && !L.some(r=>cenRegraTipo(k,r)===tp)){ const c=(CFG[cat]||[]).find(ehTp); if(c){ const {padrao,id,...o}=clone(c); const j=L.map((r,x)=>(cenSistemaTipo(k,r)||['Posto','Loja'].includes(cenRegraTipo(k,r)))?x:-1).filter(x=>x>=0).pop(); i=j!==undefined?j+1:0; L.splice(i,0,o); mudou=true } }
+        if(i>=0 && String(L[i].qty)!==String(n)){ L[i].qty=String(n); mudou=true }
+      } else { for(let x=L.length-1;x>=0;x--) if(ehTp(L[x])){ L.splice(x,1); mudou=true } }
     });
     if(k==='men'){ // PDVs TEF além do 1º de cada filial viram "Mensalidade TEF - PDV adicional", logo abaixo da TEF
       const extra=fs.filter(f=>f.tipo==='Posto'||f.tipo==='Loja').reduce((a,f)=>a+cenPdv(f)-1,0);
