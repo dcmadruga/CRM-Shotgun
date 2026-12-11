@@ -83,7 +83,7 @@
 .ptro small{color:var(--muted)}
 .ptvcnpj{overflow-x:auto;border:1px solid var(--line);border-radius:8px}.ptvcnpj table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px;font-weight:400;color:var(--fg)}.ptvcnpj th{text-align:left;font-weight:600;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--line)}.ptvcnpj td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}.ptvcnpj td small{display:block;color:var(--muted);font-size:12px}.ptvcnpj .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ptvcnpj tfoot td{font-weight:700;border-bottom:0;background:var(--accent-soft)}
 .ptsec{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
-.ptsec>h5{margin:0;background:var(--accent);color:var(--accent-fg);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ptsec>h5{margin:0;background:var(--ink-2);color:var(--ink-fg);border-left:3px solid var(--accent);font-family:var(--display);font-weight:500;font-size:13.5px;letter-spacing:.03em;padding:8px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ptsec>h5 small{font-family:var(--body);font-weight:500;font-size:12px;opacity:.92}
 .ptsec>.ptgrid,.ptsec>.ptin{padding:14px}
 .ptpainel{display:flex;flex-direction:column;gap:14px}
