@@ -93,10 +93,15 @@
     } catch (e) { /* sem as regras ou sem rede: fica a coordenada da ANP */ }
   }
   const sitDe = cnpj => (sits.get(cnpj) || {}).sit || 'nunca';
+  // Clientes Argo (Administração › Clientes Argo): selo "Aqui tem Argo" e filtro na situação
+  const ehArgo = cnpj => !!(window.sgArgo && window.sgArgo.de(cnpj));
+  const seloArgo = (cnpj, modo) => window.sgArgo ? window.sgArgo.tag(cnpj, modo) : '';
+  const ARGO_SIT = { argo: 'Clientes Argo', semargo: 'Não são clientes Argo' };
+  const passaSit = cnpj => !fil.sit || (fil.sit === 'argo' ? ehArgo(cnpj) : fil.sit === 'semargo' ? !ehArgo(cnpj) : sitDe(cnpj) === fil.sit);
   function filtrados() {
     const q = norm(fil.q), cid = norm(fil.cid);
     return postos.filter(p => p.lat != null && (!cid || p.cidN === cid) && (!fil.band || p.band === fil.band) && (!fil.porte || p.porte === fil.porte)
-      && (!fil.sit || sitDe(p.cnpj) === fil.sit) && (!q || norm(p.nome).includes(q) || p.cnpj.startsWith(dig(fil.q) || '#')));
+      && passaSit(p.cnpj) && (!q || norm(p.nome).includes(q) || p.cnpj.startsWith(dig(fil.q) || '#')));
   }
 
   /* ---------- Firestore ---------- */
@@ -131,6 +136,7 @@
     if (window.crmSituacoes) sits = window.crmSituacoes();
     if (tela === 'editor') { pintarPostos(); desenharDemos(); desenharParadas(); }
   });
+  window.addEventListener('sg-argo-indice', () => { if (tela === 'editor') { pintarPostos(); desenharAnp(); } });
   window.addEventListener('argo-sair', () => {
     if (unsub) unsub(); unsub = null; lista = []; leads = []; ligadoUid = ''; perfil = null; R = null; tela = 'lista';
     if (mapa) { mapa.remove(); mapa = null; }
@@ -255,7 +261,7 @@
       <input id="rtCid" list="rtCids" type="search" placeholder="Cidade" aria-label="Cidade" value="${esc(fil.cid)}" autocomplete="off"><datalist id="rtCids">${cids.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <select id="rtBand" aria-label="Bandeira">${bandHtml}</select>
       <select id="rtPorte" aria-label="Porte"><option value="">Todos os portes</option>${['Pequeno', 'Médio', 'Grande'].map(p => `<option${p === fil.porte ? ' selected' : ''}>${p}</option>`).join('')}</select>
-      <select id="rtSit" aria-label="Situação no CRM"><option value="">Toda situação no CRM</option>${Object.entries(SIT).map(([k, v]) => `<option value="${k}"${k === fil.sit ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="rtSit" aria-label="Situação no CRM"><option value="">Toda situação no CRM</option>${Object.entries({ ...SIT, ...ARGO_SIT }).map(([k, v]) => `<option value="${k}"${k === fil.sit ? ' selected' : ''}>${v}</option>`).join('')}</select>
       <input id="rtQ" type="search" placeholder="Nome ou CNPJ" aria-label="Buscar posto" value="${esc(fil.q)}" autocomplete="off">
       <span class="rtcont" role="status">${cont}</span>`;
   }
@@ -295,7 +301,7 @@
     const linha = p => {
       const s = sits.get(p.cnpj), sit = s ? s.sit : 'nunca', i = naRota(p.cnpj);
       return `<li><span class="rtadot s-${sit}" style="background:${sit === 'perdido' ? 'transparent' : c[sit]};border-color:${sit === 'perdido' ? c.perdido : 'transparent'}" aria-hidden="true"></span>
-        <button type="button" class="rtaver" data-aver="${p.cnpj}" title="Ver no mapa"><b>${esc(p.nome)}</b><small>${esc([p.cidade, bandTxt(p.band) || 'Sem bandeira', p.porte && p.porte + (p.tanc ? ' · ' + km1(p.tanc) + ' m³' : ''), p.bicos ? p.bicos + ' bicos' : ''].filter(Boolean).join(' · '))}</small><small class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}${p.conf ? ' · local confirmado' : ''}${dRota.has(p.cnpj) && i < 0 ? ` · <span class="rtadist">a ${dRota.get(p.cnpj) < 1 ? Math.round(dRota.get(p.cnpj) * 1000) + ' m' : km1(dRota.get(p.cnpj)) + ' km'} do caminho</span>` : ''}</small></button>
+        <button type="button" class="rtaver" data-aver="${p.cnpj}" title="Ver no mapa"><b>${esc(p.nome)}</b>${seloArgo(p.cnpj, 'selo')}<small>${esc([p.cidade, bandTxt(p.band) || 'Sem bandeira', p.porte && p.porte + (p.tanc ? ' · ' + km1(p.tanc) + ' m³' : ''), p.bicos ? p.bicos + ' bicos' : ''].filter(Boolean).join(' · '))}</small><small class="s-${sit}">${esc(s ? s.etapa : SIT.nunca)}${p.conf ? ' · local confirmado' : ''}${dRota.has(p.cnpj) && i < 0 ? ` · <span class="rtadist">a ${dRota.get(p.cnpj) < 1 ? Math.round(dRota.get(p.cnpj) * 1000) + ' m' : km1(dRota.get(p.cnpj)) + ' km'} do caminho</span>` : ''}</small></button>
         ${somenteLer ? '' : i >= 0 ? `<button type="button" class="ghost rtano" data-pop2="${p.cnpj}" title="Tirar do roteiro">Parada ${i + 1}</button>` : `<button type="button" class="ghost" data-pop2="${p.cnpj}">Adicionar</button>`}</li>`;
     };
     box.innerHTML = `<h4>Postos da ANP</h4>
@@ -334,7 +340,7 @@
   const naRota = cnpj => R && R.paradas.findIndex(p => p.cnpj === cnpj);
   function popup(p) {
     const s = sits.get(p.cnpj), i = naRota(p.cnpj);
-    return `<div class="rtpop"><b>${esc(p.nome)}</b><small>${esc(p.cidade)} - ${esc(p.uf)}</small>
+    return `<div class="rtpop"><b>${esc(p.nome)}</b><small>${esc(p.cidade)} - ${esc(p.uf)}</small>${seloArgo(p.cnpj, 'pop')}
       <span class="rtchips"><span>${esc(bandTxt(p.band) || 'Sem bandeira')}</span>${p.porte ? `<span>${p.porte}${p.bicos ? ' · ' + p.bicos + ' bicos' : ''}</span>` : p.bicos ? `<span>${p.bicos} bicos</span>` : ''}<span class="s-${s ? s.sit : 'nunca'}">${esc(s ? s.etapa : SIT.nunca)}</span>${p.conf ? '<span class="s-cliente">Local confirmado</span>' : ''}</span>
       ${somenteLer ? '' : `<button type="button" class="${i >= 0 ? 'ghost' : 'primary'}" data-pop="${p.cnpj}">${i >= 0 ? 'Tirar do roteiro' : 'Adicionar ao roteiro'}</button>`}</div>`;
   }
