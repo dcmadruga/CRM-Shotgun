@@ -20,6 +20,10 @@
   const css = `
 .ptdlg{width:min(1180px,calc(100vw - 24px))}
 .ptdlg .tkdlghead{flex-wrap:wrap}
+/* Maximizada (tela toda): o cabeçalho fica fixo e só o corpo rola, assim o menu lateral não passa por baixo do cabeçalho */
+.ptdlg.cheia[open]{display:flex;flex-direction:column;overflow:hidden}
+.ptdlg.cheia #ptBody{flex:1 1 auto;min-height:0;overflow:auto}
+.ptdlg.cheia .dgmenu{top:0}
 .pthead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
 .pthead .hint{max-width:420px}
 #ptSalvar.incompleto{opacity:.5;cursor:not-allowed;filter:grayscale(.4)}
@@ -975,7 +979,7 @@
   function dlg() {
     let d = document.getElementById('ptDlg'); if (d) return d;
     estilos();
-    d = document.createElement('dialog'); d.id = 'ptDlg'; d.className = 'tkdlg ptdlg'; d.setAttribute('aria-labelledby', 'ptTit');
+    d = document.createElement('dialog'); d.id = 'ptDlg'; d.className = 'tkdlg ptdlg cheia'; d.setAttribute('aria-labelledby', 'ptTit');
     d.innerHTML = `<div class="tkdlghead"><h3 id="ptTit">Pré TASK</h3><div class="pthead"><span class="hint" id="ptMsg" role="status"></span><button type="button" id="ptParcial" hidden style="display:none" title="Guarda o que já foi preenchido, mesmo incompleto">Salvar parcial</button><button type="button" class="primary" id="ptSalvar">Salvar</button><button type="button" id="ptFechar" aria-label="Fechar">✕</button></div></div><div id="ptBody"></div>`;
     document.body.appendChild(d);
     d.querySelector('#ptFechar').addEventListener('click', () => { if (salvando) { msg('Aguarde terminar de salvar.'); return; } d.close(); });
