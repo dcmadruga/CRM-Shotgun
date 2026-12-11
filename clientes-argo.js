@@ -28,7 +28,7 @@
   const hojeIso = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const CENTRAL = 100, SEM = 'sem-rede', NOME_SEM = 'Sem rede (clientes avulsos)';
   const titulo = s => String(s || '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b/g, w => w.toLowerCase()).replace(/\b(Sr|Ltda|Mt|Ms|Rs|Sc|Pr|Sp|Go|Trr|Apc|Agm|Vip)\b/gi, w => w.toUpperCase());
-  const rotUn = u => +u === CENTRAL ? 'Central' : 'F' + u;
+  const rotUn = (u, sem) => +u === CENTRAL ? (sem ? '100' : 'Central') : 'F' + u; // sem rede: a unidade 100 não é Central de rede
 
   /* ---------- Validação de CNPJ e CPF ---------- */
   function cnpjOk(c) {
@@ -337,7 +337,7 @@
     const imp = indice && indice.em ? `${fmtDH(dt(indice.em))}${indice.por ? ' · ' + esc(indice.por) : ''}` : '';
     $('agKpis').innerHTML =
       tile('hero', 'ct', 'Receita mensal ligada à base', contratos ? `${brl0(men)}<em>/mês</em>` : '…', contratos ? `${num(ids.size)} contratos do Shotgun em ${num(comCt)} CNPJs da base` : 'lendo os contratos…', 'vcom') +
-      tile('', 'rede', 'Redes', num(nomeadas.length), `${num(um)} com 1 posto só${semR ? ` · ${num((semR.qtd || {}).cnpjs || 0)} clientes sem rede` : ''}`) +
+      tile('', 'rede', 'Redes', num(nomeadas.length), `${num(um)} com 1 posto só${semR ? ` · ${num((semR.qtd || {}).cnpjs || 0)} clientes sem rede` : ''}`, semR ? 'avulsos' : '') +
       tile('', 'posto', 'Postos', num(postos), `${num(cnpjs)} CNPJs na base`) +
       tile('', 'cen', 'Centrais administrativas', num(cen), 'unidade de negócio 100') +
       tile('', 'imp', 'Contratos fora da base', contratos ? num(fora) : '…', imp ? 'última importação ' + imp : 'nenhuma importação ainda', 'fora');
@@ -377,7 +377,7 @@
       (!fUf || (r.ufs || []).includes(fUf)) && (!fBand || (r.bandeiras || []).includes(fBand))
       && (!fVinc || (fVinc === 'com' ? s.comCt > 0 : s.comCt === 0))
       && (!q || norm(r.nome).includes(q) || (r.unidades || []).some(u => norm([u.razao, u.fantasia, u.cidade, u.codigo].join(' ')).includes(q)) || (qd.length >= 4 && (r.cnpjs || []).some(c => c.includes(qd)))))
-      .sort((a, b) => (a.r.semRede ? 1 : 0) - (b.r.semRede ? 1 : 0) || b.s.men - a.s.men || ((b.r.qtd || {}).postos || 0) - ((a.r.qtd || {}).postos || 0) || a.r.nome.localeCompare(b.r.nome, 'pt-BR'));
+      .sort((a, b) => (b.r.semRede ? 1 : 0) - (a.r.semRede ? 1 : 0) || b.s.men - a.s.men || ((b.r.qtd || {}).postos || 0) - ((a.r.qtd || {}).postos || 0) || a.r.nome.localeCompare(b.r.nome, 'pt-BR'));
   }
 
   function detalheRede(rd, mc) {
@@ -595,6 +595,7 @@
         else if (a === 'fechar') { sel = ''; desenhar(); }
         else if (a === 'vcom') { fVinc = fVinc === 'com' ? '' : 'com'; desenhar(); }
         else if (a === 'fora') exportarBase();
+        else if (a === 'avulsos') { sel = sel === SEM ? '' : SEM; desenhar(); }
         else if (a === 'vercontratos' && sel) { const id = sel; $('tabCt') && $('tabCt').click(); setTimeout(() => window.sgCtFiltrarRede && window.sgCtFiltrarRede(id), 60); }
         return;
       }
