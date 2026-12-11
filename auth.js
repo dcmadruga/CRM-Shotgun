@@ -1275,7 +1275,7 @@ async function iniciar() {
   // Proposta legado (contrato importado do sistema antigo, Argo Sistemas): só registro, sem Pré-Contrato, Pré TASK nem TASK
   const libE4 = p => !p.legado && !!(p.e2Em || p.ctAceitoEm);
   const noTask = p => !!(p.e4Em && p.ctAceitoEm);
-  const feitosDe = p => p.legado ? [true, true, true, true, true] : [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
+  const feitosDe = p => p.legado ? (p.ctAceitoEm ? [true, true, true, true, true] : [false, false, false, false, false]) : [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
   const passoAtual = p => { const i = feitosDe(p).indexOf(false); return i < 0 ? 4 : i; };
   const passoSel = {};
   // 1.12.50: passo em aberto da última vez que o card foi desenhado. Se a proposta avança (ex.: dados do Pré-Contrato chegam depois de
@@ -1299,7 +1299,7 @@ async function iniciar() {
   try { modoQuadro = localStorage.getItem('argo-pmodo') !== 'lista'; } catch (_) {}
   const COLS = ['Proposta', 'Pré-Contrato', 'Contrato', 'Pré TASK', 'No TASK'];
   function miniStatus(p) {
-    if (p.legado) return ['', 'sistema antigo'];
+    if (p.legado) return p.ctAceitoEm ? ['', 'sistema antigo'] : ['exp', 'sistema antigo'];
     const c = passoAtual(p), ven = p.status !== 'aprovada' && p.validade && p.validade < hojeIso();
     return [ehPend(p) ? ['salva', 'pendente de envio'] : ven ? ['exp', 'vencida'] : ['wait', 'aguardando aprovação'], ['wait', 'aguardando dados'], p.ctEm ? ['wait', 'aguardando aceite'] : ['', 'gerar contrato'], (cr => cr ? [cr.cls, cr.txt] : ['', 'com o vendedor'])(compResumo(p)), ['ok', 'no TASK']][c];
   }
@@ -1485,8 +1485,10 @@ async function iniciar() {
         <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)} · ${esc(p.cidade || '')}${fb.admin || p.owner !== perfil?.uid ? ' · ' + esc(p.vendedor || '') : ''}</div></div>
           ${fb.admin && !p._equipe ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}</div>
-        <div class="meta">Contrato aceito em ${esc(fmtTs(p.ctAceitoEm) || '')}</div>
-        <p class="meta peqaviso">Contrato do sistema antigo (Argo Sistemas), trazido para o Shotgun como histórico. O PDF e o aceite do cliente ficam no backup do sistema antigo.</p>
+        ${p.ctAceitoEm ? `<div class="meta">Contrato aceito em ${esc(fmtTs(p.ctAceitoEm) || '')}</div>
+        <p class="meta peqaviso">Contrato do sistema antigo (Argo Sistemas), trazido para o Shotgun como histórico. O PDF e o aceite do cliente ficam no backup do sistema antigo.</p>`
+        : `<div class="meta">Enviada em ${esc(fmtTs(p.enviadaEm) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}</div>
+        <p class="meta peqaviso">Proposta em aberto no sistema antigo (Argo Sistemas), trazida só para consulta: o link de aprovação não vale aqui. Para seguir com o cliente, gere uma proposta nova no Shotgun pelo lead dele no CRM.</p>`}
       </div>`;
   }
   if ($('pInat')) $('pInat').addEventListener('click', e => { if (e.target.dataset.a !== 'irusuarios') return; $('tabUsers').click(); setTimeout(() => { const b = $('uInat'); if (b && !b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); });
