@@ -3,6 +3,8 @@
 //   ADM: todos, com filtro por revenda. Lê as propostas com contrato aceito (ctAceitoEm), de qualquer data.
 //   Gerente da revenda: os contratos da equipe (propostas dos usuários da revenda).
 //   Vendedor: só os próprios.
+// Quem é de revenda (gerente ou vendedor) não vê os contratos do sistema antigo: são da carteira da Argo, não da revenda.
+// O ADM e a equipe interna Argo (sem revenda) continuam vendo os dois.
 // Contrato = proposta com ctAceitoEm. As importadas do sistema antigo (legado) entram como "Só registro": sem PDF, Pré TASK ou TASK.
 // Implantação: Aguardando Pré TASK (sem e4Em), No TASK (card aberto ou Pré TASK salvo), Implantado (card do TASK finalizado),
 // Suspenso (card suspenso). O card do TASK só é lido por quem tem acesso ao TASK (ADM e TASK); para os demais, Pré TASK salvo = No TASK.
@@ -50,6 +52,8 @@
     if (t) return t.suspenso ? 'sus' : (t.finManual && t.finManual.em) || t.finalizado || t.finalizadoEm || t.status === 'fin' ? 'ok' : 'task';
     return p.e4Em ? 'task' : 'pre';
   }
+  // Gerente ou vendedor de revenda: só os contratos do Shotgun (os do sistema antigo são da carteira da Argo)
+  const soShotgun = () => !admin && !!perfil?.revenda;
   const pill = k => `<span class="ctpill ${IMP[k][0]}"><i></i>${IMP[k][1]}</span>`;
 
   function intervalo(id, ref) {
@@ -87,13 +91,13 @@
 
   function kpis(b, lista) {
     const ref = agora(), mrr = lista.reduce((s, p) => s + nr(p.totMen), 0);
-    const leg = lista.filter(p => p.legado).length, sg = lista.length - leg;
+    const leg = lista.filter(p => p.legado).length, sg = lista.length - leg, soSg = soShotgun();
     const novos = b.filter(p => doMes(p, ref)), mrrNovo = novos.reduce((s, p) => s + nr(p.totMen), 0), licNovo = novos.reduce((s, p) => s + nr(p.totLic), 0);
     const pre = b.filter(p => impDe(p) === 'pre').length, tk = b.filter(p => impDe(p) === 'task').length;
     const delta = mrrNovo ? `<small class="findelta sobe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5"/></svg>+ ${brl0(mrrNovo)} <span>em ${MESES[ref.getMonth()]}</span></small>` : `<small class="findelta neutro">nenhum contrato novo em ${MESES[ref.getMonth()]}</small>`;
     $('ctKpis').innerHTML =
       tile('hero', 'rec', 'Receita mensal da carteira', `${brl0(mrr)}<em>/mês</em>`, 'soma das mensalidades da lista', delta) +
-      tile('', 'doc', 'Contratos', num(lista.length), `${num(sg)} Shotgun · ${num(leg)} sistema antigo`) +
+      tile('', 'doc', 'Contratos', num(lista.length), soSg ? 'aceitos no Shotgun' : `${num(sg)} Shotgun · ${num(leg)} sistema antigo`) +
       tile('', 'novo', 'Novos no mês', num(novos.length), novos.length ? `${brl0(licNovo)} em licenças` : 'aceitos em ' + MESES[ref.getMonth()], '', 'mes') +
       tile('', 'tick', 'Ticket médio', `${brl0(lista.length ? mrr / lista.length : 0)}<em>/mês</em>`, 'por contrato') +
       tile('', 'imp', 'Em implantação', num(pre + tk), `${num(pre)} aguardando Pré TASK · ${num(tk)} no TASK`, '', 'impl');
@@ -163,8 +167,9 @@
   function desenhar() {
     const v = $('viewCt'); if (!v || v.hidden) return;
     $('ctPer').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.per === fPer)));
+    $('ctOrig').hidden = soShotgun(); if (soShotgun()) fOrig = '';
     $('ctOrig').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.orig === fOrig)));
-    $('ctSub').textContent = `${admin ? (fRev ? nomeRev(fRev) : 'Todas as revendas') : gerente ? 'Equipe ' + nomeRev(perfil?.revenda) : 'Seus contratos'} · contratos aceitos, do Shotgun e do sistema antigo`;
+    $('ctSub').textContent = `${admin ? (fRev ? nomeRev(fRev) : 'Todas as revendas') : gerente ? 'Equipe ' + nomeRev(perfil?.revenda) : 'Seus contratos'} · ${soShotgun() ? 'contratos aceitos no Shotgun' : 'contratos aceitos, do Shotgun e do sistema antigo'}`;
     if (falha) { $('ctKpis').innerHTML = ''; $('ctLista').innerHTML = `<p class="finvazio">Não foi possível carregar os contratos (${esc(falha)}).</p>`; $('ctDet').hidden = true; return; }
     if (!carregado) { $('ctKpis').innerHTML = ''; $('ctLista').innerHTML = '<p class="finvazio">Carregando os contratos…</p>'; return; }
     const b = base(), lista = filtrados(b), mostra = lista.slice(0, limite);
@@ -201,7 +206,8 @@
   /* ---------- Carga ---------- */
   function parar() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; }
   function aplicar(lista) {
-    props = lista.filter(p => p.ctAceitoEm && !p.removido && !p.excluida);
+    const soSg = soShotgun();
+    props = lista.filter(p => p.ctAceitoEm && !p.removido && !p.excluida && !(soSg && p.legado));
     carregado = true; falha = ''; montarFiltros(); desenhar();
   }
   function erro(e) { carregando = false; falha = e && e.code || 'erro'; desenhar(); }
