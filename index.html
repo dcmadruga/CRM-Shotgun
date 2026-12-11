@@ -149,6 +149,11 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .vcacts{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}.vcacts button{font-weight:600;font-size:13px}
 .vctot{display:flex;justify-content:flex-end;gap:24px;flex-wrap:wrap;align-items:baseline;padding:12px 6px 0;font-size:14px}.vctot b{font-size:17px;font-variant-numeric:tabular-nums}.vctot .m{color:var(--muted)}
 .vccobr{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.vccobr small{flex-basis:100%;color:var(--muted);font-size:12.5px}
+.vcaj{margin-top:14px;border:1px solid var(--line);border-radius:8px;padding:0 12px}.vcaj>summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:14px}.vcaj>summary small{font-weight:400;color:var(--muted);font-size:12.5px;margin-left:6px}
+.vcaj h4{margin:6px 0 4px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.vcajl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.vcaj select[data-vpick]{margin:8px 0 12px;max-width:100%}
+@media (max-width:700px){.vcajl{grid-template-columns:1fr;gap:4px}}
 .vcnota{background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
 /* Por CNPJ: quantidade e preço das licenças e mensalidades vêm das filiais (os demais campos seguem editáveis) */
 .item .filtag{display:inline-block;align-self:flex-start;width:auto;margin:0 0 2px;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--accent-soft);color:var(--accent-text)}
@@ -2551,13 +2556,13 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="vcLista"></div>
   </div></section>
 
-  <section class="sec"><h2>Licenças <span>Quantidade × Preço unitário</span></h2><div class="body">
+  <section class="sec" id="secLic"><h2>Licenças <span>Quantidade × Preço unitário</span></h2><div class="body">
     <div class="items" id="lic"></div>
     <div class="tools"><select id="pick-lic" aria-label="Adicionar licença do catálogo"></select></div>
     <div class="total"><span>Total de despesas de Licenças</span><b id="totLic">R$ 0,00</b></div>
   </div></section>
 
-  <section class="sec"><h2>Mensalidades <span>quantidade vazia aparece como “?” e fica fora do total</span></h2><div class="body">
+  <section class="sec" id="secMen"><h2>Mensalidades <span>quantidade vazia aparece como “?” e fica fora do total</span></h2><div class="body">
     <div class="items" id="men"></div>
     <div class="tools"><select id="pick-men" aria-label="Adicionar mensalidade do catálogo"></select></div>
     <div class="total"><span>Total de custos de mensalidade</span><b id="totMen">R$ 0,00</b></div>
@@ -4234,8 +4239,24 @@ function vcRepartir(){
 // Títulos das colunas dos itens da filial e a explicação da quantidade "?" (a definir: cobrado por unidade, fora do subtotal)
 const VC_CAB='<div class="vci vccab" aria-hidden="true"><span>Item</span><span class="q">Qtd.</span><span class="pu">Valor unitário</span><span class="t">Total</span></div>';
 const vcIndef = l => l.some(x=>qtyNum(x.qty)===null) ? '<p class="vcindef"><b>?</b> Quantidade a definir: o item é cobrado por unidade (ex.: por aparelho ativo) e não entra no subtotal.</p>' : '';
+const vcAjAberto={on:false};
+// Ajustes que valem para o item em todas as filiais (isenção, "Não constar em contrato") e itens do catálogo:
+// no Por CNPJ as seções Licenças e Mensalidades somem, então ficam aqui
+function vcAjustesHtml(trav){
+  const it=k=>vcJuntarLista(S[k],false).filter(r=>r&&!r.oculto&&String(r.desc||'').trim());
+  const dis=trav?' disabled':'';
+  const linha=(k,r)=>{ const c=esc(vcChave(r)), d=Math.round(num(r.diasIsento));
+    const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vaj="isento" data-vk="${k}" data-vc="${c}"${r.isento?' checked':''}${dis}>Isento</label>`
+      : `<label class="chk">Isenção <select data-vaj="isenDias" data-vk="${k}" data-vc="${c}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(x=>`<option value="${x}"${r.isento&&d===x?' selected':''}>${x} dias</option>`).join('')}</select></label>`;
+    return `<div class="vcajl"><span>${esc(r.desc)}</span>${isen}<label class="chk"><input type="checkbox" data-vaj="semContrato" data-vk="${k}" data-vc="${c}"${r.semContrato?' checked':''}${dis}>Não constar em contrato</label></div>` };
+  const pick=(k,cat,rot)=>trav?'':`<select data-vpick="${k}" aria-label="${rot}"><option value="">+ ${rot}…</option>${(CFG[cat]||[]).map((r,i)=>`<option value="${i}">${esc(r.desc||'(sem descrição)')} · ${brl(r.price)}</option>`).join('')}</select>`;
+  return `<details class="vcaj"${vcAjAberto.on?' open':''}><summary>Ajustes dos itens <small>isenção, "Não constar em contrato" e itens do catálogo, valem para todas as filiais</small></summary>
+    <h4>Licenças</h4>${it('lic').map(r=>linha('lic',r)).join('')||'<p class="hint">Nenhuma licença.</p>'}${pick('lic','catLic','Adicionar licença do catálogo')}
+    <h4>Mensalidades</h4>${it('men').map(r=>linha('men',r)).join('')||'<p class="hint">Nenhuma mensalidade.</p>'}${pick('men','catMen','Adicionar mensalidade do catálogo')}</details>`;
+}
 function renderValCnpj(){
   const sec=$('secValCnpj'); if(!sec) return;
+  const esconde=vcOn() && vcFiliaisTipo().length>0; ['secLic','secMen'].forEach(id=>{ const el=$(id); if(el) el.hidden=esconde }); // Por CNPJ: valores só por filial
   const on=S.tipoCli==='Central' && !!S.central; sec.hidden=!on; if(!on) return;
   const C=S.central, por=!!C.porCnpj, fs=C.filiais||[], trav=valTravado();
   sec.querySelectorAll('[data-vcmodo]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.vcmodo==='1')===por)));
@@ -4263,8 +4284,9 @@ function renderValCnpj(){
         ${trav?'':`<div class="vcacts">${aj?`<button type="button" data-vreset="${i}">Voltar aos preços do template</button>`:''}${outros?`<button type="button" data-vcopy="${i}">Copiar para ${f.tipo==='Loja'?'as outras lojas':'os outros postos'}</button>`:''}</div>`}</div>`:''}</div>`;
   }).join('')+'</div>'
     +`<div class="vctot"><span class="m">Total da Central · ${fs.length} CNPJ${fs.length===1?'':'s'}</span><span>Licenças <b>${brl(TL)}</b></span><span>Mensalidade <b>${brl(TM)}</b>/mês</span></div>`
+    +vcAjustesHtml(trav)
     +`<div class="vcmodo vccobr"><span>Cobrança da mensalidade</span><div class="tplseg" role="group" aria-label="Cobrança da mensalidade"><button type="button" data-vccobr="cnpj" aria-pressed="${vcCobr()==='cnpj'}"${trav?' disabled':''}>Uma por CNPJ</button><button type="button" data-vccobr="f1" aria-pressed="${vcCobr()==='f1'}"${trav?' disabled':''}>Tudo na F1</button></div><small>${esc(VC_COBR[vcCobr()])}. Vai para o PDF, o contrato e o Pré TASK.</small></div>`
-    +'<p class="vcnota">As seções Licenças e Mensalidades abaixo passam a mostrar a soma das filiais, com uma linha por preço e as filiais de cada uma. Quantidade e preço mudam aqui; isenção, observação e "Não constar em contrato" seguem lá.</p>';
+    +'<p class="vcnota">Com "Por CNPJ", tudo é lançado aqui: preço por filial, ajustes dos itens e a cobrança. As seções Licenças e Mensalidades ficam escondidas e voltam com "Iguais para todas as filiais". O PDF e o contrato continuam com a lista somada.</p>';
 }
 $('secValCnpj').addEventListener('click',e=>{
   const cb=e.target.closest('[data-vccobr]');
@@ -4295,7 +4317,18 @@ $('secValCnpj').addEventListener('click',e=>{
   const tg=e.target.closest('[data-vtog]');
   if(tg){ const i=+tg.dataset.vtog; if(vcAberto.has(i)) vcAberto.delete(i); else vcAberto.add(i); renderValCnpj() }
 });
+$('secValCnpj').addEventListener('toggle',e=>{ if(e.target.matches('details.vcaj')) vcAjAberto.on=e.target.open },true);
 $('secValCnpj').addEventListener('change',e=>{
+  const aj=e.target.closest('[data-vaj]');
+  if(aj){ if(valTravado()){ renderValCnpj(); return }
+    const k=aj.dataset.vk, c=aj.dataset.vc, f=aj.dataset.vaj;
+    (S[k]||[]).forEach(r=>{ if(!r || vcChave(r)!==c) return;
+      if(f==='isenDias'){ const v=aj.value; if(!v){ r.isento=false; r.diasIsento='' } else { r.isento=true; r.diasIsento=Number(v) } }
+      else r[f]=aj.checked; });
+    vcResumo(); save(); renderItems('lic'); renderItems('men'); renderValCnpj(); return }
+  const pk=e.target.closest('[data-vpick]');
+  if(pk){ if(pk.value===''||valTravado()) return; const k=pk.dataset.vpick, c=(CFG[k==='lic'?'catLic':'catMen']||[])[+pk.value]; if(!c) return;
+    const {padrao,id,...r}=clone(c); S[k].push(r); vcRepartir(); msg(`${r.desc||'Item'} incluído nas filiais.`); return }
   const el=e.target.closest('input[data-vk]'); if(!el) return;
   if(valTravado()){ renderValCnpj(); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
   const fs=S.central.filiais||[], f=fs[+el.dataset.vi], k=el.dataset.vk, c=el.dataset.vc; if(!f) return;
