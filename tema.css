@@ -332,6 +332,22 @@ header.top .versao { align-self: center; }
 .loginCard h2 { font-weight: var(--peso-titulo); }
 .loginCard #loginMsg { font-size: 13px; line-height: 1.45; }
 .loginCard #loginMsg.erro { color: var(--danger); font-weight: 500; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: var(--raio-sm); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+/* Esqueci minha senha (1.12.11): o cartão troca o login por um passo que mostra para qual e-mail vai o link */
+.loginCard.esq > :not(.sglogo):not(.slogan):not(.esqPainel) { display: none !important; }
+.loginCard .esqPainel { display: grid; gap: var(--sp-3); }
+.loginCard .esqPainel[hidden] { display: none; }
+.loginCard .esqPainel h2 { margin: 4px 0 0; font-size: 18px; }
+.loginCard .esqPainel .hint { margin: 0; font-size: 13px; line-height: 1.45; }
+.loginCard #esqMsg:empty { display: none; }
+.loginCard #esqMsg.erro { color: var(--danger); font-weight: 500; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: var(--raio-sm); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.loginCard #esqEnviado { justify-items: center; text-align: center; }
+.loginCard #esqEnviado > button.primary { justify-self: stretch; }
+.loginCard .esqIco { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: var(--accent-text); background: color-mix(in srgb, var(--accent) 18%, transparent); margin-top: 4px; }
+.loginCard .esqTxt { margin: 0; font-size: 14px; color: var(--fg); }
+.loginCard .esqMail { margin: -4px 0 0; max-width: 100%; padding: 8px 14px; border-radius: 999px; font-weight: 600; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.loginCard .esqAcoes { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+.loginCard .esqAcoes button { min-height: 44px; }
+.loginCard .esqAcoes button:disabled { opacity: .55; cursor: default; }
 
 /* ---------- Tela de carregamento ---------- */
 #sgSplash {
