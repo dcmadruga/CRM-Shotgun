@@ -656,7 +656,10 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .dgnav.sub{padding-left:30px;font-weight:500;font-size:13.5px}
 /* 1.12.11.003: grupo Do cliente (Proposta, Contratos e Termos, Anexos) no fim do menu da tela Módulos */
 .mdcligt{display:block;margin-top:8px;padding:14px 14px 2px;border-top:1px solid var(--line);text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600;color:var(--muted)}
-@media (max-width:760px){.mdcligt{border-top:0;border-left:1px solid var(--line);margin:0 0 0 6px;padding:10px 4px 0 12px;white-space:nowrap;align-self:center}}
+/* 1.12.11.004 (pedido do Diego): menu da tela Módulos mais compacto, para caber os setores e o grupo Do cliente sem rolar */
+#tkMods .dgmenu{gap:1px}#tkMods .dgnav{padding:6px 12px;gap:10px;line-height:1.25;border-radius:10px}#tkMods .dgnav svg{width:18px;height:18px}
+#tkMods .dgnav .mdest{margin-top:0}#tkMods .mdcligt{margin-top:6px;padding:10px 12px 2px}
+@media (max-width:760px){.mdcligt,#tkMods .mdcligt{border-top:0;border-left:1px solid var(--line);margin:0 0 0 6px;padding:10px 4px 0 12px;white-space:nowrap;align-self:center}}
 .dgnav .mdn{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}.dgnav .mdn.ok{color:var(--ok-text)}.dgnav .mdn.pa{color:var(--danger);font-weight:700}
 .dgnav[aria-selected=true] .mdn{color:#fff}
 .mdtopo{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:6px}.mdtopo h4{margin:0;font-family:var(--display);font-size:17px;display:flex;flex-direction:column}.mdtopo h4 small{font-family:var(--body);font-size:12px;color:var(--muted);font-weight:500}
