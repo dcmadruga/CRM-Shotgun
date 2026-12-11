@@ -862,9 +862,26 @@ async function iniciar() {
      As regras do Firestore precisam aceitar a mudança feita pelo dono: docs/envio-direto-firestore.rules */
   const diretoVale = () => !!ultimo && ultimo.assin === JSON.stringify(S) && ehPend(ultimo.meta) && !ultimo.meta.erroPend;
   function mostrarDireto() {
+    // Visualizar proposta: com a proposta salva ou enviada e sem mudanças desde então
+    const bv = $('btnAprovVer'); if (bv) bv.hidden = !(ultimo && ultimo.assin === JSON.stringify(S));
     const b = $('btnDireto'), c = $('diretoConf'); if (!b) return; // index.html antigo, sem o botão
     const ok = diretoVale(); b.hidden = !ok; if (!ok && c) c.hidden = true;
   }
+  // Visualizar proposta: abre na tela o PDF que foi salvo (o mesmo que o cliente vê pelo link), com Baixar
+  $('btnAprovVer')?.addEventListener('click', () => {
+    if (!(ultimo && ultimo.assin === JSON.stringify(S))) { mostrarDireto(); aprovMsg('A proposta mudou depois de salva. Salve ou envie de novo para visualizar.'); return; }
+    const r = ultimo, nome = r.meta.arquivo || 'Proposta Argo.pdf';
+    const carregar = async () => {
+      const snap = await F.getDoc(F.doc(db, 'propostas', r.id, 'arquivo', 'pdf'));
+      if (!snap.exists()) throw new Error('PDF não encontrado');
+      const bin = atob(snap.data().b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return { blob: new Blob([u8], { type: 'application/pdf' }), nome };
+    };
+    const rot = `Proposta nº ${r.meta.numero} · ${r.meta.cliente || ''}`;
+    if (window.sgVerArquivo) return window.sgVerArquivo('Proposta nº ' + r.meta.numero, rot, carregar, { direto: true });
+    carregar().then(({ blob }) => { const url = URL.createObjectURL(blob); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000); })
+      .catch(e => aprovMsg('Não foi possível abrir o PDF (' + (e.code || e.message) + ').'));
+  });
   $('btnDireto')?.addEventListener('click', () => {
     if (!diretoVale()) { mostrarDireto(); return; }
     const p = ultimo.meta;
