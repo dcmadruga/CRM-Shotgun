@@ -19,6 +19,9 @@ const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : (ar
 const GRAVAR = !!opt('gravar'), DESFAZER = !!opt('desfazer');
 const BACKUP = opt('backup', ''), SAIDA = opt('saida', 'importacao-argo-saida'), CONFIG = opt('config', '');
 const CHAVE = opt('chave', '');
+// --abertas-desde AAAA-MM-DD: propostas enviadas no antigo a partir dessa data viram proposta legado em aberto (status enviada, só consulta)
+// --so-propostas: não grava leads (já importados); só cria as propostas legado que ainda não existem
+const ABERTAS = typeof opt('abertas-desde', '') === 'string' ? opt('abertas-desde', '') : '', SO_PROPS = !!opt('so-propostas');
 const MARCA = 'argo-sistemas';
 const HOJE = new Date().toISOString().slice(0, 10);
 const log = (...a) => console.log(...a);
@@ -218,7 +221,7 @@ function leadDoCliente(cl, extra) {
 }
 
 const propsLegado = [];
-let numero = 0;
+let numero = 0, numAb = 0;
 for (const q of propostas.slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
   const cl = cliente[q.client_id] || {};
   const extra = { cnpj: q.manual_client_cnpj, nome: q.manual_client_name, cidade: q.manual_client_cidade, uf: q.manual_client_estado, fone: q.manual_client_phone, email: q.manual_client_email, criado: q.created_at, dono: donoUsuario(q.created_by) };
@@ -229,6 +232,13 @@ for (const q of propostas.slice().sort((a, b) => String(a.created_at).localeComp
   const totMen = men.reduce((s, r) => s + num(r.qty) * num(r.price), 0), totLic = lic.reduce((s, r) => s + num(r.qty) * num(r.price), 0);
   const l = leadDoCliente(cl, extra); if (!l) continue;
   const dono = extra.dono || PADRAO;
+  if (q.status === 'sent' && ABERTAS && String(q.created_at).slice(0, 10) >= ABERTAS) {
+    numAb++;
+    propsLegado.push({ id: 'argo-q-' + q.id, numero: 'ARGO-A' + String(numAb).padStart(3, '0'), cliente: l.empresa, fantasia: l.fantasia || '', cnpj: l.cnpj, cidade: l.cidade || '', uf: ((l.cidade || '').match(/ - ([A-Z]{2})$/) || [])[1] || '',
+      contato: cl.representative_name || '', owner: dono.uid, vendedor: dono.nome, status: 'enviada', pendenteEnvio: false, data: String(q.created_at).slice(0, 10), validade: String(q.valid_until || '').slice(0, 10),
+      criado: data(q.created_at), enviadaEm: data(q.created_at), totMen: Math.round(totMen * 100) / 100, totLic: Math.round(totLic * 100) / 100,
+      dados: { cliente: l.empresa, cnpj: l.cnpj, cidade: l.cidade || '', men, lic }, leadId: l.id, legado: MARCA, legadoId: q.id, legadoTitulo: q.title, legadoAberta: true, _k: l.k });
+  }
   if (q.status !== 'contract_signed') {
     if (l.etapa === 'lead') l.etapa = 'qualificado';
     addNota(l, { tipo: 'Anotação', texto: `Proposta no sistema antigo (${STATUS[q.status] || q.status}): "${q.title}", criada em ${String(q.created_at).slice(0, 10).split('-').reverse().join('/')} por ${nomePerfil[q.created_by] || 'vendedor'}. Mensalidade ${brl(totMen)}, licenças ${brl(totLic)}.`, em: data(q.updated_at)?.toISOString() || '', por: 'Sistema antigo', legado: MARCA, legadoId: 'q-' + q.id });
@@ -252,7 +262,7 @@ if (db) {
   leadsSg = (await db.lista('crm')).filter(d => d.tipo === 'lead');
   propsSg = await db.lista('propostas');
 }
-const sgPorChave = new Map(); leadsSg.filter(d => d.legado !== MARCA).forEach(d => { const k = chave(d.cnpj, d.empresa); if (!sgPorChave.has(k)) sgPorChave.set(k, d); });
+const sgPorChave = new Map(); leadsSg.filter(d => SO_PROPS || d.legado !== MARCA).forEach(d => { const k = chave(d.cnpj, d.empresa); if (!sgPorChave.has(k)) sgPorChave.set(k, d); });
 const ctSg = new Set(propsSg.filter(p => p.legado !== MARCA && p.ctAceitoEm).map(p => chave(p.cnpj, p.cliente)));
 
 const acoesLead = [...leads.values()].map(l => {
@@ -260,7 +270,7 @@ const acoesLead = [...leads.values()].map(l => {
   return { l, acao: ja ? 'juntar' : 'criar', ja };
 });
 for (const p of propsLegado) {
-  p._acao = ctSg.has(p._k) ? 'ignorar (já tem contrato aceito no Shotgun)' : 'criar';
+  p._acao = propsSg.some(x => x.id === p.id) ? 'já importada' : ctSg.has(p._k) ? 'ignorar (já tem contrato aceito no Shotgun)' : 'criar';
   const a = acoesLead.find(x => x.l.k === p._k); if (a?.ja) p.leadId = a.ja.id;
 }
 // Notas em ordem de data
@@ -272,8 +282,8 @@ const csvCel = v => { const s = v instanceof Date ? v.toISOString().slice(0, 10)
 const escrever = (nome, cab, linhas) => fs.writeFileSync(path.join(SAIDA, nome), '\uFEFF' + [cab.join(','), ...linhas.map(r => r.map(csvCel).join(','))].join('\r\n'));
 escrever('conferencia-leads.csv', ['Ação', 'Empresa', 'CNPJ', 'Cidade', 'Etapa', 'Fechado no antigo', 'Origem', 'Dono', 'Cards', 'Notas', 'Próximo contato', 'Criado', 'Quadro', 'Lista', 'UF', 'UF achada por', 'Lead que já existe no Shotgun'],
   acoesLead.map(({ l, acao, ja }) => [acao, l.empresa, l.cnpj, l.cidade, l.etapa, l._fechado ? 'sim' : '', l.origem, l.vendedor, l._cards, l.notas.length, l.prox, l.criado, l.legadoQuadro || '', l.legadoLista || '', l._uf || (l.cidade.match(/ - ([A-Z]{2})$/) || [])[1] || '', l._ufComo || '', ja ? `${ja.empresa} (${ja.vendedor || ''})` : '']));
-escrever('conferencia-propostas.csv', ['Ação', 'Número', 'Cliente', 'CNPJ', 'Cidade', 'Vendedor', 'Contrato aceito em', 'Mensalidade', 'Licenças', 'Título no antigo'],
-  propsLegado.map(p => [p._acao, p.numero, p.cliente, p.cnpj, p.cidade, p.vendedor, p.ctAceitoEm, p.totMen.toFixed(2).replace('.', ','), p.totLic.toFixed(2).replace('.', ','), p.legadoTitulo]));
+escrever('conferencia-propostas.csv', ['Ação', 'Situação', 'Número', 'Cliente', 'CNPJ', 'Cidade', 'Vendedor', 'Contrato aceito em / enviada em', 'Mensalidade', 'Licenças', 'Título no antigo'],
+  propsLegado.map(p => [p._acao, p.legadoAberta ? 'Em aberto' : 'Contrato', p.numero, p.cliente, p.cnpj, p.cidade, p.vendedor, p.ctAceitoEm || p.enviadaEm, p.totMen.toFixed(2).replace('.', ','), p.totLic.toFixed(2).replace('.', ','), p.legadoTitulo]));
 escrever('ignorados.csv', ['Tipo', 'Nome', 'Motivo', 'Id antigo'], ignorados.map(i => [i.tipo, i.nome, i.motivo, i.id]));
 // De-para: quem do sistema antigo aparece e com quantos registros, para preencher o de-para.json
 const uso = {}; cards.forEach(c => (membroDe[c.id] || []).forEach(u => { (uso[u] ||= { m: 0, q: 0 }).m++; })); propostas.forEach(q => { (uso[q.created_by] ||= { m: 0, q: 0 }).q++; });
@@ -297,9 +307,9 @@ if (!GRAVAR) { log(db ? 'Simulação: nada foi gravado.' : 'Simulação sem Fire
 const semDono = [...acoesLead.map(x => x.l), ...propsLegado].filter(x => !usuariosSg.some(u => u.id === x.owner));
 if (semDono.length) { log(`${semDono.length} registros com dono que não existe no Shotgun (ex.: ${semDono[0].vendedor}). Ajuste o de-para.json e rode de novo.`); process.exit(1); }
 const limpo = o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_') && k !== 'id' && k !== 'k'));
-const novos = acoesLead.filter(x => x.acao === 'criar').map(x => ({ caminho: 'crm/' + x.l.id, dados: { ...limpo(x.l), alterado: new Date() } }));
+const novos = SO_PROPS ? [] : acoesLead.filter(x => x.acao === 'criar').map(x => ({ caminho: 'crm/' + x.l.id, dados: { ...limpo(x.l), alterado: new Date() } }));
 log(`Gravando ${novos.length} leads novos…`); await db.gravar(novos);
-const junt = acoesLead.filter(x => x.acao === 'juntar');
+const junt = SO_PROPS ? [] : acoesLead.filter(x => x.acao === 'juntar');
 log(`Acrescentando o histórico antigo em ${junt.length} leads que já existiam (etapa, dono e próximo contato não mudam)…`);
 for (let i = 0; i < junt.length; i += 200) await db.gravar(junt.slice(i, i + 200).map(({ l, ja }) => {
   const tem = new Set((ja.notas || []).map(n => n && n.legadoId).filter(Boolean));
