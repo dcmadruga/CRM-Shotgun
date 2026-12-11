@@ -821,6 +821,8 @@ async function iniciar() {
         // antigas. Confere: se outra tem o CNPJ, avisa; se não, grava só a proposta, como antes, e marca a anterior depois
         const ja = await propostaAtivaDoCnpj(meta.cnpj, rf ? rf.id : '');
         if (ja && ja.id !== ref.id) throw erroCnpjJa(ja);
+        // 1.12.11.023: com CNPJ completo as regras exigem a trava; sem ela não adianta tentar de novo
+        if (comTrava) throw new Error('o servidor não aceitou a trava do CNPJ desta proposta. Atualize o app (toque na versão, no topo) e tente de novo. Se continuar, avise o ADM');
         marcouAnt = false;
         await montarLote(false).commit();
       }
