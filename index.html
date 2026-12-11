@@ -2853,7 +2853,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <input id="crmBusca" hidden autocomplete="off">
       <select id="crmUsuario" class="crmfil" aria-label="Filtrar por usuário" title="Filtrar por usuário" hidden><option value="">Todos os usuários</option></select>
       <select id="crmUf" class="crmfil" aria-label="Filtrar por estado" title="Filtrar por estado"><option value="">Todos os estados</option></select>
-      <select id="crmPer" class="crmfil crmper" aria-label="Período (data de entrada no CRM)" title="Período: pela data em que o lead ou a proposta entrou no CRM"><option value="5">Últimos 5 dias</option><option value="10" selected>Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
+      <select id="crmPer" autocomplete="off" class="crmfil crmper" aria-label="Período (data de entrada no CRM)" title="Período: pela data em que o lead ou a proposta entrou no CRM"><option value="5" selected>Últimos 5 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
       <button type="button" id="crmNovo">+ Novo lead</button>
       <button type="button" class="primary" id="crmProp">+ Nova proposta</button>
     </div>
@@ -2868,7 +2868,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <input id="pBusca" placeholder="Buscar por cliente, CNPJ ou número" autocomplete="off">
       <span class="pmodo" role="group" aria-label="Modo de exibição"><button type="button" id="pModoQuadro" aria-pressed="true">Quadro</button><button type="button" id="pModoLista" aria-pressed="false">Lista</button></span>
       <select id="pFiltro" aria-label="Filtrar por status"><option value="">Todas</option><option value="pendente">Pendentes de envio</option><option value="enviada">Aguardando aprovação</option><option value="aprovada">Aprovadas</option><option value="ctenv">Contrato aguardando aceite</option><option value="ctok">Contrato aceito</option></select>
-      <select id="pPer" aria-label="Período (data em que a proposta foi criada)" title="Período: pela data em que a proposta foi criada"><option value="5">Últimos 5 dias</option><option value="10" selected>Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
+      <select id="pPer" autocomplete="off" aria-label="Período (data em que a proposta foi criada)" title="Período: pela data em que a proposta foi criada"><option value="5" selected>Últimos 5 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="mes">Mês corrente</option><option value="">Todo o período</option></select>
     </div>
     <div id="pInat" class="uaviso info" hidden></div>
     <div id="pBoard" class="pboard"></div>
