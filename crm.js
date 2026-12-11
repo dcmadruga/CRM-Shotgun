@@ -5,7 +5,7 @@ let F, db, perfil, admin = false, gerente = false, temTask = false, unsubC = nul
 let docs = [], props = [], tasksCache = null, aba = 'funil', docsOk = false, propsOk = false;
 // Filtros da lista: usuário responsável (o ADM vê de todos; o gerente, os da equipe da revenda) e estado (UF da cidade do lead ou da proposta)
 let fUser = '', fUf = '', usuarios = {}, nomesRev = {};
-// Período do funil: '10' e '15' (últimos N dias, contando hoje), 'mes' (mês corrente) ou '' (todo o período). Abre sempre em 10 dias.
+// Período do funil: '5', '10' e '15' (últimos N dias, contando hoje), 'mes' (mês corrente) ou '' (todo o período). Abre sempre em 10 dias.
 let fPer = '10';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
