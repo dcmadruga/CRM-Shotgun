@@ -39,13 +39,13 @@
   //   filiais: [{ cod, razao }]  setores: { mid: título } para as fotos dos processos
   function montar(ops) {
     const vals = ops.valores || null, fils = ops.filiais || [], noE4 = {};
-    if (vals) Object.entries(vals).forEach(([k, l]) => { if (!Array.isArray(l)) return; const m = k.match(/^f(\d+)__/); l.forEach(x => { if (x && x.id) noE4[x.id] = { nome: x.nome, fil: m && fils.length > 1 ? (fils[+m[1]] || {}).cod || 'F' + (+m[1] + 1) : '' }; }); });
+    if (vals) Object.entries(vals).forEach(([k, l]) => { if (!Array.isArray(l)) return; const m = k.match(/^f(\d+)__/); l.forEach(x => { if (x && x.id) noE4[x.id] = { nome: x.nome, senha: String(vals[k + '__senha'] || ''), fil: m && fils.length > 1 ? (fils[+m[1]] || {}).cod || 'F' + (+m[1] + 1) : '' }; }); });
     const vistos = new Set();
     return (ops.an || []).filter(a => {
       if (!a || !a.id || vistos.has(a.id)) return false; vistos.add(a.id);
       return a.etapa !== 4 || !vals || !!noE4[a.id]; // anexo do Pré TASK tirado do campo: fica fora
     }).map(a => {
-      const e4 = noE4[a.id] || {}, it = { ...a, nome: e4.nome || a.nome || a.orig || 'arquivo', fil: e4.fil || '', setor: a.mid && ops.setores ? ops.setores[a.mid] || '' : '' };
+      const e4 = noE4[a.id] || {}, it = { ...a, nome: e4.nome || a.nome || a.orig || 'arquivo', fil: e4.fil || '', senha: e4.senha || '', setor: a.mid && ops.setores ? ops.setores[a.mid] || '' : '' };
       it.cat = categoria(it); it.origem = origemDe(it); return it;
     });
   }
@@ -65,8 +65,11 @@
     return `<li class="sganx-it" data-sgafil="${esc(a.fil)}">
       <button type="button" class="sganx-mini" ${ver ? 'data-sgavis="1"' : 'disabled'} data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}" title="${ver ? 'Visualizar' : cert ? 'Certificado digital: use Baixar' : 'Use Baixar para abrir'}">${ver ? `<img alt="" data-sgamini="${ehPdf(a) ? 'pdf' : 'img'}" hidden>` : ''}<span>${ico}</span></button>
       <div class="sganx-tx"><b title="${esc(a.nome)}">${esc(a.nome)}</b><small>${esc(meta.join(' · '))}${quando ? ' · ' + esc(quando) : ''}</small>
-        <div class="sganx-bt">${a.fil ? `<em class="sganx-fil">${esc(a.fil)}</em>` : ''}${!ver ? '' : `<button type="button" data-sgavis="1" data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}">Visualizar</button>`}<button type="button" data-sgabx="1" data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}" data-nome="${esc(a.nome)}">⬇ Baixar</button></div></div></li>`;
+        ${cert && a.senha ? senhaHtml(a.senha) : ''}<div class="sganx-bt">${a.fil ? `<em class="sganx-fil">${esc(a.fil)}</em>` : ''}${cert && a.senha ? '<button type="button" data-sgacp="1" title="Copiar a senha do certificado">Copiar senha</button>' : ''}${!ver ? '' : `<button type="button" data-sgavis="1" data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}">Visualizar</button>`}<button type="button" data-sgabx="1" data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}" data-nome="${esc(a.nome)}">⬇ Baixar</button></div></div></li>`;
   }
+  // 1.12.11.002 (pedido do Diego): senha do certificado no card (a do campo, __senha nos valores), oculta, com o olho e Copiar senha
+  const senhaHtml = sn => { const inp = `<input type="password" readonly value="${esc(sn)}" aria-label="Senha do certificado" class="sganx-sn">`;
+    return `<div class="sganx-snl"><span>Senha</span>${window.olhoSenha ? window.olhoSenha(inp) : inp}</div>`; };
   // ops.filiais: chips para filtrar por filial (Central com 2 ou mais); ops.pend: pendências do Pré-Contrato
   function html(itens, ops = {}) {
     const fils = (ops.filiais || []).filter(f => f && f.cod), comFil = fils.length > 1 && itens.some(a => a.fil);
@@ -108,6 +111,8 @@
     box.addEventListener('click', async ev => {
       const f = ev.target.closest('[data-sgaf]');
       if (f) { box.querySelectorAll('[data-sgaf]').forEach(x => x.setAttribute('aria-pressed', String(x === f))); const v = f.dataset.sgaf; box.querySelectorAll('.sganx-it').forEach(li => { li.hidden = !!v && !!li.dataset.sgafil && li.dataset.sgafil !== v; }); box.querySelectorAll('.sganx-g').forEach(g => { g.hidden = ![...g.querySelectorAll('.sganx-it')].some(li => !li.hidden); }); return; }
+      const cp = ev.target.closest('[data-sgacp]');
+      if (cp) { const v = (cp.closest('.sganx-it').querySelector('.sganx-sn') || {}).value || ''; try { await navigator.clipboard.writeText(v); cp.textContent = 'Copiada'; setTimeout(() => { cp.textContent = 'Copiar senha'; }, 1500); } catch (e) { if (aviso) aviso('Não foi possível copiar. Toque no olho e copie a senha.'); } return; }
       const b = ev.target.closest('[data-sgavis],[data-sgabx]'); if (!b || b.disabled) return;
       const R = b.dataset.sgar.split('/'), aid = b.dataset.sgaid, a = porId.get(b.dataset.sgar + '/' + aid) || {};
       if (b.dataset.sgavis && window.sgVerArquivo) return window.sgVerArquivo(a.nome || 'Anexo', [a.origem, a.campo, a.fil].filter(Boolean).join(' · '), async () => { const r = await pegar(F, db, R, aid); return { blob: r.blob, nome: a.nome || r.meta.nome || 'anexo' }; }, { direto: true });
@@ -139,6 +144,9 @@
 .sganx-tx small{color:var(--muted);font-size:12px;line-height:1.35}
 .sganx-bt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
 .sganx-bt button{min-height:0;padding:4px 12px;font-size:12.5px;font-weight:600;border-radius:8px}
+.sganx-snl{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}.sganx-snl>span{font-size:12px;font-weight:600;color:var(--muted)}
+.sganx-snl .olhow{flex:0 1 170px;width:170px;max-width:170px}.sganx-snl input{min-height:0;padding:5px 10px;font-size:13px;border-radius:8px;width:100%}
+.sganx-snl>button{min-height:0;padding:4px 12px;font-size:12.5px;font-weight:600;border-radius:8px}
 .sganx-fil{font-style:normal;font-size:11.5px;font-weight:700;color:var(--accent-text);border:1px solid var(--accent-text);border-radius:6px;padding:1px 6px}
 @media (max-width:640px){.sganx-l{grid-template-columns:1fr}}
 `;

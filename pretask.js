@@ -1321,7 +1321,7 @@
       travarCampos(sec);
     });
   }
-  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf],[data-sgavis],[data-sgabx],[data-sgaf]';
+  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf],[data-sgavis],[data-sgabx],[data-sgaf],[data-sgacp],[data-olho]';
   let obsLeitura = null;
   function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
   function aplicarLeitura() {
