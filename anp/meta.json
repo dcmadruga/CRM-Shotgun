@@ -1,7 +1,7 @@
 {
  "fonte": "https://revendedoresapi.anp.gov.br/v1/combustivel",
- "postos": 45897,
+ "postos": 45887,
  "arquivos": 970,
  "fatia": "postos/{3 primeiros dígitos do CNPJ}.json",
- "atualizado": "2026-12-11T00:50:52.849Z"
+ "atualizado": "2026-12-11T20:25:55.807Z"
 }

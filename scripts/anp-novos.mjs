@@ -2,11 +2,11 @@
 // Um posto entra na lista quando:
 //  - a autorização dele na ANP (dataObtencao, campo "at") é dos últimos JANELA dias; ou
 //  - o CNPJ apareceu pela primeira vez na base nesta atualização (campo "v" = dia em que o Shotgun viu o posto pela 1ª vez).
-// O arquivo guarda JANELA dias (folga); a tela mostra os últimos 15.
+// O arquivo guarda JANELA dias; a tela mostra 15 dias por padrão, ou 30 dias, este mês ou tudo (os JANELA dias).
 // Chamado por scripts/anp-postos.mjs. Rodando sozinho (node scripts/anp-novos.mjs) recalcula a partir de anp/postos/*.json.
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 
-export const JANELA = 30;
+export const JANELA = 60;
 const ANP = new URL('../anp/', import.meta.url);
 
 export const hojeBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());

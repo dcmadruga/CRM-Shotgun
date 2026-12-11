@@ -19,6 +19,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.11.022', data: '2026-12-11', titulo: 'Período na Telemetria ANP', itens: ['Na Telemetria ANP entrou o filtro Período, ao lado de Estado, Cidade e Bandeira: 15 dias, 30 dias, Este mês ou Tudo. O título do quadro acompanha o período escolhido.', 'Ao abrir a Telemetria, o período volta sempre para 15 dias.'] },
   { v: '1.12.11.021', data: '2026-12-11', titulo: 'Filtro "Aqui tem Argo" no Roteiro', itens: ['Na lista Postos da ANP do Roteiro (e nos filtros do mapa) entrou o filtro "Aqui tem Argo": mostra só os postos que já são clientes da Argo, ou só os que ainda não são.'] },
   { v: '1.12.11.020', data: '2026-12-11', titulo: 'Selo "Aqui tem Argo" no Roteiro', itens: ['No Roteiro, o posto que já é cliente da Argo mostra o selo "Aqui tem Argo" no mapa (ao tocar no posto) e na lista Postos da ANP, com a rede.', 'O filtro de situação ganhou "Clientes Argo" e "Não são clientes Argo".'] },
   { v: '1.12.11.019', data: '2026-12-11', titulo: 'Clientes Argo sem rede', itens: ['ADM: em Administração › Clientes Argo, toque no quadro Redes ("clientes sem rede") para abrir os clientes avulsos, que não fazem parte de uma rede. O grupo também aparece agora no topo da lista de redes.'] },
