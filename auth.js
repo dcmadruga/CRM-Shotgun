@@ -22,6 +22,8 @@ async function iniciar() {
     import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
   // Log do sistema (log.js): as gravações feitas pelo app passam a ser anotadas no log. O F daqui é passado para todas as telas
   const F = window.sgLogEnvolverF ? window.sgLogEnvolverF(F0) : F0;
+  // Manutenção do app: a versão desta aba vai junto da criação de proposta, lead e TASK (log.js). Espera a leitura do sw.js, no máximo 3 s
+  try { await Promise.race([window.sgAppVersao && window.sgAppVersao.pronta, new Promise(r => setTimeout(r, 3000))]); } catch (e) { /* segue */ }
   const app = initializeApp(C);
   const auth = A.getAuth(app);
   auth.languageCode = 'pt-BR'; // e-mails do Firebase (nova senha, verificação) em português do Brasil
@@ -181,6 +183,7 @@ async function iniciar() {
   function logEntrou(user) {
     try {
       window.sgLogEntrou?.({ F: F0, db, uid: user.uid, nome: perfil?.nome || user.email || '' });
+      window.sgVersaoEntrou?.({ F: F0, db, uid: user.uid, admin: !!fb.admin }); // versão mínima e Forçar atualização (versao-app.js)
       window.sgLog?.('sessao', entrouComSenha ? 'Entrou com e-mail e senha' : 'Abriu o app (login guardado)', { perfis: (Array.isArray(perfil?.papeis) && perfil.papeis.length ? perfil.papeis : [perfil?.papel || '']).join(', ') });
       entrouComSenha = false;
     } catch (e) { /* só log */ }
@@ -3227,7 +3230,7 @@ async function iniciar() {
       <label class="ulab">Quais registros<select data-trf="modo"><option value="abertos"${trf.modo === 'abertos' ? ' selected' : ''}>Só os em aberto (recomendado)</option><option value="todos"${trf.modo === 'todos' ? ' selected' : ''}>Todos, inclusive encerrados</option></select></label></div>
       <ul class="utrfl">${linhas.map(([k, t, sub, q]) => `<li${q ? '' : ' class="fixo"'}><input type="checkbox" data-trf="sel" data-g="${k}"${q && trf.sel[k] ? ' checked' : ''}${q ? '' : ' disabled'} aria-label="${esc(t)}"><span>${esc(t)}<small>${esc(sub)}</small></span><b class="n">${q}</b></li>`).join('')}
         <li class="fixo"><input type="checkbox" disabled aria-label="Despesas e roteiros"><span>Despesas e roteiros<small>Ficam com ${esc(nome)}: são histórico pessoal (reembolso e quilometragem)</small></span><b class="n">${g.hist}</b></li></ul>
-      <p class="hint">Cada proposta e lead recebe uma anotação "Transferido de ${esc(nome)} para ${esc(nd)}". A transferência fica no Log do sistema.</p>
+      <p class="hint">Cada proposta e lead recebe uma anotação "Transferido de ${esc(nome)} para ${esc(nd)}". A transferência fica no Log de eventos (Administração › Manutenção do app).</p>
       <div class="acts"><button type="button" class="primary" data-a="trfok"${n && dest && !trf.enviando ? '' : ' disabled'}>${trf.enviando ? 'Transferindo…' : n ? 'Transferir ' + plural(n, 'registro', 'registros') : 'Nada para transferir'}</button><button type="button" data-a="trfcanc">Cancelar</button></div></div>`;
   }
   function avisoExcHtml(u) {

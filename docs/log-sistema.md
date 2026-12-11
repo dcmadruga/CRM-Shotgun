@@ -1,6 +1,6 @@
 # Log do sistema
 
-Tela: **Administração → Log do sistema** (só o ADM). Código: `log.js` (gravador, primeiro script do `<head>`) e `log-adm.js` (tela).
+Tela: **Administração → Manutenção do app → Log de eventos** (só o ADM). A mesma tela tem as abas Versões do app (ver README, Manutenção do app) e Inconsistências. Código: `log.js` (gravador, primeiro script do `<head>`) e `log-adm.js` (tela).
 
 ## O que é registrado
 

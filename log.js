@@ -63,6 +63,20 @@
   // Versão instalada: o nome do cache do app (o mesmo que aparece no cabeçalho)
   const lerVersao = t => { const m = String(t || '').match(/shotgun-(\d{1,2})\.(\d{2})\.(\d{2})\.(\d{3})/); return m ? { k: ((+m[1] < 26 ? +m[1] : m[1] - 25) * 1e4 + m[2] * 100 + +m[3]) * 1e3 + +m[4], txt: (+m[1] < 26 ? +m[1] : m[1] - 25) + '.' + m[2] + '.' + m[3] + '.' + m[4] } : null; };
 
+  // Versão do código que roda nesta aba (Manutenção do app › Versões do app). O app é "rede primeiro": ao abrir, o código vem do servidor,
+  // então a versão é a do sw.js lido agora (sem internet, a do cache mais novo). Não muda enquanto a aba fica aberta, mesmo que saia
+  // versão nova: é assim que se sabe que a tela continua rodando o código antigo. num = A*1e8 + MM*1e6 + DD*1e3 + NNN (1.12.11.024 = 112011024)
+  const numVersao = t => { const m = String(t || '').match(/(\d{1,2})\.(\d{2})\.(\d{2})\.(\d{3})/); if (!m) return null; const a = +m[1] < 26 ? +m[1] : m[1] - 25; return { num: a * 1e8 + m[2] * 1e6 + m[3] * 1e3 + +m[4], txt: a + '.' + m[2] + '.' + m[3] + '.' + m[4] }; };
+  const appVer = { txt: '', num: 0 };
+  appVer.pronta = (async () => {
+    try { const t = await (await fetch('sw.js', { cache: 'no-store' })).text(); const l = t.match(/const VERSAO = '([^']+)'/); const x = l && numVersao(l[1]); if (x) return Object.assign(appVer, x); } catch (e) { /* sem internet */ }
+    try { let b = null; for (const c of await caches.keys()) { const x = /^shotgun-/.test(c) && numVersao(c); if (x && (!b || x.num > b.num)) b = x; } if (b) Object.assign(appVer, b); } catch (e) { /* sem cache */ }
+    return appVer;
+  })();
+  window.sgAppVersao = appVer;
+  window.sgVersaoNum = t => (numVersao(t) || { num: 0 }).num;
+  window.sgVersaoTxt = t => (numVersao(t) || { txt: '' }).txt;
+
   /* ---------- Fila ---------- */
   const salvarFila = () => { if (!ls.set(FILA, fila)) { fila = fila.slice(-50); ls.set(FILA, fila); } };
   function migalha(txt) {
@@ -334,14 +348,18 @@
   function envolverF(F0) {
     const W = Object.assign({}, F0);
     const caminho = r => (r && r.path) || '';
-    W.setDoc = function (ref, dados, ...r) { const p = F0.setDoc(ref, dados, ...r); anotar('set', caminho(ref), dados, p); return p; };
+    // Criação de proposta, lead e card do TASK leva appV (a versão do código desta aba): as regras recusam a criação vinda de versão
+    // abaixo da mínima definida pelo ADM (publico/app.minV). Só no documento principal; subcoleções e outras coleções seguem como antes.
+    const COM_VER = /^(propostas|crm|tasks)(\/[^/]+)?$/;
+    const comVer = (alvo, d) => d && typeof d === 'object' && !Array.isArray(d) && appVer.num && COM_VER.test(caminho(alvo)) ? Object.assign({}, d, { appV: appVer.num }) : d;
+    W.setDoc = function (ref, dados, ...r) { const p = F0.setDoc(ref, comVer(ref, dados), ...r); anotar('set', caminho(ref), dados, p); return p; };
     W.updateDoc = function (ref, a, ...r) { const p = F0.updateDoc(ref, a, ...r); anotar('update', caminho(ref), a && typeof a === 'object' && !a._internalPath ? a : { [String(a)]: 1 }, p); return p; };
-    W.addDoc = function (col, dados) { const p = F0.addDoc(col, dados); anotar('add', caminho(col), dados, p); return p; };
+    W.addDoc = function (col, dados) { const p = F0.addDoc(col, comVer(col, dados)); anotar('add', caminho(col), dados, p); return p; };
     W.deleteDoc = function (ref) { const p = F0.deleteDoc(ref); anotar('delete', caminho(ref), null, p); return p; };
     W.writeBatch = function (db) {
       const b = F0.writeBatch(db), ops = [];
       const w = {
-        set(r, d, o) { ops.push(['set', caminho(r), d]); o === undefined ? b.set(r, d) : b.set(r, d, o); return w; },
+        set(r, d, o) { ops.push(['set', caminho(r), d]); d = comVer(r, d); o === undefined ? b.set(r, d) : b.set(r, d, o); return w; },
         update(r, d, ...x) { ops.push(['update', caminho(r), d && typeof d === 'object' ? d : {}]); b.update(r, d, ...x); return w; },
         delete(r) { ops.push(['delete', caminho(r), null]); b.delete(r); return w; },
         commit() { const p = b.commit(); anotarLote(ops, p); return p; }
@@ -372,8 +390,21 @@
   window.sgLogEntrou = ({ F, db, uid, nome }) => {
     ctx = { F, db, uid, nome: cortar(nome || '', 120) };
     fila.forEach(e => { if (!e.uid) { e.uid = uid; e.nome = ctx.nome; } });
-    salvarFila(); batida(); enviar();
+    salvarFila(); batida(); enviar(); gravarVersao();
   };
+  // Versões do app (Manutenção do app): cada aparelho anota, uma vez por dia e por versão, em qual versão está. Chave: pessoa + aparelho
+  // (sem o número da versão do navegador, para o mesmo aparelho não virar outro a cada atualização do Chrome)
+  function gravarVersao() {
+    appVer.pronta.then(() => {
+      if (!ctx || !appVer.num) return;
+      const a = aparelho(), ap = textoAparelho(a).replace(/ \d+$/, ''), { F, db, uid, nome } = ctx;
+      const marca = [uid, appVer.txt, ap, new Date().toDateString()].join('|');
+      if (ls.get('sg-versao-gravada') === marca) return;
+      const id = (uid + '_' + ap).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 140);
+      F.setDoc(F.doc(db, 'versoes', id), { uid, nome: cortar(nome, 120), aparelho: cortar(ap, 80), so: cortar(a.so, 20), app: !!a.app, versao: appVer.txt, versaoNum: appVer.num, em: F.serverTimestamp() })
+        .then(() => ls.set('sg-versao-gravada', marca)).catch(e => console.warn('[Shotgun] versão: não gravou', e && e.code));
+    }).catch(() => {});
+  }
   window.sgLogSaiu = () => { ctx = null; batida(); };
   // Envia o que estiver na fila e espera até ms (usado antes de sair, enquanto o login ainda vale)
   window.sgLogEnviarJa = (ms = 1500) => Promise.race([enviar(), new Promise(r => setTimeout(r, ms))]);

@@ -5,6 +5,7 @@
 <meta name="theme-color" content="#161616">
 <script>/* Tema: escuro é o inicial. Abre no tema do último usuário deste aparelho (sg-tema-u), antes de desenhar a tela */try{var u=localStorage.getItem('sg-tema-u'),t=(u&&localStorage.getItem('sg-tema:'+u))||localStorage.getItem('sg-tema');document.documentElement.dataset.theme=t=='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <script src="log.js"></script><!-- Log do sistema: primeiro script, para pegar erros desde o início -->
+<script src="versao-app.js"></script><!-- Manutenção do app: versão mínima e Forçar atualização (todos os usuários) -->
 <link rel="icon" href="icons/shotgun-s-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/shotgun-s-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="icons/shotgun-s-180.png">
@@ -440,6 +441,32 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .logvazio{padding:16px 8px;margin:0}
 @media (max-width:760px){.logrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q t" "x x" "h v"}.loghora{grid-area:h}.logquem{grid-area:q}.logtipo{grid-area:t}.logtxt{grid-area:x}.logver{grid-area:v;text-align:right}.logdet{position:static}}
 @media (prefers-reduced-motion:reduce){.logrow,.logchip{transition:none}}
+/* Manutenção do app: Versões do app (só ADM) e as telas de versão mínima / Forçar atualização (todos) */
+.vercards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin:0 0 16px}
+.vercard{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.vercard h3{margin:0;font-size:16px;font-weight:600}.vercard .hint{margin:0;font-size:12.5px;line-height:1.5}
+.vertxt{margin:0;font-size:14px;line-height:1.5}.vertxt b{font-variant-numeric:tabular-nums}
+.verbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:auto;padding-top:4px}.verbtns button{min-height:44px}
+.verbtns button.verconf{background:var(--danger);border-color:var(--danger);color:#fff}
+.verrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 150px 120px;gap:4px 12px;align-items:center;padding:12px 8px;border-bottom:1px solid var(--line);font-size:13.5px}
+.verrow .logver{font-size:13px}
+.logpill.ver-ok{background:var(--ok-soft);color:var(--ok-text)}.logpill.ver-velha{background:var(--warn-soft);color:var(--warn-text)}
+.logpill.ver-min{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}.logpill.ver-sem{background:var(--chip-bg);color:var(--muted)}
+.verpv{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.verpv small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.logkpi.vmin b{color:var(--danger)}.logkpi.vvelha b{color:var(--warn-text)}.logkpi.vok b{color:var(--ok-text)}
+@media (max-width:760px){#logPainelVer .logresumo{grid-template-columns:repeat(2,minmax(0,1fr))}.verrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q p" "a u"}.verrow .logquem{grid-area:q}.verrow .verpv{grid-area:p;align-items:flex-end}.verrow .verap{grid-area:a;color:var(--muted);font-size:12.5px}.verrow .loghora{grid-area:u;text-align:right}.verbtns button{flex:1 1 100%}}
+.sgver-fundo{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#sgVerBloqueio{background:var(--bg)}
+.sgver-card{width:min(440px,100%);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:32px 24px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.sgver-logo img{width:160px;height:auto}
+.sgver-ico{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--accent-soft);color:var(--accent-text)}
+.sgver-ico .sgic{width:28px;height:28px}
+.sgver-card h2{margin:0;font-size:20px;font-weight:700;color:var(--fg)}
+.sgver-card p{margin:0;font-size:14.5px;line-height:1.5;color:var(--fg)}.sgver-card p b{font-variant-numeric:tabular-nums}
+.sgver-card .sgver-dica{font-size:13px;color:var(--muted)}
+.sgver-conta{font-size:15px}.sgver-conta b{font-size:22px;color:var(--accent-text)}
+.sgver-btn{width:100%;min-height:48px;margin-top:4px;font-size:15px}
+body.sgver-travado{overflow:hidden}
 /* Log do sistema: aba Inconsistências (referências órfãs na base) */
 .logabas{margin:0 0 16px}
 .incbadge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--danger);color:#fff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}.incbadge[hidden]{display:none}
@@ -2555,7 +2582,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabRev" aria-selected="false" class="admin fbonly">Revendas</button>
   <button type="button" role="tab" id="tabArgo" aria-selected="false" class="admin fbonly">Clientes Argo</button>
   <button type="button" role="tab" id="tabDel" aria-selected="false" class="admin fbonly">Excluir propostas</button>
-  <button type="button" role="tab" id="tabLog" aria-selected="false" class="admin fbonly">Log do sistema</button>
+  <button type="button" role="tab" id="tabLog" aria-selected="false" class="admin fbonly">Manutenção do app</button>
   <button type="button" role="tab" id="tabCfg" aria-selected="false" class="cfgtab">Parâmetros Proposta</button>
   <button type="button" role="tab" id="tabE2" aria-selected="false" class="admin fbonly">Parâmetros Pré‑Contrato</button>
   <button type="button" role="tab" id="tabE3" aria-selected="false" class="admin fbonly">Parâmetros Contrato</button>
@@ -3308,9 +3335,37 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 </main>
 <main id="viewArgo" hidden></main>
 <main id="viewLog" hidden>
-  <section class="sec admin"><h2>Log do sistema <span>só o administrador vê esta tela</span></h2><div class="body">
-    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Log do sistema"><button type="button" role="tab" data-aba="eventos" aria-selected="true">Eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
-    <div id="logPainelEventos">
+  <section class="sec admin"><h2>Manutenção do app <span>só o administrador vê esta tela</span></h2><div class="body">
+    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Manutenção do app"><button type="button" role="tab" data-aba="ver" aria-selected="true">Versões do app <span id="verBadge" class="incbadge" hidden></span></button><button type="button" role="tab" data-aba="eventos" aria-selected="false">Log de eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
+    <div id="logPainelVer">
+    <p class="hint logintro">Em qual versão do app cada pessoa está, em cada aparelho. Aqui você exige uma versão mínima e manda os aparelhos com o app aberto atualizarem.</p>
+    <div class="vercards">
+      <section class="vercard" aria-labelledby="verMinTit">
+        <h3 id="verMinTit">Versão mínima</h3>
+        <p id="verMinTxt" class="vertxt"></p>
+        <p class="hint">Quem estiver abaixo dela vê a tela "Atualize o app para continuar" e não usa o app até atualizar. O servidor também recusa criar proposta, lead e card do TASK vindos de versão abaixo da mínima, inclusive de quem ainda está numa versão antiga.</p>
+        <div class="verbtns"><button type="button" class="primary" id="verExigir" disabled>Exigir a versão publicada</button><button type="button" class="lnk" id="verTirar" hidden>Tirar a exigência</button></div>
+      </section>
+      <section class="vercard" aria-labelledby="verForTit">
+        <h3 id="verForTit">Forçar atualização agora</h3>
+        <p id="verForTxt" class="vertxt"></p>
+        <p class="hint">Os aparelhos com o app aberto numa versão anterior à publicada mostram um aviso e recarregam em 30 segundos. Quem já está na versão publicada não é interrompido.</p>
+        <div class="verbtns"><button type="button" id="verForcar" disabled>Forçar atualização agora</button></div>
+      </section>
+    </div>
+    <p id="verMsgAcao" class="hint logmsg" role="status" aria-live="polite"></p>
+    <div id="verResumo" class="logresumo" aria-live="polite"></div>
+    <div class="ufiltros logfiltros" role="search" aria-label="Filtrar versões">
+      <label class="logbusca">Buscar<input id="verBusca" type="search" autocomplete="off" placeholder="Nome, aparelho ou versão"></label>
+      <button type="button" class="lnk" id="verRecarregar">Recarregar</button>
+      <button type="button" class="lnk" id="verBaixar">Baixar planilha</button>
+    </div>
+    <div id="verChips" class="logchips" role="group" aria-label="Situação"></div>
+    <p id="verMsg" class="hint logmsg" role="status" aria-live="polite"></p>
+    <div class="logtopo"><span id="verCount" class="hint"></span></div>
+    <div id="verLista" class="loglista"></div>
+    </div>
+    <div id="logPainelEventos" hidden>
     <p class="hint logintro">O que os usuários gravaram e o que aconteceu com o app em cada aparelho: erros, quedas de sessão, atualizações e fechamentos inesperados. Fica guardado por 90 dias.</p>
     <div id="logResumo" class="logresumo" aria-live="polite"></div>
     <div class="ufiltros logfiltros" role="search" aria-label="Filtrar o log">
@@ -3500,6 +3555,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="excluir.js"></script>
 <script src="log-adm.js"></script>
 <script src="inconsistencias.js"></script>
+<script src="versoes-adm.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const LOGO_PADRAO = $('logo').src;
@@ -5484,7 +5540,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabE3:'<path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"/><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/>',
     tabE4:'<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
     tabMod:'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
-    tabLog:'<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
+    tabLog:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
     btnSair:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
   };
   const svg=(d,c)=>'<svg class="sgic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';
