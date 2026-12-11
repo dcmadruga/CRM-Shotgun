@@ -4284,17 +4284,20 @@ function vcDestinos(k, r, fs){
 }
 // Isenção e "Não constar em contrato" de um item só numa filial (1.12.10.043): f.aj = {lic:{chave:{isento, diasIsento, semContrato}}, men:{...}},
 // só o que difere do item. Sem ajuste, a filial segue o que vale para todas (Ajustes dos itens).
-const vcAjOv = (f,k,r) => (f&&f.aj&&f.aj[k]&&f.aj[k][vcChave(r)]) || null;
-const vcAjRow = (f,k,r) => { const o=vcAjOv(f,k,r); return o ? {...r, ...o} : r };
+const vcAjOv = (f,k,r,c=vcChave(r)) => (f&&f.aj&&f.aj[k]&&f.aj[k][c]) || null;
+const vcAjRow = (f,k,r,c) => { const o=vcAjOv(f,k,r,c); return o ? {...r, ...o} : r };
 const vcAjSig = (f,k,r) => { const o=vcAjOv(f,k,r); return o ? JSON.stringify(VC_AJF.map(c=>o[c]===undefined?null:o[c])) : '' };
-const vcPreco = (f,k,r,base) => { const v=f&&f.precos&&f.precos[k]&&f.precos[k][vcChave(r)]; return (v!==undefined && v!==null && String(v).trim()!=='') ? num(v) : num(base) };
+const vcPreco = (f,k,r,base,c=vcChave(r)) => { const v=f&&f.precos&&f.precos[k]&&f.precos[k][c]; return (v!==undefined && v!==null && String(v).trim()!=='') ? num(v) : num(base) };
 // Item do catálogo incluído só numa filial (1.12.11.011): f.add = {lic:[item], men:[item]}, com a quantidade e o preço daquela filial.
 // Não entra nos Ajustes dos itens nem na lista "Iguais para todas as filiais": vale só no Por CNPJ, como os preços da filial.
 // Item excluído numa filial e descrição mudada só nela (1.12.11.014): f.del = {lic:[chave], men:[chave]}, f.desc = {lic:{chave:texto}, men:{...}}.
 // A chave é sempre a do nome original do item, então preço, isenção e Copiar para os outros postos continuam achando o item.
 const vcExcl = (f,k,c) => !!(f&&f.del&&Array.isArray(f.del[k])&&f.del[k].includes(c));
 const vcDescF = (f,k,c) => { const v=f&&f.desc&&f.desc[k]&&f.desc[k][c]; return v&&String(v).trim() ? String(v).trim() : '' };
-const vcRen = (f,k,r) => { const d=vcDescF(f,k,vcChave(r)); return d ? {...r, desc:d, descBase:r.desc} : r };
+const vcRen = (f,k,r,c=vcChave(r)) => { const d=vcDescF(f,k,c); return d ? {...r, desc:d, descBase:r.desc} : r };
+// Chave do item incluído na filial: cada inclusão tem um id próprio (uid, 1.12.11.015), então o mesmo item do catálogo pode entrar
+// mais de uma vez (ex.: duas linhas com descrição ou valor diferentes). Itens incluídos antes do id seguem pela descrição.
+const vcCx = e => e&&e.uid ? 'x:'+e.uid : vcChave(e);
 const vcAdd = (f,k) => (f&&f.add&&Array.isArray(f.add[k])) ? f.add[k].filter(r=>r&&String(r.desc||'').trim()) : [];
 // Itens de cada filial: dist[i] = {lic:[{r, qty, price, base}], men:[...]}
 function vcDistribuir(){
@@ -4306,8 +4309,8 @@ function vcDistribuir(){
       dist[d.i][k].push({c, r:vcRen(f,k,vcAjRow(f,k,r)), qty:String(d.qty), price:vcPreco(f,k,r,r.price), base:num(r.price)}) });
   }));
   fs.forEach((f,i)=>['lic','men'].forEach(k=>vcAdd(f,k).forEach(e=>{ // item já presente na filial (ex.: depois incluído para todas) não repete
-    if(e.oculto || dist[i][k].some(x=>x.c===vcChave(e))) return;
-    dist[i][k].push({c:vcChave(e), r:{...vcRen(f,k,vcAjRow(f,k,e)), extra:true}, qty:String(e.qty), price:vcPreco(f,k,e,e.price), base:num(e.price)});
+    const c=vcCx(e); if(e.oculto || (!e.uid && dist[i][k].some(x=>x.c===c))) return;
+    dist[i][k].push({c, r:{...vcRen(f,k,vcAjRow(f,k,e,c),c), extra:true}, qty:String(e.qty), price:vcPreco(f,k,e,e.price,c), base:num(e.price)});
   })));
   return dist;
 }
@@ -4341,7 +4344,7 @@ function vcRepartir(){
   // Itens incluídos só em algumas filiais: uma linha por item e preço, com as filiais em r.fil (entram nos totais, no PDF e no contrato)
   if(vcFiliaisTipo().length){ const dist=vcDistribuir();
     ['lic','men'].forEach(k=>{ const grupos=new Map();
-      fs.forEach((f,i)=>dist[i][k].filter(x=>x.r.extra).forEach(x=>{ const gk=vcChave(x.r)+'|'+x.price+'|'+JSON.stringify(VC_AJF.map(c=>x.r[c]??null)), g=grupos.get(gk)||{x, fil:[], q:[]}; g.fil.push(String(f.cod||('F'+(i+1)))); g.q.push(qtyNum(x.qty)); grupos.set(gk,g) }));
+      fs.forEach((f,i)=>dist[i][k].filter(x=>x.r.extra).forEach(x=>{ const gk=x.c+'|'+vcChave(x.r)+'|'+x.price+'|'+JSON.stringify(VC_AJF.map(c=>x.r[c]??null)), g=grupos.get(gk)||{x, fil:[], q:[]}; g.fil.push(String(f.cod||('F'+(i+1)))); g.q.push(qtyNum(x.qty)); grupos.set(gk,g) }));
       grupos.forEach(({x,fil,q})=>{ const o={...x.r}; delete o.novoPreco; delete o.descVal; delete o.descTipo; o.precoBase=x.base; o.price=x.price; o.qty=q.some(v=>v===null)?String(x.qty):String(q.reduce((a,b)=>a+b,0)); o.fil=fil; o.extra=true; S[k].push(o) });
     });
   }
@@ -4388,7 +4391,7 @@ function renderValCnpj(){
   // Adicionar do catálogo só nesta filial: lista os itens que a filial ainda não tem
   // Itens do template excluídos nesta filial, com Voltar
   const vcExclHtml=(k,i,d)=>d.del[k].length?`<p class="vcexcl">Excluído${d.del[k].length>1?'s':''} nesta filial: ${d.del[k].map(r=>`<span><s>${esc(r.desc)}</s>${trav?'':` <button type="button" data-vfvolta="${k}" data-vi="${i}" data-vc="${esc(vcChave(r))}" aria-label="Voltar ${esc(r.desc)} na ${esc(fs[i].cod)}">Voltar</button>`}</span>`).join('')}</p>`:'';
-  const fpick=(k,i,l)=>{ if(trav) return ''; const tem=new Set(l.map(x=>x.c)), op=(CFG[k==='lic'?'catLic':'catMen']||[]).map((r,j)=>[r,j]).filter(([r])=>String(r&&r.desc||'').trim()&&!tem.has(vcChave(r)));
+  const fpick=(k,i,l)=>{ if(trav) return ''; const op=(CFG[k==='lic'?'catLic':'catMen']||[]).map((r,j)=>[r,j]).filter(([r])=>String(r&&r.desc||'').trim()); // inclui também item que a filial já tem
     return op.length?`<select class="vcpick" data-vfpick="${k}" data-vi="${i}" aria-label="Adicionar ${k==='lic'?'licença':'mensalidade'} do catálogo na ${esc(fs[i].cod)}"><option value="">+ Adicionar do catálogo…</option>${op.map(([r,j])=>`<option value="${j}">${esc(r.desc)} · ${brl(r.price)}</option>`).join('')}</select>`:'' };
   const linha=(k,i,x)=>{ const aj=x.price!==x.base, isen=x.r.isento&&!isentoTemp(x.r);
     return `<div class="vci${x.r.semContrato?' semct':''}"><span><textarea rows="1" data-noditado class="vcdesc${x.r.descBase!==undefined?' aj':''}" data-vfdesc="${k}" data-vi="${i}" data-vc="${esc(x.c)}" placeholder="${esc(x.r.descBase??x.r.desc)}" title="${x.r.descBase!==undefined?'Descrição original: '+esc(x.r.descBase)+'. Apague o texto para voltar a ela.':'Toque para mudar a descrição só nesta filial'}" aria-label="Descrição de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${trav?' readonly':''}>${esc(x.r.desc)}</textarea>${ajf(k,i,x)}</span><span class="q"${qtyNum(x.qty)===null?' title="Quantidade a definir: cobrado por unidade"':''}>${x.r.extra?`<input class="vcq" inputmode="numeric" data-vfq="${k}" data-vi="${i}" data-vc="${esc(x.c)}" value="${esc(qtyNum(x.qty)===null?'':x.qty)}" placeholder="?" aria-label="Quantidade de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${trav?' readonly':''}>`:esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}${isentoTemp(x.r)?`<small>isento ${Math.round(num(x.r.diasIsento))} dias</small>`:''}${x.r.semContrato?'<small>fora do contrato</small>':''}</span></div>` };
@@ -4439,7 +4442,7 @@ $('secValCnpj').addEventListener('click',e=>{
   const vt=e.target.closest('[data-vfvolta]');
   if(vt){ if(valTravado()) return; const f=(S.central.filiais||[])[+vt.dataset.vi], k=vt.dataset.vfvolta; if(!f||!f.del||!f.del[k]) return; f.del[k]=f.del[k].filter(c=>c!==vt.dataset.vc); vcRepartir(); msg(`Item de volta na ${f.cod}.`); return }
   if(rm){ if(valTravado()) return; const f=(S.central.filiais||[])[+rm.dataset.vi], k=rm.dataset.vfdel, c=rm.dataset.vc; if(!f||!f.add||!f.add[k]) return;
-    const r=f.add[k].find(y=>vcChave(y)===c); f.add[k]=f.add[k].filter(y=>vcChave(y)!==c);
+    const r=f.add[k].find(y=>vcCx(y)===c); f.add[k]=f.add[k].filter(y=>vcCx(y)!==c); if(f.desc&&f.desc[k]) delete f.desc[k][c];
     if(f.precos&&f.precos[k]) delete f.precos[k][c]; if(f.aj&&f.aj[k]) delete f.aj[k][c];
     vcRepartir(); msg(`${r&&r.desc||'Item'} tirado da ${f.cod}.`); return }
   const rs=e.target.closest('[data-vreset]');
@@ -4460,8 +4463,8 @@ $('secValCnpj').addEventListener('change',e=>{
   const fa=e.target.closest('[data-vfaj]');
   if(fa){ if(valTravado()){ renderValCnpj(); return }
     const fs=S.central.filiais||[], f=fs[+fa.dataset.vi], k=fa.dataset.vk, c=fa.dataset.vc; if(!f) return;
-    const r=vcJuntarLista(S[k],false).find(y=>y&&vcChave(y)===c) || vcAdd(f,k).find(y=>vcChave(y)===c); if(!r) return;
-    const cur={...vcAjRow(f,k,r)}, tp=fa.dataset.vfaj;
+    const r=vcJuntarLista(S[k],false).find(y=>y&&vcChave(y)===c) || vcAdd(f,k).find(y=>vcCx(y)===c); if(!r) return;
+    const cur={...vcAjRow(f,k,r,c)}, tp=fa.dataset.vfaj;
     if(tp==='isenDias'){ const v=fa.value; if(!v){ cur.isento=false; cur.diasIsento='' } else { cur.isento=true; cur.diasIsento=Number(v) } }
     else if(tp==='isento'){ cur.isento=fa.checked; cur.diasIsento='' }
     else cur.semContrato=fa.checked;
@@ -4481,15 +4484,16 @@ $('secValCnpj').addEventListener('change',e=>{
   const fp=e.target.closest('[data-vfpick]');
   if(fp){ if(fp.value===''||valTravado()) return; const k=fp.dataset.vfpick, f=(S.central.filiais||[])[+fp.dataset.vi], c=(CFG[k==='lic'?'catLic':'catMen']||[])[+fp.value]; if(!f||!c) return;
     const {padrao,id,...r}=clone(c); if(qtyNum(r.qty)!==null && !(qtyNum(r.qty)>0)) r.qty='1'; r.qty=String(r.qty??'1');
-    f.add=f.add||{}; f.add[k]=(f.add[k]||[]).filter(y=>vcChave(y)!==vcChave(r)).concat([r]);
+    r.uid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    f.add=f.add||{}; f.add[k]=(f.add[k]||[]).concat([r]);
     vcRepartir(); msg(`${r.desc||'Item'} incluído só na ${f.cod}.`); return }
   const fd=e.target.closest('[data-vfdesc]');
   if(fd){ if(valTravado()){ renderValCnpj(); return } const f=(S.central.filiais||[])[+fd.dataset.vi], k=fd.dataset.vfdesc, c=fd.dataset.vc; if(!f) return;
     const v=String(fd.value).trim().replace(/\s+/g,' '); f.desc=f.desc||{}; f.desc[k]=f.desc[k]||{};
-    if(!v || vcChave({desc:v})===c) delete f.desc[k][c]; else f.desc[k][c]=v;
+    if(!v || vcChave({desc:v})===vcChave({desc:fd.getAttribute('placeholder')})) delete f.desc[k][c]; else f.desc[k][c]=v;
     vcRepartir(); return }
   const fq=e.target.closest('[data-vfq]');
-  if(fq){ if(valTravado()){ renderValCnpj(); return } const k=fq.dataset.vfq, f=(S.central.filiais||[])[+fq.dataset.vi], r=f&&vcAdd(f,k).find(y=>vcChave(y)===fq.dataset.vc); if(!r) return;
+  if(fq){ if(valTravado()){ renderValCnpj(); return } const k=fq.dataset.vfq, f=(S.central.filiais||[])[+fq.dataset.vi], r=f&&vcAdd(f,k).find(y=>vcCx(y)===fq.dataset.vc); if(!r) return;
     const v=String(fq.value).trim(), n=Math.round(num(v)); r.qty = v===''||v==='?' ? '?' : String(Math.max(1,n||1)); vcRepartir(); return }
   const pk=e.target.closest('[data-vpick]');
   if(pk){ if(pk.value===''||valTravado()) return; const k=pk.dataset.vpick, c=(CFG[k==='lic'?'catLic':'catMen']||[])[+pk.value]; if(!c) return;
