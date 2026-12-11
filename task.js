@@ -1001,6 +1001,51 @@ function notasExige(m, box) {
     lab.appendChild(n);
   });
 }
+// 1.12.10.059 (pedido do Diego): Status e datas do Pré TASK em todos os setores, logo abaixo do Liberado. Só leitura:
+// altera-se no Pré TASK (DADOS → Status e datas).
+function statusSetorHtml(t) {
+  const st = !parado(t) && !pronto(t) ? 'Em preparação' : STATUS[statusDe(t)] || '', p = propostaDe(t), rc = t.respCadastro || {};
+  const ro = (l, v, sub) => `<div class="ptf"><span>${esc(l)}</span><div class="ptro">${v ? esc(v) : '<small>não informado</small>'}${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
+  const cad = [rc.nome || (t.ficha && t.ficha.por) || '', rc.email].filter(Boolean).join(' · ');
+  const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', p ? [p.vendedor, p.vendedorEmail].filter(Boolean).join(' · ') : '', p ? 'elaborou e enviou a proposta' : '');
+  return `<div class="ptsec mdstatus"><h5>Contatos, status e datas<small>do Pré TASK · só leitura</small></h5><div class="ptgrid">
+    ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade', t.modalidade || '')}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
+    ${ro('Responsável pelo Cadastro', cad)}${prop}</div>${contatosSetorHtml(t, p)}</div>`;
+}
+// 1.12.10.059: todos os contatos do cliente, juntos (Dados gerais do card, Pré TASK por bloco, proposta e CRM). Nome repetido entra uma vez.
+const nomePessoaFi = t => (/\bnome\b/.test(t) && !/empresa|fantasia|raz[aã]o|posto|filial|central|bandeira|banco|social|m[aã]e|pai\b/.test(t)) || (/^respons[aá]vel\b/.test(t) && !/telefone|whats|celular|\bfone\b|e-?mail|cpf|cargo|legal\b/.test(t));
+const foneFi = t => /telefone|whats|celular|\bfone\b/.test(t), emailFi = t => /e-?mail/.test(t);
+const curtoFi = t => /cont[aá]bil|contador/i.test(t) ? 'Contador' : /respons[aá]vel legal/i.test(t) ? 'Responsável legal' : /t[eé]cnico/i.test(t) ? 'Contato técnico' : /financ/i.test(t) ? 'Financeiro' : /boleto/i.test(t) ? 'Boleto' : /\btef\b|\bpix\b/i.test(t) ? 'TEF / PIX' : String(t || '').length > 26 ? String(t).slice(0, 24) + '…' : String(t || '');
+function contatosDoCard(t, p) {
+  const L = [], add = (nome, fone, email, origem) => {
+    nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome || /mesma da central/i.test(nome)) return;
+    const k = nome.toLowerCase(), fd = dig(fone).replace(/^55(?=\d{10,11}$)/, ''), em = String(email || '').trim().toLowerCase(), ja = L.find(x => x.k === k);
+    if (ja) { if (!ja.fone && fd.length >= 10) ja.fone = fd; if (!ja.email && em.includes('@')) ja.email = em; if (origem && !ja.origens.includes(origem)) ja.origens.push(origem); return; }
+    L.push({ k, nome, fone: fd.length >= 10 ? fd : '', email: em.includes('@') ? em : '', origens: origem ? [origem] : [] });
+  };
+  add(t.contato, t.fone, t.email, 'Contato do posto');
+  const f = t.ficha;
+  if (f && CFG4 && SP()) (CFG4.secoes || []).forEach(s => {
+    const cs = (s.campos || []).filter(c => c.show !== false), val = c => (SP().valoresNaFicha(f, c, false, s).find(v => !v.vazio) || {}).val || '';
+    const nomes = cs.filter(c => nomePessoaFi(String(c.label || '').toLowerCase()) && val(c)); if (!nomes.length) return;
+    const fo = cs.find(c => (c.tipo === 'telefone' || foneFi(String(c.label || '').toLowerCase())) && dig(val(c)).length >= 10), em = cs.find(c => (c.tipo === 'email' || emailFi(String(c.label || '').toLowerCase())) && val(c).includes('@'));
+    nomes.forEach((c, j) => add(val(c), j || !fo ? '' : val(fo), j || !em ? '' : val(em), curtoFi(s.titulo)));
+  });
+  // Blocos do Pré-Contrato guardados com o nome do bloco na frente (ex.: "Financeiro · Nome do contato")
+  if (f && f.l) { const G = {}; Object.entries(f.l).forEach(([k, v]) => { const m = k.match(/^(Financeiro|Contador|Boleto) · (.+)$/); if (m) (G[m[1]] = G[m[1]] || []).push([m[2].toLowerCase(), String(v)]); });
+    Object.entries(G).forEach(([g, kv]) => { const n = kv.find(([k]) => nomePessoaFi(k)); if (n) add(n[1], (kv.find(([k, v]) => foneFi(k) && dig(v).length >= 10) || [])[1], (kv.find(([k, v]) => emailFi(k) && v.includes('@')) || [])[1], g); }); }
+  if (p && p.contato) add(p.contato, p.waCli || p.fone, p.email, 'Proposta');
+  try { if (window.crmContatosDe) window.crmContatosDe(dig(t.cnpj), t.razao || t.apelido).forEach(x => add(x.nome, x.fone, x.email, 'CRM' + (x.cargo ? ' · ' + x.cargo : ''))); } catch (e) {}
+  return L;
+}
+function contatosSetorHtml(t, p) {
+  const L = contatosDoCard(t, p);
+  const wa = d => `https://wa.me/${d.length <= 11 ? '55' + d : d}`;
+  const corpo = !L.length ? '<p class="hint" style="margin:0">Nenhum contato informado no Pré TASK, na proposta ou nos Dados gerais.</p>'
+    : `<ul class="mdctts">${L.map(c => `<li><div><b>${esc(c.nome)}</b><small>${esc(c.origens.join(' · '))}</small></div><div class="mdctt-d">${c.fone ? `<a href="${esc(wa(c.fone))}" target="_blank" rel="noopener" title="Abrir no WhatsApp">${esc(fmtFoneCt(c.fone))}</a>` : ''}${c.email ? `<span>${esc(c.email)}</span>` : ''}${!c.fone && !c.email ? '<small>sem telefone nem e-mail</small>' : ''}</div></li>`).join('')}</ul>`;
+  return `<div class="mdcttsec"><b class="mdctt-t">Contatos (${L.length})</b>${corpo}</div>`;
+}
+const fmtFoneCt = d => d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
@@ -1022,6 +1067,7 @@ function formMods(id, mid) {
       <div class="tkprog"><span style="width:${pct}%"></span>${c.ne ? `<span class="ne" style="width:${c.ne * 100 / c.tot}%"></span>` : ''}</div>
       ${window.sgDespBloco && ehModStart(m) ? `<div id="mdDesp">${window.sgDespBloco('task', t.id, { nome: t.apelido || t.razao || '', cidade: t.cidade || '', cnpj: dig(t.cnpj), mod: m.id, modNome: m.titulo || '' })}</div>` : ''}
       ${libHtml(t, m, lib)}
+      ${statusSetorHtml(t)}
       ${startHtml(t, m, pode)}
       ${pode ? '' : podeMod(m) && !lib.ok ? '' : `<p class="mdro">Só o setor ${esc(topDe(m).titulo)} altera este módulo. Você pode acompanhar.</p>`}
       ${fichaHtml(t, m)}
