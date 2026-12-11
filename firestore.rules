@@ -481,6 +481,25 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         || (rtGerenteDe(resource.data.get('revenda', '')) && resource.data.get('criadoPor', '') == request.auth.uid);
     }
 
+    // ===== Clientes Argo (clientes-argo.js): base do sistema financeiro da Argo, com redes, Centrais e postos =====
+    // Todo usuario liberado le (a rede aparece no lead, em Contratos e no Pre TASK); so o ADM importa
+    function agEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function agAtivo() { return request.auth != null && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && agEu().ativo == true; }
+    function agAdm() { return agAtivo() && (agEu().get('papel', '') == 'adm' || 'adm' in agEu().get('papeis', [])); }
+    match /redesArgo/{id} {
+      allow read: if agAtivo();
+      allow write: if agAdm();
+    }
+    match /argo/{doc} {
+      allow read: if agAtivo();
+      allow write: if agAdm() && doc == 'indice';
+    }
+    match /argoImportacoes/{id} {
+      allow read: if agAdm();
+      allow create: if agAdm() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /anpCoords/{cnpj} {
       allow read: if rtAtivo();
       allow create, update: if rtAtivo() && cnpj.size() == 14

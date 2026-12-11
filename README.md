@@ -38,6 +38,11 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - O painel do contrato mostra os itens (`dados.men` / `dados.lic`), o aceite, a linha do tempo e atalhos: PDF do contrato (`window.sgContratoPdf`, o mesmo do passo 3 das Propostas), a proposta nas Propostas, o card do TASK e o lead no CRM.
 - Prévia sem Firebase: `window.sgContratosDemo({ props, usuarios, revendas, tasks, hoje, sel })`.
 
+## Clientes Argo
+
+- Administração › Clientes Argo (só ADM), em `clientes-argo.js`: importa o .csv de clientes do sistema financeiro da Argo (Rede, Unidade de Negócio, Código Argo Cliente, CNPJ...), com prévia antes de gravar. Unidade 100 = Central Administrativa da rede; 1, 2, 3... = postos.
+- Grava `redesArgo/{id}` e o índice `argo/indice` (CNPJ → rede). A rede aparece no lead do CRM, em Contratos (filtro e bloco da rede) e no Pré TASK, sem gravar nada nas propostas. Detalhes em `docs/clientes-argo.md`.
+
 ## Log do sistema
 
 - Administração → Log do sistema (só ADM): ações gravadas pelos usuários, erros do app, quedas de sessão, atualizações e fechamentos inesperados, com a trilha das últimas ações antes de cada problema. Guardado por 90 dias (TTL do Firestore em `logs.expiraEm`).

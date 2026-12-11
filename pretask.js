@@ -1116,6 +1116,8 @@
       incluirPorTipo(P);
     }
     d.querySelector('#ptTit').textContent = (direto ? (ctx.novo ? 'Novo cadastro direto' : 'Pré TASK · cadastro direto') : 'Pré TASK') + (p.cliente ? ' · ' + p.cliente : '');
+    // Rede do cliente na base Argo (Administração › Clientes Argo), ao lado do título
+    { const t = d.querySelector('#ptTit'); t.querySelector('.ptargo')?.remove(); const h = window.sgArgo ? window.sgArgo.tag(p.cnpj || (C.v2 && C.v2.cnpj) || '') : ''; if (h) t.insertAdjacentHTML('beforeend', ' <span class="ptargo">' + h + '</span>'); }
     trazerAnexosE2();
     // Sim/Não novo na frente de uma lista (ex.: APP de terceiros, v300): quem já escolheu um item da lista conta como Sim
     secoesParam(C.cfg4).forEach(s => (s.campos || []).forEach(c => { if (!c.simSeTem) return; Object.keys(C.v).forEach(key => { const m = key.match(/^(f\d+__)?(.+)$/); if (m[2] !== c.simSeTem || !String(C.v[key] || '').trim()) return; const g = (m[1] || '') + c.k; if (!C.v[g]) C.v[g] = 'Sim'; }); }));
