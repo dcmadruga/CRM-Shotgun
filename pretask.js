@@ -86,7 +86,7 @@
 .ptfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .ptfil input,.ptfil select{width:100%;font:inherit;font-size:13px}
 .ptfil td.cod{width:70px}.ptfil td.tp{width:110px}.ptfil td.cn{width:170px}.ptfil td.f1{width:70px;text-align:center}.ptfil td.pdv{width:118px}
-.ptfil th b{color:var(--danger)}.ptfil td.sg-faltou{outline-offset:0;box-shadow:none}
+.ptfil th b{color:var(--danger)}.ptfil input[type=radio]{width:auto}.ptfil td.sg-faltou{outline-offset:0;box-shadow:none}
 .ptfil:has(td.rg){min-width:1000px}.ptfil td.rg{min-width:190px}.ptfil td.rg .ptauto{display:block;margin:2px 0}.ptfil td.rg .ptregok{margin-top:4px;width:auto}
 .ptfil tr.f100 td{background:color-mix(in srgb,var(--purple) 12%,transparent)}
 .ptfil .tag100{display:inline-block;margin-left:4px;font-size:10.5px;font-weight:700;background:var(--accent);color:var(--accent-fg);border-radius:999px;padding:1px 6px}
@@ -1733,7 +1733,7 @@
     const P = C.pre, central = P.tipoBase === 'Central', simples = P.tipoBase === 'Simples';
     regFilSugerir();
     const f100 = central && pedeF100() && P.f100 ? P.filiais.find(f => f.cod === P.f100) : null;
-    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo <b>*</b></th>${central ? '<th>Com ou Sem PDV <b>*</b></th>' : ''}<th>CNPJ <b>*</b></th>${regFilOn() ? '<th>Regime Tributário <b>*</b></th>' : ''}<th>Razão social</th><th>Cidade</th>${central && pedeF100() ? '<th>F100</th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
+    const tabela = (P.tipoBase ? `<div class="ptscroll"><table class="ptfil"><thead><tr><th>Filial</th><th>Tipo <b>*</b></th>${central ? '<th>Com ou Sem PDV <b>*</b></th>' : ''}<th>CNPJ <b>*</b></th>${regFilOn() ? '<th>Regime Tributário <b>*</b></th>' : ''}<th>Razão social</th><th>Cidade</th>${central && pedeF100() ? '<th>F100 <b>*</b></th>' : ''}</tr></thead><tbody>${P.filiais.map((f, i) => linhaFil(f, i, central)).join('')}</tbody></table></div>` : '');
     return painel('base', 'Implantação', '', `<div class="ptsec"><h5>Base</h5><div class="ptgrid">
       <div class="ptf"><span>Tipo de Base <b>*</b></span>${seg('tipoBase', ['Simples', 'Central'], P.tipoBase)}</div>
       <div class="ptf"><span>Inclusão <b>*</b></span>${seg('inclusao', ['Base Nova', 'Filial Nova em Central'], P.inclusao).replace('data-v="Filial Nova em Central"', P.tipoBase === 'Central' ? 'data-v="Filial Nova em Central"' : 'data-v="Filial Nova em Central" disabled title="Só com Tipo de Base Central"')}${P.tipoBase !== 'Central' ? '<small class="ptauto">Filial Nova em Central só com Tipo de Base Central</small>' : ''}</div>
@@ -2230,7 +2230,7 @@
     if (P.tipoBase) {
       if (!P.nome) { faltas.push(['base', central ? 'Nome da Central' : 'Nome do Posto']); segErro('nome'); }
       corpo.querySelectorAll('.ptfil tbody tr').forEach(tr => { const f = P.filiais[+tr.dataset.fi]; if (dig(f.cnpj).length !== 14) { if (marcar) tr.querySelector('[data-ff="cnpj"]').classList.add('erro'); faltas.push(['base', 'CNPJ da ' + f.cod]); } if (!f.tipo) { if (marcar) tr.querySelector('[data-ff="tipo"]').classList.add('erro'); faltas.push(['base', 'Tipo da ' + f.cod]); } const cp = tr.querySelector('[data-ff="compdv"]'); if (cp && !f.comPdv) { if (marcar) cp.classList.add('erro'); faltas.push(['base', 'Com ou Sem PDV da ' + f.cod]); } });
-      if (central && pedeF100() && !P.f100) faltas.push(['base', 'qual filial é a F100']);
+      if (central && pedeF100() && !P.f100) { faltas.push(['base', 'qual filial é a F100']); if (marcar) { const r = corpo.querySelector('.ptfil [data-ff="f100"]'); if (r) r.classList.add('erro'); } }
       const cods = P.filiais.map(f => f.cod); if (new Set(cods).size !== cods.length) faltas.push(['base', 'códigos de filial repetidos']);
     }
     // 2) Pré-Contrato (só o que mudou é gravado)
@@ -2283,7 +2283,7 @@
       const els = [...corpo.querySelectorAll('.erro')].filter(x => x.offsetParent !== null && !x.classList.contains('ptauto')); if (!els.length) return;
       if (!window.sgFaltaMarcar) { els[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (els[0].focus) els[0].focus({ preventScroll: true }); return; }
       sgFaltaLimpar(corpo);
-      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
+      const regs = els.map(el => { const cel = el.closest('.ptfil td'), lab = cel || el.closest('.ptf'); return sgFaltaMarcar(el, { caixa: lab || null, ...(el.matches('[data-fregconf],[data-regconf]') ? { msg: 'Confirme o regime.' } : el.matches('[data-ff="f100"]') ? { msg: 'Marque a F100.' } : {}) }); }).filter(Boolean); // filiais: o aviso fica na célula do campo
       if (regs[0]) sgFaltaIr(regs[0]);
     }, 80);
   }
