@@ -2272,7 +2272,7 @@ async function iniciar() {
           <td><input data-f="label" value="${esc(c.label)}" aria-label="Nome do campo"></td>
           <td class="t"><select data-f="tipo" ${c.custom ? '' : 'disabled'} aria-label="Tipo">${Object.entries(TIP).map(([k, v]) => `<option value="${k}"${c.tipo === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
           <td class="c"><input type="checkbox" data-f="show" ${c.show !== false || c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Mostrar"></td>
-          <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo || (window.sgEhCnpjContab && window.sgEhCnpjContab(c, s)) ? 'disabled' : ''} aria-label="Obrigatório"${window.sgEhCnpjContab && window.sgEhCnpjContab(c, s) ? ' title="O CNPJ da contabilidade nunca é obrigatório"' : ''}></td>
+          <td class="c"><input type="checkbox" data-f="req" ${c.req ? 'checked' : ''} ${c.fixo || (window.sgEhCnpjContab && window.sgEhCnpjContab(c, s)) ? 'disabled' : ''} aria-label="Obrigatório"${window.sgEhCnpjContab && window.sgEhCnpjContab(c, s) ? ' title="O CNPJ e o Nome da contabilidade nunca são obrigatórios"' : ''}></td>
           ${quem === 'o vendedor' ? `<td class="st">${setoresCelula(c)}</td>` : ''}
           ${quem === 'a equipe' ? `<td class="ex">${exigeCelula(s, c)}</td>` : ''}
           ${quem === 'o cliente' ? `<td class="c"><input type="checkbox" data-f="pretask" ${c.pretask && !c.fixo ? 'checked' : ''} ${c.fixo ? 'disabled' : ''} aria-label="Pedir na Pré TASK" title="O cliente não vê o campo: o vendedor completa na Pré TASK">${c.pretask && !c.fixo && ctUsa.has(c.k) ? '<span class="hint" style="display:block;color:var(--danger)">usado no contrato</span>' : ''}</td>` : ''}

@@ -255,7 +255,7 @@ const SECOES=[
   ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
     {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, opc:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
-    {k:'contNome', label:'Nome da contabilidade', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/(nome|raz[aã]o).*(contab|escrit|empresa)|^contabilidade$|escrit[oó]rio/, nao:/contador/}},
+    {k:'contNome', label:'Nome da contabilidade', tipo:'texto', opc:true, map:{sec:/cont[aá]bil|contador/, lab:/(nome|raz[aã]o).*(contab|escrit|empresa)|^contabilidade$|escrit[oó]rio/, nao:/contador/}},
     {k:'contContador', label:'Nome do contador', tipo:'texto', socios:true, map:{sec:/cont[aá]bil|contador/, lab:/contador/, nao:/cpf|crc|fone|telefone|e-?mail|whats/}},
     {k:'contCpf', label:'CPF do contador', tipo:'cpf', map:{sec:/cont[aá]bil|contador/, lab:/cpf/}},
     {k:'contCrc', label:'CRC', tipo:'texto', ph:'ex.: MT-012345/O', map:{sec:/cont[aá]bil|contador/, lab:/\bcrc\b/}},
@@ -281,7 +281,7 @@ const ARQ=[
 ];
 
 /* ---------- tela ---------- */
-// opc: campo opcional (sem asterisco e sem cobrança). Hoje só o CNPJ da contabilidade (pedido do Diego, 1.12.11)
+// opc: campo opcional (sem asterisco e sem cobrança). Hoje o CNPJ e o Nome da contabilidade (pedido do Diego, 1.12.11)
 function campoHtml(c){
   const req=c.opc?'':' <b>*</b>';
   if(c.tipo==='simnao') return `<div class="f full" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lb_${c.k}">${esc(c.label)}${req}</span><div class="seg" role="radiogroup" aria-labelledby="lb_${c.k}" data-k="${c.k}">${['Sim','Não'].map(r=>`<button type="button" role="radio" aria-checked="false" data-v="${r}">${r.toUpperCase()}</button>`).join('')}</div></div>`;
