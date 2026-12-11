@@ -254,7 +254,7 @@ const SECOES=[
     {k:'cobFone', label:'Telefone do contato de cobrança', tipo:'telefone', dica:'Sugerido a partir do telefone do estabelecimento. Pode trocar.', map:{sec:/financ|cobran/, lab:/telefone|fone|whats|celular/}}
   ]},
   {t:'Contabilidade', ic:'calc', sub:'Escritório de contabilidade e contador responsável.', campos:[
-    {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
+    {k:'contCnpj', label:'CNPJ da contabilidade', tipo:'cnpj', busca:true, opc:true, map:{sec:/cont[aá]bil|contador/, lab:/cnpj/}},
     {k:'contNome', label:'Nome da contabilidade', tipo:'texto', map:{sec:/cont[aá]bil|contador/, lab:/(nome|raz[aã]o).*(contab|escrit|empresa)|^contabilidade$|escrit[oó]rio/, nao:/contador/}},
     {k:'contContador', label:'Nome do contador', tipo:'texto', socios:true, map:{sec:/cont[aá]bil|contador/, lab:/contador/, nao:/cpf|crc|fone|telefone|e-?mail|whats/}},
     {k:'contCpf', label:'CPF do contador', tipo:'cpf', map:{sec:/cont[aá]bil|contador/, lab:/cpf/}},
@@ -281,8 +281,9 @@ const ARQ=[
 ];
 
 /* ---------- tela ---------- */
+// opc: campo opcional (sem asterisco e sem cobrança). Hoje só o CNPJ da contabilidade (pedido do Diego, 1.12.11)
 function campoHtml(c){
-  const req=' <b>*</b>';
+  const req=c.opc?'':' <b>*</b>';
   if(c.tipo==='simnao') return `<div class="f full" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lb_${c.k}">${esc(c.label)}${req}</span><div class="seg" role="radiogroup" aria-labelledby="lb_${c.k}" data-k="${c.k}">${['Sim','Não'].map(r=>`<button type="button" role="radio" aria-checked="false" data-v="${r}">${r.toUpperCase()}</button>`).join('')}</div></div>`;
   if(c.tipo==='banco') return `<div class="f${c.full?' full':''}"${c.se?` data-se="${c.se}" hidden`:''} style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><label for="in_${c.k}">${esc(c.label)}${req}</label><div class="bwrap"><input id="in_${c.k}" name="${c.k}" data-tipo="banco" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="bl_${c.k}" placeholder="Digite o nome ou o código do banco"><ul class="blista" id="bl_${c.k}" role="listbox" hidden></ul></div><label class="bout"><input type="checkbox" data-bout="${c.k}">Meu banco não está na lista</label></div>`;
   if(c.busca) return `<div class="f${c.full?' full':''}" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><label for="in_${c.k}">${esc(c.label)}${req}</label><div class="cbusca"><input id="in_${c.k}" name="${c.k}" inputmode="numeric" autocomplete="off" data-tipo="cnpj" data-busca placeholder="00.000.000/0000-00"><button type="button" data-buscar="${c.k}"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Pesquisar</button></div><p class="cmsg" data-cmsg="${c.k}" aria-live="polite"></p></div>`;
@@ -421,7 +422,7 @@ function guardarRascunho(){ try{ const o={}; SECOES.forEach(s=>(s.campos||[]).fo
 function contagem(){
   let n=0, tot=0;
   ARQ.forEach(a=>{ tot++; if(ARQS[a.k]||depoisDe(a.k)) n++ });
-  camposAtivos().forEach(({c})=>{ tot++; if(valor(c)) n++ });
+  camposAtivos().forEach(({c})=>{ if(c.opc) return; tot++; if(valor(c)) n++ });
   return {n, tot};
 }
 async function andamento(extra){
@@ -543,7 +544,7 @@ function validar(){
   camposAtivos().forEach(({c})=>{
     if(c.tipo==='regime'||c.tipo==='simnao'){ if(!valor(c)) marca(F_().querySelector(`.seg[data-k="${c.k}"]`),c.label); return }
     const el=F_().elements[c.k], v=val(c.k);
-    if(!v) return marca(el,c.label);
+    if(!v){ if(c.opc) return; return marca(el,c.label) }
     if(c.tipo==='banco'&&!BANCOS.includes(v)&&!F_().querySelector(`[data-bout="${c.k}"]`).checked) return marca(el,c.label+' (escolha da lista)','Escolha o banco na lista (ou marque que ele não está na lista).');
     if(c.tipo==='email'&&!emailOk(v)) return marca(el,c.label+' (confira)','Confira o e-mail: ele não parece válido.');
     if(c.tipo==='telefone'&&dig(v).length<10) return marca(el,c.label+' (com DDD)','Digite o telefone com DDD.');

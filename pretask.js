@@ -1148,6 +1148,7 @@
   // "Vai gerar boletos…?" (solto: fora do grupo do Sim/Não). Entra só no Pré TASK, no fim do bloco, se ainda não houver uma
   // Observação ali. Campo do Pré TASK (pretask): o cliente não vê e não entra no contrato
   function completarE2(cfg) {
+    if (window.sgCnpjContabOpc) window.sgCnpjContabOpc(cfg); // CNPJ da contabilidade nunca é obrigatório (1.12.11)
     (cfg && Array.isArray(cfg.secoes) ? cfg.secoes : []).forEach(sc => {
       if (!/homologa/i.test(sc.titulo || '') || !/boleto/i.test(sc.titulo || '')) return;
       const cs = sc.campos = Array.isArray(sc.campos) ? sc.campos : [];
