@@ -1821,6 +1821,8 @@ async function verArquivo(titulo, rotulo, carregar, op = {}) { // op.direto: já
   if (op.direto) visualizar();
 }
 window.sgVerArquivo = verArquivo; // Visualizar proposta (auth.js, Envio para aprovação)
+// Visualizar contrato (Pré TASK, painel Contrato): o contrato com o aceite, na própria tela
+window.sgVerContratoTela = (pid, p = {}) => verArquivo('Contrato' + (p.numero ? ' · proposta nº ' + p.numero : ''), p.cliente || 'Contrato do cliente', async () => ({ blob: await contratoBlob(pid), nome: 'Contrato Argo.pdf' }), { direto: true });
 async function blobAnexo(R, aid, meta) {
   const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
   const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, '');
