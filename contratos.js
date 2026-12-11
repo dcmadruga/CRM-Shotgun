@@ -29,7 +29,7 @@
 
   let F = null, db = null, perfil = null, admin = false, gerente = false, comTask = false;
   let props = [], usuarios = {}, revendas = {}, tasks = new Map(), unsubs = [], carregado = false, carregando = false, falha = '';
-  let fPer = '', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', sel = '', limite = POR_PAGINA;
+  let fPer = '', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', fRede = '', sel = '', limite = POR_PAGINA;
   let agora = () => new Date();
   // Agrupar por vendedor: a escolha fica no aparelho; os blocos começam fechados (resumo por vendedor) e os abertos valem enquanto o app está aberto
   let agrupar = false, abertos = new Set();
@@ -50,6 +50,15 @@
     if (t) return t.suspenso ? 'sus' : (t.finManual && t.finManual.em) || t.finalizado || t.finalizadoEm || t.status === 'fin' ? 'ok' : 'task';
     return p.e4Em ? 'task' : 'pre';
   }
+  // Rede do cliente na base Argo (Administração › Clientes Argo), pelo CNPJ do contrato ou, na Central, pelos CNPJs das filiais
+  const argo = () => window.sgArgo && window.sgArgo.temBase() ? window.sgArgo : null;
+  function redeDe(p) {
+    const A = argo(); if (!A) return null;
+    const cs = A.cnpjsDoContrato(p); let semRede = null;
+    for (const c of cs) { const a = A.de(c); if (a && !a.semRede) return a; if (a && !semRede) semRede = a; }
+    return semRede;
+  }
+  const tagRede = p => { const a = redeDe(p); return a ? `<span class="ctargo">${window.sgArgo.tag(a.cnpj)}</span>` : ''; };
   const pill = k => `<span class="ctpill ${IMP[k][0]}"><i></i>${IMP[k][1]}</span>`;
 
   function intervalo(id, ref) {
@@ -66,6 +75,7 @@
     const q = norm(fBusca).trim(), qd = dig(fBusca);
     return props.filter(p => (!fRev || revDe(p) === fRev) && (!fVend || p.owner === fVend) && (!fUf || ufDe(p) === fUf)
       && (!fOrig || (fOrig === 'leg' ? !!p.legado : !p.legado))
+      && (!fRede || (r => fRede === '-' ? !r : !!r && r.redeId === fRede)(redeDe(p)))
       && (!q || norm([p.cliente, p.fantasia, p.cidade, p.numero, vendDe(p)].join(' ')).includes(q) || (qd.length >= 3 && dig(p.cnpj).includes(qd))));
   }
   function filtrados(b) {
@@ -103,14 +113,14 @@
     const d = aceiteEm(p), por = p.legado ? 'Sistema antigo' : [p.ctAceitoNome, p.ctAceitoCargo ? `(${p.ctAceitoCargo})` : ''].filter(Boolean).join(' ');
     return `<tr data-id="${esc(p.id)}" tabindex="0"${p.id === sel ? ' class="sel"' : ''}>
       <td><span class="ctnum">${esc(p.numero || '')}</span><br><span class="cttag${p.legado ? '' : ' sg'}">${p.legado ? 'Sistema antigo' : 'Shotgun'}</span></td>
-      <td class="ctcli"><b title="${esc(p.cliente)}">${esc(p.cliente || '(sem nome)')}</b><small>${esc([fmtCnpj(p.cnpj), p.cidade].filter(Boolean).join(' · '))}</small></td>
+      <td class="ctcli"><b title="${esc(p.cliente)}">${esc(p.cliente || '(sem nome)')}</b><small>${esc([fmtCnpj(p.cnpj), p.cidade].filter(Boolean).join(' · '))}</small>${tagRede(p)}</td>
       <td class="ctv">${esc(vendDe(p))}<small>${esc(nomeRev(revDe(p)))}</small></td>
       <td class="ctac">${esc(fmtD(d))}<small>${esc(por)}</small></td>
       <td class="r ctval">${brl(p.totMen)}<small>/mês</small></td>
       <td class="r ctval">${nr(p.totLic) ? brl(p.totLic) : '<small>—</small>'}</td>
       <td>${pill(impDe(p))}</td></tr>`;
   }
-  const card = p => `<button type="button" class="ctc${p.id === sel ? ' sel' : ''}" data-id="${esc(p.id)}"><span class="l1"><span><b>${esc(p.cliente || '(sem nome)')}</b><small>${esc([p.numero, p.cidade].filter(Boolean).join(' · '))}</small></span><span class="ctval">${brl(p.totMen)}<small>/mês</small></span></span><span class="l2"><span>${esc(vendDe(p))} · aceite ${esc(fmtD(aceiteEm(p)))}</span>${pill(impDe(p))}</span></button>`;
+  const card = p => `<button type="button" class="ctc${p.id === sel ? ' sel' : ''}" data-id="${esc(p.id)}"><span class="l1"><span><b>${esc(p.cliente || '(sem nome)')}</b><small>${esc([p.numero, p.cidade].filter(Boolean).join(' · '))}</small>${tagRede(p)}</span><span class="ctval">${brl(p.totMen)}<small>/mês</small></span></span><span class="l2"><span>${esc(vendDe(p))} · aceite ${esc(fmtD(aceiteEm(p)))}</span>${pill(impDe(p))}</span></button>`;
 
   const itensDe = (p, k) => (((p.dados || {})[k]) || []).filter(r => r && !r.oculto && String(r.desc || '').trim());
   const totalItem = r => { try { if (typeof rowTotal === 'function') return rowTotal(r); } catch (e) {} return (r.isento ? 0 : nr(r.qty || 1) * nr(r.price)); };
@@ -140,7 +150,24 @@
       ? `${temLead ? '<button type="button" class="primary" data-ct="lead">Abrir lead no CRM</button>' : ''}<button type="button" data-ct="prop">Ver nas Propostas</button>`
       : `<button type="button" class="primary" data-ct="pdf">Ver contrato aceito (PDF)</button><button type="button" data-ct="prop">Ver nas Propostas</button>${t && window.TK_abrirProposta ? '<button type="button" data-ct="task">Card no TASK</button>' : ''}${temLead ? '<button type="button" data-ct="lead">Lead no CRM</button>' : ''}`;
     return `<div class="ctdh"><div class="av" aria-hidden="true">${esc(ini || '?')}</div><div class="ctdhn"><h3>${esc(p.cliente || '(sem nome)')}</h3>${fantasia(p) ? `<p class="ctfan">${esc(fantasia(p))}</p>` : ''}<p>${esc([p.numero, fmtCnpj(p.cnpj), p.cidade].filter(Boolean).join(' · '))}</p>${pill(k)}</div><button type="button" class="x" data-ct="fechar" aria-label="Fechar">✕</button></div>
-      ${valores}${meio}<div class="ctds"><div class="ctacts">${acts}</div><p class="ctmsg" id="ctMsg" aria-live="polite"></p></div>`;
+      ${valores}${blocoRede(p)}${meio}<div class="ctds"><div class="ctacts">${acts}</div><p class="ctmsg" id="ctMsg" aria-live="polite"></p></div>`;
+  }
+
+  // Bloco "Rede (base Argo)" no painel do contrato: a Central da rede e quais postos da rede estão (ou não) neste contrato
+  const redesLidas = new Map();
+  function blocoRede(p) {
+    const a = redeDe(p); if (!a) return '';
+    if (a.semRede) return `<div class="ctds ctredebox"><h4>Base Argo</h4><p>Cliente sem rede na base do sistema financeiro · cód. ${esc(a.codigos.join(', '))}</p></div>`;
+    if (!redesLidas.has(a.redeId)) { redesLidas.set(a.redeId, null); window.sgArgo.rede(a.redeId).then(r => { redesLidas.set(a.redeId, r || false); desenhar(); }); }
+    const rd = redesLidas.get(a.redeId);
+    const cab = `<div class="ctds ctredebox"><h4>Rede (base Argo)</h4><p><b>${esc(a.rede)}</b>${a.papel ? ' · este CNPJ é ' + esc(a.papel === 'Central' ? 'a Central' : a.papel.replace(/^Central e /, 'a Central e a ')) : ''}</p>`;
+    if (!rd) return cab + (rd === false ? '' : '<p class="hint">Lendo a rede…</p>') + '</div>';
+    const at = (rd.unidades || []).filter(u => u.ativo), cen = at.find(u => u.unidade === 100), postos = at.filter(u => u.unidade !== 100);
+    const doCt = new Set(window.sgArgo.cnpjsDoContrato(p)), dentro = postos.filter(u => doCt.has(u.cnpj)), fora = postos.filter(u => !doCt.has(u.cnpj));
+    const po = u => `<div class="agpo"><span class="agun">F${esc(u.unidade)}</span><span class="agpon"><b>${esc(u.fantasia || u.razao || '')}</b><small>${esc([fmtCnpj(u.cnpj), [u.cidade, u.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · '))}</small></span></div>`;
+    return cab + `<div class="agmini"><div><b>${num(postos.length)}</b><small>postos na rede</small></div><div><b>${num(dentro.length)}</b><small>neste contrato</small></div><div><b>${num(fora.length)}</b><small>fora dele</small></div></div>
+      ${cen ? `<p class="hint" style="margin-top:8px">Central: ${esc(cen.razao || '')} · ${esc(fmtCnpj(cen.cnpj))} · cód. ${esc(cen.codigo)}${doCt.has(cen.cnpj) ? ' · no contrato' : ''}</p>` : ''}
+      ${fora.length ? `<details><summary>Postos da rede fora deste contrato (${num(fora.length)})</summary><div class="agpostos">${fora.map(po).join('')}</div></details>` : ''}</div>`;
   }
 
   function opcoes(id, todos, lista, val) {
@@ -157,6 +184,15 @@
     opcoes('ctVend', 'Todos os vendedores', [...vs.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), fVend); fVend = $('ctVend').value;
     const ufs = [...new Set(props.map(ufDe).filter(Boolean))].sort();
     opcoes('ctUf', 'Todos os Estados', ufs.map(u => [u, u]), fUf); fUf = $('ctUf').value;
+    // Rede: só aparece com a base Argo importada; lista as redes que têm contrato e "Fora da base Argo"
+    const sr = $('ctRede');
+    if (sr) {
+      const rs = new Map(); if (argo()) props.forEach(p => { const a = redeDe(p); if (a && !a.semRede) rs.set(a.redeId, a.rede); });
+      sr.hidden = !argo();
+      opcoes('ctRede', 'Todas as redes', [...[...rs.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), ['-', 'Fora da base Argo']], fRede);
+      if (fRede && !rs.has(fRede) && fRede !== '-' && argo()) { const n = window.sgArgo.nomeRede(fRede); sr.insertAdjacentHTML('beforeend', `<option value="${esc(fRede)}">${esc(n)}</option>`); sr.value = fRede; }
+      else fRede = sr.value;
+    }
     $('ctImp').value = fImp;
   }
 
@@ -249,8 +285,8 @@
     const lista = filtrados(base()); if (!lista.length) return;
     try {
       const P = window.Planilha || await new Promise((ok, err) => { const s = document.createElement('script'); s.src = 'lib/planilha.js'; s.onload = () => ok(window.Planilha); s.onerror = err; document.head.appendChild(s); });
-      const blob = P.gerar([{ nome: 'Contratos', colunas: [{ titulo: 'Contrato', largura: 14 }, { titulo: 'Origem', largura: 14 }, { titulo: 'Cliente', largura: 40 }, { titulo: 'Nome fantasia', largura: 28 }, { titulo: 'CNPJ', largura: 20 }, { titulo: 'Cidade', largura: 26 }, { titulo: 'UF', largura: 6 }, { titulo: 'Vendedor', largura: 24 }, { titulo: 'Revenda', largura: 24 }, { titulo: 'Aceite', largura: 12 }, { titulo: 'Aceito por', largura: 28 }, { titulo: 'Mensal (R$)', largura: 14 }, { titulo: 'Licenças (R$)', largura: 14 }, { titulo: 'Implantação', largura: 20 }],
-        linhas: lista.map(p => [p.numero || '', p.legado ? 'Sistema antigo' : 'Shotgun', p.cliente || '', fantasia(p), fmtCnpj(p.cnpj), p.cidade || '', ufDe(p), vendDe(p), nomeRev(revDe(p)), fmtD(aceiteEm(p)), p.legado ? '' : [p.ctAceitoNome, p.ctAceitoCargo].filter(Boolean).join(' - '), nr(p.totMen), nr(p.totLic), IMP[impDe(p)][1]]) }]);
+      const blob = P.gerar([{ nome: 'Contratos', colunas: [{ titulo: 'Contrato', largura: 14 }, { titulo: 'Origem', largura: 14 }, { titulo: 'Cliente', largura: 40 }, { titulo: 'Nome fantasia', largura: 28 }, { titulo: 'CNPJ', largura: 20 }, { titulo: 'Cidade', largura: 26 }, { titulo: 'UF', largura: 6 }, { titulo: 'Vendedor', largura: 24 }, { titulo: 'Revenda', largura: 24 }, { titulo: 'Aceite', largura: 12 }, { titulo: 'Aceito por', largura: 28 }, { titulo: 'Mensal (R$)', largura: 14 }, { titulo: 'Licenças (R$)', largura: 14 }, { titulo: 'Implantação', largura: 20 }, { titulo: 'Rede Argo', largura: 28 }],
+        linhas: lista.map(p => [p.numero || '', p.legado ? 'Sistema antigo' : 'Shotgun', p.cliente || '', fantasia(p), fmtCnpj(p.cnpj), p.cidade || '', ufDe(p), vendDe(p), nomeRev(revDe(p)), fmtD(aceiteEm(p)), p.legado ? '' : [p.ctAceitoNome, p.ctAceitoCargo].filter(Boolean).join(' - '), nr(p.totMen), nr(p.totLic), IMP[impDe(p)][1], (a => a ? (a.semRede ? 'Sem rede' : a.rede) : '')(redeDe(p))]) }]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Contratos Shotgun ${new Date().toISOString().slice(0, 10)}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     } catch (e) { alertaMsg('Não foi possível gerar a planilha.'); }
   }
@@ -289,6 +325,7 @@
     $('ctRev').addEventListener('change', e => { fRev = e.target.value; fVend = ''; limite = POR_PAGINA; montarFiltros(); desenhar(); });
     $('ctVend').addEventListener('change', e => { fVend = e.target.value; limite = POR_PAGINA; desenhar(); });
     $('ctUf').addEventListener('change', e => { fUf = e.target.value; limite = POR_PAGINA; desenhar(); });
+    if ($('ctRede')) $('ctRede').addEventListener('change', e => { fRede = e.target.value; limite = POR_PAGINA; desenhar(); });
     $('ctImp').addEventListener('change', e => { fImp = e.target.value; limite = POR_PAGINA; desenhar(); });
     let tm = null; $('ctBusca').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => { fBusca = e.target.value; limite = POR_PAGINA; desenhar(); }, 200); });
     $('ctExp').addEventListener('click', exportar);
@@ -313,9 +350,13 @@
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     comTask = admin || document.body.classList.contains('tem-task') || document.body.classList.contains('is-task');
-    parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fPer = ''; sel = ''; limite = POR_PAGINA; falha = '';
+    parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fPer = fRede = ''; sel = ''; limite = POR_PAGINA; falha = '';
     ligar(); if (!$('viewCt').hidden) carregar();
   });
+  // Índice da base Argo chegou (ou mudou): mostra a rede nos contratos e o filtro de rede
+  window.addEventListener('sg-argo-indice', () => { redesLidas.clear(); if (carregado && $('viewCt')) { montarFiltros(); desenhar(); } });
+  // Clientes Argo › Ver contratos da rede
+  window.sgCtFiltrarRede = id => { fRede = id || ''; fRev = fVend = fUf = fImp = fOrig = fPer = ''; fBusca = ''; if ($('ctBusca')) $('ctBusca').value = ''; sel = ''; limite = POR_PAGINA; if (carregado) montarFiltros(); desenhar(); };
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; tasks = new Map(); carregado = carregando = false; sel = ''; });
   document.addEventListener('click', e => { if (e.target.closest('#tabCt')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
   document.addEventListener('DOMContentLoaded', ligar);

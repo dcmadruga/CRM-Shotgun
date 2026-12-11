@@ -405,7 +405,7 @@ function desenharClientes() {
   $('crm-clientes').innerHTML = cs.length ? `<div class="crmlist">${cs.map(c => {
     const ult = (c.doc?.notas || []).slice(-1)[0];
     return `<button type="button" class="crmrow" data-tipo="cli" data-id="${esc(c.k)}">
-      <span><b>${esc(c.nome)}</b><small>${esc([fmtCnpj(c.cnpj), cidadeUf(c)].filter(Boolean).join(' · '))}</small></span>
+      <span><b>${esc(c.nome)}</b><small>${esc([fmtCnpj(c.cnpj), cidadeUf(c)].filter(Boolean).join(' · '))}</small>${window.sgArgo && c.cnpj ? window.sgArgo.tag(c.cnpj) : ''}</span>
       <span><small>${brl(c.men)}/mês</small>${verEquipe() && c.vendedor && (admin || c.owner !== perfil.uid) ? `<small>${esc(c.vendedor)}</small>` : ''}</span>
       <span><small>${ult ? esc(ult.tipo) + ' em ' + fmtTs(ult.em) : c.desde ? 'Cliente desde ' + c.desde.toLocaleDateString('pt-BR') : ''}</small><span class="pill">${c.props.length} proposta${c.props.length === 1 ? '' : 's'}</span></span>
     </button>`; }).join('')}</div>` : `<p class="hint">${q ? 'Nenhum cliente encontrado.' : fUser || fUf ? 'Nenhum cliente com esses filtros.' : 'Os clientes aparecem aqui quando o contrato de uma proposta é aceito.'}</p>`;
@@ -566,6 +566,7 @@ function formLead(l) {
   abrirDlg(l.id ? fantasiaDe(l.fantasia, l.empresa) || l.empresa || 'Lead' : 'Novo lead', `
     ${alheio(l) ? AVISO_RO('Lead de ' + esc(donoNome(l))) : ''}
     ${p ? `<p class="crmaviso">Este lead já virou a proposta nº ${esc(p.numero)} (${esc(ETAPAS.find(e => e.id === etapaProp(p)).nome)}). <button type="button" class="linkbtn" data-a="verprop" data-id="${esc(p.id)}">Ver proposta</button></p>` : ''}
+    ${window.sgArgo && l.cnpj ? window.sgArgo.tag(l.cnpj, 'bloco') : ''}
     <div id="crmForm" class="crmleadf" data-id="${esc(l.id || '')}">
       <section class="crmbloco"><h4>Empresa</h4>
         <div class="tkform">

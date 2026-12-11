@@ -2549,6 +2549,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <div class="subtabs" id="subParam" hidden><div class="wrap" role="tablist" aria-label="Administração">
   <button type="button" role="tab" id="tabUsers" aria-selected="false" class="admin fbonly">Usuários</button>
   <button type="button" role="tab" id="tabRev" aria-selected="false" class="admin fbonly">Revendas</button>
+  <button type="button" role="tab" id="tabArgo" aria-selected="false" class="admin fbonly">Clientes Argo</button>
   <button type="button" role="tab" id="tabDel" aria-selected="false" class="admin fbonly">Excluir propostas</button>
   <button type="button" role="tab" id="tabLog" aria-selected="false" class="admin fbonly">Log do sistema</button>
   <button type="button" role="tab" id="tabCfg" aria-selected="false" class="cfgtab">Parâmetros Proposta</button>
@@ -2995,7 +2996,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <span class="finseg mini" id="ctOrig" role="group" aria-label="Origem"></span>
     <select id="ctImp" aria-label="Implantação"><option value="">Implantação: todas</option><option value="impl">Em implantação</option><option value="pre">Aguardando Pré TASK</option><option value="task">No TASK</option><option value="ok">Implantado</option><option value="sus">Suspenso</option><option value="leg">Só registro (sistema antigo)</option></select>
     <select id="ctVend" aria-label="Vendedor" hidden><option value="">Todos os vendedores</option></select>
-    <select id="ctUf" aria-label="Estado"><option value="">Todos os Estados</option></select><label class="chk ctagrchk" hidden><input type="checkbox" id="ctAgr"> Agrupar por vendedor</label>
+    <select id="ctUf" aria-label="Estado"><option value="">Todos os Estados</option></select><select id="ctRede" aria-label="Rede (base Argo)" hidden><option value="">Todas as redes</option></select><label class="chk ctagrchk" hidden><input type="checkbox" id="ctAgr"> Agrupar por vendedor</label>
   </div>
   <div class="ctlay" id="ctLay"><div id="ctLista"></div><aside class="ctdet" id="ctDet" aria-label="Detalhes do contrato" hidden></aside></div>
 </main>
@@ -3301,6 +3302,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
   </dialog>
 </main>
+<main id="viewArgo" hidden></main>
 <main id="viewLog" hidden>
   <section class="sec admin"><h2>Log do sistema <span>só o administrador vê esta tela</span></h2><div class="body">
     <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Log do sistema"><button type="button" role="tab" data-aba="eventos" aria-selected="true">Eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
@@ -3435,7 +3437,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
    Tocar em Administração com o submenu aberto fecha (e abre de novo no próximo toque); tocar fora do menu também fecha.
    A subaba que está na tela continua aberta: só o submenu recolhe. */
 (function(){
-  const ids=['tabUsers','tabRev','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
+  const ids=['tabUsers','tabRev','tabArgo','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
   let fechado=false, antes=false;
   const naAdm=()=>ids.some(id=>el(id).getAttribute('aria-selected')==='true');
   const sync=()=>{ const on=naAdm(); if(on&&!antes) fechado=false; antes=on; const vis=on&&!fechado;
@@ -3474,6 +3476,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="lib/nbs.js"></script>
 <script src="nfse.js"></script>
 <script src="painel-leads.js"></script>
+<script src="clientes-argo.js"></script>
 <script src="contratos.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
@@ -5458,6 +5461,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabParam:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     tabUsers:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     tabRev:'<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/>',
+    tabArgo:'<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
     tabDel:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
     tabCfg:'<path d="M21 4h-7M10 4H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4m-6 4v4m8 4v4"/>',
     tabE2:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
