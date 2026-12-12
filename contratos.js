@@ -23,14 +23,14 @@
   const fmtCnpj = v => { const d = dig(v); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  const PERIODOS = [{ id: '', nome: 'Todos' }, { id: 'mes', nome: 'Este mês' }, { id: '3m', nome: '3 meses' }, { id: '12m', nome: '12 meses' }];
+  const PERIODOS = [{ id: 'mes', nome: 'Este mês' }, { id: '3m', nome: '3 meses' }, { id: '12m', nome: '12 meses' }, { id: '', nome: 'Todos' }];
   const ORIGENS = [{ id: '', nome: 'Todos' }, { id: 'sg', nome: 'Shotgun' }, { id: 'leg', nome: 'Sistema antigo' }];
   const IMP = { pre: ['pre', 'Aguardando Pré TASK'], task: ['and', 'No TASK'], ok: ['ok', 'Implantado'], sus: ['sus', 'Suspenso'], leg: ['leg', 'Só registro'] };
   const POR_PAGINA = 50;
 
   let F = null, db = null, perfil = null, admin = false, gerente = false, comTask = false;
   let props = [], usuarios = {}, revendas = {}, tasks = new Map(), unsubs = [], carregado = false, carregando = false, falha = '';
-  let fPer = '', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', fRede = '', sel = '', limite = POR_PAGINA;
+  let fPer = 'mes', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', fRede = '', sel = '', limite = POR_PAGINA;
   let agora = () => new Date();
   // Agrupar por vendedor: a escolha fica no aparelho; os blocos começam fechados (resumo por vendedor) e os abertos valem enquanto o app está aberto
   let agrupar = false, abertos = new Set();
@@ -368,7 +368,7 @@
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     comTask = admin || document.body.classList.contains('tem-task') || document.body.classList.contains('is-task');
-    parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fPer = fRede = ''; sel = ''; limite = POR_PAGINA; falha = '';
+    parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fRede = ''; fPer = 'mes'; sel = ''; limite = POR_PAGINA; falha = '';
     ligar(); if (!$('viewCt').hidden) carregar();
   });
   // Índice da base Argo chegou (ou mudou): mostra a rede nos contratos e o filtro de rede
