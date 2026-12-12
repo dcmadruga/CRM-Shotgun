@@ -20,7 +20,8 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
-  { v: '1.12.12.002', data: '2026-12-12', titulo: 'Contratos agrupados por vendedor', itens: ['Para ADM e gerentes, a tela Contratos agora abre com Agrupar por vendedor marcado: um bloco por vendedor, com o resumo de cada um.', 'Para ver a lista corrida, é só desmarcar a opção. Na próxima vez que o app abrir, ela volta marcada.'] },
+  { v: '1.12.12.003', data: '2026-12-12', titulo: 'Contratos agrupados por vendedor', itens: ['Para ADM e gerentes, a tela Contratos agora abre com Agrupar por vendedor marcado: um bloco por vendedor, com o resumo de cada um.', 'Para ver a lista corrida, é só desmarcar a opção. Na próxima vez que o app abrir, ela volta marcada.'] },
+  { v: '1.12.12.002', data: '2026-12-12', titulo: 'TASK: abas de situação reordenadas', itens: ['Na tela do TASK, as abas de situação começam por Aguardando início e Atrasados. Depois vêm Todos, Em preparação, Andamento, Finalizados e Suspensos.', 'A aba que vem marcada ao abrir a tela continua a mesma.'] },
   { v: '1.12.12.001', data: '2026-12-12', titulo: 'Contratos abrem em Este mês', itens: ['A tela Contratos agora abre mostrando os contratos deste mês.', 'Os botões de período ficaram na ordem Este mês, 3 meses, 12 meses e Todos. Para ver todos, é só tocar em Todos.'] },
   { v: '1.12.11.028', data: '2026-12-11', titulo: 'Contratos do sistema antigo: PDF assinado', itens: ['Em Contratos, os contratos que vieram do sistema antigo ganharam o botão Ver contrato assinado (PDF). Ele abre o contrato assinado no sistema antigo, pronto para imprimir ou baixar.'] },
   { v: '1.12.11.027', data: '2026-12-11', interna: true },
