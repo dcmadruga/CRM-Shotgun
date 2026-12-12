@@ -32,9 +32,9 @@
   let props = [], usuarios = {}, revendas = {}, tasks = new Map(), unsubs = [], carregado = false, carregando = false, falha = '';
   let fPer = 'mes', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', fRede = '', sel = '', limite = POR_PAGINA;
   let agora = () => new Date();
-  // Agrupar por vendedor: a escolha fica no aparelho; os blocos começam fechados (resumo por vendedor) e os abertos valem enquanto o app está aberto
-  let agrupar = false, abertos = new Set();
-  try { agrupar = localStorage.getItem('sg-ct-agrupar') === '1'; } catch (e) {}
+  // Agrupar por vendedor: vem marcado ao abrir o app (desmarcar vale enquanto o app está aberto);
+  // os blocos começam fechados (resumo por vendedor) e os abertos valem enquanto o app está aberto
+  let agrupar = true, abertos = new Set();
   const iniciais = n => String(n || '?').trim().split(/\s+/).filter(Boolean).map(w => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase() || '?';
 
   /* ---------- Dados de cada contrato ---------- */
@@ -358,7 +358,7 @@
       const g = e.target.closest('[data-ctg]'); if (g) { const k = g.dataset.ctg; if (abertos.has(k)) { abertos.delete(k); if (sel && props.some(p => p.id === sel && (p.owner || 'n:' + vendDe(p)) === k)) sel = ''; } else abertos.add(k); desenhar(); return; }
       const r = e.target.closest('[data-id]'); if (r) abrir(r.dataset.id);
     });
-    if ($('ctAgr')) $('ctAgr').addEventListener('change', e => { agrupar = e.target.checked; try { localStorage.setItem('sg-ct-agrupar', agrupar ? '1' : '0'); } catch (_) {} desenhar(); });
+    if ($('ctAgr')) $('ctAgr').addEventListener('change', e => { agrupar = e.target.checked; desenhar(); });
     $('ctLista').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const g = e.target.closest('tr[data-ctg]'); if (g) { g.click(); return; } const r = e.target.closest('tr[data-id]'); if (r) abrir(r.dataset.id); });
     $('ctDet').addEventListener('click', e => { const b = e.target.closest('[data-ct]'); if (b) acao(b.dataset.ct, props.find(x => x.id === sel), b); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !$('viewCt').hidden && !document.querySelector('dialog[open]')) { sel = ''; desenhar(); } });
@@ -368,7 +368,7 @@
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     comTask = admin || document.body.classList.contains('tem-task') || document.body.classList.contains('is-task');
-    parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fRede = ''; fPer = 'mes'; sel = ''; limite = POR_PAGINA; falha = '';
+    parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fRede = ''; fPer = 'mes'; agrupar = true; abertos = new Set(); sel = ''; limite = POR_PAGINA; falha = '';
     ligar(); if (!$('viewCt').hidden) carregar();
   });
   // Índice da base Argo chegou (ou mudou): mostra a rede nos contratos e o filtro de rede
