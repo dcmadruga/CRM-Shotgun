@@ -94,6 +94,18 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .impseg button{border:0;border-radius:0;background:none;font:inherit;font-size:13px;font-weight:500;padding:7px 16px;color:var(--fg);cursor:pointer;min-height:0}
 .impseg button+button{border-left:1px solid var(--line)}
 .impseg button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);font-weight:600}
+/* 1.12.12.004: Forma de pagamento (Boleto ou PIX; boleto das licenças parcela) */
+.pgrow{display:grid;grid-template-columns:200px 1fr;gap:12px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.pgrow:first-child{padding-top:0}
+.pgcab b{display:block;font-size:14px;font-weight:600}.pgcab small{display:block;color:var(--muted);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.pgopts{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;min-width:0}
+.pgopts .pgparc{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:0}
+.pgopts .pgparc select{min-width:190px;width:auto;font-variant-numeric:tabular-nums}
+.pgopts .pghint{flex-basis:100%;font-size:12px;color:var(--muted);margin:0}
+.pgsched{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}.pgsched:empty{display:none}
+.pgsched span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-variant-numeric:tabular-nums;font-weight:600}
+.pgres{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:13px;border-left:3px solid var(--accent)}
+@media(max-width:700px){.pgrow{grid-template-columns:1fr}.pgopts .pgparc{flex:1}.pgopts .pgparc select{min-width:0;flex:1}}
 /* Tipo de cliente da proposta (Posto, Central, UN nova de Central): obrigatório para salvar ou enviar */
 /* Sem Tipo de cliente escolhido, a proposta mostra só a escolha do tipo; o resto aparece depois */
 #viewProp.semtipo>section.sec~section.sec,#viewProp.semtipo>section.sec:first-of-type .body>:not(#tipoCliBox):not(#tipoCliDica),body:has(#viewProp.semtipo:not([hidden])) .bar{display:none!important}
@@ -2679,6 +2691,21 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <p class="hint">Equipamentos, suporte e referências vêm da aba Parâmetros.</p>
   </div></section>
 
+  <section class="sec" id="secPag"><h2>Forma de pagamento <span>sai no PDF, no aceite e no contrato</span></h2><div class="body">
+    <div class="pgrow"><div class="pgcab"><b>Licenças</b><small id="pgLicVal"></small></div>
+      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento das licenças"><button type="button" data-pag="lic" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="lic" data-forma="pix" aria-pressed="false">PIX</button></div>
+        <label class="pgparc" id="pgParcBox">Parcelas <select id="pgParc" aria-label="Parcelas do boleto das licenças"></select></label>
+        <div class="pgsched" id="pgSched"></div>
+        <p class="pghint" id="pgLicHint"></p></div></div>
+    <div class="pgrow"><div class="pgcab"><b>Mensalidade</b><small id="pgMenVal"></small></div>
+      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento da mensalidade"><button type="button" data-pag="men" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="men" data-forma="pix" aria-pressed="false">PIX</button></div>
+        <p class="pghint">Todo mês, no dia de vencimento que o cliente escolhe no Pré-Contrato. A nota fiscal segue por e-mail.</p></div></div>
+    <div class="pgrow" id="pgImpRow"><div class="pgcab"><b>Implantação</b><small id="pgImpVal"></small></div>
+      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento do deslocamento da implantação"><button type="button" data-pag="imp" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="imp" data-forma="pix" aria-pressed="false">PIX</button></div>
+        <p class="pghint">À vista, depois que a implantação termina.</p></div></div>
+    <div class="pgres" id="pgRes"></div>
+  </div></section>
+
   <section class="sec" id="secObs"><h2>Observações / Termos <span>saem no PDF da proposta</span></h2><div class="body">
     <label class="sr" for="obsTermos">Observações / Termos</label>
     <textarea id="obsTermos" rows="4" placeholder="Escreva aqui observações e termos desta proposta."></textarea>
@@ -2784,6 +2811,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>Validade da condição (dias)<input id="c-validDias" type="number" step="1" min="0" placeholder="30"></label>
       <label title="Prazos que o vendedor pode escolher na isenção das mensalidades, separados por vírgula">Prazos de isenção das mensalidades (dias)<input id="c-diasIsencao" placeholder="30, 60, 90"></label>
       <label title="Maior desconto que o vendedor pode dar na Licença Sistema Argo, em % do valor da licença. Vazio: sem limite. O ADM não tem limite">Desconto máximo na Licença Sistema Argo (% do valor)<input id="c-descMax" type="number" step="0.5" min="0" max="100" placeholder="sem limite"></label>
+      <label title="Maior número de parcelas do boleto das licenças. Vazio: 6">Parcelas do boleto das licenças (máximo)<input id="c-parcMax" type="number" step="1" min="1" max="48" placeholder="6"></label>
+      <label title="Menor valor de cada parcela do boleto das licenças. Vazio: R$ 300,00">Valor mínimo da parcela (R$)<input id="c-parcMin" type="number" step="0.01" min="0" placeholder="300"></label>
       <label>Porte Pequeno: tancagem até (m³)<input id="c-portePeq" type="number" step="1" min="1" placeholder="60"></label>
       <label>Porte Médio: tancagem até (m³)<input id="c-porteMed" type="number" step="1" min="1" placeholder="120"></label>
     </div>
@@ -3186,6 +3215,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>Endereço completo<input id="e3ArgoEnd" data-argo="endereco"></label>
       <label>Representante (nome e cargo)<input id="e3ArgoRep" data-argo="representante"></label>
       <label>Foro (cidade/UF)<input id="e3ArgoForo" data-argo="foro"></label>
+      <label title="Vai no contrato quando a proposta usa PIX. Vazio: o CNPJ da Argo">Chave PIX<input id="e3ArgoPix" data-argo="pix" placeholder="CNPJ da Argo"></label>
     </div>
     <div class="mdrow">
       <div class="assprev" id="e3AssPrev" aria-label="Prévia da assinatura da Argo"><img id="e3AssImg" alt=""><span id="e3AssVazio" hidden></span></div>
@@ -3537,6 +3567,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="etapa3-padrao.js"></script>
 <script src="etapa4-padrao.js"></script>
 <script src="contrato-pdf.js"></script>
+<script src="pagamento.js"></script>
 <script src="termo-pix.js"></script>
 <script>
 /* Menu Administração: abre a primeira subaba e mostra a linha de subabas enquanto uma delas estiver aberta.
@@ -3832,7 +3863,7 @@ function calcValidade(dataIso){
   return `${r.getFullYear()}-${String(r.getMonth()+1).padStart(2,'0')}-${String(r.getDate()).padStart(2,'0')}`;
 }
 function aplicarValidade(){ S.validade=calcValidade(S.data); $('validade').value=S.validade; save() }
-const CFGF=['vNome','vFone','vEmail','vkm','validDias','diasIsencao','descMax','portePeq','porteMed','bases','detImp','eqMin','eqIdeal','bullets','obsTermos'];
+const CFGF=['vNome','vFone','vEmail','vkm','validDias','diasIsencao','descMax','parcMax','parcMin','portePeq','porteMed','bases','detImp','eqMin','eqIdeal','bullets','obsTermos'];
 CFGF.forEach(id=>$('c-'+id).addEventListener('input',e=>{ CFG[id]=e.target.value; if(VEND.includes(id)){ const v=vendData(); v[id]=e.target.value; lsSet(VEND_KEY,v); lsSet(CFG_KEY,CFG); return } markCfg(); if(id==='bases') renderBases(); if(id==='validDias') aplicarValidade(); totals() }));
 
 function renderBases(){
@@ -3856,7 +3887,39 @@ function totals(){
   $('totMen').textContent=$('sMen').textContent=brl(tm);
   $('desl').textContent=brl(d); $('sDes').textContent=icOn()?(impGeral()==='Remota'?'Remota · sem custo':brl(d)+(icLinhas().some(x=>x.mod==='Combustível'&&!x.mesma)?' + combustível':'')):impRemota()?'Remota · sem custo':impComb()?`Só combustível · ${km1(S.km)} km`:brl(d);
   $('kmInfo').textContent=`(R$ ${dec(CFG.vkm)} por km, definido em Parâmetros)`;
+  renderPag();
 }
+/* 1.12.12.004: Forma de pagamento. S.pagamento = {lic:{forma,parcelas}, men:{forma}, imp:{forma}} (pagamento.js).
+   Só o boleto das licenças parcela, dentro do máximo e do valor mínimo da parcela dos Parâmetros. */
+function pagLicTotal(){ return sumRows(S.lic) }
+function pagImpTem(){ return impGeral()!=='Remota' }
+function pagAjustar(){ // guarda a forma normalizada e tira parcelas que não cabem mais no total
+  const PG=window.sgPagamento; if(!PG) return null;
+  const P=PG.normalizar(S.pagamento), ops=PG.opcoes(pagLicTotal(),CFG);
+  if(P.lic.forma==='boleto' && !ops.includes(P.lic.parcelas)) P.lic.parcelas=ops[ops.length-1];
+  if(JSON.stringify(P)!==JSON.stringify(S.pagamento)){ S.pagamento=P; save() }
+  return P;
+}
+function renderPag(){
+  const PG=window.sgPagamento; if(!PG || !$('secPag')) return;
+  const P=pagAjustar(), tl=pagLicTotal(), L=PG.limites(CFG), ops=PG.opcoes(tl,CFG), trav=valTravado();
+  document.querySelectorAll('[data-pag]').forEach(b=>{ b.setAttribute('aria-pressed',String(P[b.dataset.pag].forma===b.dataset.forma)); b.disabled=trav });
+  $('pgLicVal').textContent=brl(tl); $('pgMenVal').textContent=brl(sumRows(S.men))+'/mês';
+  const des=deslocamento(), ig=impGeral();
+  $('pgImpRow').hidden=!pagImpTem(); $('pgImpVal').textContent=ig==='Combustível'?'Só combustível':'Deslocamento '+brl(des);
+  const bol=P.lic.forma==='boleto';
+  $('pgParcBox').hidden=!bol;
+  $('pgParc').innerHTML=ops.map(n=>{ const x=PG.parcelas(tl,n); return `<option value="${n}"${n===P.lic.parcelas?' selected':''}>${n===1?'À vista: 1x de '+brl(tl):`${n}x de ${brl(x.valor)}`}</option>` }).join('');
+  $('pgParc').disabled=trav;
+  $('pgSched').innerHTML=PG.cronograma(P).map(t=>`<span>${esc(t)}</span>`).join('');
+  $('pgLicHint').textContent=bol
+    ? `O boleto parcela em até ${L.max}x, com parcela mínima de ${brl(L.min)} (Parâmetros Proposta).`+(ops.length<L.max&&tl>0?` Com este total, até ${ops[ops.length-1]}x.`:'')
+    : 'PIX é sempre à vista, em até 3 dias após o aceite.';
+  const partes=[`Licenças: ${PG.curtoLic(P,tl)}`, `Mensalidade: ${PG.curtoMen(P)}`]; if(pagImpTem()) partes.push(`Implantação: ${PG.curtoImp(P)}`);
+  $('pgRes').innerHTML='<b>No PDF e no contrato:</b> '+esc(partes.join(' · '))+'.';
+}
+document.querySelectorAll('[data-pag]').forEach(b=>b.addEventListener('click',()=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento), k=b.dataset.pag; P[k].forma=b.dataset.forma; if(k==='lic' && b.dataset.forma==='pix') P.lic.parcelas=1; S.pagamento=P; save(); renderPag() }));
+$('pgParc').addEventListener('change',e=>{ const P=window.sgPagamento.normalizar(S.pagamento); P.lic.parcelas=Number(e.target.value)||1; S.pagamento=P; save(); renderPag() });
 const REF_F=['nome','postos','regiao','contato','fone'];
 const refsLinhas = (refs,pref) => refs.length ? refs.map((r,i)=>`<tr data-i="${i}">${REF_F.map(f=>`<td${f==='postos'?' class="n"':''}><input data-f="${f}" id="${pref}-${f}-${i}" aria-label="${f}" value="${esc(r[f])}"${f==='postos'?' inputmode="numeric"':''}></td>`).join('')}<td><button type="button" class="del" data-del="${i}" aria-label="Remover referência">×</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="hint">Nenhuma referência. Clique em + Referência.</td></tr>';
@@ -5281,6 +5344,24 @@ function buildPdf(){
     y+=h; if(idx<linhas.length-1) sep();
   });
   y+=3;
+
+  // 1.12.12.004: Forma de pagamento (Boleto ou PIX), logo depois da implantação
+  if(window.sgPagamento){
+    const PG=window.sgPagamento, P=PG.normalizar(S.pagamento), tl=sumRows(S.lic), xp=PG.parcelas(tl,P.lic.parcelas);
+    const pl=[['Licenças', P.lic.forma==='pix'?'PIX, à vista, em até 3 dias após o aceite':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, em até 3 dias após o aceite',
+        P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)],
+      ['Mensalidade', `${P.men.forma==='pix'?'PIX':'Boleto'}, todo mês, no dia de vencimento escolhido`, brl(sumRows(S.men))+'/mês']];
+    if(pagImpTem()){ const ig=impGeral(); pl.push(['Implantação', `${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`, ig==='Combustível'?'Só combustível':brl(deslocamento())]) }
+    ensure(18); color(C.accent,'setFillColor'); doc.rect(0,y,W,7,'F'); color([255,255,255]); font('normal',8.5);
+    doc.text('Forma de pagamento',M,y+4.8); doc.text('Como',80,y+4.8); doc.text('Valor',R,y+4.8,{align:'right'}); y+=7;
+    pl.forEach((l,idx)=>{
+      font('normal',8.5); const det=doc.splitTextToSize(pdfSafe(l[1]),80), h=det.length*3.8+4.2;
+      ensure(h); color(C.text); font('bold',8.5); doc.text(l[0],M,y+5);
+      font('normal',8.5); doc.text(det,80,y+5); font('bold',8.5); doc.text(pdfSafe(l[2]),R,y+5,{align:'right'});
+      y+=h; if(idx<pl.length-1) sep();
+    });
+    y+=3;
+  }
 
   font('normal',7.5); color(C.text);
   ((icOn()?impGeral()==='Remota':impRemota()) ? [] : (icOn()?impGeral()==='Combustível':impComb()) ? obsParagrafos() : [ (String(CFG.detImp||'').trim()==='Detalhamento de custos de implantação (por dia 1 técnico). Valores normais de referência. A Hospedagem a escolha do contratante.' ? cfgModelo().detImp : CFG.detImp), ...obsParagrafos()]).filter(t=>String(t||'').trim()).forEach(p=>{

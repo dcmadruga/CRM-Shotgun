@@ -59,6 +59,7 @@ button{font:inherit;font-weight:600;border-radius:4px;padding:12px 18px;border:1
 .resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:14px}
 .resumo div{background:var(--field);border:1px solid var(--line);border-radius:4px;padding:10px}
 .resumo small{display:block;font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+.resumo small.pgf{margin-top:4px;color:var(--purple);letter-spacing:0}.resumo small.pgf:empty{display:none}
 .resumo strong{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 button.sec2{background:var(--surface);color:var(--purple)}
@@ -111,9 +112,9 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
   <div id="conteudo" hidden style="display:flex;flex-direction:column;gap:18px">
     <section class="sec"><h2 id="tit">Proposta</h2>
       <div class="resumo">
-        <div><small>Licenças (parcela única)</small><strong id="vLic"></strong></div>
-        <div><small>Mensalidade</small><strong id="vMen"></strong></div>
-        <div><small>Deslocamento da implantação</small><strong id="vDes"></strong></div>
+        <div><small>Licenças</small><strong id="vLic"></strong><small class="pgf" id="pLic"></small></div>
+        <div><small>Mensalidade</small><strong id="vMen"></strong><small class="pgf" id="pMen"></small></div>
+        <div><small>Deslocamento da implantação</small><strong id="vDes"></strong><small class="pgf" id="pDes"></small></div>
       </div>
       <div class="itens" id="itens" hidden></div>
       <div class="body" style="padding-top:0">
@@ -155,6 +156,7 @@ input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--
 <script src="firebase-config.js"></script>
 <script src="obrigatorio.js"></script>
 <script src="fechar.js"></script>
+<script src="pagamento.js"></script>
 <script type="module">
 const $=id=>document.getElementById(id);
 const id=decodeURIComponent(location.hash.slice(1)).trim();
@@ -216,7 +218,9 @@ function montarItens(D){
   const unid=VCC.length?bloco('Valores por unidade (CNPJ)', D.central.cobranca==='f1'?'cobrança da mensalidade toda no CNPJ da F1':'cobrança da mensalidade: uma por CNPJ',
     VCC.map(v=>`<li><div class="d">${esc(v.cod)}${v.tipo?' · '+esc(v.tipo):''}<small>${esc([v.cnpj?'CNPJ '+v.cnpj:'', v.razao, v.cidade].filter(Boolean).join(' · '))}</small></div><div class="v"><small>Licenças ${brl(v.lic)}${v.imp?' · Implantação '+(v.imp.mesma?brl(0):v.imp.mod==='Remota'?'sem custo':v.imp.mod==='Combustível'?'só combustível':brl(v.imp.valor)):''}</small><strong>${brl(v.men)}/mês</strong></div></li>`).join(''),
     'Total da Central', brl(VCC.reduce((a,v)=>a+num(v.lic),0))+' · '+brl(VCC.reduce((a,v)=>a+num(v.men),0))+'/mês'):'';
-  const h=grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+unid+imp+obs;
+  // 1.12.12.004: forma de pagamento (Boleto ou PIX) antes dos itens
+  const pag=window.sgPagamento?window.sgPagamento.linhasHtml(D.pagamento,{totLic:P.totLic,totMen:P.totMen,totDes:P.totDes,implantacao:P.implantacao},esc):'';
+  const h=pag+grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+unid+imp+obs;
   if(h){ $('itens').innerHTML=h; $('itens').hidden=false }
 }
 
@@ -237,6 +241,7 @@ const vendNum=()=>{ const d=String(P.vendedorFone||'').replace(/\D/g,''); return
     $('sub').textContent=`Nº ${P.numero} · consultor: ${P.vendedor}`;
     $('tit').textContent=P.cliente;
     $('vLic').textContent=brl(P.totLic); $('vMen').textContent=brl(P.totMen); $('vDes').textContent=P.implantacao==='Remota'?'Implantação remota · sem custo':P.implantacao==='Combustível'?'Só combustível'+(P.dados&&P.dados.km?' · '+Number(P.dados.km).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km':''):brl(P.totDes);
+    if(window.sgPagamento){ const PG=window.sgPagamento, pg=(P.dados||{}).pagamento; $('pLic').textContent=PG.curtoLic(pg,P.totLic); $('pMen').textContent=PG.curtoMen(pg); $('pDes').textContent=P.implantacao==='Remota'?'':PG.curtoImp(pg) }
     // Resumo dos itens (mesma lista do PDF: só o que não está oculto)
     try{ montarItens(P.dados) }catch(e){}
     $('validade').textContent=`Proposta emitida em ${fmtD(P.data)}`+(P.validade?`, condição válida até ${fmtD(P.validade)}.`:'.');

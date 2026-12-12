@@ -33,17 +33,17 @@ Cláusula 7ª: As partes estabelecem que, em caso de aumento da carga tributári
 
 # DO PREÇO, FORMA DE PAGAMENTO E EMISSÃO DA NOTA FISCAL CORRESPONDENTE
 
-Cláusula 8ª: O CONTRATANTE pagará a CONTRATADA a título de licenciamento os seguintes valores a serem cobrados através de boleto bancário a ser emitido pela CONTRATADA:
+Cláusula 8ª: O CONTRATANTE pagará a CONTRATADA a título de licenciamento os seguintes valores a serem cobrados por {pagamento_licencas}:
 {itens_licencas}
-Total: {total_licencas}, a serem pagos uma única vez durante a validade do contrato.
+Total: {total_licencas}.
 
-Cláusula 9ª: Obriga-se ainda o CONTRATANTE a pagar mensalmente ao CONTRATADO, referente taxa de manutenção mensal que engloba os serviços descritos na cláusula 4ª e seus Parágrafos a ser realizado até o dia 5 de cada mês vencendo, através de boleto bancário e apresentação de nota fiscal via e-mail, a ser emitido pela CONTRATADA:
+Cláusula 9ª: Obriga-se ainda o CONTRATANTE a pagar mensalmente ao CONTRATADO, referente taxa de manutenção mensal que engloba os serviços descritos na cláusula 4ª e seus Parágrafos a ser realizado até o dia {dia_vencimento} de cada mês, por {pagamento_mensalidade}, com apresentação de nota fiscal via e-mail:
 {itens_mensalidades}
 Total mensal: {total_mensalidade}.
 
 Cláusula 10ª: Referida taxa de manutenção será reajustada de acordo com o reajuste do IGPM ou IPCA, o que for mais alto, sempre repassado anualmente em JANEIRO.
 
-Cláusula 11ª: O CONTRATANTE, deverá pagar o valor correspondente ao nº de horas técnicas necessárias para a instalação, deslocamento e hospedagem, cujo valor da hora será fornecido pela CONTRATADA no momento da contratação e deverá ser efetuado em depósito bancário, após a finalização das instalações.
+Cláusula 11ª: O CONTRATANTE, deverá pagar o valor correspondente ao nº de horas técnicas necessárias para a instalação, deslocamento e hospedagem, cujo valor da hora será fornecido pela CONTRATADA no momento da contratação e deverá ser pago por {pagamento_implantacao}, após a finalização das instalações.
 
 Cláusula 12ª: Os valores descritos nas Cláusulas 7 e 8 que não forem tempestivamente pagos, ficarão sujeitos a correção monetária de acordo com a variação do IGP-M/FGV, contados a partir da data do vencimento até a data do efetivo pagamento, bem como multa de 2% (dois por cento) sobre o montante atualizado, e juros de mora de 1% (um por cento) ao mês pró-rata, contados a partir do vencimento.
 
