@@ -1814,6 +1814,13 @@
       + its.map(x => `<tr><td><b>${esc(x.cod)}</b>${x.tipo ? ' · ' + esc(x.tipo) : ''}</td><td>${esc(x.cidade || '')}</td><td>${esc(rot[x.mod] || x.mod || '')}</td><td class="r">${x.mesma || x.mod === 'Remota' ? '—' : km(x.km) + ' km'}</td><td class="r">${val(x)}</td></tr>`).join('')
       + `</tbody><tfoot><tr><td colspan="3">Total da implantação</td><td class="r">${km(r.km)} km</td><td class="r">${brl(r.total)}</td></tr></tfoot></table></div></div></div></div>`;
   }
+  // 1.12.12.004: forma de pagamento escolhida na proposta (Boleto ou PIX; boleto das licenças pode ser parcelado)
+  function pagamentoPt(p) {
+    const PG = window.sgPagamento; if (!PG) return '';
+    const pg = (p.dados || {}).pagamento, t = [`Licenças: ${PG.curtoLic(pg, p.totLic)}`, `Mensalidade: ${PG.curtoMen(pg)}`];
+    if (p.implantacao !== 'Remota') t.push(`Implantação: ${PG.curtoImp(pg)}`);
+    return `<div class="ptf full"><span>Forma de pagamento</span><div class="ptro">${esc(t.join(' · '))}${PG.tem(pg) ? '' : '<small>(proposta anterior à escolha da forma: boleto)</small>'}</div></div>`;
+  }
   function painelProposta() {
     if (C.direto) {
       const ls = C.propostasLivres || [], at = C.propostaVinc || '';
@@ -1826,6 +1833,7 @@
     return painel('proposta', 'Proposta', 'valores da proposta só para leitura', `<div class="ptsec"><h5>Proposta nº ${esc(p.numero || '')}</h5><div class="ptgrid">
       ${l('Cliente', esc(p.cliente))}${l('Tipo de cliente', esc(p.tipoCli || (p.dados && p.dados.tipoCli) || ''))}${l('CNPJ', esc(fmtCnpj(p.cnpj)))}${l('Cidade', esc(p.cidade))}${l('Contato', esc(p.contato))}${l('WhatsApp do contato', esc(p.fone || foneFmt(dig(p.waCli).replace(/^55(?=\d{10,11}$)/, ''))))}${l('Vendedor', esc(p.vendedor))}
       ${l('Licenças', brl(p.totLic))}${l('Mensalidade', brl(p.totMen))}${p.implantacao === 'Remota' ? l('Implantação', 'Remota (sem custo)') : p.implantacao === 'Combustível' ? l('Deslocamento', 'Só combustível' + (p.dados && p.dados.km ? ' · ' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km' : '')) : l('Deslocamento', brl(p.totDes))}
+      ${pagamentoPt(p)}
       ${p.envioDireto && !p.aprovadoNome ? l('Aprovação', 'Enviada com o contrato por ' + esc(p.envioDiretoPor || p.vendedor || 'vendedor') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>`) : ''}${l('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>` : '')}
       <div class="ptbtns full"><button type="button" class="verprop" data-pta="ver" title="Abre o PDF da proposta aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar proposta</button><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}${impFilialHtml(p)}`);
   }

@@ -2195,6 +2195,9 @@ async function iniciar() {
     const endResp = [[porNome(/^endere/i), porNome(/^n[uú]mero/i)].filter(Boolean).join(', nº ') + (porNome(/^complemento/i) ? ' - ' + porNome(/^complemento/i) : ''),
       porNome(/^bairro/i) ? 'bairro ' + porNome(/^bairro/i) : '', rCid ? rCid + (rUf ? '/' + rUf.toUpperCase() : '') : ''].filter(Boolean).join(', ');
     const dd = p.dados || {};
+    // 1.12.12.004: forma de pagamento da proposta (pagamento.js). Sem ela (propostas antigas) sai boleto em parcela única
+    const totLicCt = (dd.lic || []).some(r => r.semContrato) ? sumRows(dd.lic.filter(r => !r.semContrato)) : p.totLic;
+    const PG = window.sgPagamento, chavePix = String(ar.pix || ar.cnpj || '').trim();
     return {
       ...V,
       razao: V.razao || p.cliente || '', cnpj: V.cnpj || p.cnpj || '', cliente: p.cliente || '', contato: p.contato || '',
@@ -2206,15 +2209,19 @@ async function iniciar() {
       // Itens marcados "Não constar em contrato" ficam fora da lista e do total do contrato
       total_licencas: brl((dd.lic || []).some(r => r.semContrato) ? sumRows(dd.lic.filter(r => !r.semContrato)) : p.totLic), total_mensalidade: brl((dd.men || []).some(r => r.semContrato) ? sumRows(dd.men.filter(r => !r.semContrato)) : p.totMen), total_deslocamento: brl(p.totDes),
       itens_licencas: itensTexto(dd.lic), itens_mensalidades: itensTexto(dd.men) + unidadesTexto(dd),
+      pagamento_licencas: PG ? PG.contratoLic(dd.pagamento, totLicCt, chavePix) : 'boleto bancário emitido pela CONTRATADA',
+      pagamento_mensalidade: PG ? PG.contratoMen(dd.pagamento, chavePix) : 'boleto bancário emitido pela CONTRATADA',
+      pagamento_implantacao: PG ? PG.contratoImp(dd.pagamento, chavePix) : 'boleto bancário emitido pela CONTRATADA, à vista',
+      dia_vencimento: String(V.vencimento || '').replace(/\D/g, '') || '5',
       __socios: [...(d.socios || []), ...(d.sociosCnpj || [])],
       // contrato social enviado no Pré-Contrato: a página de aceite mostra a miniatura em vez de pedir de novo
       __csAnexo: (d.anexos || []).find(x => /contrato social/i.test(x.campo || '')) || null,
-      argo_razao: ar.razao || '', argo_cnpj: ar.cnpj || '', argo_endereco: ar.endereco || '', argo_representante: ar.representante || '', argo_foro: ar.foro || ''
+      argo_razao: ar.razao || '', argo_cnpj: ar.cnpj || '', argo_endereco: ar.endereco || '', argo_representante: ar.representante || '', argo_foro: ar.foro || '', argo_pix: chavePix
     };
   }
   // Sem a data desejada (o cliente não informa mais), a frase do contrato fala em data combinada entre as partes
   const semDataImpl = (modelo, V) => V.dataImpl ? String(modelo || '') : String(modelo || '').replace(/na data prevista de \{dataImpl\}/gi, 'em data a ser combinada entre as partes').replace(/\{dataImpl\}/g, 'a combinar');
-  const preencherModelo = (modelo, V) => semDataImpl(modelo, V).replace(/\{([A-Za-z0-9_]+)\}/g, (_, k) => V[k] == null ? '' : String(V[k]));
+  const preencherModelo = (modelo, V) => semDataImpl(window.sgPagamento ? window.sgPagamento.adaptarModelo(modelo) : modelo, V).replace(/\{([A-Za-z0-9_]+)\}/g, (_, k) => V[k] == null ? '' : String(V[k]));
   // Aceite do contrato: nome, CPF e cargo já lançados (responsável legal do Pré-Contrato ou quem aprovou a proposta) vêm como sugestão na página do cliente
   function sugestaoAceite(p, V) {
     const nz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -3055,9 +3062,9 @@ async function iniciar() {
     const cfg2 = E2 || window.ETAPA2_PADRAO;
     const grupos = [
       ['Proposta', [['numero', 'Nº da proposta'], ['data_extenso', 'Data de hoje por extenso'], ['data', 'Data de hoje'], ['data_proposta', 'Data da proposta'], ['cliente', 'Cliente (proposta)'], ['contato', 'Contato'], ['vendedor', 'Vendedor'], ['aprovado_por', 'Quem aprovou'], ['aprovado_cargo', 'Cargo de quem aprovou'],
-        ['total_licencas', 'Total licenças'], ['total_mensalidade', 'Total mensalidade'], ['total_deslocamento', 'Deslocamento'], ['itens_licencas', 'Lista de licenças'], ['itens_mensalidades', 'Lista de mensalidades']]],
+        ['total_licencas', 'Total licenças'], ['total_mensalidade', 'Total mensalidade'], ['total_deslocamento', 'Deslocamento'], ['itens_licencas', 'Lista de licenças'], ['itens_mensalidades', 'Lista de mensalidades'], ['pagamento_licencas', 'Pagamento das licenças'], ['pagamento_mensalidade', 'Pagamento da mensalidade'], ['pagamento_implantacao', 'Pagamento da implantação'], ['dia_vencimento', 'Dia de vencimento']]],
       ['Montados automaticamente', [['endereco_cliente', 'Endereço completo do cliente'], ['cidade_cliente', 'Cidade/UF do cliente'], ['rg_responsavel', 'RG do responsável'], ['endereco_responsavel', 'Endereço do responsável']]],
-      ['Argo (contratada)', [['argo_razao', 'Razão social'], ['argo_cnpj', 'CNPJ'], ['argo_endereco', 'Endereço'], ['argo_representante', 'Representante'], ['argo_foro', 'Foro']]],
+      ['Argo (contratada)', [['argo_razao', 'Razão social'], ['argo_cnpj', 'CNPJ'], ['argo_endereco', 'Endereço'], ['argo_representante', 'Representante'], ['argo_foro', 'Foro'], ['argo_pix', 'Chave PIX']]],
       ...(cfg2.secoes || []).map(s => ['Pré-Contrato · ' + s.titulo, (s.campos || []).filter(c => c.tipo !== 'arquivo').map(c => [c.k, c.label])])
     ];
     $('e3Marc').innerHTML = grupos.filter(g => g[1].length).map(([t, ms]) => `<div class="mg">${esc(t)}</div>` + ms.map(([k, l]) => `<button type="button" data-mk="${esc(k)}" title="{${esc(k)}}">${esc(l)}</button>`).join('')).join('');

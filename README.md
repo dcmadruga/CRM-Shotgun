@@ -30,6 +30,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 - No CRM, abaixo do funil (`auth.js`). Filtros: busca, Quadro/Lista, Usuário (só ADM e gerente) e Estado (`window.sgPropFiltro`, em `crm.js`, a mesma lógica dos filtros do CRM, com escolha própria), situação e período (data de criação). Os contadores do topo seguem os filtros de usuário e estado.
 
+## Forma de pagamento
+
+- `pagamento.js` (`window.sgPagamento`): Boleto ou PIX para licenças, mensalidade e deslocamento da implantação. O vendedor escolhe na Nova proposta (seção Forma de pagamento) e fica em `propostas/{id}.dados.pagamento` = `{ lic: { forma, parcelas }, men: { forma }, imp: { forma } }`. O cliente só vê.
+- Só o boleto das licenças parcela: até `parcMax` parcelas (padrão 6), de pelo menos `parcMin` (padrão R$ 300), nos Parâmetros Proposta. A 1ª vence até 3 dias após o aceite e as demais a cada 30 dias. Centavos de diferença ficam na última.
+- Aparece no PDF da proposta, em `aprovar.html`, no resumo de `contrato.html` e no Pré TASK. O contrato ganha os marcadores `{pagamento_licencas}`, `{pagamento_mensalidade}`, `{pagamento_implantacao}`, `{dia_vencimento}` (do Pré-Contrato, padrão 5) e `{argo_pix}` (Parâmetros Contrato › Dados da Argo › Chave PIX; vazio = CNPJ). Modelo publicado sem esses marcadores tem as frases de boleto do modelo padrão trocadas na hora (`adaptarModelo`).
+- Proposta sem `pagamento` (as antigas) vale como boleto em parcela única. Contratos já enviados guardam o texto gerado e não mudam.
+
 ## Contratos
 
 - Menu → Contratos (abaixo de Painel), em `contratos.js`: a carteira de contratos aceitos (propostas com `ctAceitoEm`), do Shotgun e do sistema antigo (`legado`, que aparecem como "Só registro"). ADM vê todos (com filtro de revenda), gerente vê os da equipe e vendedor os seus, como no Painel.
