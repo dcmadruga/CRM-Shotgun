@@ -97,8 +97,8 @@
   const pixTxt = chave => 'PIX' + (String(chave || '').trim() ? `, na chave ${String(chave).trim()} da CONTRATADA` : '');
   function contratoLic(pag, total, chave) {
     const P = normalizar(pag).lic;
-    if (P.forma === 'pix') return pixTxt(chave) + ', à vista, em até 3 (três) dias após o aceite on-line';
-    if (P.parcelas <= 1) return 'boleto bancário emitido pela CONTRATADA, em parcela única, com vencimento em até 3 (três) dias após o aceite on-line';
+    if (P.forma === 'pix') return pixTxt(chave) + ', à vista, conforme a execução das tarefas pela CONTRATADA';
+    if (P.parcelas <= 1) return 'boleto bancário emitido pela CONTRATADA, em parcela única, à vista, conforme a execução das tarefas pela CONTRATADA';
     const x = parcelas(total, P.parcelas), n = P.parcelas;
     return `boleto bancário emitido pela CONTRATADA, em ${n} (${EXT[n] || n}) parcelas mensais de ${brl(x.valor)}` + (x.iguais ? '' : `, sendo a última de ${brl(x.ultima)}`)
       + ', vencendo a primeira em até 3 (três) dias após o aceite on-line e as demais a cada 30 (trinta) dias';
@@ -129,7 +129,7 @@
     const desV = t.implantacao === 'Combustível' ? 'Só combustível' : brl(t.totDes);
     const kmTxt = Number(t.km) > 0 ? `${(Number(t.km) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km rodados (ida e volta)` : '';
     const r = [], argo = [], rev = [];
-    if (tl > 0 || !D.temRev) argo.push(li('Licenças', P.lic.forma === 'pix' ? 'PIX, à vista, em até 3 dias após o aceite' : parc ? `Boleto bancário em ${P.lic.parcelas} parcelas mensais` : 'Boleto bancário, à vista, em até 3 dias após o aceite',
+    if (tl > 0 || !D.temRev) argo.push(li('Licenças', P.lic.forma === 'pix' ? 'PIX, à vista, conforme execução das tarefas pela Argo' : parc ? `Boleto bancário em ${P.lic.parcelas} parcelas mensais` : 'Boleto bancário, à vista, conforme execução das tarefas pela Argo',
       parc ? cronograma(P).join(' · ') : '', parc ? `${P.lic.parcelas}x de` : 'à vista', brl(parc ? x.valor : tl)));
     if (D.comDes && !D.impRev) argo.push(li('Deslocamento da implantação', `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, '', 'à vista', desV));
     if (D.temRev) {
