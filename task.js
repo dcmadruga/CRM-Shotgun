@@ -44,7 +44,7 @@ const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 
 window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); iniciar(); });
-window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); if (unsubCfg4) unsubCfg4(); unsubT = unsubM = unsubP = unsubMod = unsubCfg4 = null; CFG4 = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; revDe = {}; revNomes = null; });
+window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); if (unsubCfg4) unsubCfg4(); unsubT = unsubM = unsubP = unsubMod = unsubCfg4 = null; CFG4 = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; revDe = {}; revNomes = null; revUfs = {}; });
 
 // Ouvintes do quadro: se o banco recusar (ex.: cota diária de leituras esgotada), o Firestore encerra o ouvinte
 // para sempre e o automático parava sem aviso até recarregar a página. Agora ele tenta de novo sozinho.
@@ -167,7 +167,7 @@ function iniciar() {
   F.getDocs(F.collection(db, 'usuarios')).then(qs => {
     todosU = qs.docs.map(d => ({ uid: d.id, nome: d.data().nome || d.data().email || '' }));
     revDe = Object.fromEntries(qs.docs.map(d => [d.id, d.data().revenda || '']));
-    if (admin) F.getDocs(F.collection(db, 'revendas')).then(rs => { revNomes = Object.fromEntries(rs.docs.map(d => [d.id, d.data().nome || 'Sem nome'])); desenhar(); }).catch(() => {});
+    if (admin) F.getDocs(F.collection(db, 'revendas')).then(rs => { revNomes = Object.fromEntries(rs.docs.map(d => [d.id, d.data().nome || 'Sem nome'])); revUfs = Object.fromEntries(rs.docs.map(d => [d.id, Array.isArray(d.data().estados) ? d.data().estados : []])); desenhar(); }).catch(() => {});
     // 26.12.05: vendedores com os Estados de atuação da revenda, para escolher quem acompanha o start
     // 1.12.08.014: o Administrador também entra e aparece em qualquer Estado (o ADM não é limitado por Estado)
     // 1.12.08.015: os Estados do vendedor vêm da revenda dele (revendas/{id}.estados), como no resto do app; sem revenda, nenhum.
@@ -198,12 +198,13 @@ function filtrados(ignorarAba) {
 }
 // 1.12.08: filtros de Estado (UF do cliente) e Revenda (a do vendedor dono da proposta). Os nomes das revendas só o ADM lê;
 // sem eles o filtro de Revenda fica escondido.
-let revDe = {}, revNomes = null;
+let revDe = {}, revNomes = null, revUfs = {};
 const revendaDe = t => revDe[vendUid(t)] || '';
-function opcoesContadas(sel, atual, chaves, nome, semTxt) {
+// ufs (opcional): Estados de cada chave, para a lista com bandeira + UF (sel-bandeiras.js); semIco: data-ico da opção "sem"
+function opcoesContadas(sel, atual, chaves, nome, semTxt, ufs, semIco) {
   const n = new Map(); let sem = 0; vistos().forEach(t => { const ks = chaves(t); if (!ks.length) sem++; ks.forEach(k => n.set(k, (n.get(k) || 0) + 1)); });
   if (atual && atual !== '-' && !n.has(atual)) n.set(atual, 0);
-  const o = (v, l) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(l)}</option>`;
+  const o = (v, l) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}${ufs && v && v !== '-' ? ` data-ufs="${esc((ufs(v) || []).join(','))}"` : ''}${semIco && v === '-' ? ` data-ico="${semIco}"` : ''}>${esc(l)}</option>`;
   $(sel).innerHTML = o('', `Todos (${vistos().length})`) + [...n].map(([k, c]) => [k, nome(k), c]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([k, l, c]) => o(k, `${l} (${c})`)).join('') + (sem ? o('-', `${semTxt} (${sem})`) : '');
 }
 function opcoesResp(sel, atual) {
@@ -345,7 +346,7 @@ function desenhar() {
   $('tkRespStart').innerHTML = `<option value="">Todos (${base})</option>` + opcoesResp(null, rsV);
   opcoesContadas('tkUf', $('tkUf').value, ufsDe, k => k, 'Sem Estado');
   $('tkRevLbl').hidden = !revNomes; if (!revNomes) $('tkRev').value = '';
-  else opcoesContadas('tkRev', $('tkRev').value, t => { const r = revendaDe(t); return r ? [r] : []; }, k => revNomes[k] || 'Revenda excluída', 'Sem revenda');
+  else { opcoesContadas('tkRev', $('tkRev').value, t => { const r = revendaDe(t); return r ? [r] : []; }, k => revNomes[k] || 'Revenda excluída', 'Sem revenda', k => revUfs[k], 'sem'); if (window.sgSelBandeiras) window.sgSelBandeiras($('tkRev')); }
   faixaSetor();
   const sem = filtrados(true);
   const n = { todos: sem.length, prep: 0, and: 0, fut: 0, fin: 0, sus: 0, atr: 0 }; sem.forEach(t => { n[statusDe(t)]++; if (!parado(t) && !pronto(t)) n.prep++; if (setoresAtrasados(t).length) n.atr++; });

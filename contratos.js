@@ -173,12 +173,12 @@
 
   function opcoes(id, todos, lista, val) {
     const s = $(id); if (!s) return;
-    s.innerHTML = `<option value="">${todos}</option>` + lista.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
+    s.innerHTML = `<option value="">${todos}</option>` + lista.map(([v, n, ufs]) => `<option value="${esc(v)}"${ufs ? ` data-ufs="${esc(ufs.join(','))}"` : ''}>${esc(n)}</option>`).join('');
     s.value = lista.some(([v]) => v === val) ? val : '';
   }
   function montarFiltros() {
     $('ctRev').hidden = !admin;
-    if (admin) opcoes('ctRev', 'Todas as revendas', Object.entries(revendas).map(([id, r]) => [id, r.nome || id]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), fRev);
+    if (admin) { opcoes('ctRev', 'Todas as revendas', Object.entries(revendas).map(([id, r]) => [id, r.nome || id, r.estados || []]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), fRev); if (window.sgSelBandeiras) window.sgSelBandeiras($('ctRev')); } // bandeira + UF de cada revenda (sel-bandeiras.js)
     const vs = new Map(); props.filter(p => !fRev || revDe(p) === fRev).forEach(p => { if (p.owner && !vs.has(p.owner)) vs.set(p.owner, vendDe(p)); });
     $('ctVend').hidden = !(admin || gerente);
     if ($('ctAgr')) { $('ctAgr').closest('label').hidden = !(admin || gerente); $('ctAgr').checked = agrupar; }
@@ -259,7 +259,7 @@
       if (admin) {
         const [us, rs] = await Promise.all([F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')).catch(() => null)]);
         us.forEach(d => { const u = d.data(); usuarios[d.id] = { nome: u.nome || u.email || '', revenda: u.revenda || '' }; });
-        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '' }; });
+        if (rs) rs.forEach(d => { revendas[d.id] = { nome: d.data().nome || '', estados: Array.isArray(d.data().estados) ? d.data().estados : [] }; });
         unsubs.push(F.onSnapshot(F.query(col, F.where('ctAceitoEm', '>=', new Date(2000, 0, 1))), qs => aplicar(qs.docs.map(d => ({ id: d.id, ...d.data() }))), erro));
       } else if (gerente) {
         usuarios[perfil.uid] = { nome: perfil.nome || perfil.email || '', revenda: perfil.revenda || '' };

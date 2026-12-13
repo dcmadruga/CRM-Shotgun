@@ -3399,8 +3399,10 @@ async function iniciar() {
     const sel = $('ufRev'), v = sel.value;
     const f0 = filtroU(), base = lista.filter(u => passaFiltro(u, { ...f0, rev: '', uf: '', perfil: '' })); // contagens dentro da Situação escolhida
     const nSem = base.filter(semRevU).length, nInt = base.filter(internoU).length;
-    sel.innerHTML = `<option value="">Todas</option><option value="-">Vendedor sem revenda (${nSem})</option><option value="int">Equipe interna Argo (${nInt})</option>` + revendas.map(r => `<option value="${esc(r.id)}">${esc(r.nome)} (${base.filter(u => u.revenda === r.id).length})</option>`).join('');
+    // 1.12.13.004: cada revenda leva os Estados de atuação (data-ufs) para a lista mostrar bandeira + sigla na frente (sel-bandeiras.js)
+    sel.innerHTML = `<option value="">Todas</option><option value="-" data-ico="sem">Vendedor sem revenda (${nSem})</option><option value="int" data-ico="argo">Equipe interna Argo (${nInt})</option>` + revendas.map(r => `<option value="${esc(r.id)}" data-ufs="${esc(estadosDaRevenda(r).join(','))}">${esc(r.nome)} (${base.filter(u => u.revenda === r.id).length})</option>`).join('');
     sel.value = [...sel.options].some(o => o.value === v) ? v : '';
+    if (window.sgSelBandeiras) window.sgSelBandeiras(sel);
     const su = $('ufUf'); if (su.options.length < 2) su.innerHTML = '<option value="">Todos</option>' + UFS.map(uf => `<option value="${uf}">${uf} · ${UF_NOMES[uf]}</option>`).join('');
   }
   ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
