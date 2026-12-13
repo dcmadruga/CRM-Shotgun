@@ -5323,7 +5323,7 @@ function buildPdf(){
     const dsc = descontoDe(r);
     const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado ${dsc>0?`o valor com desconto de ${brl(dsc)}: ${brl(valIntegral-dsc)}`:`o valor integral da mensalidade: ${brl(valIntegral)}`}.` : dsc>0 ? `Desconto de ${brl(dsc)}: de ${brl(valIntegral)} por ${brl(valIntegral-dsc)}.` : '';
     // 1.12.13.011: licença "Não constar em contrato" = cobrada pela revenda
-    const notaRv = !mensal && r.cobRev ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}, fora do contrato.` : '';
+    const notaRv = !mensal && r.cobRev ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}.` : '';
     font('italic',7.8); const notaL = (notaIs||notaRv) ? doc.splitTextToSize([notaIs,notaRv].filter(Boolean).join(' '), QX-M-22) : [];
     font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
     font('normal',8.5);
