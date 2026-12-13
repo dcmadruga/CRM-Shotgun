@@ -353,3 +353,54 @@ exports.despesaLer = onCall(OPC_DESP, async req => {
     throw erro('unavailable', `Não consegui ler o comprovante: ${motivo(e)}. Preencha os campos à mão ou tente de novo.`);
   }
 });
+
+/* ---------- Entrar como outro usuário (ADM) ---------- */
+// O ADM abre o app como um vendedor, gerente ou TASK, sem saber a senha, para testar o que a pessoa vê.
+// entrarComo gera um token de login do usuário escolhido, com a marca comoAdm (quem abriu) e comoEm (quando). O app entra com ele:
+// as regras do banco tratam a sessão como a do usuário, e o que for gravado nela fica no nome dele. A marca aparece no app
+// (faixa "Você está vendo como...") e no Log do sistema. voltarAdm só aceita sessões com essa marca e devolve o login do mesmo ADM.
+// Assinar tokens exige a permissão "Criador de token da conta de serviço": por isso as duas funções rodam com a conta do Firebase Admin SDK,
+// que já tem essa permissão no projeto (a conta padrão das funções não tem).
+const { getAuth } = require('firebase-admin/auth');
+const como = require('./como/regras');
+const OPC_COMO = { region: 'us-central1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 2, serviceAccount: 'firebase-adminsdk-fbsvc@propostas-argo.iam.gserviceaccount.com' };
+
+async function logComo(uid, nome, acao, det) {
+  const agora = Date.now();
+  try {
+    await db.collection('logs').add({ uid, nome: String(nome || '').slice(0, 120), tipo: 'sessao', acao: acao.slice(0, 300), det: det || {}, tela: 'Administração › Usuários', versao: '',
+      aparelho: 'Servidor', so: '', app: false, aba: '', n: 1, quando: new Date(agora), em: FieldValue.serverTimestamp(), expiraEm: new Date(agora + 90 * 864e5) });
+  } catch (e) { console.warn('logComo', e && e.message); }
+}
+async function tokenDe(uid, claims) {
+  try { return await getAuth().createCustomToken(uid, claims); }
+  catch (e) {
+    console.error('createCustomToken', e && e.code, e && e.message);
+    throw erro('failed-precondition', 'O servidor ainda não pode gerar o acesso (falta permissão para assinar tokens). Veja docs/entrar-como.md.');
+  }
+}
+
+exports.entrarComo = onCall(OPC_COMO, async req => {
+  if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
+  const uid = req.auth.uid, alvoId = (req.data || {}).alvo;
+  const [es, as] = await Promise.all([db.doc('usuarios/' + uid).get(), como.idOk(alvoId) ? db.doc('usuarios/' + alvoId).get() : null]);
+  const eu = es.exists ? es.data() : null, alvo = as && as.exists ? as.data() : null;
+  const nao = como.podeEntrar({ token: req.auth.token, uid, eu, alvoId, alvo });
+  if (nao) throw erro(/Entre no/.test(nao) ? 'unauthenticated' : /não encontrado|não informado/.test(nao) ? 'not-found' : 'permission-denied', nao);
+  const admNome = eu.nome || eu.email || 'ADM', alvoNome = alvo.nome || alvo.email || alvoId;
+  const token = await tokenDe(alvoId, { comoAdm: uid, comoAdmNome: String(admNome).slice(0, 80), comoEm: Math.floor(Date.now() / 1000) });
+  await logComo(uid, admNome, `Entrou como ${alvoNome} (${como.papelTxt(alvo)})`, { alvo: alvoId, alvoNome, alvoEmail: alvo.email || '' });
+  return { token, nome: alvoNome };
+});
+
+exports.voltarAdm = onCall(OPC_COMO, async req => {
+  if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
+  const t = req.auth.token || {}, admId = t.comoAdm;
+  const as = como.idOk(admId) ? await db.doc('usuarios/' + admId).get() : null, adm = as && as.exists ? as.data() : null;
+  const nao = como.podeVoltar({ token: t, adm, agoraSeg: Math.floor(Date.now() / 1000) });
+  if (nao) throw erro('permission-denied', nao);
+  const token = await tokenDe(admId);
+  const us = await db.doc('usuarios/' + req.auth.uid).get(), alvoNome = us.exists ? us.data().nome || us.data().email : req.auth.uid;
+  await logComo(admId, adm.nome || adm.email, `Voltou para o ADM (estava vendo como ${alvoNome})`, { alvo: req.auth.uid, alvoNome });
+  return { token };
+});

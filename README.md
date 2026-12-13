@@ -179,6 +179,14 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Todo PR que sobe a versão do `sw.js` acrescenta no topo de `novidades.js` uma entrada com a mesma versão (instruções no começo do arquivo).
 - A versão segue o formato A.MM.DD.NNN, por exemplo 1.12.06.007: ano do app (1 = 2026, 2 = 2027...), mês, dia (data de Cuiabá) e o número da publicação no dia, que volta a 001 quando o dia vira. `node scripts/versao.mjs --aplicar` calcula a próxima e grava no `sw.js`; o PR confere com `--conferir` (tarefa `.github/workflows/versao.yml`). Em 05 e 06/12/2026 o ano saiu com 2 dígitos (26.12.06.006); o app trata essa forma como igual à nova. As versões antigas (A.M.R, como 1.13.11, e números simples até 301) continuam reconhecidas e sempre contam como mais velhas. Mudança sem nada visível pode ficar sem entrada.
 
+## Entrar como outro usuário (ADM)
+
+- Administração › Usuários › **Entrar como este usuário** (só ADM; não aparece para outro ADM nem para bloqueado/desativado). O 1º toque arma, o 2º entra.
+- O servidor (`functions/index.js`: `entrarComo`, `voltarAdm`; regras em `functions/como/regras.js`) gera um login do usuário com a marca `comoAdm` no token. A sessão é a da pessoa: as regras do banco valem como para ela e **o que for gravado fica no nome dela**. Não pede troca de senha nem cadastro e não grava o tema no cadastro dela.
+- Faixa roxa no topo (`#comoFaixa`, `auth.js`) com **Voltar para o ADM**, que volta sem senha até 12 h depois de entrar. Sair também volta para o ADM.
+- Log do sistema: "Entrou como..." e "Voltou para o ADM" (gravados pelo servidor, no nome do ADM) e tudo o que a sessão registrar sai como "Jaime (ADM Diego)".
+- Detalhes e o que fazer se o servidor recusar: `docs/entrar-como.md`.
+
 ## Nova senha e e-mails da conta
 
 - `acao.html` é a página das ações de conta do Firebase (criar nova senha, confirmar e-mail), em português e com a marca Shotgun. O app pede os e-mails em `pt-BR`.

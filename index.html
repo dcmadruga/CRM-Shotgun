@@ -288,6 +288,20 @@ label>b.obr{color:var(--danger);display:inline}label:has(>b.obr){display:block}l
 .admachado{outline:2px solid transparent;outline-offset:4px;border-radius:var(--raio-sm);animation:admachado 2.8s var(--ease) both}
 @keyframes admachado{0%,60%{outline-color:var(--accent);background-color:var(--accent-soft)}100%{outline-color:transparent;background-color:transparent}}
 @media (max-width:640px){.admbusca{margin:12px 0 14px}.admbres{max-height:calc(100dvh - 300px)}.admbres [role=option]{padding:11px 8px}.admbtipo{min-width:46px}}
+/* Entrar como outro usuário (auth.js, sgComo): faixa roxa fixa no topo enquanto o ADM vê o app como outra pessoa */
+.comofaixa{position:sticky;top:0;z-index:45;background:var(--sg-roxo);color:#fff;box-shadow:0 2px 14px rgba(0,0,0,.28)}
+.comofaixa .wrap{display:flex;align-items:center;gap:12px;padding-block:10px}
+.comofaixa svg{width:22px;height:22px;flex:none;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.comofaixa p{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px;margin:0;font-size:13px;line-height:1.35}
+.comofaixa b{font-weight:700;font-size:14.5px}
+.comofaixa .comodet{opacity:.9;font-weight:600}
+.comofaixa .comomsg{flex-basis:100%;opacity:.85;font-size:12.5px}
+.comofaixa button{flex:none;background:#fff;color:var(--sg-roxo);border:0;border-radius:var(--raio-pill);padding:9px 18px;font:700 13px var(--font);opacity:1;cursor:pointer}
+.comofaixa button:hover{background:var(--sg-gelo)}
+.comofaixa button:disabled{opacity:.7;cursor:wait}
+@media (max-width:640px){.comofaixa .wrap{flex-wrap:wrap;gap:8px 10px;padding-block:9px}.comofaixa svg{display:none}.comofaixa button{width:100%;padding:10px}}
+.uacts button.ucomo{border-color:var(--accent);color:var(--accent-text)}
+.uacts button.ucomo[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
 .savebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 /* Parâmetros Módulos TASK: barra de publicar sempre visível, para o aviso (publicado ou erro) não ficar fora da tela */
 #viewMod>.savebar{position:sticky;top:0;z-index:6;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
@@ -362,7 +376,7 @@ body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important
 .ucard:last-child{border-bottom:0}
 .ucol0{grid-area:f;align-self:start}.ucol0 .ufoto{width:44px;height:44px}
 .ucol1{grid-area:n;display:flex;flex-direction:column;gap:4px;min-width:0}.ucol2{grid-area:t}.ucol3{grid-area:p}.ucol4{grid-area:a;display:flex;gap:8px;align-items:center;justify-self:end}
-.uacts{grid-area:b;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.uacts{grid-area:b;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:620px}
 .uacts button{padding:6px 12px;font-size:13px}
 .ulab{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600;color:var(--muted)}
 .ulab input{width:100%;font-size:14px;font-weight:500;color:var(--fg)}

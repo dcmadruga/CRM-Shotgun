@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "teste": "node teste/nfse.teste.js && node teste/despesas.teste.js",
+    "teste": "node teste/nfse.teste.js && node teste/despesas.teste.js && node teste/como.teste.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {

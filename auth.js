@@ -165,7 +165,7 @@ async function iniciar() {
   $('btnEsqReenviar').addEventListener('click', () => { if (esqEspera <= 0) esqEnviar($('esqMailTxt').textContent); });
   $('btnEsqCorrigir').addEventListener('click', () => { $('esq-email').value = $('esqMailTxt').textContent; esqMsg(''); esqEtapa('pedir'); });
   ['btnEsqVoltar1', 'btnEsqVoltar2'].forEach(id => $(id).addEventListener('click', () => esqEtapa('')));
-  $('btnSair').addEventListener('click', () => sair('botao'));
+  $('btnSair').addEventListener('click', () => { if (como) { window.sgComo.voltar().catch(err => { faixaComo(null); sair('botao'); }); return; } sair('botao'); });
 
   /* ---------- Sessão: descobre e mostra por que a pessoa foi deslogada ---------- */
   // Toda saída feita pelo app passa por sair(motivo), que anota o motivo no aparelho (as outras abas também leem).
@@ -178,13 +178,65 @@ async function iniciar() {
     try { window.sgLog?.('sessao', 'Saiu do app (' + (MOTIVO_TXT[motivo] || motivo) + ')', { motivo }, { uid: auth.currentUser?.uid || '' }); await window.sgLogEnviarJa?.(1500); } catch (e) { /* só log */ }
     return A.signOut(auth);
   }
+  /* ---------- Entrar como outro usuário (só ADM) ---------- */
+  // O ADM abre o app como um vendedor, gerente ou TASK, sem a senha. O servidor (functions/index.js: entrarComo, voltarAdm) gera um
+  // login do usuário com a marca comoAdm no token: as regras do banco tratam a sessão como a dele e o que for gravado fica no nome dele.
+  // A faixa roxa no topo mostra quem está vendo como quem e volta para o ADM sem senha. Passo a passo e limites: docs/entrar-como.md
+  let como = null; // { adm, admNome, em } quando esta sessão veio do "Entrar como"
+  let fnsComo = null;
+  async function chamarComo(nome, dados) {
+    if (window.sgComoServidor) return window.sgComoServidor(nome, dados); // capturas
+    if (!fnsComo) fnsComo = import(base + 'firebase-functions.js').then(Fx => ({ Fx, f: Fx.getFunctions(app, 'us-central1') })).catch(e => { fnsComo = null; throw e; });
+    let Fx, f; try { ({ Fx, f } = await fnsComo); } catch (e) { throw new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'); }
+    try { return (await Fx.httpsCallable(f, nome, { timeout: 30000 })(dados)).data; }
+    catch (e) {
+      const c = String(e && e.code || '');
+      if (c === 'functions/not-found' || (c === 'functions/internal' && /internal/i.test(e.message))) throw new Error('O "Entrar como" ainda não está ativo no servidor. Ele é publicado sozinho logo depois do merge; tente de novo em alguns minutos.');
+      throw new Error(e && e.message ? e.message : 'Não foi possível concluir.');
+    }
+  }
+  async function trocarConta(token) {
+    try { await window.sgLogEnviarJa?.(1500); } catch (e) { /* só log */ }
+    await A.signInWithCustomToken(auth, token);
+    location.reload(); // recomeça a tela do zero com o novo login (as outras abas recarregam sozinhas: ver onAuthStateChanged)
+  }
+  function faixaComo(info) {
+    let f = $('comoFaixa');
+    if (!info) { if (f) f.remove(); body.classList.remove('vendo-como'); return; }
+    if (!f) {
+      f = document.createElement('div'); f.id = 'comoFaixa'; f.className = 'comofaixa'; f.setAttribute('role', 'status');
+      body.prepend(f);
+      f.addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        b.disabled = true; const m = f.querySelector('.comomsg'); if (m) m.textContent = 'Voltando para o ADM…';
+        try { await window.sgComo.voltar(); }
+        catch (err) { b.disabled = false; if (m) m.textContent = err.message || 'Não foi possível voltar.'; }
+      });
+    }
+    f.innerHTML = `<div class="wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`
+      + `<p><b>Você está vendo como ${esc(info.nome)}</b><span class="comodet">${esc(info.det || '')}</span>`
+      + `<span class="comomsg">O que você gravar aqui fica no nome de ${esc(info.primeiro || info.nome)}. Entrou pelo ADM ${esc(info.admNome || '')}.</span></p>`
+      + `<button type="button">Voltar para o ADM</button></div>`;
+    body.classList.add('vendo-como');
+  }
+  window.sgComo = {
+    ativo: () => !!como,
+    async entrar(uid) {
+      if (!fb.admin || como) throw new Error('Só o administrador pode entrar como outro usuário.');
+      const r = await chamarComo('entrarComo', { alvo: uid });
+      await trocarConta(r.token);
+    },
+    async voltar() { const r = await chamarComo('voltarAdm', {}); await trocarConta(r.token); },
+    faixa: faixaComo // capturas
+  };
   let userAtual = null, entrouEm = 0, erroToken = null, restauradas = [], entrouComSenha = false;
   // Log do sistema: liga o envio com o login e anota a entrada (com e-mail e senha, ou o app aberto com o login guardado)
   function logEntrou(user) {
     try {
-      window.sgLogEntrou?.({ F: F0, db, uid: user.uid, nome: perfil?.nome || user.email || '' });
+      // No Entrar como, tudo o que esta sessão registrar no log sai como "Jaime (ADM Diego)"
+      window.sgLogEntrou?.({ F: F0, db, uid: user.uid, nome: (perfil?.nome || user.email || '') + (como ? ' (ADM ' + como.admNome + ')' : '') });
       window.sgVersaoEntrou?.({ F: F0, db, uid: user.uid, admin: !!fb.admin }); // versão mínima e Forçar atualização (versao-app.js)
-      window.sgLog?.('sessao', entrouComSenha ? 'Entrou com e-mail e senha' : 'Abriu o app (login guardado)', { perfis: (Array.isArray(perfil?.papeis) && perfil.papeis.length ? perfil.papeis : [perfil?.papel || '']).join(', ') });
+      window.sgLog?.('sessao', como ? 'Aberto pelo ADM ' + como.admNome + ' (Entrar como)' : entrouComSenha ? 'Entrou com e-mail e senha' : 'Abriu o app (login guardado)', { perfis: (Array.isArray(perfil?.papeis) && perfil.papeis.length ? perfil.papeis : [perfil?.papel || '']).join(', ') });
       entrouComSenha = false;
     } catch (e) { /* só log */ }
   }
@@ -417,8 +469,15 @@ async function iniciar() {
       mostrarLogin('Entre com o seu e-mail e a sua senha.'); if (q.msg) lmsg(q.msg, true);
       return;
     }
+    // Troca direta de um login para outro sem passar pelo "saiu" (Entrar como / Voltar para o ADM, inclusive feita em outra aba):
+    // recarrega para nenhuma tela ficar com os dados e as escutas do login anterior
+    if (userAtual && userAtual.uid !== user.uid) { location.reload(); return; }
     if (userAtual?.uid !== user.uid) entrouEm = Date.now();
     userAtual = user; erroToken = null;
+    como = null; faixaComo(null);
+    try { const c = (await user.getIdTokenResult()).claims || {}; if (c.comoAdm) como = { adm: String(c.comoAdm), admNome: String(c.comoAdmNome || 'ADM'), em: Number(c.comoEm) || 0 }; }
+    catch (e) { /* sem internet: segue como sessão normal */ }
+    if (auth.currentUser?.uid !== user.uid) return;
     try {
       const ref = F.doc(db, 'usuarios', user.uid);
       let snap = await F.getDoc(ref);
@@ -436,12 +495,12 @@ async function iniciar() {
       if (snap.data().ativo !== true) { await sair('inativo'); mostrarLogin(snap.data().pendente ? 'Seu cadastro está aguardando a liberação do administrador.' : 'Seu acesso não está liberado. Fale com o administrador.'); return; }
       perfil = { uid: user.uid, ...snap.data() };
       // Tema claro/escuro da pessoa: aplica o do cadastro e grava lá quando ela trocar
-      try { window.sgTemaEntrou?.(user.uid, perfil.tema, t => F.updateDoc(ref, { tema: t })); } catch (e) { /* só aparência */ }
+      try { window.sgTemaEntrou?.(user.uid, perfil.tema, t => como ? Promise.resolve() : F.updateDoc(ref, { tema: t })); } catch (e) { /* só aparência */ }
     } catch (e) {
       mostrarLogin(e.code === 'unavailable' ? 'Sem internet. Conecte-se para entrar.' : 'Não foi possível verificar seu acesso (' + (e.code || 'erro') + ').'); return;
     }
-    if (perfil.trocarSenha === true) { await exigirTroca(); if (auth.currentUser?.uid !== user.uid) return; perfil.trocarSenha = false; }
-    { const foto = await fotoSalva(user.uid); if (cadastroIncompleto(perfil, foto)) { const d = await exigirCadastro({ user, perfil, foto: foto || '' }); if (auth.currentUser?.uid !== user.uid) return; Object.assign(perfil, d); } }
+    if (perfil.trocarSenha === true && !como) { await exigirTroca(); if (auth.currentUser?.uid !== user.uid) return; perfil.trocarSenha = false; }
+    { const foto = await fotoSalva(user.uid); if (!como && cadastroIncompleto(perfil, foto)) { const d = await exigirCadastro({ user, perfil, foto: foto || '' }); if (auth.currentUser?.uid !== user.uid) return; Object.assign(perfil, d); } }
     // Perfis: a pessoa pode ter mais de um (papeis); "papel" guarda o principal
     const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
     fb.admin = perfil.papel === 'adm' || papeis.includes('adm');
@@ -461,6 +520,11 @@ async function iniciar() {
     fb.gerente = !fb.admin && !fb.task && !!fb.revenda && ehGerente(fb.revenda, user.uid);
     body.classList.toggle('is-gerente', fb.gerente);
     { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
+    if (como) {
+      const nomes = { vendedor: 'Vendedor', task: 'TASK' }, pp = papeis.map(p => nomes[p] || p).concat(fb.gerente ? ['Gerente'] : []);
+      faixaComo({ nome: perfil.nome || perfil.email || '', primeiro: String(perfil.nome || perfil.email || '').trim().split(/\s+/)[0], admNome: como.admNome,
+        det: [pp.join(', '), fb.revenda?.nome].filter(Boolean).join(' · ') });
+    }
     logEntrou(user);
     if (fb.task) {
       box.hidden = true; body.classList.remove('locked');
@@ -3305,6 +3369,10 @@ async function iniciar() {
 
   const fotosU = {};
   const pend = u => u.pendente === true && u.ativo !== true ? 1 : 0;
+  // Entrar como (só ADM): não aparece para outro ADM; o 1º toque arma, o 2º entra
+  const ehAdmU = u => u.papel === 'adm' || (Array.isArray(u.papeis) && u.papeis.includes('adm'));
+  const primeiroNome = u => String(u.nome || u.email || '').trim().split(/\s+/)[0];
+  let comoArm = {};
   const UF_NOMES = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' }, UFS = Object.keys(UF_NOMES);
   // Filtros da lista: revenda, estado de atuação (o da revenda) e perfil (o gerente é quem está marcado como gerente de uma revenda)
   // Estados de atuação de um usuário = os da revenda dele (sem revenda, nenhum)
@@ -3365,7 +3433,7 @@ async function iniciar() {
         <div class="ucol4">${internoU(u) ? '<span class="pill int" title="Só TASK e/ou Administrador: não precisa de revenda">Equipe interna Argo</span>' : ''}<span class="pill ${des ? 'des' : u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${des ? 'Desativado' + (dtBr(u.desativadoEm) ? ' em ' + dtBr(u.desativadoEm) : '') : u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
         <div class="uacts">${eu ? '' : des
           ? `<button type="button" class="primary" data-a="trfabrir"${trf && trf.uid === u.uid && trf.onde === 'card' ? ' aria-pressed="true"' : ''}>Transferir registros</button><button type="button" data-a="reativar" title="Volta a liberar o acesso">Reativar</button><button type="button" data-a="excluir" class="danger${vinc[u.uid] && totalBloqueio(u.uid) ? ' udis' : ''}"${vinc[u.uid] && totalBloqueio(u.uid) ? ' title="Tem registros vinculados: transfira antes de excluir"' : ''}>Excluir</button>`
-          : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button>${pend(u) ? '' : '<button type="button" data-a="desativar" title="Para desligamento: corta o acesso, mantém os registros e tira a pessoa da lista do dia a dia">Desativar</button>'}<button type="button" data-a="excluir" class="danger"${avisoExc === u.uid ? ' aria-pressed="true"' : ''}>Excluir</button>`}${des ? '' : `<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}`}</div>${des ? `<div class="uvinc">${vinc[u.uid] ? (totalBloqueio(u.uid) ? 'Vinculados: ' + resumoVinc(gruposVinc(u.uid, 'todos'), true) : 'Sem registros vinculados: a exclusão está liberada.' + (vinc[u.uid].hist ? ` <small>(${plural(vinc[u.uid].hist, 'despesa ou roteiro fica', 'despesas e roteiros ficam')} como histórico)</small>` : '')) : 'Verificando registros vinculados…'}</div>` : ''}${stAberta === u.uid && !eu && !des ? senhaTempHtml(u) : ''}${avisoExc === u.uid ? avisoExcHtml(u) : ''}${trf && trf.uid === u.uid && trf.onde === 'card' ? trfHtml(u.uid) : ''}</div>`;
+          : `<button type="button" data-a="toggle"${pend(u) ? ' class="primary"' : ''}>${u.ativo ? 'Bloquear' : 'Liberar'}</button>${pend(u) ? '' : '<button type="button" data-a="desativar" title="Para desligamento: corta o acesso, mantém os registros e tira a pessoa da lista do dia a dia">Desativar</button>'}<button type="button" data-a="excluir" class="danger"${avisoExc === u.uid ? ' aria-pressed="true"' : ''}>Excluir</button>`}${des ? '' : `${u.ativo && !ehAdmU(u) ? `<button type="button" data-a="como" class="ucomo"${comoArm.uid === u.uid ? ' aria-pressed="true"' : ''} title="Abre o app como ${esc(u.nome || u.email || '')} vê, sem precisar da senha. O que você gravar fica no nome dele.">${comoArm.uid === u.uid ? 'Confirmar: entrar como ' + esc(primeiroNome(u)) : 'Entrar como este usuário'}</button>` : ''}<button type="button" data-a="reset" title="Manda para ${esc(u.email || '')} um e-mail com o link para a pessoa criar a própria senha">Enviar link de nova senha</button>${eu ? '' : `<button type="button" data-a="senhatemp"${stAberta === u.uid ? ' aria-pressed="true"' : ''} title="Você define uma senha temporária; no próximo acesso a pessoa cria a própria senha">Definir senha temporária</button>`}${fotosU[u.uid] ? '<button type="button" data-a="novafoto">Pedir nova foto</button>' : ''}`}</div>${des ? `<div class="uvinc">${vinc[u.uid] ? (totalBloqueio(u.uid) ? 'Vinculados: ' + resumoVinc(gruposVinc(u.uid, 'todos'), true) : 'Sem registros vinculados: a exclusão está liberada.' + (vinc[u.uid].hist ? ` <small>(${plural(vinc[u.uid].hist, 'despesa ou roteiro fica', 'despesas e roteiros ficam')} como histórico)</small>` : '')) : 'Verificando registros vinculados…'}</div>` : ''}${stAberta === u.uid && !eu && !des ? senhaTempHtml(u) : ''}${avisoExc === u.uid ? avisoExcHtml(u) : ''}${trf && trf.uid === u.uid && trf.onde === 'card' ? trfHtml(u.uid) : ''}</div>`;
     }).join('');
     lista.filter(u => !(u.uid in fotosU)).forEach(u => { fotosU[u.uid] = ''; F.getDoc(F.doc(db, 'fotos', u.uid)).then(sn => { if (sn.exists()) { fotosU[u.uid] = sn.data().b64 || ''; desenharUsuarios(); } }).catch(() => {}); });
   }
@@ -3426,6 +3494,17 @@ async function iniciar() {
     try {
       if (await acaoTrf(a, u.uid, 'card', e)) return;
       if (a === 'exccanc') { avisoExc = ''; desenharUsuarios(); return; }
+      if (a === 'como') {
+        if (comoArm.uid !== u.uid || Date.now() - comoArm.t > 8000) {
+          comoArm = { uid: u.uid, t: Date.now() }; desenharUsuarios();
+          uStatus(`Você vai ver o app exatamente como ${u.nome || u.email} vê, com o perfil, a revenda e as permissões dele. O que gravar nesse modo fica no nome dele. Toque em "Confirmar" para entrar; uma faixa roxa no topo leva de volta ao ADM.`);
+          return;
+        }
+        comoArm = {}; e.target.disabled = true; uStatus(`Entrando como ${u.nome || u.email}…`);
+        try { await window.sgComo.entrar(u.uid); }
+        catch (err) { e.target.disabled = false; desenharUsuarios(); uStatus(err.message || 'Não foi possível entrar como este usuário.'); }
+        return;
+      }
       if (a === 'desativar' || a === 'destrf') {
         if (avisoExc === u.uid) avisoExc = '';
         await desativar(u);
