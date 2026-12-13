@@ -105,7 +105,7 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .pgsched{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}.pgsched:empty{display:none}
 .pgsched span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-variant-numeric:tabular-nums;font-weight:600}
 .pgres{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:13px;border-left:3px solid var(--accent)}
-/* 1.12.13.011: parte cobrada pela revenda (licenças "Não constar em contrato" e, se marcado, o deslocamento) */
+/* 1.12.13.011: parte cobrada pela revenda (licenças "Cobrado por: Revenda" e, se marcado, o deslocamento) */
 .pgquem{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px;line-height:1.35;background:var(--accent-soft);color:var(--accent-text)}
 .pgquem.rev{background:rgba(34,197,94,.16);color:#15803D}
 :root:not([data-theme=light]) .pgquem.rev{color:#4ADE80}
@@ -113,7 +113,7 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .pgopts .pgrevchk input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
 .pgres p{margin:2px 0}
 .item .acts .cobsel{gap:6px}.item .acts .cobsel select{width:auto;min-height:32px;padding:4px 28px 4px 10px;font-size:12.5px;font-weight:600}
-.item.semct .cobsel select{border-color:#22C55E;color:#15803D}:root:not([data-theme=light]) .item.semct .cobsel select{color:#4ADE80}
+.item.cobrev .cobsel select{border-color:#22C55E;color:#15803D}:root:not([data-theme=light]) .item.cobrev .cobsel select{color:#4ADE80}
 @media(max-width:700px){.pgrow{grid-template-columns:1fr}.pgopts .pgparc{flex:1 1 100%}.pgopts .pgparc select{min-width:0;flex:1}}
 /* Tipo de cliente da proposta (Posto, Central, UN nova de Central): obrigatório para salvar ou enviar */
 /* Sem Tipo de cliente escolhido, a proposta mostra só a escolha do tipo; o resto aparece depois */
@@ -3817,8 +3817,8 @@ function renderItems(key){
         ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
-        ${key==='lic'?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="semContrato" id="${key}-c-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.semContrato?'':' selected'}>Argo</option><option value="rev"${r.semContrato?' selected':''}>Revenda</option></select></label>`
-          :`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
+        ${key==='lic'?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
+        ${key==='lic'&&r.cobRev?'':`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
         <span class="iord" role="group" aria-label="Ordem"><button type="button" data-mv="-1" aria-label="Subir item"${i===0?' disabled':''}>${ITEM_SETA(-1)}</button><button type="button" data-mv="1" aria-label="Descer item"${i===L.get().length-1?' disabled':''}>${ITEM_SETA(1)}</button></span>
         <button type="button" class="del" data-del="${i}" aria-label="Remover item">×</button>
@@ -3842,8 +3842,10 @@ Object.keys(LISTS).forEach(key=>{
     if(!L.cfg && VAL_F.includes(f) && valTravado()){ renderItems(key); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
     if(row.fil && ['qty','price','desc','novoPreco','descVal','descTipo'].includes(f)){ renderItems(key); msg('Quantidade e preço deste item vêm das filiais: mude em Valores da Central.'); return }
     if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } vcIrmaos(key,row,['isento','diasIsento']); if(row.fil) vcResumo(); L.persist(); totals(); renderValCnpj(); return }
-    row[f] = f==='semContrato' && e.target.tagName==='SELECT' ? e.target.value==='rev' // 1.12.13.011: licença cobrada pela Argo ou pela revenda
-      : (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
+    // 1.12.13.011: licença cobrada pela Argo ou pela revenda (cobRev). A da revenda nunca entra no contrato (semContrato junto);
+    // a da Argo pode ficar fora do contrato pela caixa "Não constar em contrato"
+    if(f==='cobRev'){ row.cobRev=e.target.value==='rev'; row.semContrato=row.cobRev; if(!row.cobRev) delete row.cobRev; if(row.fil) vcIrmaos(key,row,['cobRev','semContrato']); L.persist(); renderItems(key); totals(); if(row.fil) setTimeout(()=>{ vcResumo(); save(); renderValCnpj() },0); return }
+    row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ vcResumo(); save(); renderItems(key); renderValCnpj() },0) }
     if(f==='descVal') row.descTipo='val';
     if(f==='novoPreco'){ delete row.descVal; delete row.descTipo }
@@ -3926,8 +3928,8 @@ function totals(){
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
     el.closest('.item').classList.toggle('hid',!!r.oculto);
-    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? (key==='lic' ? ' · Cobrado pela revenda, fora do contrato' : ' · Não consta no contrato') : '');
-    el.closest('.item').classList.toggle('semct',!!r.semContrato);
+    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.cobRev && !r.oculto ? ' · Cobrado pela revenda, fora do contrato' : r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
+    el.closest('.item').classList.toggle('semct',!!r.semContrato); el.closest('.item').classList.toggle('cobrev',!!r.cobRev);
     // 1.12.76: isento (total) risca o preço na hora e mostra o valor riscado no subtotal
     const isenTot = key==='lic' && !!r.isento && !isentoTemp(r) && !r.oculto; // só nas licenças el.closest('.item').classList.toggle('isen', isenTot);
     if(isenTot) el.innerHTML = `<s>${brl(qtyNum(r.qty)===null ? num(r.price) : integralDe(r))}</s> Isento (não soma)` + (r.semContrato ? ' · Não consta no contrato' : '');
@@ -3941,8 +3943,8 @@ function totals(){
 }
 /* 1.12.12.004: Forma de pagamento. S.pagamento = {lic:{forma,parcelas}, imp:{forma}} (pagamento.js). A mensalidade fica fora (1.12.13.001).
    Só o boleto das licenças parcela, dentro do máximo e do valor mínimo da parcela dos Parâmetros. */
-function pagLicTotal(){ return sumRows(S.lic.filter(r=>!r.semContrato)) } // 1.12.13.011: só a parte da Argo parcela e vai para o contrato
-function pagRevTotal(){ return sumRows(S.lic.filter(r=>r.semContrato)) }   // licenças "Não constar em contrato": cobradas pela revenda
+function pagLicTotal(){ return sumRows(S.lic.filter(r=>!r.cobRev)) } // 1.12.13.011: parte da Argo (é a que parcela)
+function pagRevTotal(){ return sumRows(S.lic.filter(r=>r.cobRev)) }  // licenças "Cobrado por: Revenda" (fora do contrato)
 function pagImpTem(){ return impGeral()!=='Remota' }
 function pagRevNome(){ return window.sgRevendaNome ? window.sgRevendaNome() : '' }
 function pagAjustar(){ // guarda a forma normalizada e tira parcelas que não cabem mais no total
@@ -3967,7 +3969,7 @@ function renderPag(){
   $('pgRevParcBox').hidden=!bolR;
   $('pgRevParc').innerHTML=opr.map(n=>{ const x=PG.parcelas(tr,n); return `<option value="${n}"${n===P.rev.parcelas?' selected':''}>${n===1?'À vista: 1x de '+brl(tr):`${n}x de ${brl(x.valor)}`}</option>` }).join('');
   $('pgRevParc').disabled=trav;
-  $('pgRevHint').textContent=`Itens marcados "Não constar em contrato": a ${quem} cobra direto do cliente. Sai no PDF e no aceite só para informar; não entra no contrato.`;
+  $('pgRevHint').textContent=`Licenças com "Cobrado por: Revenda": a ${quem} cobra direto do cliente. Sai no PDF e no aceite só para informar; não entra no contrato.`;
   // Deslocamento
   const des=deslocamento(), ig=impGeral();
   $('pgImpRow').hidden=!pagImpTem(); $('pgImpVal').textContent=ig==='Combustível'?'Só combustível':'Deslocamento '+brl(des);
@@ -3991,7 +3993,7 @@ function renderPag(){
     const ar=[], rv=[];
     if(tl>0) ar.push(`licenças ${PG.curtoLic(P,tl)}`); if(pagImpTem()&&!impRev) ar.push(`implantação ${PG.curtoImp(P)}`);
     if(temRev) rv.push(`licenças ${PG.curtoRev(P,tr)}`); if(impRev) rv.push(`deslocamento ${PG.curtoImp(P)}`);
-    const ct=[tl>0?`licenças da Argo (${brl(tl)})`:'', pagImpTem()&&!impRev?'implantação':''].filter(Boolean);
+    const tct=sumRows(S.lic.filter(r=>!r.semContrato)), ct=[tct>0?`licenças da Argo (${brl(tct)})`:'', pagImpTem()&&!impRev?'implantação':''].filter(Boolean);
     $('pgRes').innerHTML=`<p><b>No PDF e no aceite:</b> Argo: ${esc(ar.join(', ')||'nada')} · ${esc(quem.replace(/^r/,'R'))}: ${esc(rv.join(', '))}.</p><p><b>No contrato:</b> ${esc(ct.length?'só '+ct.join(' e '):'nada da forma de pagamento')}${temRev?'. Os itens da revenda aparecem numa nota, fora do total':''}.</p>`;
   }
 }
@@ -4614,7 +4616,7 @@ function vcAjustesHtml(trav){
   const linha=(k,r)=>{ const c=esc(vcChave(r)), d=Math.round(num(r.diasIsento));
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vaj="isento" data-vk="${k}" data-vc="${c}"${r.isento?' checked':''}${dis}>Isento</label>`
       : `<label class="chk">Isenção <select data-vaj="isenDias" data-vk="${k}" data-vc="${c}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(x=>`<option value="${x}"${r.isento&&d===x?' selected':''}>${x} dias</option>`).join('')}</select></label>`;
-    return `<div class="vcajl"><span>${esc(r.desc)}</span>${isen}<label class="chk"><input type="checkbox" data-vaj="semContrato" data-vk="${k}" data-vc="${c}"${r.semContrato?' checked':''}${dis}>${k==='lic'?'Cobrado pela revenda':'Não constar em contrato'}</label></div>` };
+    return `<div class="vcajl"><span>${esc(r.desc)}</span>${isen}<label class="chk"><input type="checkbox" data-vaj="semContrato" data-vk="${k}" data-vc="${c}"${r.semContrato?' checked':''}${dis}>Não constar em contrato</label></div>` };
   const pick=(k,cat,rot)=>trav?'':`<select data-vpick="${k}" aria-label="${rot}"><option value="">+ ${rot}…</option>${(CFG[cat]||[]).map((r,i)=>`<option value="${i}">${esc(r.desc||'(sem descrição)')} · ${brl(r.price)}</option>`).join('')}</select>`;
   return `<details class="vcaj"${vcAjAberto.on?' open':''}><summary>Ajustes dos itens <small>isenção, "Não constar em contrato" e itens do catálogo, valem para todas as filiais</small></summary>
     <h4>Licenças</h4>${it('lic').map(r=>linha('lic',r)).join('')||'<p class="hint">Nenhuma licença.</p>'}${pick('lic','catLic','Adicionar licença do catálogo')}
@@ -4639,7 +4641,7 @@ function renderValCnpj(){
   const ajf=(k,i,x)=>{ const at=`data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}"`, d=Math.round(num(x.r.diasIsento)), ov=vcAjOv(fs[i],k,{desc:x.c});
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vfaj="isento" ${at}${x.r.isento?' checked':''}${dis}>Isento</label>`
       : `<select data-vfaj="isenDias" ${at} aria-label="Isenção de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(x.r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(v=>`<option value="${v}"${x.r.isento&&d===v?' selected':''}>Isenção ${v} dias</option>`).join('')}</select>`;
-    return `<span class="vcfaj">${isen}<label class="chk"><input type="checkbox" data-vfaj="semContrato" ${at}${x.r.semContrato?' checked':''}${dis}>${k==='lic'?'Cobrado pela revenda':'Não constar em contrato'}</label>${x.r.extra?'<em>incluído nesta filial</em>':ov?'<em>só nesta filial</em>':''}${!trav?`<button type="button" class="vcdel" data-vfdel="${k}" data-vi="${i}" data-vc="${esc(x.c)}"${x.r.extra?' data-ext="1"':''} aria-label="Excluir ${esc(x.r.desc)} da ${esc(fs[i].cod)}">Excluir</button>`:''}</span>` };
+    return `<span class="vcfaj">${isen}<label class="chk"><input type="checkbox" data-vfaj="semContrato" ${at}${x.r.semContrato?' checked':''}${dis}>Não constar em contrato</label>${x.r.extra?'<em>incluído nesta filial</em>':ov?'<em>só nesta filial</em>':''}${!trav?`<button type="button" class="vcdel" data-vfdel="${k}" data-vi="${i}" data-vc="${esc(x.c)}"${x.r.extra?' data-ext="1"':''} aria-label="Excluir ${esc(x.r.desc)} da ${esc(fs[i].cod)}">Excluir</button>`:''}</span>` };
   // Adicionar do catálogo só nesta filial: lista os itens que a filial ainda não tem
   // Itens do template excluídos nesta filial, com Voltar
   const vcExclHtml=(k,i,d)=>d.del[k].length?`<p class="vcexcl">Excluído${d.del[k].length>1?'s':''} nesta filial: ${d.del[k].map(r=>`<span><s>${esc(r.desc)}</s>${trav?'':` <button type="button" data-vfvolta="${k}" data-vi="${i}" data-vc="${esc(vcChave(r))}" aria-label="Voltar ${esc(r.desc)} na ${esc(fs[i].cod)}">Voltar</button>`}</span>`).join('')}</p>`:'';
@@ -5318,7 +5320,7 @@ function buildPdf(){
     const dsc = descontoDe(r);
     const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado ${dsc>0?`o valor com desconto de ${brl(dsc)}: ${brl(valIntegral-dsc)}`:`o valor integral da mensalidade: ${brl(valIntegral)}`}.` : dsc>0 ? `Desconto de ${brl(dsc)}: de ${brl(valIntegral)} por ${brl(valIntegral-dsc)}.` : '';
     // 1.12.13.011: licença "Não constar em contrato" = cobrada pela revenda
-    const notaRv = !mensal && r.semContrato ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}, fora do contrato.` : '';
+    const notaRv = !mensal && r.cobRev ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}, fora do contrato.` : '';
     font('italic',7.8); const notaL = (notaIs||notaRv) ? doc.splitTextToSize([notaIs,notaRv].filter(Boolean).join(' '), QX-M-22) : [];
     font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
     font('normal',8.5);
@@ -5436,7 +5438,7 @@ function buildPdf(){
     else {
       pl.push({g:'Cobrado pela Argo Sistemas'}); if(tl>0) pl.push(lLic); if(pagImpTem()&&!impRev) pl.push(lImp());
       pl.push({g:`Cobrado pela ${quem} (fora do contrato)`, rev:true});
-      if(tr>0) pl.push(['Licenças', PG.longoRev(P,tr).replace('Boleto bancário','Boleto')+' · '+S.lic.filter(r=>r.semContrato&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${r.qty})`:'')).join(', '),
+      if(tr>0) pl.push(['Licenças', PG.longoRev(P,tr).replace('Boleto bancário','Boleto')+' · '+S.lic.filter(r=>r.cobRev&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${r.qty})`:'')).join(', '),
         P.rev.forma==='boleto'&&P.rev.parcelas>1?`${P.rev.parcelas}x de ${brl(xr.valor)}`:brl(tr)]);
       if(impRev) pl.push(lImp());
     }

@@ -817,10 +817,10 @@ async function iniciar() {
       ...(window.crmLeadId ? { leadId: window.crmLeadId } : {}),
       ...(rf ? { owner: rf.owner || perfil.uid, vendedor: rf.vendedor || perfil.nome || '', vendedorFone: rf.vendedorFone || dig(perfil.fone), substitui: rf.id, substituiNumero: rf.numero || '', versao, ...(rf.leadId ? { leadId: rf.leadId } : {}) } : {})
     };
-    // 1.12.13.011: parte cobrada pela revenda (licenças "Não constar em contrato" e, se marcado, o deslocamento). As páginas do cliente
+    // 1.12.13.011: parte cobrada pela revenda (licenças "Cobrado por: Revenda" e, se marcado, o deslocamento). As páginas do cliente
     // e o Pré TASK não recalculam os itens: o total e o nome da revenda (do dono da proposta) ficam gravados na forma de pagamento
     if (meta.dados && meta.dados.pagamento && typeof meta.dados.pagamento === 'object') {
-      const pg = meta.dados.pagamento, rv = Math.round(sumRows((S.lic || []).filter(r => r && r.semContrato)) * 100) / 100;
+      const pg = meta.dados.pagamento, rv = Math.round(sumRows((S.lic || []).filter(r => r && r.cobRev)) * 100) / 100;
       delete pg.revTot; delete pg.revNome;
       if (rv > 0) pg.revTot = rv;
       if (rv > 0 || pg.impRev) { let nm = ''; try { nm = await revendaNomePara(meta.owner); } catch (e) {} if (nm) pg.revNome = nm; }
@@ -2158,10 +2158,10 @@ async function iniciar() {
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
   }
-  // 1.12.13.011: licenças "Não constar em contrato" são cobradas pela revenda. Entram no contrato só como nota, depois da lista,
+  // 1.12.13.011: licenças "Cobrado por: Revenda" (cobRev) ficam fora do contrato. Entram no contrato só como nota, depois da lista,
   // sem valor e fora do total, para o cliente saber que não fazem parte do contrato
   function revTexto(dd) {
-    const ls = (dd.lic || []).filter(r => r && r.semContrato && !r.oculto && String(r.desc || '').trim()).map(r => String(r.desc).trim() + (qtyNum(r.qty) > 1 ? ' (' + String(r.qty).trim() + ')' : ''));
+    const ls = (dd.lic || []).filter(r => r && r.cobRev && !r.oculto && String(r.desc || '').trim()).map(r => String(r.desc).trim() + (qtyNum(r.qty) > 1 ? ' (' + String(r.qty).trim() + ')' : ''));
     if (!ls.length) return '';
     const nm = String((dd.pagamento || {}).revNome || '').trim();
     return '\n(Não fazem parte deste contrato e não somam no total abaixo, por serem cobrados diretamente pela revenda' + (nm ? ' ' + nm : '') + ': ' + ls.join(', ') + '.)';

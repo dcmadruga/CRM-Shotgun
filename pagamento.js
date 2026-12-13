@@ -5,7 +5,7 @@
 // Proposta sem o campo (as antigas) vale como boleto em parcela única, igual ao que o contrato sempre disse.
 // Usado por index.html (seção e PDF), auth.js (marcadores do contrato), aprovar.html, contrato.html e pretask.js.
 //   pag = { lic: { forma: 'boleto' | 'pix', parcelas: 1..N }, imp: { forma } }  (men, se veio da 1.12.12.004, é ignorado)
-// 1.12.13.011: cobrança dividida entre a Argo e a revenda. As licenças marcadas "Não constar em contrato" são cobradas pela revenda:
+// 1.12.13.011: cobrança dividida entre a Argo e a revenda. As licenças com "Cobrado por: Revenda" (lic[].cobRev, sempre com semContrato) são da revenda:
 //   pag.rev = { forma: 'boleto' | 'pix' | 'combinar', parcelas }  forma da parte da revenda (só informa: não entra no contrato)
 //   pag.impRev = true                    o deslocamento da implantação também é cobrado pela revenda (imp.forma pode ser 'combinar')
 //   pag.revTot, pag.revNome              gravados ao salvar a proposta (auth.js): total das licenças da revenda e o nome da revenda,
@@ -153,7 +153,7 @@
   function tDe(p) {
     p = p || {}; const d = p.dados || {}, ir = d.central && d.central.impRes;
     const km = ir && Number(ir.km) > 0 ? Number(ir.km) : Number(d.km) || 0;
-    const itensRev = (Array.isArray(d.lic) ? d.lic : []).filter(r => r && r.semContrato && !r.oculto && String(r.desc || '').trim())
+    const itensRev = (Array.isArray(d.lic) ? d.lic : []).filter(r => r && r.cobRev && !r.oculto && String(r.desc || '').trim())
       .map(r => String(r.desc).trim() + (Number(String(r.qty || '').replace(',', '.')) > 1 ? ` (${String(r.qty).trim()})` : ''));
     return { totLic: p.totLic, totDes: p.totDes, implantacao: p.implantacao, km, itensRev };
   }
