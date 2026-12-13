@@ -157,6 +157,7 @@ function iniciar() {
   if (unsubM) unsubM();
   if (unsubP) unsubP();
   tasksOk = false; aprovadas = null; modsOk = false;
+  inicioAdm();
   ouvirTasks(); ouvirAprovadas();
   if (unsubMod) unsubMod();
   ouvirMods(); ouvirCfg4();
@@ -251,6 +252,7 @@ function sitSetor(t, m) {
 function faixaSetor() {
   const box = $('tkSetorF'); if (!box) return; const L = setoresF();
   box.hidden = !L.length; if (!L.length) { setorF = ''; return; }
+  if (setorF === null && perfil && ehAdmTask()) setorF = '';
   if (setorF === null && perfil) { const meu = L.find(o => meusSetores().includes(o.m.id)); setorF = meu ? meu.m.id : ''; if (setorF) aba = 'todos'; }
   if (setorF && !setorFiltro()) { setorF = ''; setorSit = ''; }
   const base = vistos();
@@ -484,6 +486,9 @@ const contaProcs = (t, m, L) => { let f = 0, tot = 0, ne = 0; L.forEach(p => { t
 // Setores: cada módulo principal é um setor (as etapas dele são do mesmo setor). O ADM marca o setor de cada pessoa em Usuários.
 const topDe = m => (m && m.pai && (MODS.secoes || []).find(x => x.id === m.pai)) || m;
 const meusSetores = () => (perfil && Array.isArray(perfil.setores)) ? perfil.setores : [];
+// Administrador: o TASK sempre abre em Todos os setores (mesmo tendo setores no cadastro)
+const ehAdmTask = () => !!admin || !!(perfil && (perfil.papel === 'adm' || (Array.isArray(perfil.papeis) && perfil.papeis.includes('adm'))));
+function inicioAdm() { if (!perfil || !ehAdmTask()) return false; setorF = ''; setorSit = ''; aba = 'fut'; return true; } // Todos os setores + Aguardando início
 // Quem não tem setor marcado (e o ADM) altera todos os módulos
 // 1.12.58: Pré Start, Start e Pós Start também são do vendedor (perfil Vendedor), além do TASK
 const ehStartMod = m => !!m && /start/i.test(String(m.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
@@ -1967,6 +1972,7 @@ function ligar() {
   $('tkRespStart').addEventListener('change', desenhar);
   $('tkUf').addEventListener('change', desenhar);
   $('tkRev').addEventListener('change', desenhar);
+  if ($('tabTask')) $('tabTask').addEventListener('click', () => { if (inicioAdm()) desenhar(); }); // ADM: ao abrir o TASK, volta para Todos os setores + Aguardando início
   $('tkSetorCh').addEventListener('click', e => { const b = e.target.closest('[data-setorf]'); if (!b) return; setorF = b.dataset.setorf; setorSit = ''; if (setorF) aba = 'todos'; desenhar(); });
   $('tkSetorSub').addEventListener('click', e => { const b = e.target.closest('[data-setorsit]'); if (!b) return; setorSit = b.dataset.setorsit; desenhar(); });
   $('tkAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; desenhar(); });
