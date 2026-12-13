@@ -4,6 +4,9 @@
 // dispara o 'change' dele, então o código de cada painel não muda.
 // Uso: window.sgSelBandeiras(select) depois de montar as opções (pode chamar de novo sempre que elas mudarem).
 // Também exporta window.sgBandeirasHtml(['MT','MS'], max) para mostrar as bandeiras em outros lugares (rankings).
+// 1.12.13.004: na frente do nome vai a bandeira e a sigla da UF (ex.: [RS] RS  Argo Matriz - RS). Revenda com mais de 2 Estados
+// mostra as 2 primeiras e "+N". Opções sem Estado podem levar data-ico: "argo" (Equipe interna Argo, logo da Argo) ou "sem"
+// (Vendedor sem revenda: moldura tracejada e "—"). Usado no filtro Revenda de Administração › Usuários e nos Painéis.
 (function () {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
@@ -15,7 +18,19 @@
     return `<span class="sgbands" title="${esc(ufs.join(', '))}">${vis.map(u => `<img src="icons/uf/${u.toLowerCase()}.png" alt="${u}" width="20" height="14" loading="lazy">`).join('')}${resto > 0 ? `<small>+${resto}</small>` : ''}</span>`;
   };
   window.sgBandeirasHtml = bandeiras;
+  // Bandeira(s) + sigla(s) na frente do nome, em colunas de largura fixa para os nomes ficarem alinhados
+  const frente = o => {
+    const ufs = ufsDe(o.dataset.ufs), ico = o.dataset.ico;
+    if (ufs.length) {
+      const vis = ufs.slice(0, 2), resto = ufs.length - vis.length;
+      return `<span class="sgbands" title="${esc(ufs.join(', '))}">${vis.map(u => `<img src="icons/uf/${u.toLowerCase()}.png" alt="" width="20" height="14" loading="lazy">`).join('')}</span><span class="sguf">${vis.join('/')}${resto > 0 ? `<small>+${resto}</small>` : ''}</span>`;
+    }
+    if (ico === 'argo') return '<span class="sgbands"><img class="sgico" src="icons/argo-192.png" alt="" width="16" height="16" loading="lazy"></span><span class="sguf" aria-hidden="true"></span>';
+    if (ico === 'sem') return '<span class="sgbands"><i class="sgsemuf" aria-hidden="true"></i></span><span class="sguf mud" aria-hidden="true">—</span>';
+    return o.value ? '<span class="sgbands vazio" aria-hidden="true"></span><span class="sguf" aria-hidden="true"></span>' : '';
+  };
   let seq = 0;
+  document.addEventListener('pointerdown', e => { document.querySelectorAll('.sgsellista:not([hidden])').forEach(l => { const w = l.parentElement; if (w && !w.contains(e.target) && w._fechar) w._fechar(false); }); });
 
   window.sgSelBandeiras = sel => {
     if (!sel) return;
@@ -33,8 +48,9 @@
       const marca = i => { const l = itens(); ativo = Math.max(0, Math.min(l.length - 1, i)); l.forEach((li, k) => li.classList.toggle('foco', k === ativo)); if (l[ativo]) { lista.setAttribute('aria-activedescendant', l[ativo].id); const li = l[ativo]; if (li.offsetTop < lista.scrollTop) lista.scrollTop = li.offsetTop - 4; else if (li.offsetTop + li.offsetHeight > lista.scrollTop + lista.clientHeight) lista.scrollTop = li.offsetTop + li.offsetHeight - lista.clientHeight + 4; } };
       const abrir = () => { lista.hidden = false; btn.setAttribute('aria-expanded', 'true'); marca(Math.max(0, sel.selectedIndex)); lista.focus({ preventScroll: true }); };
       const fechar = foca => { lista.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (foca) btn.focus(); };
-      const escolhe = i => { const op = itens()[i]; if (!op) return; if (sel.value !== op.dataset.v) { sel.value = op.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } desenha(); fechar(true); };
+      const escolhe = i => { const op = itens()[i]; if (!op) return; if (sel.value !== op.dataset.v) { sel.value = op.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } itens().forEach(li => li.setAttribute('aria-selected', String(li.dataset.v === sel.value))); desenha(); fechar(true); };
       btn.addEventListener('click', () => lista.hidden ? abrir() : fechar(false));
+      sel.addEventListener('focus', () => btn.focus()); // quem foca o select (ex.: campo obrigatório) foca o botão
       btn.addEventListener('keydown', e => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); abrir(); } });
       lista.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) escolhe(itens().indexOf(li)); });
       lista.addEventListener('pointermove', e => { const li = e.target.closest('[role=option]'); if (li) marca(itens().indexOf(li)); });
@@ -46,16 +62,16 @@
         else return;
         e.preventDefault();
       });
-      document.addEventListener('pointerdown', e => { if (!lista.hidden && !w.contains(e.target)) fechar(false); });
+      w._fechar = fechar; // fechar ao tocar fora: um ouvinte só para todas as listas (abaixo), porque os cards de usuário redesenham a toda hora
       const desenha = () => {
         const op = sel.options[sel.selectedIndex];
-        btn.innerHTML = `${op ? bandeiras(ufsDe(op.dataset.ufs), 2) : ''}<span class="sgselt">${esc(op ? op.textContent : '')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+        btn.innerHTML = `${op ? frente(op) : ''}<span class="sgselt">${esc(op ? op.textContent : '')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
       };
       w._desenha = desenha;
       new MutationObserver(() => { w.hidden = sel.hidden; }).observe(sel, { attributes: true, attributeFilter: ['hidden'] });
     }
     const lista = w.querySelector('ul');
-    lista.innerHTML = [...sel.options].map((o, i) => `<li role="option" id="${lista.id}-${i}" data-v="${esc(o.value)}" aria-selected="${o.selected}">${bandeiras(ufsDe(o.dataset.ufs), 3) || (o.value ? '<span class="sgbands vazio" aria-hidden="true"></span>' : '<span class="sgbands vazio todas" aria-hidden="true"></span>')}<span>${esc(o.textContent)}</span></li>`).join('');
+    lista.innerHTML = [...sel.options].map((o, i) => `<li role="option" id="${lista.id}-${i}" data-v="${esc(o.value)}" aria-selected="${o.selected}">${frente(o) || '<span class="sgbands vazio todas" aria-hidden="true"></span><span class="sguf" aria-hidden="true"></span>'}<span class="sgnome">${esc(o.textContent)}</span></li>`).join('');
     w.hidden = sel.hidden;
     w._desenha();
   };
