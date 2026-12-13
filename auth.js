@@ -2210,9 +2210,7 @@ async function iniciar() {
       total_licencas: brl((dd.lic || []).some(r => r.semContrato) ? sumRows(dd.lic.filter(r => !r.semContrato)) : p.totLic), total_mensalidade: brl((dd.men || []).some(r => r.semContrato) ? sumRows(dd.men.filter(r => !r.semContrato)) : p.totMen), total_deslocamento: brl(p.totDes),
       itens_licencas: itensTexto(dd.lic), itens_mensalidades: itensTexto(dd.men) + unidadesTexto(dd),
       pagamento_licencas: PG ? PG.contratoLic(dd.pagamento, totLicCt, chavePix) : 'boleto bancário emitido pela CONTRATADA',
-      pagamento_mensalidade: PG ? PG.contratoMen(dd.pagamento, chavePix) : 'boleto bancário emitido pela CONTRATADA',
       pagamento_implantacao: PG ? PG.contratoImp(dd.pagamento, chavePix) : 'boleto bancário emitido pela CONTRATADA, à vista',
-      dia_vencimento: String(V.vencimento || '').replace(/\D/g, '') || '5',
       __socios: [...(d.socios || []), ...(d.sociosCnpj || [])],
       // contrato social enviado no Pré-Contrato: a página de aceite mostra a miniatura em vez de pedir de novo
       __csAnexo: (d.anexos || []).find(x => /contrato social/i.test(x.campo || '')) || null,
@@ -3062,7 +3060,7 @@ async function iniciar() {
     const cfg2 = E2 || window.ETAPA2_PADRAO;
     const grupos = [
       ['Proposta', [['numero', 'Nº da proposta'], ['data_extenso', 'Data de hoje por extenso'], ['data', 'Data de hoje'], ['data_proposta', 'Data da proposta'], ['cliente', 'Cliente (proposta)'], ['contato', 'Contato'], ['vendedor', 'Vendedor'], ['aprovado_por', 'Quem aprovou'], ['aprovado_cargo', 'Cargo de quem aprovou'],
-        ['total_licencas', 'Total licenças'], ['total_mensalidade', 'Total mensalidade'], ['total_deslocamento', 'Deslocamento'], ['itens_licencas', 'Lista de licenças'], ['itens_mensalidades', 'Lista de mensalidades'], ['pagamento_licencas', 'Pagamento das licenças'], ['pagamento_mensalidade', 'Pagamento da mensalidade'], ['pagamento_implantacao', 'Pagamento da implantação'], ['dia_vencimento', 'Dia de vencimento']]],
+        ['total_licencas', 'Total licenças'], ['total_mensalidade', 'Total mensalidade'], ['total_deslocamento', 'Deslocamento'], ['itens_licencas', 'Lista de licenças'], ['itens_mensalidades', 'Lista de mensalidades'], ['pagamento_licencas', 'Pagamento das licenças'], ['pagamento_implantacao', 'Pagamento da implantação']]],
       ['Montados automaticamente', [['endereco_cliente', 'Endereço completo do cliente'], ['cidade_cliente', 'Cidade/UF do cliente'], ['rg_responsavel', 'RG do responsável'], ['endereco_responsavel', 'Endereço do responsável']]],
       ['Argo (contratada)', [['argo_razao', 'Razão social'], ['argo_cnpj', 'CNPJ'], ['argo_endereco', 'Endereço'], ['argo_representante', 'Representante'], ['argo_foro', 'Foro'], ['argo_pix', 'Chave PIX']]],
       ...(cfg2.secoes || []).map(s => ['Pré-Contrato · ' + s.titulo, (s.campos || []).filter(c => c.tipo !== 'arquivo').map(c => [c.k, c.label])])

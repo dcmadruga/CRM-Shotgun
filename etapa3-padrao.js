@@ -37,7 +37,7 @@ Cláusula 8ª: O CONTRATANTE pagará a CONTRATADA a título de licenciamento os 
 {itens_licencas}
 Total: {total_licencas}.
 
-Cláusula 9ª: Obriga-se ainda o CONTRATANTE a pagar mensalmente ao CONTRATADO, referente taxa de manutenção mensal que engloba os serviços descritos na cláusula 4ª e seus Parágrafos a ser realizado até o dia {dia_vencimento} de cada mês, por {pagamento_mensalidade}, com apresentação de nota fiscal via e-mail:
+Cláusula 9ª: Obriga-se ainda o CONTRATANTE a pagar mensalmente ao CONTRATADO, referente taxa de manutenção mensal que engloba os serviços descritos na cláusula 4ª e seus Parágrafos a ser realizado até o dia 5 de cada mês vencendo, através de boleto bancário e apresentação de nota fiscal via e-mail, a ser emitido pela CONTRATADA:
 {itens_mensalidades}
 Total mensal: {total_mensalidade}.
 

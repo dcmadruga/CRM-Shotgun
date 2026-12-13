@@ -32,9 +32,9 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 ## Forma de pagamento
 
-- `pagamento.js` (`window.sgPagamento`): Boleto ou PIX para licenças, mensalidade e deslocamento da implantação. O vendedor escolhe na Nova proposta (seção Forma de pagamento) e fica em `propostas/{id}.dados.pagamento` = `{ lic: { forma, parcelas }, men: { forma }, imp: { forma } }`. O cliente só vê.
+- `pagamento.js` (`window.sgPagamento`): Boleto ou PIX para licenças e deslocamento da implantação. A mensalidade fica fora: no contrato continua boleto, vencimento até o dia 5 (1.12.13.001). O vendedor escolhe na Nova proposta (seção Forma de pagamento) e fica em `propostas/{id}.dados.pagamento` = `{ lic: { forma, parcelas }, imp: { forma } }`. O cliente só vê.
 - Só o boleto das licenças parcela: até `parcMax` parcelas (padrão 6), de pelo menos `parcMin` (padrão R$ 300), nos Parâmetros Proposta. A 1ª vence até 3 dias após o aceite e as demais a cada 30 dias. Centavos de diferença ficam na última.
-- Aparece no PDF da proposta, em `aprovar.html`, no resumo de `contrato.html` e no Pré TASK. O contrato ganha os marcadores `{pagamento_licencas}`, `{pagamento_mensalidade}`, `{pagamento_implantacao}`, `{dia_vencimento}` (do Pré-Contrato, padrão 5) e `{argo_pix}` (Parâmetros Contrato › Dados da Argo › Chave PIX; vazio = CNPJ). Modelo publicado sem esses marcadores tem as frases de boleto do modelo padrão trocadas na hora (`adaptarModelo`).
+- Aparece no PDF da proposta, em `aprovar.html`, no resumo de `contrato.html` e no Pré TASK. O contrato ganha os marcadores `{pagamento_licencas}`, `{pagamento_implantacao}` e `{argo_pix}` (Parâmetros Contrato › Dados da Argo › Chave PIX; vazio = CNPJ). Modelo publicado sem esses marcadores tem as frases de boleto das cláusulas 8ª e 11ª do modelo padrão trocadas na hora (`adaptarModelo`); a cláusula 9ª (mensalidade) não é tocada.
 - Proposta sem `pagamento` (as antigas) vale como boleto em parcela única. Contratos já enviados guardam o texto gerado e não mudam.
 
 ## Contratos
