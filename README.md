@@ -51,6 +51,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Grava `redesArgo/{id}` e o índice `argo/indice` (CNPJ → rede). A rede aparece no lead do CRM, em Contratos (filtro e bloco da rede) e no Pré TASK, sem gravar nada nas propostas. Detalhes em `docs/clientes-argo.md`.
 - Selo "Aqui tem Argo" (`icons/aqui-tem-argo.png`) em todo cliente da base: cards do CRM, Propostas e TASK, ficha do lead, Pré TASK, Nova proposta (embaixo do CNPJ) e Contratos.
 
+## Pesquisar nas configurações
+
+- `busca-adm.js`: campo no topo das telas da Administração (aparece com qualquer subaba aberta; Ctrl K no computador). Procura, sem acento e sem diferença de maiúsculas, nos títulos de seção, campos, botões, abas internas e textos de ajuda de todas as subabas, e nos nomes de seções e campos dos formulários montados pelo ADM (Pré-Contrato, Pré TASK, Módulos TASK).
+- Respeita o perfil: subaba escondida para a pessoa fica fora, e partes escondidas pelas classes de perfil (`admin`, `soadm`, `sogerente`, `noadmin`...) também. Não lê o Firebase: procura no que já está montado na tela.
+- Tocar no resultado abre a subaba, a aba interna ou o bloco recolhido, rola até o lugar e destaca (classe `admachado`). Para testes: `window.sgBuscaAdm.procurar('pix')`.
+
 ## Manutenção do app
 
 - Administração › Manutenção do app (só ADM) reúne quatro abas: **Quem está online** (`online-adm.js`), **Versões do app** (`versoes-adm.js`), **Log de eventos** (`log-adm.js`) e **Inconsistências** (`inconsistencias.js`).
