@@ -127,17 +127,18 @@
     const li = (rot, det, extra, sv, v) => `<li><div class="d">${esc(rot)}<small>${esc(det)}</small>${extra ? `<em>${esc(extra)}</em>` : ''}</div><div class="v"><small>${esc(sv)}</small><strong>${esc(v)}</strong></div></li>`;
     const sub = (txt, nota, rev) => `<li class="pgsub" style="display:block;padding:10px 0 2px;border-bottom:0"><b class="${rev ? 'pgq-r' : 'pgq-a'}" style="display:inline-block;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px">${esc(txt)}</b> <small style="display:inline;font-style:normal;color:var(--muted);font-size:12px">${esc(nota)}</small></li>`;
     const desV = t.implantacao === 'Combustível' ? 'Só combustível' : brl(t.totDes);
-    const kmTxt = Number(t.km) > 0 ? `${(Number(t.km) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km rodados (ida e volta)` : '';
+    // O valor da implantação é só do km rodado e é aproximado
+    const kmTxt = t.implantacao === 'Combustível' ? 'Só o combustível do deslocamento' : 'Valor aproximado, só do km rodado' + (Number(t.km) > 0 ? ` (${(Number(t.km) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km, ida e volta)` : '');
     const r = [], argo = [], rev = [];
     if (tl > 0 || !D.temRev) argo.push(li('Licenças', P.lic.forma === 'pix' ? 'PIX, à vista, conforme execução das tarefas pela Argo' : parc ? `Boleto bancário em ${P.lic.parcelas} parcelas mensais` : 'Boleto bancário, à vista, conforme execução das tarefas pela Argo',
       parc ? cronograma(P).join(' · ') : '', parc ? `${P.lic.parcelas}x de` : 'à vista', brl(parc ? x.valor : tl)));
-    if (D.comDes && !D.impRev) argo.push(li('Deslocamento da implantação', `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, '', 'à vista', desV));
+    if (D.comDes && !D.impRev) argo.push(li('Deslocamento da implantação', `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, kmTxt, t.implantacao === 'Combustível' ? 'à vista' : 'aprox.', desV));
     if (D.temRev) {
       const xr = parcelas(D.rev, P.rev.parcelas), pr = P.rev.forma === 'boleto' && P.rev.parcelas > 1;
       const itens = (t.itensRev || []).join(', ');
       rev.push(li('Licenças', longoRev(P, D.rev) + ', cobrado direto pela revenda', itens, pr ? `${P.rev.parcelas}x de` : P.rev.forma === 'combinar' ? 'total' : 'à vista', brl(pr ? xr.valor : D.rev)));
     }
-    if (D.impRev) rev.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'Forma de pagamento a combinar com a revenda' : `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, kmTxt, P.imp.forma === 'combinar' ? 'total' : 'à vista', desV));
+    if (D.impRev) rev.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'Forma de pagamento a combinar com a revenda' : `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, kmTxt, t.implantacao === 'Combustível' ? (P.imp.forma === 'combinar' ? 'total' : 'à vista') : 'aprox.', desV));
     if (rev.length) {
       r.push(sub('Argo Sistemas', 'entra no contrato', false), ...argo, sub(quemRev(D.nome).replace(/^r/, 'R'), 'cobrado à parte', true), ...rev);
       r.push(`<li class="pgnota" style="display:block;border-bottom:0"><small style="display:block;color:var(--muted);font-size:12.5px">A cobrança do que está na parte da revenda é feita direto pela revenda.</small></li>`);

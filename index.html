@@ -5438,8 +5438,9 @@ function buildPdf(){
     const lLic={rot:'Licenças', sub:divide?itensDe(r=>!r.cobRev):'',
         como:P.lic.forma==='pix'?'PIX, à vista, conforme execução das tarefas pela Argo':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, conforme execução das tarefas pela Argo',
         val:P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl), tot:P.lic.forma==='boleto'&&P.lic.parcelas>1?`total ${brl(tl)}`:''};
-    const lImp=()=>({rot:'Implantação', sub:num(S.km)>0?`Deslocamento · ${km1(S.km)} km rodados`:'Deslocamento',
-        como:P.imp.forma==='combinar'?'A combinar com a revenda':`${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`, val:desV, tot:''});
+    // Implantação: o valor é só do km rodado (deslocamento) e é aproximado
+    const lImp=()=>({rot:'Implantação', sub:ig==='Combustível'?'Só o combustível do deslocamento':`Só o km rodado${num(S.km)>0?` (${km1(S.km)} km, ida e volta)`:''}`,
+        como:P.imp.forma==='combinar'?'A combinar com a revenda':`${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`, val:desV, tot:ig==='Combustível'?'':'valor aproximado'});
     const pl=[];
     if(!divide){ pl.push(lLic); if(pagImpTem()) pl.push(lImp()) }
     else {
