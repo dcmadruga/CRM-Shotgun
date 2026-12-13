@@ -5440,7 +5440,7 @@ function buildPdf(){
     if(!divide){ pl.push(lLic); if(pagImpTem()) pl.push(lImp()) }
     else {
       pl.push({g:'Cobrado pela Argo Sistemas'}); if(tl>0) pl.push(lLic); if(pagImpTem()&&!impRev) pl.push(lImp());
-      pl.push({g:`Cobrado pela ${quem} (fora do contrato)`, rev:true});
+      pl.push({g:`Cobrado pela ${quem}`, rev:true});
       if(tr>0) pl.push(['Licenças', PG.longoRev(P,tr).replace('Boleto bancário','Boleto')+' · '+S.lic.filter(r=>r.cobRev&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${r.qty})`:'')).join(', '),
         P.rev.forma==='boleto'&&P.rev.parcelas>1?`${P.rev.parcelas}x de ${brl(xr.valor)}`:brl(tr)]);
       if(impRev) pl.push(lImp());
