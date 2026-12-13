@@ -635,78 +635,18 @@ async function iniciar() {
     const up = dados ? { ['base.' + k]: dados.url, ['base.' + k + 'W']: dados.w, ['base.' + k + 'H']: dados.h } : { ['base.' + k]: F.deleteField(), ['base.' + k + 'W']: F.deleteField(), ['base.' + k + 'H']: F.deleteField() };
     await F.updateDoc(F.doc(db, 'revendas', rid), { ...up, atualizado: F.serverTimestamp() });
   }
-  // Gerente: edita os Valores de base da própria revenda (gravados no cadastro dela, salvos na hora)
+  // Gerente: o logo, os templates, as referências e os valores de base da revenda dele ficam só em Administração → Revendas
+  // (cartão "Sua revenda"). Aqui, nos Parâmetros Proposta, fica só um aviso com o atalho para lá.
   function mostrarBaseRev() {
     const el = $('baseRevInfo'); if (!el) return;
     if (!fb.gerente) { el.innerHTML = ''; return; }
-    const bs = (fb.revenda && fb.revenda.base) || {}, v = k => bs[k] === undefined || bs[k] === null ? '' : esc(bs[k]), ph = k => esc(String((fb.geral || {})[k] ?? ''));
-    el.innerHTML = blocoLogoRev(bs, 'data-glogo') + blocoTplRev(bs, 'data-gtpl') + `<div class="grid" style="margin-top:14px">
-      <label>Deslocamento (R$ por km)<input data-gb="vkm" type="number" step="0.01" min="0" value="${v('vkm')}" placeholder="${ph('vkm')}"></label>
-      <label>Validade da condição (dias)<input data-gb="validDias" type="number" step="1" min="0" value="${v('validDias')}" placeholder="${ph('validDias')}"></label>
-    </div>
-    <p class="hint">Campo vazio usa o valor geral (o cinza dentro do campo). As faixas de porte do posto são as mesmas para todas as revendas.</p>
-    <label>Bases de deslocamento (uma por linha)<textarea data-gb="bases" rows="2" placeholder="${ph('bases')}">${v('bases')}</textarea></label>
-    <p class="hint" id="baseRevMsg">Estes valores ficam no cadastro da revenda e são salvos na hora, sem precisar publicar.</p>`;
-  }
-  async function logoGerente(dados, tipo) {
-    const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
-    try {
-      await gravarLogoRev(fb.revenda.id, dados, tipo);
-      const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }, k = LOGO_TIPO[tipoLogo(tipo)];
-      if (dados) Object.assign(bs, { [k]: dados.url, [k + 'W']: dados.w, [k + 'H']: dados.h }); else [k, k + 'W', k + 'H'].forEach(x => delete bs[x]);
-      semLogoRev(CFG); lsSet(CFG_KEY, CFG); try { aplicarLogo(); } catch (e) {} mostrarBaseRev();
-      msg(dados ? 'Logo da revenda salvo. Já sai nos próximos PDFs da sua equipe.' : 'Logo da revenda removido.');
-    } catch (err) { msg('Não foi possível salvar o logo (' + (err.code || err.message || 'erro') + ').'); }
+    const nome = (fb.revenda && fb.revenda.nome) || 'sua revenda';
+    el.innerHTML = `<p class="hint">O logo, os templates, as referências e os valores de base (R$ por km, validade e bases de deslocamento) de <b>${esc(nome)}</b> ficam no cadastro da revenda, em Administração → Revendas. Lá eles são salvos na hora e já valem para a sua equipe.</p>
+    <div class="tools"><button type="button" data-girrev="1">Abrir Sua revenda</button></div>`;
   }
   $('baseRevInfo')?.addEventListener('click', e => {
-    if (ehBotaoDel(e.target.dataset.glogo) && fb.gerente && fb.revenda) logoGerente(null, tipoDoBotao(e.target.dataset.glogo));
-    if (e.target.dataset.gtpl === 'ref' && fb.gerente && fb.revenda) {
-      const bs = fb.revenda.base || {}, proprio = Array.isArray(bs.refs);
-      abrirTplDlg({ modo: 'ref', titulo: 'Referências · ' + (fb.revenda.nome || 'sua revenda'), sub: 'Saem na página 2 do PDF das propostas da sua equipe e são salvas na hora, sem precisar publicar.',
-        lista: proprio ? bs.refs : parseRefs(CFG.refs), podeGeral: proprio,
-        salvar: async arr => {
-          await gravarRefsRev(fb.revenda.id, arr);
-          const b2 = fb.revenda.base = { ...(fb.revenda.base || {}) }; if (arr) b2.refs = JSON.parse(JSON.stringify(arr)); else delete b2.refs;
-          if (arr) CFG.refs = JSON.parse(JSON.stringify(arr)); else CFG.refs = parseRefs(fb.refsSemRev);
-          lsSet(CFG_KEY, CFG); mostrarBaseRev();
-          const m = $('baseRevMsg'); if (m) m.textContent = arr ? 'Referências da revenda salvas. Já saem nos PDFs da sua equipe.' : 'A sua equipe volta a usar as referências gerais.';
-        } });
-    }
-    if (e.target.dataset.gtpl === 'tpl' && fb.gerente && fb.revenda) {
-      const bs = fb.revenda.base || {}, proprio = Array.isArray(bs.templates);
-      abrirTplDlg({ titulo: 'Templates de proposta · ' + (fb.revenda.nome || 'sua revenda'), sub: 'Valem para as propostas da sua equipe e são salvos na hora, sem precisar publicar. Preço, observação e isenção vêm do catálogo dos Parâmetros Proposta.',
-        lista: proprio ? bs.templates : tplLista(), cat: tplCatDe, podeGeral: proprio,
-        salvar: async arr => {
-          await gravarTplRev(fb.revenda.id, arr);
-          const b2 = fb.revenda.base = { ...(fb.revenda.base || {}) }; if (arr) b2.templates = JSON.parse(JSON.stringify(arr)); else delete b2.templates;
-          if (arr) CFG.templates = JSON.parse(JSON.stringify(arr)); else if (fb.tplSemRev !== undefined) CFG.templates = fb.tplSemRev; else delete CFG.templates;
-          lsSet(CFG_KEY, CFG); try { renderTplSeg(); } catch (er) {} mostrarBaseRev();
-          const m = $('baseRevMsg'); if (m) m.textContent = arr ? 'Templates da revenda salvos. Já valem para a sua equipe.' : 'A sua equipe volta a usar os templates gerais.';
-        } });
-    }
-  });
-  $('baseRevInfo')?.addEventListener('change', async e => {
-    if (e.target.dataset.glogo === 'off') {
-      if (!fb.gerente || !fb.revenda) return; const sim = e.target.checked, m = $('baseRevMsg');
-      try {
-        await gravarSemLogo(fb.revenda.id, sim);
-        const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }; if (sim) bs.semLogo = true; else delete bs.semLogo;
-        comBaseRev(CFG); lsSet(CFG_KEY, CFG); try { aplicarLogo(); } catch (er) {} mostrarBaseRev();
-        const m2 = $('baseRevMsg'); if (m2) m2.textContent = sim ? 'Pronto: as propostas da sua equipe saem só com o logo principal.' : 'Pronto: o logo da revenda volta a sair nas propostas.';
-      } catch (err) { e.target.checked = !sim; if (m) m.textContent = 'Não foi possível salvar (' + (err.code || err.message || 'erro') + ').'; }
-      return;
-    }
-    if (ehBotaoUp(e.target.dataset.glogo)) { const tipo = tipoDoBotao(e.target.dataset.glogo), f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !fb.gerente) return; try { await logoGerente(conferirTransp(await lerImagemLogo(f), tipo), tipo); } catch (err) { const m = $('baseRevMsg'); if (m) m.textContent = err.message; } return; }
-    const k = e.target.dataset.gb; if (!k || !fb.gerente || !fb.revenda) return;
-    const msg = t => { const m = $('baseRevMsg'); if (m) m.textContent = t; };
-    const val = k === 'bases' ? e.target.value.split('\n').map(x => x.trim()).filter(Boolean).join('\n') : e.target.value.trim();
-    if (!BASE_REV.includes(k)) return;
-    try {
-      await F.updateDoc(F.doc(db, 'revendas', fb.revenda.id), { ['base.' + k]: val === '' ? F.deleteField() : (k === 'bases' ? val : Number(val)), atualizado: F.serverTimestamp() });
-      const bs = fb.revenda.base = { ...(fb.revenda.base || {}) }; if (val === '') delete bs[k]; else bs[k] = k === 'bases' ? val : Number(val);
-      CFG[k] = val === '' ? (fb.geral || {})[k] : bs[k]; lsSet(CFG_KEY, CFG); renderCfg(); aplicarValidade(); totals();
-      msg(val === '' ? 'Esse valor volta a seguir o geral.' : 'Salvo. Vale para a sua equipe no próximo acesso.');
-    } catch (err) { msg('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
+    if (!e.target.closest('[data-girrev]')) return;
+    $('tabRev')?.click(); setTimeout(() => { const c = document.querySelector('#revBody [data-rid]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
   });
   // Logo das telas do cliente (Pré-Contrato, Aprovar, Contrato): espelha o "Logo do PDF" publicado em publico/marca,
   // que essas telas leem sem login (marca-cliente.js). Grava só quando mudou; roda quando o ADM abre o app e quando publica.
