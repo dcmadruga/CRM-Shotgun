@@ -1817,8 +1817,9 @@
   // 1.12.12.004: forma de pagamento escolhida na proposta (Boleto ou PIX; boleto das licenças pode ser parcelado)
   function pagamentoPt(p) {
     const PG = window.sgPagamento; if (!PG) return '';
-    const pg = (p.dados || {}).pagamento, t = [`Licenças: ${PG.curtoLic(pg, p.totLic)}`];
-    if (p.implantacao !== 'Remota') t.push(`Implantação: ${PG.curtoImp(pg)}`);
+    // 1.12.13.011: com parte cobrada pela revenda, mostra as duas (a da Argo é a que vai para o financeiro e o contrato)
+    const pg = (p.dados || {}).pagamento, rs = PG.resumo(pg, p), t = [`Licenças: ${rs.lic}`];
+    if (p.implantacao !== 'Remota') t.push(`Implantação: ${rs.des}`);
     return `<div class="ptf full"><span>Forma de pagamento</span><div class="ptro">${esc(t.join(' · '))}${PG.tem(pg) ? '' : '<small>(proposta anterior à escolha da forma: boleto)</small>'}</div></div>`;
   }
   function painelProposta() {

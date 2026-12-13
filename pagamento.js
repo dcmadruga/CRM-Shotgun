@@ -5,23 +5,45 @@
 // Proposta sem o campo (as antigas) vale como boleto em parcela única, igual ao que o contrato sempre disse.
 // Usado por index.html (seção e PDF), auth.js (marcadores do contrato), aprovar.html, contrato.html e pretask.js.
 //   pag = { lic: { forma: 'boleto' | 'pix', parcelas: 1..N }, imp: { forma } }  (men, se veio da 1.12.12.004, é ignorado)
+// 1.12.13.011: cobrança dividida entre a Argo e a revenda. As licenças com "Cobrado por: Revenda" (lic[].cobRev, sempre com semContrato) são da revenda:
+//   pag.rev = { forma: 'boleto' | 'pix' | 'combinar', parcelas }  forma da parte da revenda (só informa: não entra no contrato)
+//   pag.impRev = true                    o deslocamento da implantação também é cobrado pela revenda (imp.forma pode ser 'combinar')
+//   pag.revTot, pag.revNome              gravados ao salvar a proposta (auth.js): total das licenças da revenda e o nome da revenda,
+//                                        para as páginas do cliente, que não recalculam os itens
+//   A parte da Argo é o total das licenças menos revTot: é ela que parcela, vai para o contrato e para o Pré TASK.
 (function () {
   'use strict';
-  const FORMAS = ['boleto', 'pix'];
+  const FORMAS = ['boleto', 'pix'], FORMAS_REV = ['boleto', 'pix', 'combinar'];
   const PARC_MAX = 6, PARC_MIN = 300;
   const EXT = ['zero', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze'];
   const brl = v => 'R$ ' + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const forma = f => FORMAS.includes(f) ? f : 'boleto';
   const nome = f => forma(f) === 'pix' ? 'PIX' : 'Boleto';
+  const formaRev = f => FORMAS_REV.includes(f) ? f : 'boleto';
+  const nomeRev = f => ({ boleto: 'Boleto', pix: 'PIX', combinar: 'A combinar' })[formaRev(f)];
 
   // Sempre devolve as três partes preenchidas. Proposta antiga (sem pagamento) = boleto, parcela única.
   function normalizar(p) {
     p = p && typeof p === 'object' ? p : {};
     const lic = p.lic || {}, f = forma(lic.forma);
     const n = f === 'pix' ? 1 : Math.max(1, Math.min(48, Math.round(Number(lic.parcelas) || 1)));
-    return { lic: { forma: f, parcelas: n }, imp: { forma: forma((p.imp || {}).forma) } };
+    const impRev = p.impRev === true, rv = p.rev || {}, fr = formaRev(rv.forma);
+    const o = { lic: { forma: f, parcelas: n }, imp: { forma: impRev ? formaRev((p.imp || {}).forma) : forma((p.imp || {}).forma) },
+      rev: { forma: fr, parcelas: fr === 'boleto' ? Math.max(1, Math.min(48, Math.round(Number(rv.parcelas) || 1))) : 1 }, impRev };
+    if (Number(p.revTot) > 0) o.revTot = Math.round(Number(p.revTot) * 100) / 100;
+    if (String(p.revNome || '').trim()) o.revNome = String(p.revNome).trim();
+    return o;
   }
   const tem = p => !!(p && typeof p === 'object' && (p.lic || p.imp));
+
+  // Divisão entre a Argo e a revenda. t = { totLic, totDes, implantacao, revTot? (na tela da proposta, o total ao vivo) }
+  function partes(pag, t) {
+    const P = normalizar(pag), tl = Number(t.totLic) || 0;
+    const rev = Math.min(tl, Math.max(0, Number(t.revTot ?? P.revTot) || 0));
+    const comDes = t.implantacao !== 'Remota';
+    return { argo: Math.round((tl - rev) * 100) / 100, rev, temRev: rev > 0, impRev: comDes && P.impRev, comDes, nome: P.revNome || '' };
+  }
+  const quemRev = nome => 'revenda' + (nome ? ' ' + nome : '');
 
   // Limites dos Parâmetros Proposta (campo vazio = padrão)
   function limites(cfg) {
@@ -50,7 +72,21 @@
     const x = parcelas(total, P.parcelas);
     return `Boleto em ${P.parcelas}x de ${brl(x.valor)}`; // centavos de diferença ficam na última (o contrato detalha)
   }
-  const curtoImp = pag => (normalizar(pag).imp.forma === 'pix' ? 'PIX' : 'Boleto') + ' à vista';
+  const curtoImp = pag => { const f = normalizar(pag).imp.forma; return f === 'combinar' ? 'A combinar com a revenda' : (f === 'pix' ? 'PIX' : 'Boleto') + ' à vista'; };
+  function curtoRev(pag, total) {
+    const R = normalizar(pag).rev;
+    if (R.forma === 'combinar') return 'A combinar com a revenda';
+    if (R.forma === 'pix') return 'PIX à vista';
+    if (R.parcelas <= 1) return 'Boleto à vista';
+    return `Boleto em ${R.parcelas}x de ${brl(parcelas(total, R.parcelas).valor)}`;
+  }
+  // Frase longa da parte da revenda (aceite, PDF)
+  function longoRev(pag, total) {
+    const R = normalizar(pag).rev;
+    if (R.forma === 'combinar') return 'Forma de pagamento a combinar com a revenda';
+    if (R.forma === 'pix') return 'PIX, à vista';
+    return R.parcelas > 1 ? `Boleto bancário em ${R.parcelas} parcelas mensais` : 'Boleto bancário, à vista';
+  }
   // Cronograma das parcelas do boleto, relativo ao aceite
   function cronograma(pag) {
     const P = normalizar(pag).lic; if (P.forma === 'pix' || P.parcelas <= 1) return [];
@@ -67,7 +103,8 @@
     return `boleto bancário emitido pela CONTRATADA, em ${n} (${EXT[n] || n}) parcelas mensais de ${brl(x.valor)}` + (x.iguais ? '' : `, sendo a última de ${brl(x.ultima)}`)
       + ', vencendo a primeira em até 3 (três) dias após o aceite on-line e as demais a cada 30 (trinta) dias';
   }
-  const contratoImp = (pag, chave) => (normalizar(pag).imp.forma === 'pix' ? pixTxt(chave) : 'boleto bancário emitido pela CONTRATADA') + ', à vista';
+  const contratoImp = (pag, chave) => normalizar(pag).impRev ? `cobrança feita diretamente pela ${quemRev(normalizar(pag).revNome || '')}, fora deste contrato`
+    : (normalizar(pag).imp.forma === 'pix' ? pixTxt(chave) : 'boleto bancário emitido pela CONTRATADA') + ', à vista';
 
   // Modelo de contrato publicado antes dos marcadores: troca as frases fixas de boleto do modelo padrão pelas da proposta.
   // Só as das licenças (cláusula 8ª) e do deslocamento (cláusula 11ª). A cláusula da mensalidade (boleto, dia 5) não é tocada.
@@ -86,13 +123,46 @@
   // Linhas do bloco "Forma de pagamento" das páginas do cliente (aprovar.html e contrato.html).
   // t = { totLic, totDes, implantacao }. Devolve o <li> de cada parte, no mesmo formato dos itens (.d / .v).
   function linhasHtml(pag, t, esc) {
-    const P = normalizar(pag), x = parcelas(t.totLic, P.lic.parcelas), parc = P.lic.forma === 'boleto' && P.lic.parcelas > 1;
+    const P = normalizar(pag), D = partes(P, t), tl = D.argo, x = parcelas(tl, P.lic.parcelas), parc = P.lic.forma === 'boleto' && P.lic.parcelas > 1;
     const li = (rot, det, extra, sv, v) => `<li><div class="d">${esc(rot)}<small>${esc(det)}</small>${extra ? `<em>${esc(extra)}</em>` : ''}</div><div class="v"><small>${esc(sv)}</small><strong>${esc(v)}</strong></div></li>`;
-    const r = [li('Licenças', P.lic.forma === 'pix' ? 'PIX, à vista, em até 3 dias após o aceite' : parc ? `Boleto bancário em ${P.lic.parcelas} parcelas mensais` : 'Boleto bancário, à vista, em até 3 dias após o aceite',
-      parc ? cronograma(P).join(' · ') : '', parc ? `${P.lic.parcelas}x de` : 'à vista', brl(parc ? x.valor : t.totLic))];
-    if (t.implantacao !== 'Remota') r.push(li('Deslocamento da implantação', `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, '', 'à vista', t.implantacao === 'Combustível' ? 'Só combustível' : brl(t.totDes)));
-    return `<div class="grp pgpag"><header><h3>Forma de pagamento</h3><span>combinada com o consultor</span></header><ul>${r.join('')}</ul></div>`;
+    const sub = (txt, nota, rev) => `<li class="pgsub" style="display:block;padding:10px 0 2px;border-bottom:0"><b class="${rev ? 'pgq-r' : 'pgq-a'}" style="display:inline-block;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px">${esc(txt)}</b> <small style="display:inline;font-style:normal;color:var(--muted);font-size:12px">${esc(nota)}</small></li>`;
+    const desV = t.implantacao === 'Combustível' ? 'Só combustível' : brl(t.totDes);
+    const kmTxt = Number(t.km) > 0 ? `${(Number(t.km) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km rodados (ida e volta)` : '';
+    const r = [], argo = [], rev = [];
+    if (tl > 0 || !D.temRev) argo.push(li('Licenças', P.lic.forma === 'pix' ? 'PIX, à vista, em até 3 dias após o aceite' : parc ? `Boleto bancário em ${P.lic.parcelas} parcelas mensais` : 'Boleto bancário, à vista, em até 3 dias após o aceite',
+      parc ? cronograma(P).join(' · ') : '', parc ? `${P.lic.parcelas}x de` : 'à vista', brl(parc ? x.valor : tl)));
+    if (D.comDes && !D.impRev) argo.push(li('Deslocamento da implantação', `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, '', 'à vista', desV));
+    if (D.temRev) {
+      const xr = parcelas(D.rev, P.rev.parcelas), pr = P.rev.forma === 'boleto' && P.rev.parcelas > 1;
+      const itens = (t.itensRev || []).join(', ');
+      rev.push(li('Licenças', longoRev(P, D.rev) + ', cobrado direto pela revenda', itens, pr ? `${P.rev.parcelas}x de` : P.rev.forma === 'combinar' ? 'total' : 'à vista', brl(pr ? xr.valor : D.rev)));
+    }
+    if (D.impRev) rev.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'Forma de pagamento a combinar com a revenda' : `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, kmTxt, P.imp.forma === 'combinar' ? 'total' : 'à vista', desV));
+    if (rev.length) {
+      r.push(sub('Argo Sistemas', 'entra no contrato', false), ...argo, sub(quemRev(D.nome).replace(/^r/, 'R'), 'cobrado à parte, fora do contrato', true), ...rev);
+      r.push(`<li class="pgnota" style="display:block;border-bottom:0"><small style="display:block;color:var(--muted);font-size:12.5px">O que é cobrado pela revenda não faz parte do contrato com a Argo Sistemas: a cobrança é feita direto pela revenda.</small></li>`);
+    } else r.push(...argo);
+    // cores das etiquetas Argo/revenda no claro e no escuro (aprovar.html e contrato.html seguem data-theme ou o tema do aparelho)
+    const css = rev.length ? '<style>.pgq-a{background:#F2EAF7;color:#652C90}.pgq-r{background:#DCFCE7;color:#15803D}'
+      + ':root[data-theme=dark] .pgq-a{background:rgba(139,85,184,.18);color:#C29BE0}:root[data-theme=dark] .pgq-r{background:rgba(34,197,94,.14);color:#4ADE80}'
+      + '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .pgq-a{background:rgba(139,85,184,.18);color:#C29BE0}:root:not([data-theme=light]) .pgq-r{background:rgba(34,197,94,.14);color:#4ADE80}}</style>' : '';
+    return css + `<div class="grp pgpag"><header><h3>Forma de pagamento</h3><span>combinada com o consultor</span></header><ul>${r.join('')}</ul></div>`;
   }
 
-  window.sgPagamento = { linhasHtml, FORMAS, normalizar, tem, limites, opcoes, parcelas, nome, curtoLic, curtoImp, cronograma, contratoLic, contratoImp, adaptarModelo, brl };
+  // Totais da proposta gravada (propostas/{id}) para linhasHtml e resumo: páginas do cliente e Pré TASK
+  function tDe(p) {
+    p = p || {}; const d = p.dados || {}, ir = d.central && d.central.impRes;
+    const km = ir && Number(ir.km) > 0 ? Number(ir.km) : Number(d.km) || 0;
+    const itensRev = (Array.isArray(d.lic) ? d.lic : []).filter(r => r && r.cobRev && !r.oculto && String(r.desc || '').trim())
+      .map(r => String(r.desc).trim() + (Number(String(r.qty || '').replace(',', '.')) > 1 ? ` (${String(r.qty).trim()})` : ''));
+    return { totLic: p.totLic, totDes: p.totDes, implantacao: p.implantacao, km, itensRev };
+  }
+  // Textos curtos do resumo (topo do aceite e do contrato, Pré TASK). lic e des já dizem quem cobra quando a cobrança é dividida
+  function resumo(pag, p) {
+    const t = tDe(p), D = partes(pag, t), P = normalizar(pag), quem = quemRev(D.nome).replace(/^r/, 'R');
+    const lic = !D.temRev ? curtoLic(P, D.argo) : [D.argo > 0 ? `Argo: ${curtoLic(P, D.argo)}` : '', `${quem}: ${curtoRev(P, D.rev)} (${brl(D.rev)})`].filter(Boolean).join(' · ');
+    const des = !D.comDes ? '' : D.impRev ? `Cobrado pela ${quemRev(D.nome)}: ${curtoImp(P)}` : curtoImp(P);
+    return { lic, des, D };
+  }
+  window.sgPagamento = { tDe, resumo, linhasHtml, FORMAS, FORMAS_REV, partes, quemRev, curtoRev, longoRev, nomeRev, normalizar, tem, limites, opcoes, parcelas, nome, curtoLic, curtoImp, cronograma, contratoLic, contratoImp, adaptarModelo, brl };
 })();
