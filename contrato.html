@@ -1327,7 +1327,7 @@ function rMontarItens(D){
       const b0=q===null?0:q*num(r.price), dv=num(r.descVal), npD=(r.novoPreco!==undefined&&r.novoPreco!==null&&String(r.novoPreco).trim()!=='')?Math.max(0,(num(r.price)-num(r.novoPreco))*(q||0)):null, dsc=npD!==null?((!r.isento||(mensal&&num(r.diasIsento)>0))&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||''))?Math.min(b0,npD):0):((!r.isento||(mensal&&num(r.diasIsento)>0))&&dv>0&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||'')))?Math.min(b0,r.descTipo==='pct'?b0*dv/100:dv):0;
       const val=dsc>0&&!r.isento?`<s>${brl(integral)}</s> <strong>${brl(integral-dsc)}${mensal?'/mês':''}</strong>`:r.isento?`<s>${brl(integral)}</s> <strong>${dias>0?'Isento '+dias+' dias':'Isento'}</strong>`:q===null?`<strong>${brl(r.price)} cada</strong>`:`<strong>${brl(integral)}${mensal?'/mês':''}</strong>`;
       const ni=dias>0?`<em>Após ${dias} dia${dias>1?'s':''}: ${brl(integral-dsc)}/mês${dsc>0?' (desconto de '+brl(dsc)+')':''}</em>`:dsc>0?`<em>Desconto de ${brl(dsc)}${mensal?' por mês':''}</em>`:'';
-      return `<li><div class="d">${esc(r.desc)}${Array.isArray(r.fil)&&r.fil.length?` <span class="fil" style="font-weight:600;opacity:.75">(${esc(r.fil.join(', '))})</span>`:''}${r.sub?`<small>${esc(r.sub)}</small>`:''}${ni}</div><div class="v">${qtd?`<small>${esc(qtd)}</small>`:''}${val}</div></li>`;
+      return `<li><div class="d">${esc(r.desc)}${Array.isArray(r.fil)&&r.fil.length?` <span class="fil" style="font-weight:600;opacity:.75">(${esc(r.fil.join(', '))})</span>`:''}${r.sub?`<small>${esc(r.sub)}</small>`:''}${ni}${!mensal&&r.semContrato?`<em class="pgq-r" style="font-style:normal;font-weight:600;background:none">Cobrado pela ${esc(window.sgPagamento?window.sgPagamento.quemRev(((D||{}).pagamento||{}).revNome||''):'revenda')}, fora do contrato</em>`:''}</div><div class="v">${qtd?`<small>${esc(qtd)}</small>`:''}${val}</div></li>`;
     }).join('');
     return bloco(titulo, nota, li, 'Total '+titulo.toLowerCase(), brl(total)+(mensal?'/mês':''));
   };
@@ -1363,7 +1363,7 @@ function rMontarItens(D){
     VCC.map(v=>`<li><div class="d">${esc(v.cod)}${v.tipo?' · '+esc(v.tipo):''}<small>${esc([v.cnpj?'CNPJ '+v.cnpj:'', v.razao, v.cidade].filter(Boolean).join(' · '))}</small></div><div class="v"><small>Licenças ${brl(v.lic)}${v.imp?' · Implantação '+(v.imp.mesma?brl(0):v.imp.mod==='Remota'?'sem custo':v.imp.mod==='Combustível'?'só combustível':brl(v.imp.valor)):''}</small><strong>${brl(v.men)}/mês</strong></div></li>`).join(''),
     'Total da Central', brl(VCC.reduce((a,v)=>a+num(v.lic),0))+' · '+brl(VCC.reduce((a,v)=>a+num(v.men),0))+'/mês'):'';
   // 1.12.12.004: forma de pagamento (Boleto ou PIX) antes dos itens
-  const pag=window.sgPagamento?window.sgPagamento.linhasHtml(D.pagamento,{totLic:P.totLic,totDes:P.totDes,implantacao:P.implantacao},esc):'';
+  const pag=window.sgPagamento?window.sgPagamento.linhasHtml(D.pagamento,window.sgPagamento.tDe(P),esc):'';
   const h=pag+grupo('Licenças','parcela única', D.lic, false, P.totLic)+grupo('Mensalidades','valores mensais', D.men, true, P.totMen)+unid+imp+obs;
   $('rItens').innerHTML=h; $('rItens').hidden=!h;
 }
@@ -1375,7 +1375,7 @@ function mostrarResumo(){
 function montarResumo(){
   const des=P.implantacao==='Remota'?'Remota · sem custo':P.implantacao==='Combustível'?'Só combustível':brl(P.totDes);
   const PG=window.sgPagamento, pg=(P.dados||{}).pagamento, pf=t=>t?`<small class="pgf">${esc(t)}</small>`:'';
-  $('rTot').innerHTML=`<div><small>Licenças</small><strong>${brl(P.totLic)}</strong>${pf(PG&&PG.curtoLic(pg,P.totLic))}</div><div><small>Mensalidade</small><strong>${brl(P.totMen)}/mês</strong></div><div><small>${P.implantacao==='Remota'?'Implantação':'Deslocamento da implantação'}</small><strong>${esc(des)}</strong>${pf(PG&&P.implantacao!=='Remota'&&PG.curtoImp(pg))}</div>`;
+  $('rTot').innerHTML=`<div><small>Licenças</small><strong>${brl(P.totLic)}</strong>${pf(PG&&PG.resumo(pg,P).lic)}</div><div><small>Mensalidade</small><strong>${brl(P.totMen)}/mês</strong></div><div><small>${P.implantacao==='Remota'?'Implantação':'Deslocamento da implantação'}</small><strong>${esc(des)}</strong>${pf(PG&&P.implantacao!=='Remota'&&PG.resumo(pg,P).des)}</div>`;
   try{ rMontarItens(P.dados) }catch(e){ console.warn('resumo da proposta',e) }
   $('rSub').textContent=`Proposta nº ${P.numero} para ${P.cliente||'a sua empresa'}. Antes do contrato, confira os itens e valores combinados com ${P.vendedor?'o consultor '+P.vendedor:'o seu consultor'}.`;
   $('rVal').textContent=`Proposta emitida em ${fmtD(P.data)}`+(P.validade?`, condição válida até ${fmtD(P.validade)}.`:'.')+' Ao seguir, você lê o contrato e escolhe a forma de aceite.';

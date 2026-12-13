@@ -105,6 +105,15 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .pgsched{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}.pgsched:empty{display:none}
 .pgsched span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-variant-numeric:tabular-nums;font-weight:600}
 .pgres{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:13px;border-left:3px solid var(--accent)}
+/* 1.12.13.011: parte cobrada pela revenda (licenças "Não constar em contrato" e, se marcado, o deslocamento) */
+.pgquem{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px;line-height:1.35;background:var(--accent-soft);color:var(--accent-text)}
+.pgquem.rev{background:rgba(34,197,94,.16);color:#15803D}
+:root:not([data-theme=light]) .pgquem.rev{color:#4ADE80}
+.pgopts .pgrevchk{flex-basis:100%;margin:0;font-size:13px;display:flex;align-items:flex-start;gap:8px;white-space:normal;line-height:1.35}
+.pgopts .pgrevchk input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
+.pgres p{margin:2px 0}
+.item .acts .cobsel{gap:6px}.item .acts .cobsel select{width:auto;min-height:32px;padding:4px 28px 4px 10px;font-size:12.5px;font-weight:600}
+.item.semct .cobsel select{border-color:#22C55E;color:#15803D}:root:not([data-theme=light]) .item.semct .cobsel select{color:#4ADE80}
 @media(max-width:700px){.pgrow{grid-template-columns:1fr}.pgopts .pgparc{flex:1 1 100%}.pgopts .pgparc select{min-width:0;flex:1}}
 /* Tipo de cliente da proposta (Posto, Central, UN nova de Central): obrigatório para salvar ou enviar */
 /* Sem Tipo de cliente escolhido, a proposta mostra só a escolha do tipo; o resto aparece depois */
@@ -2739,14 +2748,19 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   </div></section>
 
   <section class="sec" id="secPag"><h2>Forma de pagamento <span>sai no PDF, no aceite e no contrato</span></h2><div class="body">
-    <div class="pgrow"><div class="pgcab"><b>Licenças</b><small id="pgLicVal"></small></div>
+    <div class="pgrow" id="pgLicRow"><div class="pgcab"><b>Licenças</b><small id="pgLicVal"></small><span class="pgquem" id="pgLicQuem" hidden>Cobrado pela Argo</span></div>
       <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento das licenças"><button type="button" data-pag="lic" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="lic" data-forma="pix" aria-pressed="false">PIX</button></div>
         <label class="pgparc" id="pgParcBox">Parcelas <select id="pgParc" aria-label="Parcelas do boleto das licenças"></select></label>
         <div class="pgsched" id="pgSched"></div>
         <p class="pghint" id="pgLicHint"></p></div></div>
-    <div class="pgrow" id="pgImpRow"><div class="pgcab"><b>Implantação</b><small id="pgImpVal"></small></div>
-      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento do deslocamento da implantação"><button type="button" data-pag="imp" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="imp" data-forma="pix" aria-pressed="false">PIX</button></div>
-        <p class="pghint">À vista, depois que a implantação termina.</p></div></div>
+    <div class="pgrow" id="pgRevRow" hidden><div class="pgcab"><b>Licenças</b><small id="pgRevVal"></small><span class="pgquem rev" id="pgRevQuem">Cobrado pela revenda</span></div>
+      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento das licenças cobradas pela revenda"><button type="button" data-pag="rev" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="rev" data-forma="pix" aria-pressed="false">PIX</button><button type="button" data-pag="rev" data-forma="combinar" aria-pressed="false">A combinar</button></div>
+        <label class="pgparc" id="pgRevParcBox">Parcelas <select id="pgRevParc" aria-label="Parcelas do boleto das licenças da revenda"></select></label>
+        <p class="pghint" id="pgRevHint"></p></div></div>
+    <div class="pgrow" id="pgImpRow"><div class="pgcab"><b>Implantação</b><small id="pgImpVal"></small><span class="pgquem" id="pgImpQuem" hidden>Cobrado pela Argo</span></div>
+      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento do deslocamento da implantação"><button type="button" data-pag="imp" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="imp" data-forma="pix" aria-pressed="false">PIX</button><button type="button" data-pag="imp" data-forma="combinar" aria-pressed="false" id="pgImpComb" hidden>A combinar</button></div>
+        <label class="chk pgrevchk" title="O deslocamento sai do contrato e vai para a parte cobrada pela revenda"><input type="checkbox" id="pgImpRev"> Deslocamento cobrado pela revenda (fora do contrato)</label>
+        <p class="pghint" id="pgImpHint">À vista, depois que a implantação termina.</p></div></div>
     <div class="pgres" id="pgRes"></div>
   </div></section>
 
@@ -3803,7 +3817,8 @@ function renderItems(key){
         ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
-        <label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>
+        ${key==='lic'?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="semContrato" id="${key}-c-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.semContrato?'':' selected'}>Argo</option><option value="rev"${r.semContrato?' selected':''}>Revenda</option></select></label>`
+          :`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
         <span class="iord" role="group" aria-label="Ordem"><button type="button" data-mv="-1" aria-label="Subir item"${i===0?' disabled':''}>${ITEM_SETA(-1)}</button><button type="button" data-mv="1" aria-label="Descer item"${i===L.get().length-1?' disabled':''}>${ITEM_SETA(1)}</button></span>
         <button type="button" class="del" data-del="${i}" aria-label="Remover item">×</button>
@@ -3827,7 +3842,8 @@ Object.keys(LISTS).forEach(key=>{
     if(!L.cfg && VAL_F.includes(f) && valTravado()){ renderItems(key); msg('Valores de um orçamento já criado ou enviado só o ADM ou o gerente da revenda alteram.'); return }
     if(row.fil && ['qty','price','desc','novoPreco','descVal','descTipo'].includes(f)){ renderItems(key); msg('Quantidade e preço deste item vêm das filiais: mude em Valores da Central.'); return }
     if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } vcIrmaos(key,row,['isento','diasIsento']); if(row.fil) vcResumo(); L.persist(); totals(); renderValCnpj(); return }
-    row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
+    row[f] = f==='semContrato' && e.target.tagName==='SELECT' ? e.target.value==='rev' // 1.12.13.011: licença cobrada pela Argo ou pela revenda
+      : (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ vcResumo(); save(); renderItems(key); renderValCnpj() },0) }
     if(f==='descVal') row.descTipo='val';
     if(f==='novoPreco'){ delete row.descVal; delete row.descTipo }
@@ -3910,7 +3926,7 @@ function totals(){
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
     el.closest('.item').classList.toggle('hid',!!r.oculto);
-    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
+    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.semContrato && !r.oculto ? (key==='lic' ? ' · Cobrado pela revenda, fora do contrato' : ' · Não consta no contrato') : '');
     el.closest('.item').classList.toggle('semct',!!r.semContrato);
     // 1.12.76: isento (total) risca o preço na hora e mostra o valor riscado no subtotal
     const isenTot = key==='lic' && !!r.isento && !isentoTemp(r) && !r.oculto; // só nas licenças el.closest('.item').classList.toggle('isen', isenTot);
@@ -3925,35 +3941,64 @@ function totals(){
 }
 /* 1.12.12.004: Forma de pagamento. S.pagamento = {lic:{forma,parcelas}, imp:{forma}} (pagamento.js). A mensalidade fica fora (1.12.13.001).
    Só o boleto das licenças parcela, dentro do máximo e do valor mínimo da parcela dos Parâmetros. */
-function pagLicTotal(){ return sumRows(S.lic) }
+function pagLicTotal(){ return sumRows(S.lic.filter(r=>!r.semContrato)) } // 1.12.13.011: só a parte da Argo parcela e vai para o contrato
+function pagRevTotal(){ return sumRows(S.lic.filter(r=>r.semContrato)) }   // licenças "Não constar em contrato": cobradas pela revenda
 function pagImpTem(){ return impGeral()!=='Remota' }
+function pagRevNome(){ return window.sgRevendaNome ? window.sgRevendaNome() : '' }
 function pagAjustar(){ // guarda a forma normalizada e tira parcelas que não cabem mais no total
   const PG=window.sgPagamento; if(!PG) return null;
-  const P=PG.normalizar(S.pagamento), ops=PG.opcoes(pagLicTotal(),CFG);
+  const P=PG.normalizar(S.pagamento), ops=PG.opcoes(pagLicTotal(),CFG), opr=PG.opcoes(pagRevTotal(),CFG);
   if(P.lic.forma==='boleto' && !ops.includes(P.lic.parcelas)) P.lic.parcelas=ops[ops.length-1];
+  if(P.rev.forma==='boleto' && !opr.includes(P.rev.parcelas)) P.rev.parcelas=opr[opr.length-1];
+  delete P.revTot; delete P.revNome; // gravados só ao salvar a proposta (auth.js)
   if(JSON.stringify(P)!==JSON.stringify(S.pagamento)){ S.pagamento=P; save() }
   return P;
 }
 function renderPag(){
   const PG=window.sgPagamento; if(!PG || !$('secPag')) return;
-  const P=pagAjustar(), tl=pagLicTotal(), L=PG.limites(CFG), ops=PG.opcoes(tl,CFG), trav=valTravado();
+  const P=pagAjustar(), tl=pagLicTotal(), tr=pagRevTotal(), L=PG.limites(CFG), ops=PG.opcoes(tl,CFG), opr=PG.opcoes(tr,CFG), trav=valTravado();
+  const temRev=tr>0, impRev=pagImpTem()&&P.impRev, divide=temRev||impRev, nomeR=pagRevNome(), quem=PG.quemRev(nomeR);
   document.querySelectorAll('[data-pag]').forEach(b=>{ b.setAttribute('aria-pressed',String(P[b.dataset.pag].forma===b.dataset.forma)); b.disabled=trav });
-  $('pgLicVal').textContent=brl(tl);
+  $('pgLicVal').textContent=brl(tl); $('pgLicQuem').hidden=!divide;
+  $('pgLicRow').hidden=temRev && !(tl>0);
+  // Parte da revenda
+  $('pgRevRow').hidden=!temRev; $('pgRevVal').textContent=brl(tr); $('pgRevQuem').textContent='Cobrado pela '+quem;
+  const bolR=P.rev.forma==='boleto';
+  $('pgRevParcBox').hidden=!bolR;
+  $('pgRevParc').innerHTML=opr.map(n=>{ const x=PG.parcelas(tr,n); return `<option value="${n}"${n===P.rev.parcelas?' selected':''}>${n===1?'À vista: 1x de '+brl(tr):`${n}x de ${brl(x.valor)}`}</option>` }).join('');
+  $('pgRevParc').disabled=trav;
+  $('pgRevHint').textContent=`Itens marcados "Não constar em contrato": a ${quem} cobra direto do cliente. Sai no PDF e no aceite só para informar; não entra no contrato.`;
+  // Deslocamento
   const des=deslocamento(), ig=impGeral();
   $('pgImpRow').hidden=!pagImpTem(); $('pgImpVal').textContent=ig==='Combustível'?'Só combustível':'Deslocamento '+brl(des);
+  $('pgImpRev').checked=!!P.impRev; $('pgImpRev').disabled=trav;
+  $('pgImpComb').hidden=!P.impRev;
+  $('pgImpQuem').hidden=!divide; $('pgImpQuem').className='pgquem'+(impRev?' rev':''); $('pgImpQuem').textContent=impRev?'Cobrado pela '+quem:'Cobrado pela Argo';
+  const kmT=num(S.km)>0?` ${km1(S.km)} km rodados (ida e volta).`:'';
+  $('pgImpHint').textContent=impRev?`O deslocamento vai para a parte da ${quem} e não entra no contrato.${kmT} ${P.imp.forma==='combinar'?'Forma a combinar com a revenda.':'À vista, depois que a implantação termina.'}`:'À vista, depois que a implantação termina.';
   const bol=P.lic.forma==='boleto';
   $('pgParcBox').hidden=!bol;
   $('pgParc').innerHTML=ops.map(n=>{ const x=PG.parcelas(tl,n); return `<option value="${n}"${n===P.lic.parcelas?' selected':''}>${n===1?'À vista: 1x de '+brl(tl):`${n}x de ${brl(x.valor)}`}</option>` }).join('');
   $('pgParc').disabled=trav;
   $('pgSched').innerHTML=PG.cronograma(P).map(t=>`<span>${esc(t)}</span>`).join('');
   $('pgLicHint').textContent=bol
-    ? `O boleto parcela em até ${L.max}x, com parcela mínima de ${brl(L.min)} (Parâmetros Proposta).`+(ops.length<L.max&&tl>0?` Com este total, até ${ops[ops.length-1]}x.`:'')
+    ? `O boleto parcela em até ${L.max}x, com parcela mínima de ${brl(L.min)} (Parâmetros Proposta).`+(ops.length<L.max&&tl>0?` Com este total, até ${ops[ops.length-1]}x.`:'')+(temRev?' Só as licenças da Argo entram aqui e no contrato.':'')
     : 'PIX é sempre à vista, em até 3 dias após o aceite.';
-  const partes=[`Licenças: ${PG.curtoLic(P,tl)}`]; if(pagImpTem()) partes.push(`Implantação: ${PG.curtoImp(P)}`);
-  $('pgRes').innerHTML='<b>No PDF e no contrato:</b> '+esc(partes.join(' · '))+'.';
+  if(!divide){
+    const partes=[`Licenças: ${PG.curtoLic(P,tl)}`]; if(pagImpTem()) partes.push(`Implantação: ${PG.curtoImp(P)}`);
+    $('pgRes').innerHTML='<b>No PDF e no contrato:</b> '+esc(partes.join(' · '))+'.';
+  } else {
+    const ar=[], rv=[];
+    if(tl>0) ar.push(`licenças ${PG.curtoLic(P,tl)}`); if(pagImpTem()&&!impRev) ar.push(`implantação ${PG.curtoImp(P)}`);
+    if(temRev) rv.push(`licenças ${PG.curtoRev(P,tr)}`); if(impRev) rv.push(`deslocamento ${PG.curtoImp(P)}`);
+    const ct=[tl>0?`licenças da Argo (${brl(tl)})`:'', pagImpTem()&&!impRev?'implantação':''].filter(Boolean);
+    $('pgRes').innerHTML=`<p><b>No PDF e no aceite:</b> Argo: ${esc(ar.join(', ')||'nada')} · ${esc(quem.replace(/^r/,'R'))}: ${esc(rv.join(', '))}.</p><p><b>No contrato:</b> ${esc(ct.length?'só '+ct.join(' e '):'nada da forma de pagamento')}${temRev?'. Os itens da revenda aparecem numa nota, fora do total':''}.</p>`;
+  }
 }
-document.querySelectorAll('[data-pag]').forEach(b=>b.addEventListener('click',()=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento), k=b.dataset.pag; P[k].forma=b.dataset.forma; if(k==='lic' && b.dataset.forma==='pix') P.lic.parcelas=1; S.pagamento=P; save(); renderPag() }));
+document.querySelectorAll('[data-pag]').forEach(b=>b.addEventListener('click',()=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento), k=b.dataset.pag; P[k].forma=b.dataset.forma; if((k==='lic'||k==='rev') && b.dataset.forma!=='boleto') P[k].parcelas=1; S.pagamento=P; save(); renderPag() }));
 $('pgParc').addEventListener('change',e=>{ const P=window.sgPagamento.normalizar(S.pagamento); P.lic.parcelas=Number(e.target.value)||1; S.pagamento=P; save(); renderPag() });
+$('pgRevParc').addEventListener('change',e=>{ const P=window.sgPagamento.normalizar(S.pagamento); P.rev.parcelas=Number(e.target.value)||1; S.pagamento=P; save(); renderPag() });
+$('pgImpRev').addEventListener('change',e=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento); P.impRev=e.target.checked; if(!P.impRev && P.imp.forma==='combinar') P.imp.forma='boleto'; S.pagamento=window.sgPagamento.normalizar(P); save(); renderPag() });
 const REF_F=['nome','postos','regiao','contato','fone'];
 const refsLinhas = (refs,pref) => refs.length ? refs.map((r,i)=>`<tr data-i="${i}">${REF_F.map(f=>`<td${f==='postos'?' class="n"':''}><input data-f="${f}" id="${pref}-${f}-${i}" aria-label="${f}" value="${esc(r[f])}"${f==='postos'?' inputmode="numeric"':''}></td>`).join('')}<td><button type="button" class="del" data-del="${i}" aria-label="Remover referência">×</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="hint">Nenhuma referência. Clique em + Referência.</td></tr>';
@@ -4569,7 +4614,7 @@ function vcAjustesHtml(trav){
   const linha=(k,r)=>{ const c=esc(vcChave(r)), d=Math.round(num(r.diasIsento));
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vaj="isento" data-vk="${k}" data-vc="${c}"${r.isento?' checked':''}${dis}>Isento</label>`
       : `<label class="chk">Isenção <select data-vaj="isenDias" data-vk="${k}" data-vc="${c}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(x=>`<option value="${x}"${r.isento&&d===x?' selected':''}>${x} dias</option>`).join('')}</select></label>`;
-    return `<div class="vcajl"><span>${esc(r.desc)}</span>${isen}<label class="chk"><input type="checkbox" data-vaj="semContrato" data-vk="${k}" data-vc="${c}"${r.semContrato?' checked':''}${dis}>Não constar em contrato</label></div>` };
+    return `<div class="vcajl"><span>${esc(r.desc)}</span>${isen}<label class="chk"><input type="checkbox" data-vaj="semContrato" data-vk="${k}" data-vc="${c}"${r.semContrato?' checked':''}${dis}>${k==='lic'?'Cobrado pela revenda':'Não constar em contrato'}</label></div>` };
   const pick=(k,cat,rot)=>trav?'':`<select data-vpick="${k}" aria-label="${rot}"><option value="">+ ${rot}…</option>${(CFG[cat]||[]).map((r,i)=>`<option value="${i}">${esc(r.desc||'(sem descrição)')} · ${brl(r.price)}</option>`).join('')}</select>`;
   return `<details class="vcaj"${vcAjAberto.on?' open':''}><summary>Ajustes dos itens <small>isenção, "Não constar em contrato" e itens do catálogo, valem para todas as filiais</small></summary>
     <h4>Licenças</h4>${it('lic').map(r=>linha('lic',r)).join('')||'<p class="hint">Nenhuma licença.</p>'}${pick('lic','catLic','Adicionar licença do catálogo')}
@@ -4594,7 +4639,7 @@ function renderValCnpj(){
   const ajf=(k,i,x)=>{ const at=`data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}"`, d=Math.round(num(x.r.diasIsento)), ov=vcAjOv(fs[i],k,{desc:x.c});
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vfaj="isento" ${at}${x.r.isento?' checked':''}${dis}>Isento</label>`
       : `<select data-vfaj="isenDias" ${at} aria-label="Isenção de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(x.r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(v=>`<option value="${v}"${x.r.isento&&d===v?' selected':''}>Isenção ${v} dias</option>`).join('')}</select>`;
-    return `<span class="vcfaj">${isen}<label class="chk"><input type="checkbox" data-vfaj="semContrato" ${at}${x.r.semContrato?' checked':''}${dis}>Não constar em contrato</label>${x.r.extra?'<em>incluído nesta filial</em>':ov?'<em>só nesta filial</em>':''}${!trav?`<button type="button" class="vcdel" data-vfdel="${k}" data-vi="${i}" data-vc="${esc(x.c)}"${x.r.extra?' data-ext="1"':''} aria-label="Excluir ${esc(x.r.desc)} da ${esc(fs[i].cod)}">Excluir</button>`:''}</span>` };
+    return `<span class="vcfaj">${isen}<label class="chk"><input type="checkbox" data-vfaj="semContrato" ${at}${x.r.semContrato?' checked':''}${dis}>${k==='lic'?'Cobrado pela revenda':'Não constar em contrato'}</label>${x.r.extra?'<em>incluído nesta filial</em>':ov?'<em>só nesta filial</em>':''}${!trav?`<button type="button" class="vcdel" data-vfdel="${k}" data-vi="${i}" data-vc="${esc(x.c)}"${x.r.extra?' data-ext="1"':''} aria-label="Excluir ${esc(x.r.desc)} da ${esc(fs[i].cod)}">Excluir</button>`:''}</span>` };
   // Adicionar do catálogo só nesta filial: lista os itens que a filial ainda não tem
   // Itens do template excluídos nesta filial, com Voltar
   const vcExclHtml=(k,i,d)=>d.del[k].length?`<p class="vcexcl">Excluído${d.del[k].length>1?'s':''} nesta filial: ${d.del[k].map(r=>`<span><s>${esc(r.desc)}</s>${trav?'':` <button type="button" data-vfvolta="${k}" data-vi="${i}" data-vc="${esc(vcChave(r))}" aria-label="Voltar ${esc(r.desc)} na ${esc(fs[i].cod)}">Voltar</button>`}</span>`).join('')}</p>`:'';
@@ -5272,7 +5317,9 @@ function buildPdf(){
     const valIntegral = qtyNum(r.qty)===null ? num(r.price) : qtyNum(r.qty)*num(r.price);
     const dsc = descontoDe(r);
     const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado ${dsc>0?`o valor com desconto de ${brl(dsc)}: ${brl(valIntegral-dsc)}`:`o valor integral da mensalidade: ${brl(valIntegral)}`}.` : dsc>0 ? `Desconto de ${brl(dsc)}: de ${brl(valIntegral)} por ${brl(valIntegral-dsc)}.` : '';
-    font('italic',7.8); const notaL = notaIs ? doc.splitTextToSize(notaIs, QX-M-22) : [];
+    // 1.12.13.011: licença "Não constar em contrato" = cobrada pela revenda
+    const notaRv = !mensal && r.semContrato ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}, fora do contrato.` : '';
+    font('italic',7.8); const notaL = (notaIs||notaRv) ? doc.splitTextToSize([notaIs,notaRv].filter(Boolean).join(' '), QX-M-22) : [];
     font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
     font('normal',8.5);
     const h = 5.2 + (dl.length-1)*3.6 + subL.length*3.6 + (subL.length?0.2:0) + notaL.length*3.4 + 3.4;
@@ -5378,17 +5425,29 @@ function buildPdf(){
 
   // 1.12.12.004: Forma de pagamento (Boleto ou PIX), logo depois da implantação
   if(window.sgPagamento){
-    const PG=window.sgPagamento, P=PG.normalizar(S.pagamento), tl=sumRows(S.lic), xp=PG.parcelas(tl,P.lic.parcelas);
-    const pl=[['Licenças', P.lic.forma==='pix'?'PIX, à vista, em até 3 dias após o aceite':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, em até 3 dias após o aceite',
-        P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)]];
-    if(pagImpTem()){ const ig=impGeral(); pl.push(['Implantação', `${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`, ig==='Combustível'?'Só combustível':brl(deslocamento())]) }
+    // 1.12.13.011: com parte cobrada pela revenda, a tabela se divide em "Cobrado pela Argo" e "Cobrado pela revenda (fora do contrato)"
+    const PG=window.sgPagamento, P=PG.normalizar(S.pagamento), tl=pagLicTotal(), tr=pagRevTotal(), xp=PG.parcelas(tl,P.lic.parcelas), xr=PG.parcelas(tr,P.rev.parcelas);
+    const impRev=pagImpTem()&&P.impRev, divide=tr>0||impRev, quem=PG.quemRev(pagRevNome()), ig=impGeral(), desV=ig==='Combustível'?'Só combustível':brl(deslocamento());
+    const lLic=['Licenças', P.lic.forma==='pix'?'PIX, à vista, em até 3 dias após o aceite':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, em até 3 dias após o aceite',
+        P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)];
+    const lImp=()=>['Implantação', P.imp.forma==='combinar'?'A combinar com a revenda':`${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`+(impRev&&num(S.km)>0?` · ${km1(S.km)} km rodados`:''), desV];
+    const pl=[];
+    if(!divide){ pl.push(lLic); if(pagImpTem()) pl.push(lImp()) }
+    else {
+      pl.push({g:'Cobrado pela Argo Sistemas'}); if(tl>0) pl.push(lLic); if(pagImpTem()&&!impRev) pl.push(lImp());
+      pl.push({g:`Cobrado pela ${quem} (fora do contrato)`, rev:true});
+      if(tr>0) pl.push(['Licenças', PG.longoRev(P,tr).replace('Boleto bancário','Boleto')+' · '+S.lic.filter(r=>r.semContrato&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${r.qty})`:'')).join(', '),
+        P.rev.forma==='boleto'&&P.rev.parcelas>1?`${P.rev.parcelas}x de ${brl(xr.valor)}`:brl(tr)]);
+      if(impRev) pl.push(lImp());
+    }
     ensure(18); color(C.accent,'setFillColor'); doc.rect(0,y,W,7,'F'); color([255,255,255]); font('normal',8.5);
     doc.text('Forma de pagamento',M,y+4.8); doc.text('Como',80,y+4.8); doc.text('Valor',R,y+4.8,{align:'right'}); y+=7;
     pl.forEach((l,idx)=>{
+      if(l.g){ ensure(12); color(l.rev?[236,253,243]:[242,234,247],'setFillColor'); doc.rect(0,y,W,6,'F'); color(l.rev?[21,128,61]:C.accent); font('bold',7.5); doc.text(pdfSafe(l.g.toUpperCase()),M,y+4.2); y+=6; return }
       font('normal',8.5); const det=doc.splitTextToSize(pdfSafe(l[1]),80), h=det.length*3.8+4.2;
       ensure(h); color(C.text); font('bold',8.5); doc.text(l[0],M,y+5);
       font('normal',8.5); doc.text(det,80,y+5); font('bold',8.5); doc.text(pdfSafe(l[2]),R,y+5,{align:'right'});
-      y+=h; if(idx<pl.length-1) sep();
+      y+=h; if(idx<pl.length-1 && !(pl[idx+1]||{}).g) sep();
     });
     y+=3;
   }

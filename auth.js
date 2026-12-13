@@ -731,6 +731,13 @@ async function iniciar() {
   function limparRefazer() { refazer = null; mostrarRefazer(); }
   // Logo da revenda que vai junto da proposta: o do vendedor logado (CFG, já com o da revenda dele) ou, quando o ADM atualiza a
   // proposta de outro vendedor, o da revenda do dono (ou o que já estava na versão anterior)
+  // 1.12.13.011: nome da revenda do dono da proposta (vendedor da Equipe interna Argo: vazio)
+  window.sgRevendaNome = () => (fb.revenda && fb.revenda.nome) || '';
+  async function revendaNomePara(owner) {
+    if (!owner || owner === perfil.uid) return (fb.revenda && fb.revenda.nome) || '';
+    const u = await F.getDoc(F.doc(db, 'usuarios', owner)), rid = u.exists() ? u.data().revenda : ''; if (!rid) return '';
+    const r = await F.getDoc(F.doc(db, 'revendas', rid)); return r.exists() ? String(r.data().nome || '') : '';
+  }
   async function marcaRevPara(owner, rf) {
     const ok = (l, w, h) => /^data:image\/(png|jpeg|webp);base64,/.test(String(l || '')) ? { logo: l, w: Number(w) || 0, h: Number(h) || 0 } : null;
     if (!owner || owner === perfil.uid) return ok(CFG.logoRev, CFG.logoRevW, CFG.logoRevH);
@@ -810,6 +817,14 @@ async function iniciar() {
       ...(window.crmLeadId ? { leadId: window.crmLeadId } : {}),
       ...(rf ? { owner: rf.owner || perfil.uid, vendedor: rf.vendedor || perfil.nome || '', vendedorFone: rf.vendedorFone || dig(perfil.fone), substitui: rf.id, substituiNumero: rf.numero || '', versao, ...(rf.leadId ? { leadId: rf.leadId } : {}) } : {})
     };
+    // 1.12.13.011: parte cobrada pela revenda (licenças "Não constar em contrato" e, se marcado, o deslocamento). As páginas do cliente
+    // e o Pré TASK não recalculam os itens: o total e o nome da revenda (do dono da proposta) ficam gravados na forma de pagamento
+    if (meta.dados && meta.dados.pagamento && typeof meta.dados.pagamento === 'object') {
+      const pg = meta.dados.pagamento, rv = Math.round(sumRows((S.lic || []).filter(r => r && r.semContrato)) * 100) / 100;
+      delete pg.revTot; delete pg.revNome;
+      if (rv > 0) pg.revTot = rv;
+      if (rv > 0 || pg.impRev) { let nm = ''; try { nm = await revendaNomePara(meta.owner); } catch (e) {} if (nm) pg.revNome = nm; }
+    }
     // 1.12.74: cópia do logo da revenda do dono da proposta, para as páginas do cliente (aprovar, contrato, complementar), que abrem sem login
     let mr = null; try { mr = await marcaRevPara(meta.owner, rf); } catch (e) { console.warn('logo da revenda na proposta', e.code || e); }
     const cnpjD = dig(meta.cnpj), comTrava = cnpjD.length === 14;
@@ -2143,6 +2158,14 @@ async function iniciar() {
     });
     return ls.length ? ls.join('\n') : '- (nenhum item)';
   }
+  // 1.12.13.011: licenças "Não constar em contrato" são cobradas pela revenda. Entram no contrato só como nota, depois da lista,
+  // sem valor e fora do total, para o cliente saber que não fazem parte do contrato
+  function revTexto(dd) {
+    const ls = (dd.lic || []).filter(r => r && r.semContrato && !r.oculto && String(r.desc || '').trim()).map(r => String(r.desc).trim() + (qtyNum(r.qty) > 1 ? ' (' + String(r.qty).trim() + ')' : ''));
+    if (!ls.length) return '';
+    const nm = String((dd.pagamento || {}).revNome || '').trim();
+    return '\n(Não fazem parte deste contrato e não somam no total abaixo, por serem cobrados diretamente pela revenda' + (nm ? ' ' + nm : '') + ': ' + ls.join(', ') + '.)';
+  }
   // Central com valores por CNPJ (1.12.10.034): entra no contrato logo depois da lista de mensalidades, com o que cada unidade paga
   // (sem os itens "Não constar em contrato") e como a mensalidade é cobrada
   function unidadesTexto(dd) {
@@ -2216,7 +2239,7 @@ async function iniciar() {
       data_proposta: fmtD(p.data), aprovado_por: p.aprovadoNome || '', aprovado_cargo: p.aprovadoCargo || '',
       // Itens marcados "Não constar em contrato" ficam fora da lista e do total do contrato
       total_licencas: brl((dd.lic || []).some(r => r.semContrato) ? sumRows(dd.lic.filter(r => !r.semContrato)) : p.totLic), total_mensalidade: brl((dd.men || []).some(r => r.semContrato) ? sumRows(dd.men.filter(r => !r.semContrato)) : p.totMen), total_deslocamento: brl(p.totDes),
-      itens_licencas: itensTexto(dd.lic), itens_mensalidades: itensTexto(dd.men) + unidadesTexto(dd),
+      itens_licencas: itensTexto(dd.lic) + revTexto(dd), itens_mensalidades: itensTexto(dd.men) + unidadesTexto(dd),
       pagamento_licencas: PG ? PG.contratoLic(dd.pagamento, totLicCt, chavePix) : 'boleto bancário emitido pela CONTRATADA',
       pagamento_implantacao: PG ? PG.contratoImp(dd.pagamento, chavePix) : 'boleto bancário emitido pela CONTRATADA, à vista',
       __socios: [...(d.socios || []), ...(d.sociosCnpj || [])],
