@@ -566,8 +566,8 @@ async function iniciar() {
       if (!fb.admin && fb.revenda) try { rsnap = await F.getDoc(paramRev(fb.revenda.id)); } catch (e) { rsnap = null; }
       if (rsnap && rsnap.exists()) {
         const j = rsnap.data();
-        CFG = comBaseRev({ ...cfgModelo(), ...semVend(j), ...vendData() });
-        try { const gs = await F.getDoc(PARAM), g = gs.exists() ? gs.data() : {}; PORTE_GERAL.forEach(k => { if (g[k] !== undefined) CFG[k] = g[k]; else delete CFG[k]; }); } catch (e) { /* sem conexão: fica o que veio */ }
+        CFG = comBaseRev({ ...cfgModelo(), ...semVend(semLogoArgo(j)), ...soLogoArgo(CFG), ...vendData() });
+        try { const gs = await F.getDoc(PARAM), g = gs.exists() ? gs.data() : {}; [...PORTE_GERAL, ...LOGO_ARGO].forEach(k => { if (g[k] !== undefined) CFG[k] = g[k]; else delete CFG[k]; }); } catch (e) { /* sem conexão: fica o que veio */ }
         lsSet(CFG_KEY, CFG); if (forcar) lsSet(PEND_KEY, false); cfgDirty = false;
         renderCfg(); aplicarValidade(); totals(); aplicarPerfil(); mostrarBaseRev();
         teamStatus('Parâmetros da revenda ' + fb.revenda.nome + (j._publicado ? ' (publicados em ' + fmtQuando(j._publicado) + (j._por ? ' por ' + j._por : '') + ').' : '.'));
@@ -585,6 +585,10 @@ async function iniciar() {
       teamStatus('Sem conexão: usando os últimos parâmetros baixados neste aparelho.');
     }
   }
+  // Logo do PDF (logo da Argo): só o ADM altera, em config/parametros. Nos parâmetros da revenda ele é ignorado e não é gravado.
+  const LOGO_ARGO = ['logo', 'logoW', 'logoH'];
+  const semLogoArgo = o => { const c = { ...o }; LOGO_ARGO.forEach(k => delete c[k]); return c; };
+  const soLogoArgo = o => { const c = {}; LOGO_ARGO.forEach(k => { if (o && o[k] !== undefined) c[k] = o[k]; }); return c; };
   const semLogoRev = c => { const b = (fb.revenda && fb.revenda.base) || {}; aplicarLogoRev(c, b); return c; };
   // Lê uma imagem de logo, reduz para no máximo 256 px e devolve { url, w, h } (mesmo limite do logo principal)
   const lerImagemLogo = f => new Promise((ok, falha) => {
@@ -664,7 +668,7 @@ async function iniciar() {
     const btn = $('btnPublish'); btn.disabled = true; pubStatus('Publicando…');
     try {
       const dados = JSON.parse(JSON.stringify(cfgParaPublicar()));
-      if (fb.gerente) { dados._porUid = perfil.uid; if (fb.geral) BASE_REV.forEach(k => { if (fb.geral[k] !== undefined) dados[k] = fb.geral[k]; }); PORTE_GERAL.forEach(k => delete dados[k]); } // valores de base da revenda ficam no cadastro dela
+      if (fb.gerente) { dados._porUid = perfil.uid; if (fb.geral) BASE_REV.forEach(k => { if (fb.geral[k] !== undefined) dados[k] = fb.geral[k]; }); PORTE_GERAL.forEach(k => delete dados[k]); LOGO_ARGO.forEach(k => delete dados[k]); } // valores de base da revenda ficam no cadastro dela
       await F.setDoc(fb.admin ? PARAM : paramRev(fb.revenda.id), dados);
       if (fb.admin) sincMarca(dados);
       lsSet(PEND_KEY, false); cfgDirty = false; status('');
