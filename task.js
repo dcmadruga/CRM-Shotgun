@@ -455,7 +455,7 @@ function cartao(t) {
   const meta = [t.dataBase ? `Base <b>${esc(fmtDC(t.dataBase))}</b>` : '', t.start ? `Start <b>${esc(fmtDC(t.start))}</b>` : '', t.modalidade ? esc(t.modalidade) : ''].filter(Boolean).join(' · ');
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
   return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
-    <div class="tkc-top"><div class="tkc-av">${t.logo ? `<img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}">` : `<span>${esc(ini)}</span>`}</div><div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}${seloArgo(t)}</div>${menuCard(t)}</div>
+    <div class="tkc-top">${t.logo ? `<button type="button" class="tkc-av tkc-avbt" data-tk="logo" title="Ver o logo ampliado" aria-label="${esc('Ver o logo de ' + nc.nome + ' ampliado')}"><img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}"></button>` : `<div class="tkc-av"><span>${esc(ini)}</span></div>`}<div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}${seloArgo(t)}</div>${menuCard(t)}</div>
     <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta tkc-datas">${meta}</span>` : ''}${pronto(t) && !t.removido ? pubBtn(t) : ''}</div>
     ${setorFiltro() ? blocoSetor(t, setorFiltro()) : ''}
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
@@ -763,6 +763,20 @@ function verFoto(id, aid, legenda) {
   const tecla = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } };
   document.addEventListener('keydown', tecla, true);
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-fotofechar]')) fechar(); });
+  ov.querySelector('button').focus();
+}
+// 1.12.13.006: imagem em tela cheia por cima do app (logo do card do TASK). Fecha no X, tocando fora da imagem ou com Esc;
+// o foco volta para quem abriu
+function verImagem(src, legenda, volta) {
+  document.querySelector('.tkimgver')?.remove();
+  const ov = document.createElement('div'); ov.className = 'mdfotover tkimgver'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', legenda ? 'Logo de ' + legenda : 'Imagem');
+  ov.innerHTML = `<div class="mdfotobar"><span>${esc(legenda || '')}</span><button type="button" data-fotofechar="1" aria-label="Fechar">✕</button></div><div class="tkimgbox"><img alt="${esc(legenda ? 'Logo de ' + legenda : '')}"></div>`;
+  ov.querySelector('img').src = src;
+  document.body.appendChild(ov);
+  const fechar = () => { ov.remove(); document.removeEventListener('keydown', tecla, true); if (volta && volta.isConnected) volta.focus(); };
+  const tecla = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } else if (e.key === 'Tab') { e.preventDefault(); ov.querySelector('button').focus(); } };
+  document.addEventListener('keydown', tecla, true);
+  ov.addEventListener('click', e => { if (!e.target.closest('img') || e.target.closest('[data-fotofechar]')) fechar(); });
   ov.querySelector('button').focus();
 }
 function finalizarTodos(id, mid, url, top) {
@@ -1963,6 +1977,8 @@ function ligar() {
     const b = e.target.closest('[data-tk]'); if (!b) return; const id = b.closest('[data-id]').dataset.id;
     if (b.dataset.tk === 'remover') return cliqueRemover(b, id);
     if (b.dataset.tk === 'finalizar' || b.dataset.tk === 'reabrir') { const d = b.closest('details'); if (d) d.open = false; return marcarFinalizado(id, b.dataset.tk === 'finalizar'); }
+    // 1.12.13.006: logo do card ampliado (só abre a imagem; não dispara outra ação do card)
+    if (b.dataset.tk === 'logo') { e.preventDefault(); e.stopPropagation(); const t = tasks.find(x => x.id === id); return t && t.logo && verImagem(t.logo, nomeCard(t).nome, b); }
     if (b.dataset.tk === 'publicar') return formPublicar(id);
     if (b.dataset.tk === 'pdf') return verProposta(b.dataset.pid, b);
     if (b.dataset.tk === 'e2') return verDados(b.dataset.pid);
