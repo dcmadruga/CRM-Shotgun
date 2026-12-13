@@ -66,6 +66,12 @@
       const escolhe = i => { const op = itens()[i]; if (!op) return; if (sel.value !== op.dataset.v) { sel.value = op.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } itens().forEach(li => li.setAttribute('aria-selected', String(li.dataset.v === sel.value))); desenha(); fechar(true); };
       btn.addEventListener('click', () => lista.hidden ? abrir() : fechar(false));
       sel.addEventListener('focus', () => btn.focus()); // quem foca o select (ex.: campo obrigatório) foca o botão
+      /* 1.12.13.008: quando o select está dentro de um <label> (ex.: Revenda nos cards de Administração › Usuários), o clique
+         no texto do rótulo, no espaço vazio ao lado do botão ou num item da nossa lista "ativava" o rótulo, e o navegador
+         abria a lista nativa (sem bandeiras) do select escondido, por cima ou junto da nossa. O rótulo não ativa mais o select:
+         o clique fora do botão só leva o foco para o botão. */
+      const rot = sel.closest('label');
+      if (rot && rot.control === sel) rot.addEventListener('click', e => { if (!w.contains(e.target) && e.target.closest('input,select,textarea,button,a')) return; e.preventDefault(); if (!w.contains(e.target)) btn.focus(); });
       btn.addEventListener('keydown', e => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); abrir(); } });
       lista.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) escolhe(itens().indexOf(li)); });
       lista.addEventListener('pointermove', e => { const li = e.target.closest('[role=option]'); if (li) marca(itens().indexOf(li)); });
