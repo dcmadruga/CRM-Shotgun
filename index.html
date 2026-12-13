@@ -3988,7 +3988,7 @@ function renderPag(){
   $('pgSched').innerHTML=PG.cronograma(P).map(t=>`<span>${esc(t)}</span>`).join('');
   $('pgLicHint').textContent=bol
     ? `O boleto parcela em até ${L.max}x, com parcela mínima de ${brl(L.min)} (Parâmetros Proposta).`+(ops.length<L.max&&tl>0?` Com este total, até ${ops[ops.length-1]}x.`:'')+(temRev?' Só as licenças da Argo entram aqui e no contrato.':'')
-    : 'PIX é sempre à vista, em até 3 dias após o aceite.';
+    : 'PIX é sempre à vista, conforme execução das tarefas pela Argo.';
   if(!divide){
     const partes=[`Licenças: ${PG.curtoLic(P,tl)}`]; if(pagImpTem()) partes.push(`Implantação: ${PG.curtoImp(P)}`);
     $('pgRes').innerHTML='<b>No PDF e no contrato:</b> '+esc(partes.join(' · '))+'.';
@@ -5433,7 +5433,7 @@ function buildPdf(){
     // 1.12.13.011: com parte cobrada pela revenda, a tabela se divide em "Cobrado pela Argo" e "Cobrado pela revenda (fora do contrato)"
     const PG=window.sgPagamento, P=PG.normalizar(S.pagamento), tl=pagLicTotal(), tr=pagRevTotal(), xp=PG.parcelas(tl,P.lic.parcelas), xr=PG.parcelas(tr,P.rev.parcelas);
     const impRev=pagImpTem()&&P.impRev, divide=tr>0||impRev, quem=PG.quemRev(pagRevNome()), ig=impGeral(), desV=ig==='Combustível'?'Só combustível':brl(deslocamento());
-    const lLic=['Licenças', P.lic.forma==='pix'?'PIX, à vista, em até 3 dias após o aceite':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, conforme execução das tarefas pela Argo',
+    const lLic=['Licenças', P.lic.forma==='pix'?'PIX, à vista, conforme execução das tarefas pela Argo':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, conforme execução das tarefas pela Argo',
         P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)];
     const lImp=()=>['Implantação', P.imp.forma==='combinar'?'A combinar com a revenda':`${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`+(impRev&&num(S.km)>0?` · ${km1(S.km)} km rodados`:''), desV];
     const pl=[];
