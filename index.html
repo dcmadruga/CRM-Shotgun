@@ -105,7 +105,7 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .pgsched{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}.pgsched:empty{display:none}
 .pgsched span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-variant-numeric:tabular-nums;font-weight:600}
 .pgres{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:13px;border-left:3px solid var(--accent)}
-@media(max-width:700px){.pgrow{grid-template-columns:1fr}.pgopts .pgparc{flex:1}.pgopts .pgparc select{min-width:0;flex:1}}
+@media(max-width:700px){.pgrow{grid-template-columns:1fr}.pgopts .pgparc{flex:1 1 100%}.pgopts .pgparc select{min-width:0;flex:1}}
 /* Tipo de cliente da proposta (Posto, Central, UN nova de Central): obrigatório para salvar ou enviar */
 /* Sem Tipo de cliente escolhido, a proposta mostra só a escolha do tipo; o resto aparece depois */
 #viewProp.semtipo>section.sec~section.sec,#viewProp.semtipo>section.sec:first-of-type .body>:not(#tipoCliBox):not(#tipoCliDica),body:has(#viewProp.semtipo:not([hidden])) .bar{display:none!important}
@@ -2697,9 +2697,6 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
         <label class="pgparc" id="pgParcBox">Parcelas <select id="pgParc" aria-label="Parcelas do boleto das licenças"></select></label>
         <div class="pgsched" id="pgSched"></div>
         <p class="pghint" id="pgLicHint"></p></div></div>
-    <div class="pgrow"><div class="pgcab"><b>Mensalidade</b><small id="pgMenVal"></small></div>
-      <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento da mensalidade"><button type="button" data-pag="men" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="men" data-forma="pix" aria-pressed="false">PIX</button></div>
-        <p class="pghint">Todo mês, no dia de vencimento que o cliente escolhe no Pré-Contrato. A nota fiscal segue por e-mail.</p></div></div>
     <div class="pgrow" id="pgImpRow"><div class="pgcab"><b>Implantação</b><small id="pgImpVal"></small></div>
       <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento do deslocamento da implantação"><button type="button" data-pag="imp" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="imp" data-forma="pix" aria-pressed="false">PIX</button></div>
         <p class="pghint">À vista, depois que a implantação termina.</p></div></div>
@@ -3889,7 +3886,7 @@ function totals(){
   $('kmInfo').textContent=`(R$ ${dec(CFG.vkm)} por km, definido em Parâmetros)`;
   renderPag();
 }
-/* 1.12.12.004: Forma de pagamento. S.pagamento = {lic:{forma,parcelas}, men:{forma}, imp:{forma}} (pagamento.js).
+/* 1.12.12.004: Forma de pagamento. S.pagamento = {lic:{forma,parcelas}, imp:{forma}} (pagamento.js). A mensalidade fica fora (1.12.13.001).
    Só o boleto das licenças parcela, dentro do máximo e do valor mínimo da parcela dos Parâmetros. */
 function pagLicTotal(){ return sumRows(S.lic) }
 function pagImpTem(){ return impGeral()!=='Remota' }
@@ -3904,7 +3901,7 @@ function renderPag(){
   const PG=window.sgPagamento; if(!PG || !$('secPag')) return;
   const P=pagAjustar(), tl=pagLicTotal(), L=PG.limites(CFG), ops=PG.opcoes(tl,CFG), trav=valTravado();
   document.querySelectorAll('[data-pag]').forEach(b=>{ b.setAttribute('aria-pressed',String(P[b.dataset.pag].forma===b.dataset.forma)); b.disabled=trav });
-  $('pgLicVal').textContent=brl(tl); $('pgMenVal').textContent=brl(sumRows(S.men))+'/mês';
+  $('pgLicVal').textContent=brl(tl);
   const des=deslocamento(), ig=impGeral();
   $('pgImpRow').hidden=!pagImpTem(); $('pgImpVal').textContent=ig==='Combustível'?'Só combustível':'Deslocamento '+brl(des);
   const bol=P.lic.forma==='boleto';
@@ -3915,7 +3912,7 @@ function renderPag(){
   $('pgLicHint').textContent=bol
     ? `O boleto parcela em até ${L.max}x, com parcela mínima de ${brl(L.min)} (Parâmetros Proposta).`+(ops.length<L.max&&tl>0?` Com este total, até ${ops[ops.length-1]}x.`:'')
     : 'PIX é sempre à vista, em até 3 dias após o aceite.';
-  const partes=[`Licenças: ${PG.curtoLic(P,tl)}`, `Mensalidade: ${PG.curtoMen(P)}`]; if(pagImpTem()) partes.push(`Implantação: ${PG.curtoImp(P)}`);
+  const partes=[`Licenças: ${PG.curtoLic(P,tl)}`]; if(pagImpTem()) partes.push(`Implantação: ${PG.curtoImp(P)}`);
   $('pgRes').innerHTML='<b>No PDF e no contrato:</b> '+esc(partes.join(' · '))+'.';
 }
 document.querySelectorAll('[data-pag]').forEach(b=>b.addEventListener('click',()=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento), k=b.dataset.pag; P[k].forma=b.dataset.forma; if(k==='lic' && b.dataset.forma==='pix') P.lic.parcelas=1; S.pagamento=P; save(); renderPag() }));
@@ -5349,8 +5346,7 @@ function buildPdf(){
   if(window.sgPagamento){
     const PG=window.sgPagamento, P=PG.normalizar(S.pagamento), tl=sumRows(S.lic), xp=PG.parcelas(tl,P.lic.parcelas);
     const pl=[['Licenças', P.lic.forma==='pix'?'PIX, à vista, em até 3 dias após o aceite':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, em até 3 dias após o aceite',
-        P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)],
-      ['Mensalidade', `${P.men.forma==='pix'?'PIX':'Boleto'}, todo mês, no dia de vencimento escolhido`, brl(sumRows(S.men))+'/mês']];
+        P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)]];
     if(pagImpTem()){ const ig=impGeral(); pl.push(['Implantação', `${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`, ig==='Combustível'?'Só combustível':brl(deslocamento())]) }
     ensure(18); color(C.accent,'setFillColor'); doc.rect(0,y,W,7,'F'); color([255,255,255]); font('normal',8.5);
     doc.text('Forma de pagamento',M,y+4.8); doc.text('Como',80,y+4.8); doc.text('Valor',R,y+4.8,{align:'right'}); y+=7;

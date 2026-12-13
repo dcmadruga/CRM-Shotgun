@@ -1817,7 +1817,7 @@
   // 1.12.12.004: forma de pagamento escolhida na proposta (Boleto ou PIX; boleto das licenças pode ser parcelado)
   function pagamentoPt(p) {
     const PG = window.sgPagamento; if (!PG) return '';
-    const pg = (p.dados || {}).pagamento, t = [`Licenças: ${PG.curtoLic(pg, p.totLic)}`, `Mensalidade: ${PG.curtoMen(pg)}`];
+    const pg = (p.dados || {}).pagamento, t = [`Licenças: ${PG.curtoLic(pg, p.totLic)}`];
     if (p.implantacao !== 'Remota') t.push(`Implantação: ${PG.curtoImp(pg)}`);
     return `<div class="ptf full"><span>Forma de pagamento</span><div class="ptro">${esc(t.join(' · '))}${PG.tem(pg) ? '' : '<small>(proposta anterior à escolha da forma: boleto)</small>'}</div></div>`;
   }
