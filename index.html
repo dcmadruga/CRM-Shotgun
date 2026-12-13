@@ -5433,28 +5433,37 @@ function buildPdf(){
     // 1.12.13.011: com parte cobrada pela revenda, a tabela se divide em "Cobrado pela Argo" e "Cobrado pela revenda (fora do contrato)"
     const PG=window.sgPagamento, P=PG.normalizar(S.pagamento), tl=pagLicTotal(), tr=pagRevTotal(), xp=PG.parcelas(tl,P.lic.parcelas), xr=PG.parcelas(tr,P.rev.parcelas);
     const impRev=pagImpTem()&&P.impRev, divide=tr>0||impRev, quem=PG.quemRev(pagRevNome()), ig=impGeral(), desV=ig==='Combustível'?'Só combustível':brl(deslocamento());
-    const lLic=['Licenças', P.lic.forma==='pix'?'PIX, à vista, conforme execução das tarefas pela Argo':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, conforme execução das tarefas pela Argo',
-        P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl)];
-    const lImp=()=>['Implantação', P.imp.forma==='combinar'?'A combinar com a revenda':`${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`+(impRev&&num(S.km)>0?` · ${km1(S.km)} km rodados`:''), desV];
+    // 1.12.13.015: cada linha tem Item (com os itens ou os km embaixo, em itálico), Forma de pagamento e Valor (total embaixo quando parcela)
+    const itensDe=f=>S.lic.filter(r=>f(r)&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${String(r.qty).trim()})`:'')).join(', ');
+    const lLic={rot:'Licenças', sub:divide?itensDe(r=>!r.cobRev):'',
+        como:P.lic.forma==='pix'?'PIX, à vista, conforme execução das tarefas pela Argo':P.lic.parcelas>1?`Boleto em ${P.lic.parcelas} parcelas mensais (a 1ª em até 3 dias após o aceite)`:'Boleto, à vista, conforme execução das tarefas pela Argo',
+        val:P.lic.forma==='boleto'&&P.lic.parcelas>1?`${P.lic.parcelas}x de ${brl(xp.valor)}`:brl(tl), tot:P.lic.forma==='boleto'&&P.lic.parcelas>1?`total ${brl(tl)}`:''};
+    const lImp=()=>({rot:'Implantação', sub:num(S.km)>0?`Deslocamento · ${km1(S.km)} km rodados`:'Deslocamento',
+        como:P.imp.forma==='combinar'?'A combinar com a revenda':`${P.imp.forma==='pix'?'PIX':'Boleto'}, à vista, após a implantação`, val:desV, tot:''});
     const pl=[];
     if(!divide){ pl.push(lLic); if(pagImpTem()) pl.push(lImp()) }
     else {
       pl.push({g:'Cobrado pela Argo Sistemas'}); if(tl>0) pl.push(lLic); if(pagImpTem()&&!impRev) pl.push(lImp());
       pl.push({g:`Cobrado pela ${quem}`, rev:true});
-      if(tr>0) pl.push(['Licenças', PG.longoRev(P,tr).replace('Boleto bancário','Boleto')+' · '+S.lic.filter(r=>r.cobRev&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${r.qty})`:'')).join(', '),
-        P.rev.forma==='boleto'&&P.rev.parcelas>1?`${P.rev.parcelas}x de ${brl(xr.valor)}`:brl(tr)]);
+      if(tr>0){ const pr=P.rev.forma==='boleto'&&P.rev.parcelas>1;
+        pl.push({rot:'Licenças', sub:itensDe(r=>r.cobRev), como:PG.longoRev(P,tr).replace('Boleto bancário','Boleto'), val:pr?`${P.rev.parcelas}x de ${brl(xr.valor)}`:brl(tr), tot:pr?`total ${brl(tr)}`:''}) }
       if(impRev) pl.push(lImp());
     }
+    const CX=72, CW=78; // coluna "Forma de pagamento" e largura
     ensure(18); color(C.accent,'setFillColor'); doc.rect(0,y,W,7,'F'); color([255,255,255]); font('normal',8.5);
-    doc.text('Forma de pagamento',M,y+4.8); doc.text('Como',80,y+4.8); doc.text('Valor',R,y+4.8,{align:'right'}); y+=7;
+    doc.text('Pagamento',M,y+4.8); doc.text('Forma de pagamento',CX,y+4.8); doc.text('Valor',R,y+4.8,{align:'right'}); y+=7;
     pl.forEach((l,idx)=>{
-      if(l.g){ ensure(12); color(l.rev?[236,253,243]:[242,234,247],'setFillColor'); doc.rect(0,y,W,6,'F'); color(l.rev?[21,128,61]:C.accent); font('bold',7.5); doc.text(pdfSafe(l.g.toUpperCase()),M,y+4.2); y+=6; return }
-      font('normal',8.5); const det=doc.splitTextToSize(pdfSafe(l[1]),80), h=det.length*3.8+4.2;
-      ensure(h); color(C.text); font('bold',8.5); doc.text(l[0],M,y+5);
-      font('normal',8.5); doc.text(det,80,y+5); font('bold',8.5); doc.text(pdfSafe(l[2]),R,y+5,{align:'right'});
+      if(l.g){ ensure(14); color(l.rev?[236,253,243]:[242,234,247],'setFillColor'); doc.rect(0,y,W,6.5,'F'); color(l.rev?[21,128,61]:C.accent); font('bold',7.5); doc.text(pdfSafe(l.g.toUpperCase()),M,y+4.4); y+=6.5; return }
+      font('italic',7.6); const subL=l.sub?doc.splitTextToSize(pdfSafe(l.sub),CX-M-4):[];
+      font('normal',8.5); const det=doc.splitTextToSize(pdfSafe(l.como),CW);
+      const h=Math.max(4.6+subL.length*3.3, det.length*3.8, l.tot?7.8:3.8)+4.4;
+      ensure(h); color(C.text); font('bold',8.5); doc.text(l.rot,M,y+5);
+      if(subL.length){ font('italic',7.6); color([94,94,94]); doc.text(subL,M,y+8.6,{lineHeightFactor:1.2}); color(C.text) }
+      font('normal',8.5); doc.text(det,CX,y+5); font('bold',8.5); doc.text(pdfSafe(l.val),R,y+5,{align:'right'});
+      if(l.tot){ font('normal',7.6); color([94,94,94]); doc.text(pdfSafe(l.tot),R,y+8.6,{align:'right'}); color(C.text) }
       y+=h; if(idx<pl.length-1 && !(pl[idx+1]||{}).g) sep();
     });
-    y+=3;
+    y+=7;
   }
 
   font('normal',7.5); color(C.text);
@@ -5470,7 +5479,7 @@ function buildPdf(){
   });
   const obsT=String(S.obsTermos||'').split('\n').filter(p=>p.trim());
   if(obsT.length){
-    y+=2; ensure(10); color(C.text); font('bold',8.5); doc.text('Observações / Termos',M,y+3.5); y+=5.5;
+    y+=4; ensure(12); color(C.text); font('bold',8.5); doc.text('Observações / Termos',M,y+3.5); y+=6;
     font('normal',7.5);
     obsT.forEach(p=>{ const l=doc.splitTextToSize(pdfSafe(p), W-2*M); ensure(l.length*3.3+2); doc.text(l,M,y+3); y+=l.length*3.3+1.6 });
   }
