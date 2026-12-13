@@ -109,8 +109,9 @@ button.del{border:none;background:none;color:var(--danger);padding:6px;font-size
 .pgquem{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px;line-height:1.35;background:var(--accent-soft);color:var(--accent-text)}
 .pgquem.rev{background:rgba(34,197,94,.16);color:#15803D}
 :root:not([data-theme=light]) .pgquem.rev{color:#4ADE80}
-.pgopts .pgrevchk{flex-basis:100%;margin:0;font-size:13px;display:flex;align-items:flex-start;gap:8px;white-space:normal;line-height:1.35}
-.pgopts .pgrevchk input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
+.pgopts .pgcob{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:0}
+.pgopts .pgcob select{width:auto;min-width:0;font-weight:600}
+.pgopts .pgcob.rev select{border-color:#22C55E;color:#15803D}:root:not([data-theme=light]) .pgopts .pgcob.rev select{color:#4ADE80}
 .pgres p{margin:2px 0}
 .item .acts .cobsel{gap:6px}.item .acts .cobsel select{width:auto;min-height:32px;padding:4px 28px 4px 10px;font-size:12.5px;font-weight:600}
 .item.cobrev .cobsel select{border-color:#22C55E;color:#15803D}:root:not([data-theme=light]) .item.cobrev .cobsel select{color:#4ADE80}
@@ -2759,7 +2760,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
         <p class="pghint" id="pgRevHint"></p></div></div>
     <div class="pgrow" id="pgImpRow"><div class="pgcab"><b>Implantação</b><small id="pgImpVal"></small><span class="pgquem" id="pgImpQuem" hidden>Cobrado pela Argo</span></div>
       <div class="pgopts"><div class="impseg" role="group" aria-label="Forma de pagamento do deslocamento da implantação"><button type="button" data-pag="imp" data-forma="boleto" aria-pressed="true">Boleto</button><button type="button" data-pag="imp" data-forma="pix" aria-pressed="false">PIX</button><button type="button" data-pag="imp" data-forma="combinar" aria-pressed="false" id="pgImpComb" hidden>A combinar</button></div>
-        <label class="chk pgrevchk" title="O deslocamento sai do contrato e vai para a parte cobrada pela revenda"><input type="checkbox" id="pgImpRev"> Deslocamento cobrado pela revenda (fora do contrato)</label>
+        <label class="chk pgcob" title="Revenda: a implantação sai do contrato e vai para a parte cobrada pela revenda">Cobrado por <select id="pgImpRev" aria-label="Quem cobra a implantação"><option value="">Argo (entra no contrato)</option><option value="rev">Revenda (fora do contrato)</option></select></label>
         <p class="pghint" id="pgImpHint">À vista, depois que a implantação termina.</p></div></div>
     <div class="pgres" id="pgRes"></div>
   </div></section>
@@ -3975,11 +3976,11 @@ function renderPag(){
   // Deslocamento
   const des=deslocamento(), ig=impGeral();
   $('pgImpRow').hidden=!pagImpTem(); $('pgImpVal').textContent=ig==='Combustível'?'Só combustível':'Deslocamento '+brl(des);
-  $('pgImpRev').checked=!!P.impRev; $('pgImpRev').disabled=trav;
+  $('pgImpRev').value=P.impRev?'rev':''; $('pgImpRev').disabled=trav; $('pgImpRev').closest('.pgcob').classList.toggle('rev',!!P.impRev);
   $('pgImpComb').hidden=!P.impRev;
   $('pgImpQuem').hidden=!divide; $('pgImpQuem').className='pgquem'+(impRev?' rev':''); $('pgImpQuem').textContent=impRev?'Cobrado pela '+quem:'Cobrado pela Argo';
   const kmT=num(S.km)>0?` ${km1(S.km)} km rodados (ida e volta).`:'';
-  $('pgImpHint').textContent=impRev?`O deslocamento vai para a parte da ${quem} e não entra no contrato.${kmT} ${P.imp.forma==='combinar'?'Forma a combinar com a revenda.':'À vista, depois que a implantação termina.'}`:'À vista, depois que a implantação termina.';
+  $('pgImpHint').textContent=impRev?`A implantação vai para a parte da ${quem} e não entra no contrato.${kmT} ${P.imp.forma==='combinar'?'Forma a combinar com a revenda.':'À vista, depois que a implantação termina.'}`:'À vista, depois que a implantação termina.';
   const bol=P.lic.forma==='boleto';
   $('pgParcBox').hidden=!bol;
   $('pgParc').innerHTML=ops.map(n=>{ const x=PG.parcelas(tl,n); return `<option value="${n}"${n===P.lic.parcelas?' selected':''}>${n===1?'À vista: 1x de '+brl(tl):`${n}x de ${brl(x.valor)}`}</option>` }).join('');
@@ -3994,7 +3995,7 @@ function renderPag(){
   } else {
     const ar=[], rv=[];
     if(tl>0) ar.push(`licenças ${PG.curtoLic(P,tl)}`); if(pagImpTem()&&!impRev) ar.push(`implantação ${PG.curtoImp(P)}`);
-    if(temRev) rv.push(`licenças ${PG.curtoRev(P,tr)}`); if(impRev) rv.push(`deslocamento ${PG.curtoImp(P)}`);
+    if(temRev) rv.push(`licenças ${PG.curtoRev(P,tr)}`); if(impRev) rv.push(`implantação ${PG.curtoImp(P)}`);
     const tct=sumRows(S.lic.filter(r=>!r.semContrato)), ct=[tct>0?`licenças da Argo (${brl(tct)})`:'', pagImpTem()&&!impRev?'implantação':''].filter(Boolean);
     $('pgRes').innerHTML=`<p><b>No PDF e no aceite:</b> Argo: ${esc(ar.join(', ')||'nada')} · ${esc(quem.replace(/^r/,'R'))}: ${esc(rv.join(', '))}.</p><p><b>No contrato:</b> ${esc(ct.length?'só '+ct.join(' e '):'nada da forma de pagamento')}${temRev?'. Os itens da revenda aparecem numa nota, fora do total':''}.</p>`;
   }
@@ -4002,7 +4003,7 @@ function renderPag(){
 document.querySelectorAll('[data-pag]').forEach(b=>b.addEventListener('click',()=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento), k=b.dataset.pag; P[k].forma=b.dataset.forma; if((k==='lic'||k==='rev') && b.dataset.forma!=='boleto') P[k].parcelas=1; S.pagamento=P; save(); renderPag() }));
 $('pgParc').addEventListener('change',e=>{ const P=window.sgPagamento.normalizar(S.pagamento); P.lic.parcelas=Number(e.target.value)||1; S.pagamento=P; save(); renderPag() });
 $('pgRevParc').addEventListener('change',e=>{ const P=window.sgPagamento.normalizar(S.pagamento); P.rev.parcelas=Number(e.target.value)||1; S.pagamento=P; save(); renderPag() });
-$('pgImpRev').addEventListener('change',e=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento); P.impRev=e.target.checked; if(!P.impRev && P.imp.forma==='combinar') P.imp.forma='boleto'; S.pagamento=window.sgPagamento.normalizar(P); save(); renderPag() });
+$('pgImpRev').addEventListener('change',e=>{ if(valTravado()) return; const P=window.sgPagamento.normalizar(S.pagamento); P.impRev=e.target.value==='rev'; if(!P.impRev && P.imp.forma==='combinar') P.imp.forma='boleto'; S.pagamento=window.sgPagamento.normalizar(P); save(); renderPag() });
 const REF_F=['nome','postos','regiao','contato','fone'];
 const refsLinhas = (refs,pref) => refs.length ? refs.map((r,i)=>`<tr data-i="${i}">${REF_F.map(f=>`<td${f==='postos'?' class="n"':''}><input data-f="${f}" id="${pref}-${f}-${i}" aria-label="${f}" value="${esc(r[f])}"${f==='postos'?' inputmode="numeric"':''}></td>`).join('')}<td><button type="button" class="del" data-del="${i}" aria-label="Remover referência">×</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="hint">Nenhuma referência. Clique em + Referência.</td></tr>';
