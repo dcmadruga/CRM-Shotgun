@@ -3804,6 +3804,8 @@ function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
 const ITEM_SETA = d => `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="${d<0?'M2 8l4-4 4 4':'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 window.sgTravaValores = () => { const on=valTravado(), mudou=document.body.classList.contains('valtrava')!==on; document.body.classList.toggle('valtrava', on); if(mudou){ ['lic','men'].forEach(k=>{ try{ renderItems(k) }catch(e){} }); try{ totals() }catch(e){} } };
 function renderItems(key){
+  // 1.12.13.011: licença fora do contrato é sempre da revenda (proposta antiga ou item do catálogo com "Não constar em contrato")
+  if(key==='lic') (S.lic||[]).forEach(r=>{ if(r && r.semContrato && !r.cobRev) r.cobRev=true });
   const L=LISTS[key], rows=L.get();
   $(key).innerHTML = rows.length ? rows.map((r,i)=>`
     <div class="item" data-i="${i}">
@@ -3818,7 +3820,7 @@ function renderItems(key){
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
         ${key==='lic'?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
-        ${key==='lic'&&r.cobRev?'':`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
+        ${key==='lic'?'':`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
         <span class="iord" role="group" aria-label="Ordem"><button type="button" data-mv="-1" aria-label="Subir item"${i===0?' disabled':''}>${ITEM_SETA(-1)}</button><button type="button" data-mv="1" aria-label="Descer item"${i===L.get().length-1?' disabled':''}>${ITEM_SETA(1)}</button></span>
         <button type="button" class="del" data-del="${i}" aria-label="Remover item">×</button>
@@ -3843,7 +3845,7 @@ Object.keys(LISTS).forEach(key=>{
     if(row.fil && ['qty','price','desc','novoPreco','descVal','descTipo'].includes(f)){ renderItems(key); msg('Quantidade e preço deste item vêm das filiais: mude em Valores da Central.'); return }
     if(f==='isenDias'){ const v=e.target.value; if(!v){ row.isento=false; row.diasIsento='' } else if(v!=='total'){ row.isento=true; row.diasIsento=Number(v) } vcIrmaos(key,row,['isento','diasIsento']); if(row.fil) vcResumo(); L.persist(); totals(); renderValCnpj(); return }
     // 1.12.13.011: licença cobrada pela Argo ou pela revenda (cobRev). A da revenda nunca entra no contrato (semContrato junto);
-    // a da Argo pode ficar fora do contrato pela caixa "Não constar em contrato"
+    // a da Argo entra sempre no contrato
     if(f==='cobRev'){ row.cobRev=e.target.value==='rev'; row.semContrato=row.cobRev; if(!row.cobRev) delete row.cobRev; if(row.fil) vcIrmaos(key,row,['cobRev','semContrato']); L.persist(); renderItems(key); totals(); if(row.fil) setTimeout(()=>{ vcResumo(); save(); renderValCnpj() },0); return }
     row[f] = (f==='isento'||f==='padrao'||f==='oculto'||f==='semContrato') ? e.target.checked : e.target.value;
     if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ vcResumo(); save(); renderItems(key); renderValCnpj() },0) }
