@@ -22,9 +22,16 @@
       // o gerente ajusta só os Valores de base da própria revenda (km, validade, portes, bases de deslocamento)
       allow update: if rvGerente(rid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['base', 'atualizado']);
 
+      function rvLogoArgoIntacto() {
+        return (!('logo' in request.resource.data) || request.resource.data.logo == resource.data.get('logo', null))
+          && (!('logoW' in request.resource.data) || request.resource.data.logoW == resource.data.get('logoW', null))
+          && (!('logoH' in request.resource.data) || request.resource.data.logoH == resource.data.get('logoH', null));
+      }
       match /parametros/{pid} {
         allow read: if rvAdm() || rvMembro(rid);
-        allow create, update: if pid == 'proposta' && (rvAdm() || rvGerente(rid));
+        // Logo do PDF (logo da Argo: logo, logoW, logoH) só o ADM altera; o gerente não grava nem muda esses campos (pode só deixá-los de fora)
+        allow create: if pid == 'proposta' && (rvAdm() || (rvGerente(rid) && !request.resource.data.keys().hasAny(['logo', 'logoW', 'logoH'])));
+        allow update: if pid == 'proposta' && (rvAdm() || (rvGerente(rid) && rvLogoArgoIntacto()));
         allow delete: if rvAdm();
       }
     }
