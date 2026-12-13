@@ -30,6 +30,9 @@
     return o.value ? '<span class="sgbands vazio" aria-hidden="true"></span><span class="sguf" aria-hidden="true"></span>' : '';
   };
   let seq = 0;
+  // A lista é fixa na tela: acompanha o botão quando a página (ou um painel) rola ou a janela muda de tamanho
+  const reposiciona = e => document.querySelectorAll('.sgsellista:not([hidden])').forEach(l => { if (e && e.target === l) return; const w = l.parentElement; if (w && w._posiciona) w._posiciona(); });
+  window.addEventListener('scroll', reposiciona, true); window.addEventListener('resize', reposiciona);
   document.addEventListener('pointerdown', e => { document.querySelectorAll('.sgsellista:not([hidden])').forEach(l => { const w = l.parentElement; if (w && !w.contains(e.target) && w._fechar) w._fechar(false); }); });
 
   window.sgSelBandeiras = sel => {
@@ -46,7 +49,19 @@
       let ativo = 0;
       const itens = () => [...lista.querySelectorAll('[role=option]')];
       const marca = i => { const l = itens(); ativo = Math.max(0, Math.min(l.length - 1, i)); l.forEach((li, k) => li.classList.toggle('foco', k === ativo)); if (l[ativo]) { lista.setAttribute('aria-activedescendant', l[ativo].id); const li = l[ativo]; if (li.offsetTop < lista.scrollTop) lista.scrollTop = li.offsetTop - 4; else if (li.offsetTop + li.offsetHeight > lista.scrollTop + lista.clientHeight) lista.scrollTop = li.offsetTop + li.offsetHeight - lista.clientHeight + 4; } };
-      const abrir = () => { lista.hidden = false; btn.setAttribute('aria-expanded', 'true'); marca(Math.max(0, sel.selectedIndex)); lista.focus({ preventScroll: true }); };
+      /* 1.12.13.005: a lista abre em position:fixed, calculada a partir do botão. Assim não fica cortada dentro de cards com
+         overflow:hidden (ex.: Novo usuário). Abre para baixo; sem espaço embaixo e com mais espaço em cima, abre para cima. */
+      const posiciona = () => {
+        if (lista.hidden) return;
+        const r = btn.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight, M = 8;
+        const estreito = vw <= 760, larg = estreito ? r.width : Math.max(r.width, Math.min(lista.scrollWidth + 2, 360, vw - 2 * M));
+        const baixo = vh - r.bottom - M - 4, cima = r.top - M - 4, paraCima = baixo < 220 && cima > baixo;
+        const alt = Math.max(120, Math.min(380, paraCima ? cima : baixo));
+        Object.assign(lista.style, { position: 'fixed', width: larg + 'px', minWidth: '0', maxWidth: 'none', maxHeight: alt + 'px', right: 'auto', bottom: 'auto',
+          left: Math.max(M, Math.min(r.left, vw - larg - M)) + 'px', top: (paraCima ? Math.max(M, r.top - 4 - Math.min(alt, lista.scrollHeight + 2)) : r.bottom + 4) + 'px' });
+      };
+      w._posiciona = posiciona;
+      const abrir = () => { lista.style.width = ''; lista.hidden = false; btn.setAttribute('aria-expanded', 'true'); posiciona(); marca(Math.max(0, sel.selectedIndex)); lista.focus({ preventScroll: true }); };
       const fechar = foca => { lista.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (foca) btn.focus(); };
       const escolhe = i => { const op = itens()[i]; if (!op) return; if (sel.value !== op.dataset.v) { sel.value = op.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } itens().forEach(li => li.setAttribute('aria-selected', String(li.dataset.v === sel.value))); desenha(); fechar(true); };
       btn.addEventListener('click', () => lista.hidden ? abrir() : fechar(false));
