@@ -30,6 +30,7 @@
     return o.value ? '<span class="sgbands vazio" aria-hidden="true"></span><span class="sguf" aria-hidden="true"></span>' : '';
   };
   let seq = 0;
+  document.addEventListener('pointerdown', e => { document.querySelectorAll('.sgsellista:not([hidden])').forEach(l => { const w = l.parentElement; if (w && !w.contains(e.target) && w._fechar) w._fechar(false); }); });
 
   window.sgSelBandeiras = sel => {
     if (!sel) return;
@@ -49,6 +50,7 @@
       const fechar = foca => { lista.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (foca) btn.focus(); };
       const escolhe = i => { const op = itens()[i]; if (!op) return; if (sel.value !== op.dataset.v) { sel.value = op.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } itens().forEach(li => li.setAttribute('aria-selected', String(li.dataset.v === sel.value))); desenha(); fechar(true); };
       btn.addEventListener('click', () => lista.hidden ? abrir() : fechar(false));
+      sel.addEventListener('focus', () => btn.focus()); // quem foca o select (ex.: campo obrigatório) foca o botão
       btn.addEventListener('keydown', e => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); abrir(); } });
       lista.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) escolhe(itens().indexOf(li)); });
       lista.addEventListener('pointermove', e => { const li = e.target.closest('[role=option]'); if (li) marca(itens().indexOf(li)); });
@@ -60,7 +62,7 @@
         else return;
         e.preventDefault();
       });
-      document.addEventListener('pointerdown', e => { if (!lista.hidden && !w.contains(e.target)) fechar(false); });
+      w._fechar = fechar; // fechar ao tocar fora: um ouvinte só para todas as listas (abaixo), porque os cards de usuário redesenham a toda hora
       const desenha = () => {
         const op = sel.options[sel.selectedIndex];
         btn.innerHTML = `${op ? frente(op) : ''}<span class="sgselt">${esc(op ? op.textContent : '')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
