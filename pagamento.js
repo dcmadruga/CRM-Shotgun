@@ -139,8 +139,8 @@
     }
     if (D.impRev) rev.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'Forma de pagamento a combinar com a revenda' : `${P.imp.forma === 'pix' ? 'PIX' : 'Boleto bancário'}, à vista, depois que a implantação termina`, kmTxt, P.imp.forma === 'combinar' ? 'total' : 'à vista', desV));
     if (rev.length) {
-      r.push(sub('Argo Sistemas', 'entra no contrato', false), ...argo, sub(quemRev(D.nome).replace(/^r/, 'R'), 'cobrado à parte, fora do contrato', true), ...rev);
-      r.push(`<li class="pgnota" style="display:block;border-bottom:0"><small style="display:block;color:var(--muted);font-size:12.5px">O que é cobrado pela revenda não faz parte do contrato com a Argo Sistemas: a cobrança é feita direto pela revenda.</small></li>`);
+      r.push(sub('Argo Sistemas', 'entra no contrato', false), ...argo, sub(quemRev(D.nome).replace(/^r/, 'R'), 'cobrado à parte', true), ...rev);
+      r.push(`<li class="pgnota" style="display:block;border-bottom:0"><small style="display:block;color:var(--muted);font-size:12.5px">A cobrança do que está na parte da revenda é feita direto pela revenda.</small></li>`);
     } else r.push(...argo);
     // cores das etiquetas Argo/revenda no claro e no escuro (aprovar.html e contrato.html seguem data-theme ou o tema do aparelho)
     const css = rev.length ? '<style>.pgq-a{background:#F2EAF7;color:#652C90}.pgq-r{background:#DCFCE7;color:#15803D}'

@@ -5323,7 +5323,7 @@ function buildPdf(){
     const dsc = descontoDe(r);
     const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado ${dsc>0?`o valor com desconto de ${brl(dsc)}: ${brl(valIntegral-dsc)}`:`o valor integral da mensalidade: ${brl(valIntegral)}`}.` : dsc>0 ? `Desconto de ${brl(dsc)}: de ${brl(valIntegral)} por ${brl(valIntegral-dsc)}.` : '';
     // 1.12.13.011: licença "Não constar em contrato" = cobrada pela revenda
-    const notaRv = !mensal && r.cobRev ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}, fora do contrato.` : '';
+    const notaRv = !mensal && r.cobRev ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}.` : '';
     font('italic',7.8); const notaL = (notaIs||notaRv) ? doc.splitTextToSize([notaIs,notaRv].filter(Boolean).join(' '), QX-M-22) : [];
     font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
     font('normal',8.5);
@@ -5440,7 +5440,7 @@ function buildPdf(){
     if(!divide){ pl.push(lLic); if(pagImpTem()) pl.push(lImp()) }
     else {
       pl.push({g:'Cobrado pela Argo Sistemas'}); if(tl>0) pl.push(lLic); if(pagImpTem()&&!impRev) pl.push(lImp());
-      pl.push({g:`Cobrado pela ${quem} (fora do contrato)`, rev:true});
+      pl.push({g:`Cobrado pela ${quem}`, rev:true});
       if(tr>0) pl.push(['Licenças', PG.longoRev(P,tr).replace('Boleto bancário','Boleto')+' · '+S.lic.filter(r=>r.cobRev&&!r.oculto&&String(r.desc||'').trim()).map(r=>String(r.desc).trim()+(qtyNum(r.qty)>1?` (${r.qty})`:'')).join(', '),
         P.rev.forma==='boleto'&&P.rev.parcelas>1?`${P.rev.parcelas}x de ${brl(xr.valor)}`:brl(tr)]);
       if(impRev) pl.push(lImp());
