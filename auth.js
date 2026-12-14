@@ -1356,10 +1356,11 @@ async function iniciar() {
   }
   /* Jornada: 5 passos da proposta até o TASK */
   const PASSOS = ['Proposta', 'Pré-Contrato', 'Contrato', 'Pré TASK', 'TASK'];
-  // 1.12.07.012: o Pré TASK libera junto com o Contrato (dados do Pré-Contrato recebidos), sem esperar o aceite. O card só entra no TASK
-  // depois do aceite do contrato (task.js continua exigindo ctAceitoEm).
+  // 1.12.07.012: o Pré TASK libera antes do aceite. O card só entra no TASK depois do aceite do contrato (task.js continua exigindo ctAceitoEm).
+  // 1.12.14.006: libera quando o contrato já foi gerado e está aguardando aceite (ctEm). Até o aceite, o vendedor adianta os dados
+  // com o salvar parcial; o salvar final (que conclui o passo 4) fica travado em pretask.js. Pré TASK já salvo continua aberto.
   // Proposta legado (contrato importado do sistema antigo, Argo Sistemas): só registro, sem Pré-Contrato, Pré TASK nem TASK
-  const libE4 = p => !p.legado && !!(p.e2Em || p.ctAceitoEm);
+  const libE4 = p => !p.legado && !!(p.ctAceitoEm || (p.e2Em && p.ctEm) || p.e4Em);
   const noTask = p => !!(p.e4Em && p.ctAceitoEm);
   const feitosDe = p => p.legado ? (p.ctAceitoEm ? [true, true, true, true, true] : [false, false, false, false, false]) : [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
   const passoAtual = p => { const i = feitosDe(p).indexOf(false); return i < 0 ? 4 : i; };
@@ -1368,8 +1369,8 @@ async function iniciar() {
   // Preencher pelo vendedor) e a tela estava no passo que acabou de ser concluído, passa sozinha para o próximo (ex.: Contrato)
   const atualVisto = {};
   function passosHtml(p, sel) {
-    const f = feitosDe(p), cur = passoAtual(p);
-    return `<div class="jsteps" role="group" aria-label="Passos da proposta">${PASSOS.map((t, i) => `<button type="button" class="jst ${f[i] ? 'done' : i === cur ? 'cur' : 'lock'}" data-a="passo" data-i="${i}" aria-current="${i === sel ? 'step' : 'false'}" title="${t}${i === 4 && f[i] && (fb.admin || fb.temTask) ? ': abrir o card no TASK' : f[i] ? ': concluído' : i === cur ? ': próximo passo' : ': ainda bloqueado'}"><span class="bar"></span><span class="lbl"><span class="dot">${f[i] ? '✓' : i + 1}</span><em>${t}</em></span></button>`).join('')}</div>`;
+    const f = feitosDe(p), cur = passoAtual(p), adi = i => i === 3 && !p.ctAceitoEm && libE4(p); // Pré TASK adiantado com o contrato aguardando aceite
+    return `<div class="jsteps" role="group" aria-label="Passos da proposta">${PASSOS.map((t, i) => `<button type="button" class="jst ${f[i] ? 'done' : i === cur ? 'cur' : adi(i) ? 'adi' : 'lock'}" data-a="passo" data-i="${i}" aria-current="${i === sel ? 'step' : 'false'}" title="${t}${i === 4 && f[i] && (fb.admin || fb.temTask) ? ': abrir o card no TASK' : f[i] ? ': concluído' : i === cur ? ': próximo passo' : adi(i) ? ': já dá para adiantar os dados (finaliza depois do aceite do contrato)' : ': ainda bloqueado'}"><span class="bar"></span><span class="lbl"><span class="dot">${f[i] ? '✓' : i + 1}</span><em>${t}</em></span></button>`).join('')}</div>`;
   }
   function irTask(p) {
     if (window.TK_abrirProposta) return window.TK_abrirProposta(p.id);
@@ -1647,14 +1648,14 @@ async function iniciar() {
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
         <div class="etapa${libE4(p) ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : libE4(p) && compResumo(p) ? (cr => `<span class="pill ${cr.cls}">${esc(cr.longo)}</span>`)(compResumo(p)) : ''}</div>
           <div class="acts e2acts">
-            ${!libE4(p) ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato. Responsabilidade do vendedor.</span>'
+            ${!libE4(p) ? '<button type="button" disabled>Preencher dados</button><button type="button" disabled>Enviar Solicitação de informações complementares</button><span class="hint">' + (p.e2Em ? 'Libera quando o contrato for gerado e estiver aguardando o aceite.' : 'Libera quando o cliente enviar o Pré-Contrato e o contrato for gerado.') + ' Responsabilidade do vendedor.</span>'
               : (p.e4Em ? '<button type="button" data-a="e4ver">Ver dados</button><button type="button" data-a="e4">Editar dados</button>'
               : compRespondido(p) ? '<button type="button" class="primary" data-a="e4" title="Abre o Pré TASK com as respostas do cliente já preenchidas">Preencher Pré TASK Vendedor</button>'
-              : '<button type="button" class="primary" data-a="e4">Preencher dados</button>') +
+              : `<button type="button" class="primary" data-a="e4"${p.ctAceitoEm ? '' : ' title="Contrato aguardando aceite: lance os dados e use Salvar parcial. O salvar final libera depois do aceite."'}>${p.ctAceitoEm ? 'Preencher dados' : 'Adiantar dados'}</button>`) +
                 (!p.e4Em && compRespondido(p) ? '<button type="button" class="wa" disabled title="O cliente já respondeu o formulário">' + ICO_WA + '<span class="btxt">Enviar Solicitação de informações complementares<small>o cliente já respondeu</small></span></button><button type="button" disabled title="O cliente já respondeu o formulário">Copiar link das informações complementares</button>' :
                 `<button type="button" class="wa" data-a="e4comp" title="Abre o WhatsApp de ${esc(p.contato || 'o contato da proposta')}${p.waCli ? ' (' + esc(foneBr(p.waCli)) + ')' : ''} com o link do formulário de informações complementares do Pré TASK">${ICO_WA}<span class="btxt">Enviar Solicitação de informações complementares<small>formulário para o cliente preencher</small></span></button>` +
                 '<button type="button" data-a="e4compcopy">Copiar link das informações complementares</button>') +
-                (p.e4Em ? '' : `<span class="hint">${p.ctAceitoEm ? '' : 'Pode preencher antes do aceite do contrato. '}Responsabilidade do vendedor.</span>`)}
+                (p.e4Em ? '' : `<span class="hint">${p.ctAceitoEm ? '' : 'Contrato aguardando aceite: dá para adiantar os dados e salvar parcial; o salvar final libera depois do aceite. '}Responsabilidade do vendedor.</span>`)}
           </div>
           ${libE4(p) && !p.e4Em ? compHtml(p) : libE4(p) && p.compEm ? `<div class="meta">Informações complementares recebidas do cliente em ${esc(fmtTs(p.compEm))}.</div>` : ''}
           ${libE4(p) ? enviosHtml(p.e4Envios, ['comp']) : ''}
