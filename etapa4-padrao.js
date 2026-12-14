@@ -673,6 +673,24 @@ window.INTEGRADORES_PIX_ANTIGOS = { 'banco do brasil': 'Banco do Brasil S.A', bb
       cfg.secoes.forEach(x => (x.campos || []).forEach(c => { if (c.tipo === 'simnao' && /^\s*vai\s+ter\s+integra[cç][aã]o\s+de\s+terceiros\s*\?\s*$/i.test(c.label || '')) { c.label = 'Vai ter Integração?'; cfg.integDistribMudou = true; } }));
       cfg.integDistribV1121018 = true;
     }
+    // 1.12.14: o Sim/Não do bloco APP de terceiros ("Vai ter integração de terceiros?") virou a pergunta do item inteiro
+    // ("Vai ter Integração?", 1.12.10.018), e a lista "Quais APPs de terceiros?" ficou obrigatória sempre que o item tem
+    // integração (pedido do Diego: tem que respeitar o Sim/Não). O bloco volta a ter Sim/Não próprio, "Vai ter APP de
+    // terceiros?", logo antes da lista: com Sim a lista aparece e é obrigatória; com Não o bloco fica completo. "simSeTem":
+    // quem já escolheu um app conta como Sim. Uma vez só (marca appTerceirosSimNaoV2)
+    if (!cfg.appTerceirosSimNaoV2) {
+      const s = cfg.secoes.find(x => x.id === 'appTerceiros'), cs = s && (s.campos || []);
+      const ehSetor = c => c.tipo === 'simnao' && /^\s*vai\s+ter\s+integra/i.test(c.label || '');
+      const i = cs ? cs.findIndex(c => c.tipo !== 'simnao' && c.tipo !== 'nota' && /app/i.test(c.label || '')) : -1;
+      if (i >= 0 && !cs.slice(0, i).some(c => c.tipo === 'simnao' && !ehSetor(c))) {
+        const c = cs[i], chaves = new Set(cfg.secoes.flatMap(x => (x.campos || []).map(y => y.k)));
+        let k = 'appTerceirosUsa', n = 2; while (chaves.has(k)) k = 'appTerceirosUsa' + n++;
+        c.req = true; delete c.solto;
+        cs.splice(i, 0, { k, label: 'Vai ter APP de terceiros?', tipo: 'simnao', req: true, show: true, abre: true, simSeTem: c.k });
+        cfg.appTerceirosV2Mudou = true;
+      }
+      cfg.appTerceirosSimNaoV2 = true;
+    }
     // 1.12.11: CNPJ da contabilidade nunca é obrigatório (obrigatorio.js), em todos os setores
     if (window.sgCnpjContabOpc) window.sgCnpjContabOpc(cfg);
     return cfg;
