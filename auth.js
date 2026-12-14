@@ -1397,6 +1397,9 @@ async function iniciar() {
   const inatDe = p => fb.admin && window.sgContaInativa ? window.sgContaInativa(p.owner) : '';
   const tagInat = p => { const s = inatDe(p); return s ? `<span class="tagin" title="Transfira em Usuários ou com o botão direito › Mudar vendedor"><span aria-hidden="true">●</span> ${esc(window.sgContaInativaNome(s))}</span>` : ''; };
   // Selo "Aqui tem Argo": cliente que já está na base do sistema financeiro Argo (Administração › Clientes Argo)
+  // 1.12.14.009: cabeçalho do card com Fantasia:/Razão: e o CNPJ do cliente junto da razão social
+  const fmtCnpjCard = c => { const d = dig(c); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : String(c || '').trim(); };
+  const cabCli = p => { const fa = fantasiaDe(p), cn = fmtCnpjCard(p.cnpj), tc = cn ? `<span class="pcnpj">CNPJ ${esc(cn)}</span>` : '', rz = `<span class="plbl">Razão:</span> ${esc(p.cliente)}`; return fa ? `<b><span class="plbl">Fantasia:</span> ${esc(fa)}</b><div class="meta prazao">${rz}${tc ? ' · ' + tc : ''}</div>` : `<b>${rz}</b>${tc ? `<div class="meta prazao">${tc}</div>` : ''}`; };
   const seloArgo = p => window.sgArgo && p.cnpj ? window.sgArgo.tag(p.cnpj, 'selo') : '';
   function miniHtml(p, ci) { const ms = miniStatus(p); return `<button type="button" class="pmini${inatDe(p) ? ' inat' : ''}" data-foco="${esc(p.id)}" aria-pressed="${p.id === foco}">${(fa => fa ? `<b title="${esc(fa)}">${esc(fa)}</b><small class="prazao" title="${esc(p.cliente)}">${esc(p.cliente)}</small>` : `<b title="${esc(p.cliente)}">${esc(p.cliente)}</b>`)(fantasiaDe(p))}<small>Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''}</small>${seloArgo(p)}${fb.admin && p.vendedor ? `<small class="pvend">${esc(p.vendedor)}</small>` : p._equipe ? `<small class="pvend">${esc(nomeEq(p))}</small>` : ''}${ci === 3 && compResumo(p) ? (cr => `<small class="pcomp ${cr.cls}" title="${esc(cr.longo)}"><span aria-hidden="true">●</span> ${esc(cr.txt)}</small>`)(compResumo(p)) : ''}${tagInat(p)}${ms[1] ? `<span class="pill ${ms[0]}">${esc(ms[1])}</span>` : ''}</button>`; }
   const pMais = (n, tot) => n < tot ? `<p class="pmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
@@ -1561,7 +1564,7 @@ async function iniciar() {
   function cardEquipe(p) {
     const st = statusDe(p);
     return `<div class="pcard peq" data-id="${esc(p.id)}">
-        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')} · ${esc(nomeEq(p))}</div>${seloArgo(p)}</div></div>
+        <div class="top"><div>${cabCli(p)}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')} · ${esc(nomeEq(p))}</div>${seloArgo(p)}</div></div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}</div>
         <div class="meta">${ehPend(p) ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !ehPend(p) ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}</div>
         <p class="meta peqaviso">Proposta de ${esc(nomeEq(p))}. Como gerente da revenda, você vê a proposta e pode preencher o Pré TASK (qualquer pessoa da revenda pode); os outros passos são do vendedor ou do ADM.</p>
@@ -1571,7 +1574,7 @@ async function iniciar() {
   // Contrato importado do sistema antigo (Argo Sistemas): mostra os dados e nada mais (sem PDF, link do cliente, Pré TASK ou TASK)
   function cardLegado(p) {
     return `<div class="pcard peq" data-id="${esc(p.id)}">
-        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)} · ${esc(p.cidade || '')}${fb.admin || p.owner !== perfil?.uid ? ' · ' + esc(p.vendedor || '') : ''}</div></div>
+        <div class="top"><div>${cabCli(p)}<div class="meta">Nº ${esc(p.numero)} · ${esc(p.cidade || '')}${fb.admin || p.owner !== perfil?.uid ? ' · ' + esc(p.vendedor || '') : ''}</div></div>
           ${fb.admin && !p._equipe ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}</div>
         ${p.ctAceitoEm ? `<div class="meta">Contrato aceito em ${esc(fmtTs(p.ctAceitoEm) || '')}</div>
@@ -1610,7 +1613,7 @@ async function iniciar() {
       atualVisto[p.id] = at;
       const sel = passoSel[p.id] != null ? passoSel[p.id] : at, oc = i => i === sel ? '' : ' hidden';
       return `<div class="pcard" data-id="${esc(p.id)}">
-        <div class="top"><div>${(fa => fa ? `<b>${esc(fa)}</b><div class="meta prazao">${esc(p.cliente)}</div>` : `<b>${esc(p.cliente)}</b>`)(fantasiaDe(p))}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''} ${tagInat(p)}</div>${seloArgo(p)}</div>
+        <div class="top"><div>${cabCli(p)}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''} ${tagInat(p)}</div>${seloArgo(p)}</div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)} · ${p.implantacao === 'Remota' ? 'Implantação remota (sem custo)' : p.implantacao === 'Combustível' ? 'Deslocamento só combustível' + (p.dados && p.dados.km ? ' (' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km)' : '') : 'Deslocamento ' + brl(p.totDes)}</div>
         <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok && p.envioDireto && !p.aprovadoNome ? `<br><b style="color:#1f7a46">Enviada com o contrato por ${esc(p.envioDiretoPor || p.vendedor || 'vendedor')} em ${esc(fmtTs(p.aprovadoEm))}</b> · sem aprovação pelo link; o cliente vê o resumo da proposta junto com o contrato` : ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
