@@ -2488,6 +2488,50 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .aggrupo.atras h4::before{background:var(--danger)}
 .agnada{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:28px 12px;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
 .agnada .agic{width:28px;height:28px;color:var(--accent-text);margin-bottom:4px}.agnada b{color:var(--fg);font-size:14px}.agnada span{font-size:12.5px}
+/* Agenda › Mês (1.12.14.004): grade do mês no computador; no celular, grade compacta com pontinhos e a lista do dia embaixo */
+.agmes{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--line)}
+.agmcab,.agmgrade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}
+.agmcab span{background:var(--bg);padding:8px 10px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.agmcel{background:var(--surface);min-width:0;min-height:116px;padding:6px;display:flex;flex-direction:column;gap:4px;cursor:pointer;transition:background var(--mov) var(--ease)}
+.agmcel:hover{background:color-mix(in srgb,var(--surface) 70%,var(--accent-soft))}
+.agmcel.fds{background:color-mix(in srgb,var(--surface) 65%,var(--bg))}
+.agmcel.fora{background:var(--bg)}.agmcel.fora .agmnum,.agmcel.passado .agmnum{color:var(--muted)}
+.agmtopo{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.agmnum{border:0;background:none;min-height:0;min-width:28px;height:28px;padding:0 6px;border-radius:999px;font-family:var(--display);font-size:14px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;cursor:pointer}
+.agmnum:hover{background:var(--bg)}
+.agmcel.hoje .agmnum{background:var(--accent);color:var(--accent-fg)}
+.agmcel.hoje{box-shadow:0 0 0 2px var(--accent) inset}
+.agmadd{border:1px dashed var(--line);background:none;color:var(--muted);min-height:0;width:24px;height:24px;padding:0;border-radius:6px;font-size:14px;line-height:1;opacity:0;transition:opacity var(--mov) var(--ease)}
+.agmcel:hover .agmadd,.agmadd:focus-visible{opacity:1}.agmadd:hover{border-color:var(--accent);color:var(--accent-text)}
+.agmchip{font:inherit;display:flex;align-items:baseline;gap:6px;min-width:0;min-height:0;width:100%;text-align:left;padding:3px 6px;border:0;border-left:3px solid var(--accent);border-radius:6px;background:var(--bg);color:var(--fg);font-size:12px;font-weight:400;cursor:pointer}
+.agmchip:hover{background:var(--accent-soft)}
+.agmchip span{flex:none;font-weight:700;font-size:11px;color:var(--accent-text);font-variant-numeric:tabular-nums}
+.agmchip b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.agmchip.start{border-left-color:var(--ok-text);background:var(--ok-soft)}.agmchip.start span{color:var(--ok-text)}
+.agmchip.prox{border-left-color:var(--muted);background:transparent;outline:1px dashed var(--line);outline-offset:-1px}.agmchip.prox span{color:var(--muted);text-transform:uppercase;font-size:9.5px;letter-spacing:.05em}
+.agmchip.prox.atras{border-left-color:var(--danger)}.agmchip.prox.atras span{color:var(--danger)}
+.agmchip.st-confirmada,.agmchip.st-realizada{border-left-color:var(--ok-text)}
+.agmchip.st-pend{border-left-color:var(--warn-text)}.agmchip.st-pend span{color:var(--warn-text)}
+.agmchip.st-naocompareceu{border-left-color:var(--danger);opacity:.75}
+.agmchip.st-cancelada,.agmchip.st-remarcada{opacity:.6;border-left-color:var(--muted)}.agmchip.st-cancelada b{text-decoration:line-through}
+.agmchip.passou{opacity:.7}
+.agmmais{border:0;background:none;min-height:0;padding:2px 6px;font-size:11.5px;font-weight:600;color:var(--accent-text);text-align:left;cursor:pointer;border-radius:6px}.agmmais:hover{background:var(--accent-soft)}
+.agmes.cel{background:var(--line)}
+.agmes.cel .agmcab span{padding:6px 0;text-align:center;font-size:10.5px}
+.agmes.cel .agmcel{font:inherit;min-height:52px;padding:6px 2px;border:0;border-radius:0;align-items:center;justify-content:flex-start;gap:5px;color:var(--fg)}
+.agmes.cel .agmcel b{font-family:var(--display);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;min-width:28px;height:28px;line-height:28px;border-radius:999px;text-align:center}
+.agmes.cel .agmcel.fora b,.agmes.cel .agmcel.passado b{color:var(--muted)}
+.agmes.cel .agmcel.hoje{box-shadow:none}.agmes.cel .agmcel.hoje b{color:var(--accent-text);font-weight:700}
+.agmes.cel .agmcel.sel b{background:var(--accent);color:var(--accent-fg)}
+.agmpts{display:flex;align-items:center;gap:3px;height:6px}
+.agmpts i,.agmleg i{width:6px;height:6px;border-radius:999px;background:var(--accent);flex:none}
+.agmpts i.start,.agmleg i.start{background:var(--ok-text)}
+.agmpts i.prox,.agmleg i.prox{background:var(--muted)}.agmpts i.prox.atras{background:var(--danger)}
+.agmpts i.st-cancelada,.agmpts i.st-remarcada{background:var(--line)}.agmpts i.st-pend{background:var(--warn-text)}
+.agmpts em{font-style:normal;font-size:10px;font-weight:700;color:var(--muted);line-height:6px}
+.agmleg{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;background:var(--surface);font-size:11.5px;color:var(--muted);grid-column:1/-1}
+.agmleg span{display:inline-flex;align-items:center;gap:6px}
+.agmdia{margin-top:14px}
 @media (max-width:760px){.agsemana{grid-template-columns:repeat(7,minmax(140px,1fr))}.agtools #agNova{margin-left:0;flex:1 1 100%}}
 #agDlgBody{padding:16px}
 #agDlgMsg{padding:0 16px 14px;margin:0}
@@ -3091,7 +3135,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewAgenda" hidden>
   <section class="sec"><h2>Agenda <span id="agCount"></span></h2><div class="body">
     <div class="tools agtools">
-      <span class="pmodo" role="group" aria-label="Modo da agenda" id="agModo"><button type="button" data-modo="semana" aria-pressed="false">Semana</button><button type="button" data-modo="dia" aria-pressed="false">Dia</button><button type="button" data-modo="prox" aria-pressed="false">Próximas</button></span>
+      <span class="pmodo" role="group" aria-label="Modo da agenda" id="agModo"><button type="button" data-modo="mes" aria-pressed="false">Mês</button><button type="button" data-modo="semana" aria-pressed="false">Semana</button><button type="button" data-modo="dia" aria-pressed="false">Dia</button><button type="button" data-modo="prox" aria-pressed="false">Próximas</button></span>
       <select id="agUsuario" class="crmfil" aria-label="Filtrar por usuário" title="Filtrar por usuário" hidden><option value="">Todos os usuários</option></select>
       <label class="agchk"><input type="checkbox" id="agProxChk" checked> Próximos contatos</label>
       <button type="button" class="primary" id="agNova">+ Agendar demonstração</button>

@@ -26,6 +26,9 @@
   const dt = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d, 12); };
   const soma = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
   const segunda = s => { const d = dt(s); const w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return iso(d); };
+  // Visão Mês: anda de mês em mês. Cai no dia 1, ou em hoje quando é o mês atual (no celular, é o dia que fica aberto embaixo da grade)
+  const mesDe = s => String(s).slice(0, 7);
+  const somaMes = (s, n) => { const d = dt(s); const x = iso(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)); return mesDe(x) === mesDe(hoje()) ? hoje() : x; };
   const fmtD = s => { const [y, m, d] = String(s || '').split('-'); return d ? `${d}/${m}/${y}` : ''; };
   const fmtDC = s => { const [, m, d] = String(s || '').split('-'); return d ? `${d}/${m}` : ''; };
   const SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -166,7 +169,7 @@
     $('agCount').textContent = pronto ? `${futuras} demonstraç${futuras === 1 ? 'ão agendada' : 'ões agendadas'}${pend ? ` · ${pend} sem resultado` : ''}` : '';
     $('agNavBox').hidden = modo === 'prox';
     if (!pronto) { $('agArea').innerHTML = '<p class="hint">Carregando a agenda…</p>'; return; }
-    if (modo === 'semana') semana(todos); else if (modo === 'dia') dia(todos); else proximas(todos);
+    if (modo === 'semana') semana(todos); else if (modo === 'mes') mes(todos); else if (modo === 'dia') dia(todos); else proximas(todos);
     avisos(); telaHoje();
   }
 
@@ -226,6 +229,48 @@
       </div>`; }).join('')}</div>`;
   }
 
+  // 1.12.14.004: visão Mês. Computador: grade do mês com até 3 itens por dia (horário + nome) e "+N mais"; tocar no número,
+  // no "+N mais" ou no espaço vazio do dia abre a visão Dia; tocar num item abre a demonstração, o lead ou o card do TASK.
+  // Celular: grade compacta com pontinhos coloridos por dia (roxo demonstração, verde start, cinza próximo contato)
+  // e, embaixo, a lista do dia escolhido (o mesmo card da visão Dia).
+  const MCAB = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'], MMAX = 3;
+  function chipMes(x) {
+    const l = x.l, nome = esc(l.empresa || '(sem nome)');
+    if (x.k === 'start') return `<button type="button" class="agmchip start" data-agtk="${esc(x.s.id)}" title="Start da implantação: ${esc(x.s.nome)}"><span>Start</span><b>${esc(x.s.nome)}</b></button>`;
+    if (x.k === 'prox') { const atras = x.data < hoje(); return `<button type="button" class="agmchip prox${atras ? ' atras' : ''}" data-lead="${esc(l.id)}" title="${atras ? 'Contato atrasado' : 'Próximo contato'}: ${nome}"><span>${atras ? 'Atrasado' : 'Contato'}</span><b>${nome}</b></button>`; }
+    const d = x.d, st = stVis(d);
+    return `<button type="button" class="agmchip demo st-${st}${x.data < hoje() && !semResultado(d) ? ' passou' : ''}" data-lead="${esc(l.id)}" data-demo="${esc(d.id)}" title="${esc(d.hora)} ${nome} · ${esc(semResultado(d) ? 'Atrasada, registrar resultado' : emAndamento(d) ? 'Em andamento' : ST[stDe(d)])}"><span>${esc(d.hora)}</span><b>${nome}</b></button>`;
+  }
+  function mes(todos) {
+    const h = hoje(), d0 = dt(ref), y = d0.getFullYear(), m = d0.getMonth(), cel = celular();
+    const prim = iso(new Date(y, m, 1, 12)), ult = iso(new Date(y, m + 1, 0, 12)), ini = segunda(prim), fim = soma(segunda(ult), 6);
+    $('agPeriodo').textContent = `${cap(MES[m])} de ${y}`;
+    const dias = []; for (let s = ini; s <= fim; s = soma(s, 1)) dias.push(s);
+    const cab = `<div class="agmcab" aria-hidden="true">${MCAB.map((t, i) => `<span${i > 4 ? ' class="fds"' : ''}>${t}</span>`).join('')}</div>`;
+    const cls = (s, i) => `${s === h ? ' hoje' : ''}${s < h ? ' passado' : ''}${mesDe(s) !== mesDe(prim) ? ' fora' : ''}${i % 7 > 4 ? ' fds' : ''}`;
+    if (!cel) {
+      $('agArea').innerHTML = `<div class="agmes">${cab}<div class="agmgrade">${dias.map((s, i) => {
+        const its = doDia(s, todos), d = dt(s), mais = its.length - MMAX;
+        return `<div class="agmcel${cls(s, i)}" data-mcel="${s}">
+          <div class="agmtopo"><button type="button" class="agmnum" data-irdia="${s}" title="Ver o dia" aria-label="Ver ${esc(diaLongo(s))}">${d.getDate()}</button>
+          ${s >= h ? `<button type="button" class="agmadd" data-novo="${s}" aria-label="Agendar em ${fmtD(s)}" title="Agendar neste dia">+</button>` : ''}</div>
+          ${its.slice(0, mais > 0 ? MMAX - 1 : MMAX).map(chipMes).join('')}
+          ${mais > 0 ? `<button type="button" class="agmmais" data-irdia="${s}">+${mais + 1} mais</button>` : ''}
+        </div>`; }).join('')}</div></div>`;
+      return;
+    }
+    // Celular: o dia escolhido é o ref (fica dentro do mês mostrado)
+    const sel = mesDe(ref) === mesDe(prim) ? ref : prim, its = doDia(sel, todos);
+    const pontos = its => { const k = its.slice(0, 3).map(x => `<i class="${x.k === 'demo' ? 'demo st-' + stVis(x.d) : x.k === 'prox' && x.data < h ? 'prox atras' : x.k}"></i>`).join(''); return `<span class="agmpts">${k}${its.length > 3 ? '<em>+</em>' : ''}</span>`; };
+    const tit = sel === h ? 'Hoje, ' + diaLongo(sel) : sel === soma(h, 1) ? 'Amanhã, ' + diaLongo(sel) : cap(diaLongo(sel));
+    $('agArea').innerHTML = `<div class="agmes cel">${cab}<div class="agmgrade">${dias.map((s, i) => {
+      const n = doDia(s, todos);
+      return `<button type="button" class="agmcel${cls(s, i)}${s === sel ? ' sel' : ''}" data-msel="${s}" aria-pressed="${s === sel}" aria-label="${esc(cap(diaLongo(s)))}${n.length ? `: ${n.length} ${n.length === 1 ? 'item' : 'itens'}` : ''}"><b>${dt(s).getDate()}</b>${n.length ? pontos(n) : ''}</button>`; }).join('')}</div>
+      <div class="agmleg" aria-hidden="true"><span><i class="demo"></i>Demonstração</span><span><i class="start"></i>Start</span>${verProx ? '<span><i class="prox"></i>Próximo contato</span>' : ''}</div></div>
+      <div class="aggrupo agmdia"><h4>${esc(tit)}${its.length ? ` <b>${its.length}</b>` : ''}</h4><div class="agdia">${its.length ? its.map(x => itemHtml(x, true)).join('') : `<div class="agnada">${IC.cal}<b>Nada marcado ${sel === h ? 'para hoje' : 'neste dia'}.</b></div>`}
+      ${sel >= h ? `<button type="button" class="agadd largo" data-novo="${sel}">+ Agendar neste dia</button>` : ''}</div></div>`;
+  }
+
   function dia(todos) {
     const h = hoje(), its = doDia(ref, todos);
     $('agPeriodo').textContent = ref === h ? 'Hoje, ' + diaLongo(ref) : ref === soma(h, 1) ? 'Amanhã, ' + diaLongo(ref) : ref === soma(h, -1) ? 'Ontem, ' + diaLongo(ref) : cap(diaLongo(ref));
@@ -270,7 +315,7 @@
     const d0 = l && demoId ? (l.demos || []).find(x => x.id === demoId) : null;
     if (demoId && !d0) { msgTela('Essa demonstração não existe mais.'); return; }
     const h = hoje(), agora = new Date(), proxHora = hhmm(Math.min(18 * 60, Math.ceil((agora.getHours() * 60 + agora.getMinutes() + 30) / 30) * 30));
-    const data = d0 ? d0.data : opts.data && opts.data >= h ? opts.data : modo === 'dia' && ref >= h ? ref : h;
+    const data = d0 ? d0.data : opts.data && opts.data >= h ? opts.data : (modo === 'dia' || modo === 'mes') && ref >= h ? ref : h;
     const d = d0 ? { ...d0 } : opts.rascunho ? { ...opts.rascunho, data: opts.remarca ? (opts.rascunho.data || '') : opts.rascunho.data >= h ? opts.rascunho.data : data, participantes: opts.remarca ? opts.rascunho.participantes || [] : [] } : { data, hora: data === h ? proxHora : '09:00', dur: 60, formato: 'online', link: '', local: '', participantes: [], obs: '' };
     atual = { leadId: l ? l.id : '', demo: d, editando: !!d0, volta: opts.volta || '', remarca: opts.remarca || '' };
     abrirDlg(d0 ? 'Demonstração' : opts.remarca ? 'Reagendar demonstração' : 'Agendar demonstração', `
@@ -729,21 +774,25 @@
   function ligar() {
     if (!$('viewAgenda')) return;
     $('agModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modo = b.dataset.modo; desenhar(); });
-    $('agAnt').addEventListener('click', () => { ref = soma(ref, modo === 'semana' ? -7 : -1); desenhar(); });
-    $('agProx').addEventListener('click', () => { ref = soma(ref, modo === 'semana' ? 7 : 1); desenhar(); });
+    $('agAnt').addEventListener('click', () => { ref = modo === 'mes' ? somaMes(ref, -1) : soma(ref, modo === 'semana' ? -7 : -1); desenhar(); });
+    $('agProx').addEventListener('click', () => { ref = modo === 'mes' ? somaMes(ref, 1) : soma(ref, modo === 'semana' ? 7 : 1); desenhar(); });
+    // Visão Mês: a grade muda entre computador e celular quando a janela passa da largura do celular
+    window.matchMedia('(max-width:760px)').addEventListener('change', () => { if (pronto && modo === 'mes') desenhar(); });
     $('agHoje').addEventListener('click', () => { ref = hoje(); desenhar(); });
     $('agUsuario').addEventListener('change', e => { fUser = e.target.value; desenhar(); });
     $('agProxChk').addEventListener('change', e => { verProx = e.target.checked; desenhar(); });
     $('agNova').addEventListener('click', () => form('', '', {}));
     $('agArea').addEventListener('click', e => {
       const ir = e.target.closest('[data-irdia]'); if (ir) { ref = ir.dataset.irdia; modo = 'dia'; desenhar(); return; }
+      const ms = e.target.closest('[data-msel]'); if (ms) { ref = ms.dataset.msel; desenhar(); return; } // Mês no celular: escolhe o dia da lista
       const nv = e.target.closest('[data-novo]'); if (nv) { form('', '', { data: nv.dataset.novo }); return; }
       const qp = e.target.closest('[data-qprox]');
       if (qp) { telaProx(qp.dataset.lead, qp.dataset.qprox); return; }
       const q = e.target.closest('[data-qst]');
       if (q) { statusRapido(q.dataset.qst, q.dataset.lead, q.dataset.demo); return; }
       const tk = e.target.closest('[data-agtk]'); if (tk) { if (window.TK_abrirCard) window.TK_abrirCard(tk.dataset.agtk); return; }
-      const it = e.target.closest('[data-lead]'); if (!it) return;
+      const it = e.target.closest('[data-lead]');
+      if (!it) { const mc = e.target.closest('[data-mcel]'); if (mc) { ref = mc.dataset.mcel; modo = 'dia'; desenhar(); } return; } // Mês: espaço vazio do dia abre a visão Dia
       const w = it.closest('.agwrap.compacto');
       if (w && !w.classList.contains('aberto') && it.dataset.chave) { // um card aberto por vez: fecha o anterior
         recolher(); abertos.add(it.dataset.chave); w.classList.add('aberto'); it.setAttribute('aria-expanded', 'true'); armarRecolher(); return;
