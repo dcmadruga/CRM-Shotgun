@@ -1330,6 +1330,19 @@ async function iniciar() {
   /* 26.12.06: forma de aceite do contrato definida pelo vendedor no Passo 2 · Pré-Contrato (campo aceiteForma da proposta).
      O cliente não escolhe mais: o contrato.html vai direto para o aceite definido. Sem o campo, vale o aceite completo. */
   const aceiteFormaDe = p => p && p.aceiteForma === 'simples' ? 'simples' : 'completo';
+  /* 1.12.14.005: Refazer aceite. O ADM pede o aceite completo de um contrato aceito no modo simples (pelo cliente ou pelo vendedor).
+     O aceite simples segue valendo (funil, Pré TASK e TASK não mudam) até o cliente concluir o completo pelo mesmo link;
+     o anterior fica em ctAceitesAnteriores. Pedido em aberto: ctRefazer = { em, por, uid }. */
+  const aceiteSimplesDe = p => !!(p && p.ctAceitoEm && p.ctAceite && p.ctAceite.simples);
+  const fmtQuando = v => v && v.toDate ? fmtTs(v) : v ? new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  function refazHtml(p) {
+    if (!p.ctAceitoEm) return '';
+    if (p.ctRefazer) return `<div class="ctrefaz"><span class="pill wait">AGUARDANDO ACEITE COMPLETO</span> <span>Novo aceite completo pedido${p.ctRefazer.por ? ' por ' + esc(p.ctRefazer.por) : ''}${p.ctRefazer.em ? ' em ' + esc(fmtQuando(p.ctRefazer.em)) : ''}. O cliente faz pelo mesmo link do contrato, com documento, selfie e assinatura. Até lá, o aceite simples continua valendo.</span></div>`;
+    const ant = (p.ctAceitesAnteriores || []).filter(a => a && a.aceite && a.aceite.simples);
+    if (!ant.length || aceiteSimplesDe(p)) return '';
+    const a = ant[ant.length - 1];
+    return `<div class="meta ctrefant">Aceite refeito como completo. Substitui o aceite simples de ${esc(a.nome || '')} em ${esc(fmtQuando(a.em))}${a.aceite.porVendedor ? ' (registrado pelo vendedor)' : ''}, pedido por ${esc(a.refeitoPor || 'ADM')}.</div>`;
+  }
   function aceiteFormaHtml(p) {
     const f = aceiteFormaDe(p), b = (v, t, d) => `<button type="button" role="radio" data-a="aceiteforma" data-v="${v}" aria-checked="${f === v}"><b>${t}</b><small>${d}</small></button>`;
     return `<div class="aceitef"><div class="aft">Forma de aceite do contrato<small>O cliente vai direto para o aceite que você definir aqui.</small></div>
@@ -1624,9 +1637,11 @@ async function iniciar() {
           <div class="e2dados" hidden></div></div>
         <div class="etapa${p.e2Em ? '' : ' bloq'}" data-passo="2"${oc(2)}><div class="etit">Passo 3 · Contrato ${p.ctAceitoEm ? '<span class="pill ok">CONTRATO ACEITO</span>' : p.ctEm ? '<span class="pill wait">Aguardando aceite</span>' : ''}</div>
           ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}${p.ctAceitoCpf || !p.ctAceite?.porVendedor ? ', CPF ' + esc(p.ctAceitoCpf || '') : ''}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite?.porVendedor ? `<br>Aceite simples registrado pelo vendedor${p.ctAceite.responsavelCliente ? `, combinado com ${esc(p.ctAceite.responsavelCliente)}` : ''}. O cliente não precisou abrir o link.` : p.ctAceite?.simples ? '<br>Aceite simples (provisório): sem documento, selfie e assinatura' + (p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : '') + '.' /* PROVISÓRIO aceite simples */ : p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))} · ${aceiteFormaDe(p) === 'simples' ? 'aceite simples' : 'aceite completo'} (definido no Pré-Contrato)</div>` : ''}
+          ${refazHtml(p)}
           <div class="acts e2acts">
             ${!p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
-              : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>'
+              : p.ctAceitoEm && p.ctRefazer ? `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}Enviar link do novo aceite pelo WhatsApp</button><button type="button" data-a="ctcopy">Copiar link do contrato</button><button type="button" data-a="ctpdf">Ver contrato aceito (PDF)</button>${fb.admin ? '<button type="button" data-a="ctrefazcanc">Cancelar novo aceite</button>' : ''}`
+              : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>' + (fb.admin && aceiteSimplesDe(p) ? `<button type="button" class="ctrefazbt" data-a="ctrefazer" title="Só ADM: o cliente faz um novo aceite, completo, pelo mesmo link">${ICO_OK}<span class="btxt">Refazer aceite completo<small>com documento, selfie e assinatura</small></span></button>` : '')
               : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}${aceiteFormaDe(p) === 'simples' ? `<button type="button" class="ctvend" data-a="ctvend" title="Registra o aceite simples em seu nome e libera o próximo passo, sem esperar o cliente abrir o link">${ICO_OK}<span class="btxt">Aceitar pelo vendedor<small>e seguir para o Pré TASK</small></span></button>` : ''}`}
           </div>
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
@@ -2116,7 +2131,7 @@ async function iniciar() {
         if (a === 'ctcopy') {
           try { await navigator.clipboard.writeText(link); pMsg('Link do contrato (proposta nº ' + p.numero + ') copiado.'); }
           catch (_) { pMsg('Link do contrato: ' + link); }
-        } else { abrirWa(p.waCli, msgEtapa3(p, link), janela); pMsg('Contrato gerado e WhatsApp aberto com o link.'); registrarEnvio(p, 'ctEnvios', 'contrato', waNum(p.waCli)); }
+        } else { abrirWa(p.waCli, msgEtapa3(p, link), janela); pMsg(p.ctRefazer ? 'WhatsApp aberto com o link do novo aceite (completo).' : 'Contrato gerado e WhatsApp aberto com o link.'); registrarEnvio(p, 'ctEnvios', 'contrato', waNum(p.waCli)); }
       } catch (err) {
         if (janela) janela.close();
         pMsg('Não foi possível gerar o contrato: ' + (err.code || err.message) + '.');
@@ -2124,6 +2139,19 @@ async function iniciar() {
       return;
     }
     if (a === 'ctvend') return aceiteVendedor(p);
+    if (a === 'ctrefazer') return refazerAceite(p);
+    if (a === 'ctrefazcanc') {
+      if (!fb.admin || !p.ctRefazer) return;
+      if (!confirm('Cancelar o pedido de novo aceite? O aceite simples continua valendo e o link volta a mostrar o contrato aceito.')) return;
+      bt.disabled = true;
+      try {
+        const ant = (p.ctAceitesAnteriores || []).slice(0, -1); // o último é o aceite simples guardado no pedido (o atual)
+        await F.updateDoc(F.doc(db, 'propostas', p.id), { ctRefazer: F.deleteField(), ctAceitesAnteriores: ant.length ? ant : F.deleteField() });
+        pMsg('Pedido de novo aceite cancelado. O aceite simples continua valendo.');
+      } catch (err) { pMsg('Não foi possível cancelar (' + (err.code || err.message) + ').'); }
+      finally { bt.disabled = false; }
+      return;
+    }
     if (a === 'ctpdf') {
       bt.disabled = true; pMsg('Abrindo o contrato…');
       try { await contratoPdfAbrir(p); pMsg(''); } catch (err) { pMsg('Não foi possível abrir o contrato (' + (err.code || err.message) + ').'); }
@@ -2308,6 +2336,38 @@ async function iniciar() {
     } catch (err) {
       ctvOcupado = false; $('ctvCancelar').disabled = false; b.disabled = !$('ctvCiente').checked;
       m.classList.add('erro'); m.textContent = 'Não foi possível registrar o aceite (' + (err.code || err.message || 'erro') + '). Tente de novo.';
+    }
+  });
+  /* 1.12.14.005: Refazer aceite completo (só ADM) */
+  let ctrP = null, ctrOcupado = false;
+  function refazerAceite(p) {
+    if (!fb.admin || !aceiteSimplesDe(p) || p.ctRefazer) return;
+    ctrP = p;
+    $('ctrResumo').innerHTML = `<b>Proposta nº ${esc(p.numero)}</b> · ${esc(p.cliente || '')}<br><small>Aceite atual: simples${p.ctAceite.porVendedor ? ', registrado pelo vendedor' : ''}, por ${esc(p.ctAceitoNome || '')} em ${esc(fmtTs(p.ctAceitoEm))}.</small>`;
+    $('ctrMsg').textContent = ''; $('ctrMsg').classList.remove('erro'); $('ctrOk').disabled = false;
+    $('ctrDlg').showModal();
+  }
+  const ctrFechar = () => { if (!ctrOcupado) $('ctrDlg').close(); };
+  $('ctrFecharX').addEventListener('click', ctrFechar);
+  $('ctrCancelar').addEventListener('click', ctrFechar);
+  $('ctrDlg').addEventListener('cancel', e => { if (ctrOcupado) e.preventDefault(); });
+  $('ctrOk').addEventListener('click', async () => {
+    const p = ctrP; if (!p || ctrOcupado) return;
+    const m = $('ctrMsg'), b = $('ctrOk'), enviar = $('ctrWa').checked;
+    const janela = enviar ? window.open('', '_blank') : null;
+    ctrOcupado = true; b.disabled = true; $('ctrCancelar').disabled = true; m.classList.remove('erro'); m.textContent = 'Registrando o pedido…';
+    try {
+      const nome = perfil.nome || perfil.email || 'ADM';
+      const anterior = { nome: p.ctAceitoNome || '', cpf: p.ctAceitoCpf || '', cargo: p.ctAceitoCargo || '', em: p.ctAceitoEm || null, aceite: p.ctAceite || null, refeitoPor: nome, refeitoEm: new Date().toISOString() };
+      await F.updateDoc(F.doc(db, 'propostas', p.id), { ctRefazer: { em: F.serverTimestamp(), por: nome, uid: perfil.uid || '' }, ctAceitesAnteriores: F.arrayUnion(anterior) });
+      p.ctRefazer = { por: nome };
+      if (enviar) { abrirWa(p.waCli, msgEtapa3(p, linkContrato(p.id)), janela); registrarEnvio(p, 'ctEnvios', 'contrato', waNum(p.waCli)); }
+      ctrOcupado = false; $('ctrCancelar').disabled = false; $('ctrDlg').close();
+      pMsg(`Novo aceite completo pedido para a proposta nº ${p.numero}. ` + (enviar ? 'WhatsApp aberto com o link do contrato.' : 'Envie o link ao cliente pelo passo 3.') + ' Até o cliente concluir, o aceite simples continua valendo.');
+    } catch (err) {
+      if (janela) janela.close();
+      ctrOcupado = false; $('ctrCancelar').disabled = false; b.disabled = false;
+      m.classList.add('erro'); m.textContent = 'Não foi possível registrar o pedido (' + (err.code || err.message || 'erro') + '). Tente de novo.';
     }
   });
   async function gerarContrato(p) {

@@ -183,6 +183,11 @@ button.lnk:hover{text-decoration:underline}
 .simples b{color:var(--warn-text);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em}
 .simples .b{min-height:36px;padding:6px 12px;font-size:13px}
 @media (max-width:640px){ .simples{margin:12px 16px 0} .simples .b{width:100%;justify-content:center} } /* fim PROVISÓRIO aceite simples */
+/* 1.12.14.005: refazer aceite (o ADM pediu o aceite completo de um contrato já aceito no modo simples) */
+.refaz{display:flex;align-items:flex-start;gap:12px;margin:14px 24px 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:var(--raio-sm);font-size:13.5px;line-height:1.5;color:var(--fg)}
+.refaz>.ic{width:18px;height:18px;color:var(--accent-text);flex:none;margin-top:2px}
+.refaz b{color:var(--accent-text)}
+@media (max-width:640px){ .refaz{margin:12px 16px 0} }
 /* 1.12.81: o cliente escolhe a forma de aceite (completo ou simples) */
 .opcoes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .opc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border:1px solid var(--line);border-radius:var(--raio-sm);background:var(--surface-2);color:inherit;font:inherit;cursor:pointer}
@@ -323,6 +328,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 
   <!-- Assistente de aceite -->
   <div class="card" id="assistente" hidden>
+    <div class="refaz" id="refazFaixa" hidden><span data-i="filecheck"></span><div id="refazTxt"></div></div>
     <nav class="passos" id="passos" aria-label="Etapas do aceite"></nav>
     <!-- PROVISÓRIO aceite simples: faixa e painel abaixo. Para tirar, apague tudo o que estiver marcado com "PROVISÓRIO aceite simples" (HTML, CSS e script) -->
     <div class="simples" id="simplesFaixa" hidden><span data-i="filecheck"></span><div>Você escolheu o <b style="text-transform:none;font-size:inherit;letter-spacing:0">aceite completo</b>.</div><button type="button" class="b" id="btnTrocaForma"><span data-i="esq"></span>Trocar forma de aceite</button></div>
@@ -695,7 +701,7 @@ function montarSelfie(box, aoTirar){
 async function iniciarModoSelfie(){
   $('modoSelfie').hidden=false; $('carregando').hidden=true;
   $('sub').textContent=`Proposta nº ${P.numero} · ${P.cliente}`;
-  if(P.ctAceitoEm){ $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Este contrato já foi aceito. Não é preciso enviar a selfie.'; return }
+  if(P.ctAceitoEm&&!P.ctRefazer){ $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Este contrato já foi aceito. Não é preciso enviar a selfie.'; return }
   try{ const ja=await F.getDoc(F.doc(anexos(),modoSelfie)); if(ja.exists()){ $('msCam').hidden=true; $('msOk').hidden=false; return } }catch(e){}
   const enviar=async({blob,vivo})=>{
     $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Enviando a selfie…';
@@ -1128,6 +1134,7 @@ $('btnAceitar').addEventListener('click',async()=>{
       emCliente:agora.toISOString(), fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'', navegador:navigator.userAgent.slice(0,300) };
     reg.hash=await sha256(JSON.stringify(reg));
     const base4={ctAceitoNome:i.nome, ctAceitoCpf:i.cpf, ctAceitoCargo:i.cargo, ctAceitoEm:F.serverTimestamp()};
+    if(P.ctRefazer){ reg.refeito=true; base4.ctRefazer=F.deleteField() } // 1.12.14.005: substitui o aceite simples anterior (guardado pelo ADM em ctAceitesAnteriores)
     try{ await F.updateDoc(ref,{...base4, ctAceite:reg}) }
     catch(e){
       // Regras antigas do Firestore podem não aceitar o campo novo: grava o aceite como antes e guarda o registro como anexo
@@ -1135,7 +1142,7 @@ $('btnAceitar').addEventListener('click',async()=>{
       await F.updateDoc(ref,base4);
       try{ await subirAnexo(new Blob([JSON.stringify(reg,null,2)],{type:'application/json'}), `${base}_registro.json`, 'Aceite: registro') }catch(_){}
     }
-    A.reg=reg; P.ctAceitoNome=i.nome; P.ctAceite=reg; P.ctAceitoEm=agora;
+    A.reg=reg; P.ctAceitoNome=i.nome; P.ctAceite=reg; P.ctAceitoEm=agora; delete P.ctRefazer;
     m.textContent=''; m.classList.remove('neutro');
     if(A.unsub){ A.unsub(); A.unsub=null }
     mostrarFim();
@@ -1161,7 +1168,7 @@ function mostrarEscolha(){
 $('btnCompleto').addEventListener('click',()=>irPara(A.passo));
 /* 26.12.06: a forma de aceite é definida pelo vendedor no Pré-Contrato (aceiteForma; sem o campo, aceite completo).
    O cliente vai direto para ela, sem a tela de escolha e sem o "Trocar forma de aceite". */
-const formaAceite=()=>P&&P.aceiteForma==='simples'?'simples':'completo';
+const formaAceite=()=>P&&P.aceiteForma==='simples'&&!P.ctRefazer?'simples':'completo'; // 1.12.14.005: aceite refeito é sempre completo
 function irAceite(){
   $('btnTrocaForma').hidden=true; $('sVoltar').hidden=true;
   if(formaAceite()==='simples') $('btnSimples').click(); else irPara(A.passo);
@@ -1197,7 +1204,7 @@ $('btnAceitarS').addEventListener('click',async()=>{
       await F.updateDoc(ref,base4);
       try{ await subirAnexo(new Blob([JSON.stringify(reg,null,2)],{type:'application/json'}), `${base}_registro-simples.json`, 'Aceite: registro') }catch(_){}
     }
-    A.reg=reg; P.ctAceitoNome=i.nome; P.ctAceite=reg; P.ctAceitoEm=agora;
+    A.reg=reg; P.ctAceitoNome=i.nome; P.ctAceite=reg; P.ctAceitoEm=agora; delete P.ctRefazer;
     m.textContent=''; m.classList.remove('neutro');
     if(A.unsub){ A.unsub(); A.unsub=null }
     mostrarFim();
@@ -1421,7 +1428,12 @@ document.querySelectorAll('[data-verresumo]').forEach(b=>b.addEventListener('cli
     aplicarMarca();
     A.ctHash=await sha256(String(D.texto||''));
     $('carregando').hidden=true; $('duv').hidden=false;
-    if(P.ctAceitoEm){ mostrarFim(); return }
+    if(P.ctAceitoEm&&!P.ctRefazer){ mostrarFim(); return }
+    if(P.ctRefazer){ // 1.12.14.005: novo aceite, agora completo
+      const ant=P.ctAceitoEm&&P.ctAceitoEm.toDate?P.ctAceitoEm.toDate().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'';
+      $('refazTxt').innerHTML=`<b>Novo aceite do contrato.</b> Este contrato teve um aceite simples${ant?' em '+esc(ant):''}, sem documento, selfie e assinatura. A Argo Sistemas pediu o <b>aceite completo</b>: siga as etapas abaixo. Ao concluir, ele substitui o aceite anterior.`;
+      $('refazFaixa').hidden=false;
+    }
 
     // Identificação: sugestão gravada com o contrato (responsável legal do Pré-Contrato ou quem aprovou a proposta)
     $('iEmpresa').value=P.cliente||''; $('iDoc').value=fmtCnpj(P.cnpj)||'-';
@@ -1430,10 +1442,11 @@ document.querySelectorAll('[data-verresumo]').forEach(b=>b.addEventListener('cli
     const sg=D.sugestao||(tN?{nome:tN, cpf:tC, cargo:nz(tN)===nz(P.aprovadoNome)?P.aprovadoCargo:''}:{nome:P.aprovadoNome, cargo:P.aprovadoCargo});
     const pre=(el,v)=>{ v=String(v||'').trim(); if(v&&!$(el).value) $(el).value=v };
     pre('iNome',sg.nome); pre('iCpf',sg.cpf&&cpfOk(sg.cpf)?fmtCpf(sg.cpf):''); pre('iCargo',sg.cargo); pre('iEmail',sg.email); pre('iFone',foneFmt(sg.fone||P.waCli||''));
+    if(P.ctRefazer){ pre('iNome',P.ctAceitoNome); pre('iCpf',P.ctAceitoCpf&&cpfOk(P.ctAceitoCpf)?fmtCpf(P.ctAceitoCpf):''); if(P.ctAceitoCargo!=='Vendedor') pre('iCargo',P.ctAceitoCargo) } // 1.12.14.005: dados do aceite simples anterior
     if(sg.nome||sg.cpf||sg.cargo) $('iSug').hidden=false;
 
     $('assistente').hidden=false; desenharLados(); A.passo=1;
-    if(rDireto()){ montarResumo(); mostrarResumo() } else irAceite();
+    if(rDireto()&&!P.ctRefazer){ montarResumo(); mostrarResumo() } else irAceite();
     buscarIp(); prepararContratoSocial().catch(()=>{});
   }catch(e){ console.error(e); erro('Não foi possível carregar o contrato. Verifique a internet e tente de novo.') }
 })();
