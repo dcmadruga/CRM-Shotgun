@@ -12,7 +12,7 @@ service cloud.firestore {
     }
     // ADM pelo papel principal ou entre os perfis (mesma regra do app: fb.admin)
     function admPerfil() { return ativo() && (perfil().papel == 'adm' || 'adm' in perfil().get('papeis', [])); }
-    // Aceite simples só do ADM (1.12.14.010): quem não é ADM não passa a forma de aceite para simples
+    // Aceite simples só do ADM (1.12.14.011): quem não é ADM não passa a forma de aceite para simples
     // nem registra o aceite pelo vendedor (ctAceite.porVendedor). Propostas que já estavam no simples seguem como estão.
     function aceiteSimplesOk() {
       return admPerfil()

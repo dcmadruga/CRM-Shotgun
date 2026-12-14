@@ -1343,7 +1343,7 @@ async function iniciar() {
     const a = ant[ant.length - 1];
     return `<div class="meta ctrefant">Aceite refeito como completo. Substitui o aceite simples de ${esc(a.nome || '')} em ${esc(fmtQuando(a.em))}${a.aceite.porVendedor ? ' (registrado pelo vendedor)' : ''}, pedido por ${esc(a.refeitoPor || 'ADM')}.</div>`;
   }
-  /* 1.12.14.010: o aceite simples é só do ADM. Só o ADM vê a escolha da forma de aceite e o botão Aceitar pelo vendedor.
+  /* 1.12.14.011: o aceite simples é só do ADM. Só o ADM vê a escolha da forma de aceite e o botão Aceitar pelo vendedor.
      Os outros perfis ficam com o aceite completo; se o ADM definiu o simples na proposta, eles veem só o aviso. */
   function aceiteFormaHtml(p) {
     if (!fb.admin) return aceiteFormaDe(p) === 'simples' ? `<div class="aceitef afinfo"><div class="aft">Forma de aceite do contrato: aceite simples<small>Definida pelo ADM. O cliente faz só o nome e a confirmação.</small></div></div>` : '';
@@ -2021,7 +2021,7 @@ async function iniciar() {
     if (a === 'passo' && +bt.dataset.i === 4 && p.e4Em && (fb.admin || fb.temTask)) return irTask(p);
     if (a === 'passo') return mostrarPasso(card, +bt.dataset.i);
     if (a === 'aceiteforma') {
-      if (!fb.admin) return; // 1.12.14.010: só o ADM escolhe a forma de aceite
+      if (!fb.admin) return; // 1.12.14.011: só o ADM escolhe a forma de aceite
       const v = bt.dataset.v === 'simples' ? 'simples' : 'completo'; if (aceiteFormaDe(p) === v && p.aceiteForma) return;
       const antes = p.aceiteForma; p.aceiteForma = v;
       bt.parentElement.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.v === v)));
@@ -2308,7 +2308,7 @@ async function iniciar() {
      No aceite completo o botão não aparece. */
   let ctvP = null, ctvOcupado = false;
   function aceiteVendedor(p) {
-    if (!fb.admin || !p.e2Em || p.ctAceitoEm || aceiteFormaDe(p) !== 'simples') return; // 1.12.14.010: só ADM
+    if (!fb.admin || !p.e2Em || p.ctAceitoEm || aceiteFormaDe(p) !== 'simples') return; // 1.12.14.011: só ADM
     ctvP = p; const nome = perfil.nome || p.vendedor || perfil.email || '';
     $('ctvResumo').innerHTML = `<b>Proposta nº ${esc(p.numero)}</b> · ${esc(p.cliente || '')}${p.ctEm ? '' : '<br><small>O contrato ainda não foi gerado: ele é gerado agora, junto com o aceite.</small>'}`;
     $('ctvQuem').textContent = nome;
