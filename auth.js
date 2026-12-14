@@ -1343,9 +1343,12 @@ async function iniciar() {
     const a = ant[ant.length - 1];
     return `<div class="meta ctrefant">Aceite refeito como completo. Substitui o aceite simples de ${esc(a.nome || '')} em ${esc(fmtQuando(a.em))}${a.aceite.porVendedor ? ' (registrado pelo vendedor)' : ''}, pedido por ${esc(a.refeitoPor || 'ADM')}.</div>`;
   }
+  /* 1.12.14.011: o aceite simples é só do ADM. Só o ADM vê a escolha da forma de aceite e o botão Aceitar pelo vendedor.
+     Os outros perfis ficam com o aceite completo; se o ADM definiu o simples na proposta, eles veem só o aviso. */
   function aceiteFormaHtml(p) {
+    if (!fb.admin) return aceiteFormaDe(p) === 'simples' ? `<div class="aceitef afinfo"><div class="aft">Forma de aceite do contrato: aceite simples<small>Definida pelo ADM. O cliente faz só o nome e a confirmação.</small></div></div>` : '';
     const f = aceiteFormaDe(p), b = (v, t, d) => `<button type="button" role="radio" data-a="aceiteforma" data-v="${v}" aria-checked="${f === v}"><b>${t}</b><small>${d}</small></button>`;
-    return `<div class="aceitef"><div class="aft">Forma de aceite do contrato<small>O cliente vai direto para o aceite que você definir aqui.</small></div>
+    return `<div class="aceitef"><div class="aft">Forma de aceite do contrato<small>Só o ADM define. O cliente vai direto para o aceite escolhido aqui.</small></div>
       <div class="afseg" role="radiogroup" aria-label="Forma de aceite do contrato">${b('completo', 'Aceite completo', 'dados, documento, selfie e assinatura')}${b('simples', 'Aceite simples', 'só o nome e a confirmação')}</div></div>`;
   }
   function statusDe(p) {
@@ -1646,7 +1649,7 @@ async function iniciar() {
             ${!p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
               : p.ctAceitoEm && p.ctRefazer ? `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}Enviar link do novo aceite pelo WhatsApp</button><button type="button" data-a="ctcopy">Copiar link do contrato</button><button type="button" data-a="ctpdf">Ver contrato aceito (PDF)</button>${fb.admin ? '<button type="button" data-a="ctrefazcanc">Cancelar novo aceite</button>' : ''}`
               : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>' + (fb.admin && aceiteSimplesDe(p) ? `<button type="button" class="ctrefazbt" data-a="ctrefazer" title="Só ADM: o cliente faz um novo aceite, completo, pelo mesmo link">${ICO_OK}<span class="btxt">Refazer aceite completo<small>com documento, selfie e assinatura</small></span></button>` : '')
-              : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}${aceiteFormaDe(p) === 'simples' ? `<button type="button" class="ctvend" data-a="ctvend" title="Registra o aceite simples em seu nome e libera o próximo passo, sem esperar o cliente abrir o link">${ICO_OK}<span class="btxt">Aceitar pelo vendedor<small>e seguir para o Pré TASK</small></span></button>` : ''}`}
+              : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}${fb.admin && aceiteFormaDe(p) === 'simples' ? `<button type="button" class="ctvend" data-a="ctvend" title="Registra o aceite simples em seu nome e libera o próximo passo, sem esperar o cliente abrir o link">${ICO_OK}<span class="btxt">Aceitar pelo vendedor<small>e seguir para o Pré TASK</small></span></button>` : ''}`}
           </div>
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
         <div class="etapa${libE4(p) ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : libE4(p) && compResumo(p) ? (cr => `<span class="pill ${cr.cls}">${esc(cr.longo)}</span>`)(compResumo(p)) : ''}</div>
@@ -2018,6 +2021,7 @@ async function iniciar() {
     if (a === 'passo' && +bt.dataset.i === 4 && p.e4Em && (fb.admin || fb.temTask)) return irTask(p);
     if (a === 'passo') return mostrarPasso(card, +bt.dataset.i);
     if (a === 'aceiteforma') {
+      if (!fb.admin) return; // 1.12.14.011: só o ADM escolhe a forma de aceite
       const v = bt.dataset.v === 'simples' ? 'simples' : 'completo'; if (aceiteFormaDe(p) === v && p.aceiteForma) return;
       const antes = p.aceiteForma; p.aceiteForma = v;
       bt.parentElement.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.v === v)));
@@ -2304,7 +2308,7 @@ async function iniciar() {
      No aceite completo o botão não aparece. */
   let ctvP = null, ctvOcupado = false;
   function aceiteVendedor(p) {
-    if (!p.e2Em || p.ctAceitoEm || aceiteFormaDe(p) !== 'simples') return;
+    if (!fb.admin || !p.e2Em || p.ctAceitoEm || aceiteFormaDe(p) !== 'simples') return; // 1.12.14.011: só ADM
     ctvP = p; const nome = perfil.nome || p.vendedor || perfil.email || '';
     $('ctvResumo').innerHTML = `<b>Proposta nº ${esc(p.numero)}</b> · ${esc(p.cliente || '')}${p.ctEm ? '' : '<br><small>O contrato ainda não foi gerado: ele é gerado agora, junto com o aceite.</small>'}`;
     $('ctvQuem').textContent = nome;
