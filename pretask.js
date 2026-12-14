@@ -28,7 +28,12 @@
 .ptdlg.cheia .dgmenu{top:0}
 .pthead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
 .pthead .hint{max-width:420px}
-#ptSalvar.incompleto{opacity:.5;cursor:not-allowed;filter:grayscale(.4)}
+#ptSalvar.incompleto,#ptSalvar.semaceite{opacity:.5;cursor:not-allowed;filter:grayscale(.4)}
+#ptSalvar.semaceite .pttrv{width:14px;height:14px;vertical-align:-2px;margin-right:6px}
+/* 1.12.14.006: contrato aguardando aceite: adianta os dados com o salvar parcial; o salvar final espera o aceite */
+.ptaceite{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 12px;border:1px solid var(--accent);border-radius:8px;background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:13.5px;line-height:1.45}
+.ptaceite svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--accent-text)}
+.ptaceite b{color:var(--accent-text)}
 /* Somente leitura (vendedor, depois do Pré TASK lançado): some o que grava ou muda arquivo */
 .ptsoler #ptSalvar,.ptsoler #ptParcial,.ptsoler .ptpfoot,.ptsoler [data-anxrm],.ptsoler .ptanx label.bt,.ptsoler .ptanx .colarbt,.ptsoler [data-ptladd],.ptsoler [data-ptlrm],.ptsoler [data-ptcopia]{display:none!important}
 .ptsoler #ptCorpo :is(input,select,textarea):disabled{opacity:1;color:var(--fg);-webkit-text-fill-color:var(--fg);cursor:default}
@@ -1085,8 +1090,9 @@
     if (!pre.modalidade) { const im = p.implantacao || (p.dados && p.dados.implantacao); if (im) pre.modalidade = im === 'Remota' ? 'Remoto' : 'Presencial'; } // vem da proposta
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
-    if (!direto && ctx.origem === 'proposta' && !p.ctAceitoEm) d.querySelector('#ptSalvar').textContent = 'Salvar final';
+    // 1.12.14.006: antes do aceite do contrato o vendedor adianta os dados (salvar parcial); o salvar final espera o aceite
     Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: completarE2(json(pub2) || copia(window.ETAPA2_PADRAO || { secoes: [] })), an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
+    botoesAceite();
     // Etapa 3: o que os setores alteraram no TASK (ficha do card, alt) aparece aqui no lugar do valor antigo, para o próximo
     // salvar do Pré TASK levar o valor novo em vez de desfazer. Só a alteração mais nova que o último salvar deste Pré TASK.
     { const alt = task && task.ficha && task.ficha.alt, em4 = e4 && e4.em ? (e4.em.toMillis ? e4.em.toMillis() : e4.em.seconds ? e4.em.seconds * 1000 : 0) : 0;
@@ -1260,6 +1266,7 @@
         ${injeta(painelStatus(), dentroDe('status', ps))}${painelBase(dentroDe('base', ps))}${painelE2c()}${painelProposta()}${painelE2()}${painelContrato()}${painelAnexos()}${ps.map((s, i) => setorSec(ps, i) === 'proprio' ? painelParam(s, i) : '').join('')}
       </div></div>`;
     const corpo = document.getElementById('ptCorpo');
+    if (aguardaAceite()) corpo.insertAdjacentHTML('afterbegin', `<p class="ptaceite" role="note">${LOCK}<span><b>Contrato aguardando aceite.</b> Você já pode adiantar os dados deste Pré TASK e usar <b>Salvar parcial</b>. O salvar final libera quando o contrato for aceito.</span></p>`);
     // Salvar parcial também no fim de cada tela de Validação
     corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
@@ -1285,6 +1292,18 @@
     if (C.e2) secs2Comp().forEach((sc, i) => { if (destinoComp(sc) === 'proprio') ids.push('e2c' + i); }); // sem o Pré-Contrato do cliente não dá para preencher: fica fora da ordem
     ps.forEach((s, i) => { if (setorSec(ps, i) === 'proprio' && ehSecVal(s)) ids.push('p' + i); });
     ORDEM_IDS = new Set(ids); return ids;
+  }
+  /* 1.12.14.006: contrato ainda sem aceite (passo 3 aguardando): dá para adiantar o Pré TASK e salvar parcial, mas o salvar
+     final (que conclui o passo 4 e manda o card ao TASK) só libera depois do aceite do contrato. Vale para todos os perfis. */
+  const aguardaAceite = () => !!C && C.origem === 'proposta' && !C.direto && !!C.p && !C.p.ctAceitoEm;
+  const ACEITE_TXT = 'O salvar final libera depois do aceite do contrato. Até lá, adiante os dados e use "Salvar parcial".';
+  function botoesAceite() {
+    const bt = document.getElementById('ptSalvar'), pa = document.getElementById('ptParcial'); if (!bt || !pa) return;
+    const on = aguardaAceite();
+    bt.classList.toggle('semaceite', on);
+    if (on) { bt.innerHTML = LOCK + 'Finalizar após o aceite'; bt.setAttribute('aria-disabled', 'true'); bt.title = ACEITE_TXT; }
+    else if (bt.classList.contains('semaceite') || bt.querySelector('.pttrv')) { bt.textContent = C && C.origem === 'proposta' && !C.direto ? 'Salvar e enviar ao TASK' : 'Salvar final'; bt.removeAttribute('aria-disabled'); bt.title = ''; }
+    pa.hidden = !on; pa.style.display = on ? '' : 'none';
   }
   const ehAdm = pf => !!pf && (pf.papel === 'adm' || (Array.isArray(pf.papeis) && pf.papeis.includes('adm')));
   const travaOrdem = () => !!C && C.origem === 'proposta' && !C.direto && !ehAdm(C.perfil) && !(C.e4 && C.e4.pre && !C.e4.parcial);
@@ -1887,7 +1906,7 @@
     if (C.direto) return painel('contrato', 'Contratos e Termos', 'não se aplica ao cadastro direto', '<p class="ptnote">Cadastro direto no TASK: o contrato não é obrigatório para seguir com a implantação.</p>');
     const p = C.p, l = (t, v) => `<div class="ptf"><span>${t}</span><div class="ptro">${v || '<small>—</small>'}</div></div>`;
     return painel('contrato', 'Contratos e Termos', 'contrato e termos aceitos ficam só para leitura', `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
-      ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'} O Pré TASK pode ser preenchido agora; o card entra no TASK quando o cliente aceitar.</p>`}
+      ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'} Os dados do Pré TASK podem ser adiantados agora com o salvar parcial; o salvar final libera quando o contrato for aceito.</p>`}
       ${l('Aceito por', esc(p.ctAceitoNome))}${l('CPF', esc(p.ctAceitoCpf))}${l('Cargo', esc(p.ctAceitoCargo))}${l('Data do aceite', esc(fmtTs(p.ctAceitoEm)))}
       ${C.verContrato && p.ctEm ? '<div class="ptbtns full">' + (window.sgVerContratoTela ? '<button type="button" class="verprop" data-pta="ctver" title="Abre o contrato aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar contrato</button>' : '') + '<button type="button" data-pta="contrato">Ver contrato (PDF)</button></div>' : ''}</div></div>${C.pid && window.TermoPix ? '<div data-pttc><div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Carregando os termos…</p></div></div></div>' : ''}`);
   }
@@ -2437,6 +2456,7 @@
       let f = []; try { f = validar(false).faltas; } catch (e) { return; }
       bt.classList.toggle('incompleto', f.length > 0); bt.setAttribute('aria-disabled', String(f.length > 0));
       bt.title = f.length ? faltaTxt(f) + ' Use "Salvar parcial" para guardar o que já foi preenchido.' : '';
+      if (aguardaAceite()) { bt.setAttribute('aria-disabled', 'true'); bt.title = ACEITE_TXT; }
       // marcas do menu acompanham o preenchimento, sem precisar salvar
       try { colherCampos(); const M = marcadores(); document.querySelectorAll('#ptWrap .dgnav[data-pt]').forEach(b => { const n = M[b.dataset.pt], old = b.querySelector('.dgm'); if (!n || !old) return; const t = document.createElement('span'); t.innerHTML = n; old.replaceWith(t.firstChild); }); } catch (e) {}
     }, ja ? 0 : 350);
@@ -2444,6 +2464,11 @@
   async function salvar(parcial) {
     if (!C || !C.p) return;
     if (soLeitura()) { msg(leituraTxt()); return; }
+    // Salvar final sem aceite do contrato: confere de novo (o cliente pode ter aceitado com a tela aberta); se ainda não, só parcial
+    if (!parcial && aguardaAceite()) {
+      try { const r = await C.F.getDoc(C.F.doc(C.db, 'propostas', C.pid)); const a = r.exists() && r.data().ctAceitoEm; if (a) { C.p.ctAceitoEm = a; botoesAceite(); document.querySelector('#ptCorpo > .ptaceite')?.remove(); } } catch (e) {}
+      if (aguardaAceite()) { msg(ACEITE_TXT); return; }
+    }
     const bt = document.getElementById(parcial ? 'ptParcial' : 'ptSalvar');
     // Confere de novo todos os certificados antes de validar (a conferência da tela pode ainda estar em andamento)
     const comCert = Object.entries(C.anx || {}).filter(([, st]) => pfxDoCampo(st));
