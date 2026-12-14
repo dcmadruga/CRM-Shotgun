@@ -1397,7 +1397,7 @@ async function iniciar() {
   const inatDe = p => fb.admin && window.sgContaInativa ? window.sgContaInativa(p.owner) : '';
   const tagInat = p => { const s = inatDe(p); return s ? `<span class="tagin" title="Transfira em Usuários ou com o botão direito › Mudar vendedor"><span aria-hidden="true">●</span> ${esc(window.sgContaInativaNome(s))}</span>` : ''; };
   // Selo "Aqui tem Argo": cliente que já está na base do sistema financeiro Argo (Administração › Clientes Argo)
-  // 1.12.14.007: cabeçalho do card com Fantasia:/Razão: e o CNPJ do cliente junto da razão social
+  // 1.12.14.009: cabeçalho do card com Fantasia:/Razão: e o CNPJ do cliente junto da razão social
   const fmtCnpjCard = c => { const d = dig(c); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : String(c || '').trim(); };
   const cabCli = p => { const fa = fantasiaDe(p), cn = fmtCnpjCard(p.cnpj), tc = cn ? `<span class="pcnpj">CNPJ ${esc(cn)}</span>` : '', rz = `<span class="plbl">Razão:</span> ${esc(p.cliente)}`; return fa ? `<b><span class="plbl">Fantasia:</span> ${esc(fa)}</b><div class="meta prazao">${rz}${tc ? ' · ' + tc : ''}</div>` : `<b>${rz}</b>${tc ? `<div class="meta prazao">${tc}</div>` : ''}`; };
   const seloArgo = p => window.sgArgo && p.cnpj ? window.sgArgo.tag(p.cnpj, 'selo') : '';
@@ -2604,6 +2604,7 @@ async function iniciar() {
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (ligarSetoresE4()) desenharE4();
     if (E4 && E4.integDistribMudou) { delete E4.integDistribMudou; marcarE4(); e4Status('Pré TASK: no item Integração, o bloco de perguntas passou a se chamar Integração Distribuidora e a pergunta do setor agora é "Vai ter Integração?". Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.appTerceirosV2Mudou) { delete E4.appTerceirosV2Mudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros voltou a ter Sim / Não próprio, "Vai ter APP de terceiros?". A lista de apps só aparece, e só é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     // 1.12.10.020: ajustes automáticos do formulário (as migrações acima, ex.: Integração Distribuidora) são gravados sozinhos
     // quando um ADM entra, sem precisar tocar em Publicar (pedido do Diego). Só grava se o formulário já estava publicado e nada
