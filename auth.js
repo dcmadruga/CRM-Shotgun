@@ -3374,7 +3374,7 @@ async function iniciar() {
   }
   ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
   $('ufLimpar').addEventListener('click', () => { ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
-  /* 1.12.60: senha temporária definida pelo ADM. Desde 1.12.14.001 o servidor aplica na hora (functions/index.js: senhaTemporaria).
+  /* 1.12.60: senha temporária definida pelo ADM. Desde 1.12.14.003 o servidor aplica na hora (functions/index.js: senhaTemporaria).
      Reserva: sem o servidor, o app grava o pedido em senhasTemp/{uid} (só ADM lê e grava) e marca trocarSenha; o robô do GitHub Actions
      (scripts/contas/senhas-temporarias.mjs) aplica a senha no Firebase Authentication e apaga o pedido — o agendamento do GitHub atrasa horas. No próximo acesso, com a senha temporária, a pessoa cria a própria senha (tela Crie a sua senha). */
   let stAberta = null;
@@ -3507,7 +3507,7 @@ async function iniciar() {
         const i = tr.querySelector('[data-stsenha]'), senha = (i && i.value || '').trim();
         if (senha.length < 6) { uStatus('A senha temporária precisa ter pelo menos 6 caracteres.'); if (i) i.focus(); return; }
         e.target.disabled = true;
-        // 1.12.14.001: aplica na hora pelo servidor (functions: senhaTemporaria). O robô agendado do GitHub atrasava horas.
+        // 1.12.14.003: aplica na hora pelo servidor (functions: senhaTemporaria). O robô agendado do GitHub atrasava horas.
         // Só se a função ainda não estiver publicada (ou sem servidor), cai no pedido antigo para o robô aplicar.
         let naHora = false;
         try { await chamarComo('senhaTemporaria', { alvo: u.uid, senha }); naHora = true; }
