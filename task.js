@@ -407,10 +407,16 @@ const ICO = {
   copiar: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 const fmtDC = iso => { const [, m, d] = String(iso || '').split('-'); return d ? `${d}/${m}` : ''; };
+// 1.12.14.002: nome do posto/central e "F1 - Loja" ajustados pela Equipe interna Argo na tela Dados do posto.
+// Os ajustes ficam no próprio card (apelido, centralNome e ajFil), separados da central que vem do Pré TASK,
+// para não se perderem quando o card é sincronizado de novo. O código original da filial continua ligando os anexos.
+const chFil = f => dig(f && f.cnpj) || 'cod:' + ((f && f.cod) || '');
+const rotFil = (t, f) => { const a = (t && t.ajFil && t.ajFil[chFil(f)]) || {}; return { cod: a.cod || (f && f.cod) || '', tipo: a.tipo || (f && f.tipo) || '' }; };
+const nomeCentral = t => (t && (t.centralNome || (t.central && t.central.nome))) || '';
 function nomeCard(t) {
   const c = t.central, fs = (c && c.filiais) || [];
-  if (c && c.tipo !== 'simples') { const f1 = fs.find(f => f.f100 || (c.f100 && c.f100 === f.cod)); return { nome: c.nome || t.apelido || t.razao || 'Sem nome', sub: ['Central', fs.length ? fs.length + (fs.length > 1 ? ' filiais' : ' filial') : '', f1 ? 'F100 = ' + f1.cod : ''].filter(Boolean).join(' · ') }; }
-  if (c) { const f = fs[0] || {}; return { nome: t.apelido || t.razao || 'Sem nome', sub: ['Posto simples', f.cod, fmtCnpj(f.cnpj || t.cnpj)].filter(Boolean).join(' · ') }; }
+  if (c && c.tipo !== 'simples') { const f1 = fs.find(f => f.f100 || (c.f100 && c.f100 === f.cod)); return { nome: nomeCentral(t) || t.apelido || t.razao || 'Sem nome', sub: ['Central', fs.length ? fs.length + (fs.length > 1 ? ' filiais' : ' filial') : '', f1 ? 'F100 = ' + rotFil(t, f1).cod : ''].filter(Boolean).join(' · ') }; }
+  if (c) { const f = fs[0] || {}; return { nome: t.apelido || t.razao || 'Sem nome', sub: ['Posto simples', rotFil(t, f).cod, fmtCnpj(f.cnpj || t.cnpj)].filter(Boolean).join(' · ') }; }
   return { nome: t.apelido || t.razao || 'Sem nome', sub: [t.razao && t.razao !== t.apelido ? t.razao : '', [t.cidade, t.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · ') };
 }
 function menuCard(t) {
@@ -1323,7 +1329,7 @@ function formDados(t) {
       <label>Razão social<input id="tkRazao" value="${esc(t.razao || '')}"></label>
       <label>Cidade<input id="tkCidade" value="${esc(t.cidade || '')}"></label>
       <label>UF<input id="tkUf" value="${esc(t.uf || '')}" maxlength="2" style="text-transform:uppercase"></label>
-      ${t.central && t.central.tipo !== 'simples' ? `<div class="full dgcentral"><small>Central</small><b>${esc(t.central.nome || '')}</b><span class="hint">${(t.central.filiais || []).length} filiais</span></div><div class="full dgfiliais">${filiaisHtml(t)}</div>` : ''}` },
+      ${t.central && t.central.tipo !== 'simples' ? `<div class="full dgcentral"><small>Central</small><b>${esc(nomeCentral(t))}</b><span class="hint">${(t.central.filiais || []).length} filiais</span></div><div class="full dgfiliais">${filiaisHtml(t)}</div>` : ''}` },
     { id: 'resp', titulo: 'Responsáveis', marca: marcaDe(cheios(t.contato, t.email, t.fone), 3), html: `
       <label>Contato no posto<input id="tkContato" value="${esc(t.contato || '')}"></label>
       <label>E-mail<input id="tkEmail" type="email" value="${esc(t.email || '')}"></label>
@@ -1550,14 +1556,61 @@ function verFiliais(t) {
   const c = (t && t.central) || {}, fd = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : v || ''; };
   const tel = v => { v = dig(v); return v.length >= 10 ? v.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : v; };
   const linha = (l, v) => v ? `<div><small>${l}</small>${esc(v)}</div>` : '';
-  abrirDlg('filiais', c.tipo === 'simples' ? 'Posto - ' + (t.apelido || t.razao || '') : 'Filiais' + (c.nome ? ' - ' + c.nome : ''), filiaisHtml(t));
-  anexosFiliais(t);
+  abrirDlg('filiais', tituloFiliais(t), (podeAjustarPosto() ? barraAjuste(t) : '') + filiaisHtml(t));
+  anexosFiliais(t); ligarAjuste(t);
+}
+const tituloFiliais = t => { const c = (t && t.central) || {}; return c.tipo === 'simples' ? 'Posto - ' + (t.apelido || t.razao || '') : 'Filiais' + (nomeCentral(t) ? ' - ' + nomeCentral(t) : ''); };
+// Equipe interna Argo (TASK sem revenda e sem perfil Vendedor) e Administrador: alteram o nome e o "F1 - Loja" na tela Dados do posto.
+// As regras do Firestore fazem a mesma conferência (firestore.rules, tasks/{id}).
+function podeAjustarPosto() {
+  if (ehAdmTask()) return true;
+  const ps = perfil && Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [(perfil && perfil.papel) || 'vendedor'];
+  return ps.includes('task') && !ps.includes('vendedor') && !(perfil && perfil.revenda);
+}
+const barraAjuste = t => `<div class="tkfilaj"><span class="hint">Equipe interna Argo: dá para alterar o nome ${t.central && t.central.tipo !== 'simples' ? 'da central' : 'do posto'} e o código e tipo ${(t.central.filiais || []).length > 1 ? 'das filiais' : 'da filial'}.</span><button type="button" data-aj="abrir"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg> Alterar</button></div>`;
+function formAjuste(t) {
+  const c = t.central || {}, simples = c.tipo === 'simples', tipos = ['Posto', 'Loja'];
+  return `<form class="tkfilajf" id="tkAjForm" novalidate>
+    <label class="full">${simples ? 'Nome do posto (aparece como "Posto - nome")' : 'Nome da central'}<input id="tkAjNome" value="${esc(simples ? (t.apelido || t.razao || '') : nomeCentral(t))}" maxlength="120" required></label>
+    ${(c.filiais || []).map((f, j) => { const r = rotFil(t, f), ts = tipos.includes(r.tipo) || !r.tipo ? tipos : tipos.concat(r.tipo); return `<div class="tkfilajl" data-j="${j}"><small>${esc(f.razao || (f.info && f.info.razao) || '')} · ${esc(f.cnpj)}</small>
+      <label>Código<input data-ajc value="${esc(r.cod)}" maxlength="10" placeholder="F1"></label>
+      <label>Tipo<select data-ajt>${ts.map(o => `<option${r.tipo === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label></div>`; }).join('')}
+    <div class="tkfilajb"><button type="button" data-aj="cancelar">Cancelar</button><button type="submit" class="primary" data-aj="salvar">Salvar</button></div>
+  </form>`;
+}
+function ligarAjuste(t) {
+  const body = $('tkDlgBody'); if (!body || !podeAjustarPosto()) return;
+  const ab = body.querySelector('[data-aj="abrir"]');
+  if (ab) ab.onclick = () => { body.querySelector('.tkfilaj').outerHTML = formAjuste(t); ligarAjuste(t); setTimeout(() => { const i = $('tkAjNome'); if (i) i.focus(); }, 30); };
+  const fm = $('tkAjForm'); if (!fm) return;
+  fm.querySelector('[data-aj="cancelar"]').onclick = () => { dmsg(''); verFiliais(tasks.find(x => x.id === t.id) || t); };
+  fm.onsubmit = async e => {
+    e.preventDefault();
+    const c = t.central || {}, simples = c.tipo === 'simples', nome0 = $('tkAjNome').value.trim(), nome = simples ? nome0.replace(/^posto\s*-\s*/i, '').trim() : nome0;
+    if (!nome) { dmsg('Informe o nome.'); $('tkAjNome').focus(); return; }
+    const aj = { ...(t.ajFil || {}) }, cods = [];
+    fm.querySelectorAll('.tkfilajl').forEach(l => {
+      const f = (c.filiais || [])[+l.dataset.j]; if (!f) return;
+      const cod = l.querySelector('[data-ajc]').value.trim().toUpperCase(), tipo = l.querySelector('[data-ajt]').value;
+      cods.push(cod || f.cod || '');
+      if ((cod || f.cod || '') === (f.cod || '') && tipo === (f.tipo || '')) delete aj[chFil(f)]; else aj[chFil(f)] = { cod: cod || f.cod || '', tipo };
+    });
+    const rep = cods.filter(Boolean).find((x, i, a) => a.indexOf(x) !== i); if (rep) { dmsg(`O código ${rep} está repetido.`); return; }
+    const up = { ajFil: aj, ajPor: perfil.nome || perfil.email || '', ajEm: F.serverTimestamp() };
+    if (simples) { up.apelido = nome; if (t.pre4 && t.pre4.pre) up['pre4.pre.nome'] = nome; } else up.centralNome = nome;
+    const bt = fm.querySelector('[data-aj="salvar"]'); bt.disabled = true; dmsg('Salvando…');
+    try {
+      await F.updateDoc(F.doc(db, 'tasks', t.id), up);
+      const novo = { ...t, ajFil: aj, ...(simples ? { apelido: nome } : { centralNome: nome }) };
+      verFiliais(novo); dmsg('Alteração salva.'); msg('Dados do posto alterados.');
+    } catch (er) { bt.disabled = false; dmsg(er && er.code === 'permission-denied' ? 'Só a Equipe interna Argo e o Administrador podem alterar esses dados.' : 'Não foi possível salvar (' + ((er && er.code) || 'erro') + ').'); }
+  };
 }
 function filiaisHtml(t) {
   const c = (t && t.central) || {}, fd = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : v || ''; };
   const tel = v => { v = dig(v); return v.length >= 10 ? v.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : v; };
   const linha = (l, v) => v ? `<div><small>${l}</small>${esc(v)}</div>` : '';
-  return (c.filiais || []).map(f => { const i = f.info || {}; return `<div class="tkfilinfo"><h4>${esc([f.cod, f.tipo].filter(Boolean).join(' - '))}${f.f100 || (c.f100 && c.f100 === f.cod) ? ' <span class="tk100">F100</span>' : ''}<span>${esc(f.cnpj)}</span></h4>
+  return (c.filiais || []).map(f => { const i = f.info || {}, r = rotFil(t, f); return `<div class="tkfilinfo"><h4>${esc([r.cod, r.tipo].filter(Boolean).join(' - '))}${f.f100 || (c.f100 && c.f100 === f.cod) ? ' <span class="tk100">F100</span>' : ''}<span>${esc(f.cnpj)}</span></h4>
     ${linha('Razão social', f.razao || i.razao)}${!i.municipio && f.cidade ? linha('Cidade', [f.cidade, f.uf].filter(Boolean).join(' - ')) : ''}${linha('Nome fantasia', i.fantasia)}${linha('Situação', i.situacao)}${linha('Abertura', fd(i.abertura))}${linha('Atividade principal', i.atividade)}${linha('Endereço', [i.endereco, [i.municipio, i.uf].filter(Boolean).join(' / '), i.cep ? 'CEP ' + String(i.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : ''].filter(Boolean).join(' - '))}${linha('Telefone', tel(i.telefone))}${linha('E-mail', i.email)}
     ${Object.keys(f.dados || {}).length ? `<div class="tkfildados"><small>Dados da implantação</small><table>${Object.entries(f.dados).map(([k, x]) => `<tr><td>${esc(k)}</td><td>${valorOuLink(x)}</td></tr>`).join('')}</table></div>` : ''}
     <div class="tkfilanx" data-cod="${esc(f.cod)}"></div>
