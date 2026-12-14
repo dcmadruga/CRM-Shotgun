@@ -580,6 +580,13 @@ button.lnk.loglimpar{color:var(--danger)}button.lnk.loglimpar:disabled{opacity:.
 .ctvmsg:empty{display:none}.ctvmsg.erro{color:var(--danger)}
 .ctvbtns{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.ctvbtns button{min-height:44px;padding:10px 18px;border-radius:8px;font-weight:600}
 @media (max-width:640px){.ctvbtns button{flex:1}}
+/* 1.12.14.005: refazer aceite completo (só ADM) */
+.pcard .e2acts button.ctrefazbt{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.pcard .e2acts button.ctrefazbt .icook{width:20px;height:20px;flex:none;color:var(--accent-text)}
+.pcard .e2acts button.ctrefazbt:not(:disabled):hover{border-color:var(--accent);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 22%,transparent)}
+.ctrefaz{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0 2px;font-size:13px;line-height:1.45;color:var(--fg)}
+.ctrefaz>span:last-child{flex:1;min-width:220px;color:var(--muted)}
+.ctrefant{margin:4px 0 2px}
 @media (max-width:760px){.delrow{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"c i s" "c v v"}.delrow input{grid-area:c;align-self:start;margin-top:2px}.delinfo{grid-area:i}.delsit{grid-area:s;align-self:start}.delval{grid-area:v;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin-top:4px}.delval b+small{margin-left:8px}.delbarra{bottom:8px}.delbarra .delbtn{width:100%}}
 @media (prefers-reduced-motion:reduce){.delrow{transition:none}}
 /* ---------- Reajuste anual (Parâmetros Proposta, só ADM) ---------- */
@@ -3082,6 +3089,22 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <div class="tkdlghead"><h3 id="agDlgTit"></h3><button type="button" id="agDlgFechar" aria-label="Fechar">✕</button></div>
   <div id="agDlgBody"></div>
   <p id="agDlgMsg" class="hint" role="status"></p>
+</dialog>
+
+<dialog id="ctrDlg" class="tkdlg ctvdlg" aria-labelledby="ctrTit">
+  <div class="tkdlghead"><h3 id="ctrTit">Refazer o aceite como completo?</h3><button type="button" id="ctrFecharX" aria-label="Fechar">✕</button></div>
+  <div class="ctvbody">
+    <p id="ctrResumo" class="ctvres"></p>
+    <p>O cliente faz um novo aceite pelo <b>mesmo link do contrato</b>, agora completo: identificação, documento, selfie e assinatura.</p>
+    <ul class="ctvlista">
+      <li>Até o cliente concluir, o aceite simples continua valendo. O funil, o Pré TASK e o TASK não mudam.</li>
+      <li>O texto do contrato não muda: é o mesmo que já foi aceito.</li>
+      <li>Quando o cliente concluir, o aceite completo passa a valer e o simples fica guardado no histórico da proposta.</li>
+    </ul>
+    <label class="chk ctvchk"><input type="checkbox" id="ctrWa" checked> Abrir o WhatsApp do cliente com o link</label>
+    <p id="ctrMsg" class="hint ctvmsg" role="status" aria-live="polite"></p>
+    <div class="ctvbtns"><button type="button" id="ctrCancelar">Cancelar</button><button type="button" class="primary" id="ctrOk">Pedir aceite completo</button></div>
+  </div>
 </dialog>
 
 <dialog id="ctvDlg" class="tkdlg ctvdlg" aria-labelledby="ctvTit">

@@ -117,6 +117,13 @@ service cloud.firestore {
             && resource.data.get('ctAceitoEm', null) == null
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite'])
             && request.resource.data.ctAceitoEm == request.time)
+        // Refazer aceite (1.12.14.005): o ADM pede de novo o aceite (ctRefazer) de um contrato aceito no modo simples.
+        // O cliente faz o aceite completo pelo mesmo link: troca os campos do aceite, com documento/selfie, e apaga o pedido.
+        || (resource.data.status == 'aprovada' && resource.data.get('ctRefazer', null) != null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite', 'ctRefazer'])
+            && request.resource.data.get('ctRefazer', null) == null
+            && request.resource.data.ctAceitoEm == request.time
+            && request.resource.data.ctAceite.get('simples', false) != true)
         // Dúvida do cliente pela página da proposta: só marca quando chegou
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['duvidaEm', 'duvidaN'])
             && request.resource.data.duvidaEm == request.time);
@@ -125,7 +132,7 @@ service cloud.firestore {
 function dono() { return adm() || task() || (ativo() && get(/databases/$(database)/documents/propostas/$(id)).data.owner == request.auth.uid); }
       function aprovada() { return get(/databases/$(database)/documents/propostas/$(id)).data.status == 'aprovada'; }
       // Aceite em etapas: enquanto o contrato espera o aceite, o link do cliente le so a selfie do aceite e o contrato social
-      function pendAceite() { let p = get(/databases/$(database)/documents/propostas/$(id)).data; return p.get('ctEm', null) != null && p.get('ctAceitoEm', null) == null; }
+      function pendAceite() { let p = get(/databases/$(database)/documents/propostas/$(id)).data; return p.get('ctEm', null) != null && (p.get('ctAceitoEm', null) == null || p.get('ctRefazer', null) != null); }
 
       // Etapa 2: o cliente envia respostas e anexos depois de aprovar; o vendedor e o ADM leem
       match /etapa2/{doc} {
