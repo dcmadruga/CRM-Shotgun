@@ -401,6 +401,7 @@ function faseHtml(t) {
 // 26.12.05: card resumido (prévia aprovada). Cabeçalho com miniatura do logo, status e datas numa linha, faixa fina de base liberada,
 // barra de setores (um traço por setor) e só os setores que pedem atenção agora (até 3). O resto fica em DADOS, Módulos e no menu.
 const ICO = {
+  lapis: '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>',
   mais: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>',
   ok: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg>',
   abrir: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>',
@@ -421,7 +422,7 @@ function nomeCard(t) {
 }
 function menuCard(t) {
   const p = propostaDe(t), fs = (t.central && t.central.filiais) || [], lk = linkBaseDe(t);
-  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
+  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', podeAjustarPosto() && !t.removido ? '<button type="button" data-tk="datas">Alterar datas e modalidade</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
   return `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações">${ICO.mais}</summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small>${itens}</div></details>`;
 }
 function baseFaixa(t) {
@@ -464,7 +465,7 @@ function cartao(t) {
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
   return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
     <div class="tkc-top">${t.logo ? `<button type="button" class="tkc-av tkc-avbt" data-tk="logo" title="Ver o logo ampliado" aria-label="${esc('Ver o logo de ' + nc.nome + ' ampliado')}"><img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}"></button>` : `<div class="tkc-av"><span>${esc(ini)}</span></div>`}<div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}${seloArgo(t)}</div>${menuCard(t)}</div>
-    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${meta ? `<span class="tkc-meta tkc-datas">${meta}</span>` : ''}${pronto(t) && !t.removido ? pubBtn(t) : ''}</div>
+    <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${datasCard(t, meta)}${pronto(t) && !t.removido ? pubBtn(t) : ''}</div>
     ${setorFiltro() ? blocoSetor(t, setorFiltro()) : ''}
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
     ${baseFaixa(t)}
@@ -1606,6 +1607,52 @@ function ligarAjuste(t) {
     } catch (er) { bt.disabled = false; dmsg(er && er.code === 'permission-denied' ? 'Só a Equipe interna Argo e o Administrador podem alterar esses dados.' : 'Não foi possível salvar (' + ((er && er.code) || 'erro') + ').'); }
   };
 }
+// 1.12.14.010 (pedido do Diego): datas de Base e Start e a modalidade (Presencial / Remoto) alteradas pela Equipe interna Argo e
+// pelo ADM direto no card (linha "Base · Start · Presencial" e menu ···). Revenda e vendedor só veem. Depois do lançamento o Pré TASK
+// fica só leitura (só o ADM salva), então o ajuste fica no próprio card, com datasAj; o Pré TASK passa a mostrar o que está no card.
+const datasCard = (t, meta) => podeAjustarPosto() && !t.removido
+  ? `<button type="button" class="tkc-meta tkc-datas tkc-datasbt" data-tk="datas" title="Alterar as datas de Base e Start e a modalidade" aria-label="${esc('Alterar datas e modalidade' + (meta ? ': ' + meta.replace(/<[^>]+>/g, '') : ''))}"><span>${meta || 'Definir datas de Base e Start'}</span>${ICO.lapis}</button>`
+  : meta ? `<span class="tkc-meta tkc-datas">${meta}</span>` : '';
+const MODALIDADES = ['Presencial', 'Remoto'];
+function verDatas(t) {
+  if (!t || !podeAjustarPosto()) return;
+  const mod = MODALIDADES.find(x => x.toLowerCase() === String(t.modalidade || '').toLowerCase()) || '', aj = t.datasAj;
+  abrirDlg('datas', 'Datas e modalidade - ' + nomeCard(t).nome, `<form class="tkfilajf tkdatasf" id="tkDtForm" novalidate>
+    <p class="hint">Equipe interna Argo: altere aqui as datas e a modalidade da implantação. Vale para o card, o Pré TASK, a Agenda e o setor Start.</p>
+    <div class="tkdtrow"><label>Data da Base<input type="date" id="tkDtBase" value="${esc(t.dataBase || '')}"></label>
+      <label>Data do Start<input type="date" id="tkDtStart" value="${esc(t.start || '')}"></label></div>
+    <div class="tkdtmod"><span>Modalidade de Implantação</span><div class="ptseg" id="tkDtMod" role="group" aria-label="Modalidade de Implantação">${MODALIDADES.map(o => `<button type="button" data-v="${esc(o)}" aria-pressed="${mod === o}">${esc(o)}</button>`).join('')}</div></div>
+    ${aj && aj.por ? `<small class="tkdtult">Última alteração: ${esc(aj.por)}${aj.em ? ' em ' + esc(fmtQ(aj.em)) : ''}</small>` : ''}
+    <div class="tkfilajb"><button type="button" data-dt="cancelar">Cancelar</button><button type="submit" class="primary" data-dt="salvar">Salvar</button></div>
+  </form>`);
+  const fm = $('tkDtForm');
+  fm.querySelectorAll('#tkDtMod button').forEach(b => b.onclick = () => fm.querySelectorAll('#tkDtMod button').forEach(x => x.setAttribute('aria-pressed', String(x === b))));
+  fm.querySelector('[data-dt="cancelar"]').onclick = () => dlg().close();
+  fm.onsubmit = async e => {
+    e.preventDefault();
+    const base = $('tkDtBase').value, start = $('tkDtStart').value, mb = fm.querySelector('#tkDtMod [aria-pressed="true"]'), modal = mb ? mb.dataset.v : '';
+    if (base && start && base > start) { dmsg('A Data da Base precisa ser antes da Data do Start.'); if (window.sgFalta) sgFalta('tkDtBase', { msg: 'A Base vem antes do Start.' }); return; }
+    if (!modal) { dmsg('Escolha a modalidade: Presencial ou Remoto.'); return; }
+    const mud = [base !== (t.dataBase || '') ? `Data da Base ${t.dataBase ? fmtD(t.dataBase) : '(vazia)'} → ${base ? fmtD(base) : '(vazia)'}` : '',
+      start !== (t.start || '') ? `Data do Start ${t.start ? fmtD(t.start) : '(vazia)'} → ${start ? fmtD(start) : '(vazia)'}` : '',
+      modal !== (t.modalidade || '') ? `Modalidade ${t.modalidade || '(vazia)'} → ${modal}` : ''].filter(Boolean);
+    if (!mud.length) { dmsg('Nada mudou.'); return; }
+    const mods = JSON.parse(JSON.stringify(t.mods || {})), impl = topos().find(m => /implant/i.test(m.titulo || '')) || topos()[0];
+    if (impl) anotar(mods, impl.id, 'Alterou no card: ' + mud.join('; ') + '.');
+    const up = { dataBase: base, start, modalidade: modal, datasAj: { por: quemSou(), em: Date.now() }, mods, alteradoEm: F.serverTimestamp(), alteradoPor: quemSou() };
+    const bt = fm.querySelector('[data-dt="salvar"]'); bt.disabled = true; dmsg('Salvando…');
+    try {
+      await F.updateDoc(F.doc(db, 'tasks', t.id), up);
+      Object.assign(t, { dataBase: base, start, modalidade: modal, datasAj: up.datasAj, mods });
+      if (mud.some(x => /^Data do Start/.test(x)) && start) {
+        const txt = `Start ${mud.find(x => /^Data do Start/.test(x)).includes('(vazia) →') ? 'agendado para ' : 'remarcado para '}${fmtD(start)} (${modal}).`;
+        avisarVendedor(t, 'Start remarcado', txt);
+        vendsStart(t).filter(x => x.uid !== vendUid(t) && x.uid !== (perfil || {}).uid).forEach(x => { if (window.shotgunNotificar) window.shotgunNotificar({ titulo: `Você acompanha o start: ${t.apelido || t.razao || 'cliente'}`, texto: txt, para: x.uid, aba: 'tabTask' }).catch(er => console.warn('aviso vendedor do start', er)); });
+      }
+      dlg().close(); msg('Datas e modalidade alteradas: ' + mud.join('; ') + '.'); desenhar();
+    } catch (er) { bt.disabled = false; dmsg(er && er.code === 'permission-denied' ? 'Só a Equipe interna Argo e o Administrador podem alterar as datas e a modalidade.' : 'Não foi possível salvar (' + ((er && er.code) || 'erro') + ').'); }
+  };
+}
 function filiaisHtml(t) {
   const c = (t && t.central) || {}, fd = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : v || ''; };
   const tel = v => { v = dig(v); return v.length >= 10 ? v.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : v; };
@@ -2044,6 +2091,7 @@ function ligar() {
     if (b.dataset.tk === 'ct') return verContrato(b.dataset.pid, b);
     if (b.dataset.tk === 'e4') return verRef(b.dataset.pid);
     if (b.dataset.tk === 'filiais') return verFiliais(tasks.find(t => t.id === id));
+    if (b.dataset.tk === 'datas') { e.preventDefault(); e.stopPropagation(); const dt = b.closest('details'); if (dt) dt.open = false; return verDatas(tasks.find(t => t.id === id)); }
     if (b.dataset.tk === 'mods') { if (b.dataset.mid) { e.preventDefault(); e.stopPropagation(); } return formMods(id, b.dataset.mid); }
     if (b.dataset.tk === 'vermods') { if (modsAbertos.has(id)) modsAbertos.delete(id); else modsAbertos.add(id); desenhar(); return; }
     if (b.dataset.tk === 'linkbase') { const lk = linkBaseDe(tasks.find(t => t.id === id) || {}); if (!lk) return formMods(id, modDoLink());
