@@ -10,6 +10,16 @@ service cloud.firestore {
       return ativo() && ('adm' in perfil().get('papeis', []) || (task() && perfil().get('revenda', '') == ''
         && !('vendedor' in perfil().get('papeis', [perfil().get('papel', 'vendedor')]))));
     }
+    // ADM pelo papel principal ou entre os perfis (mesma regra do app: fb.admin)
+    function admPerfil() { return ativo() && (perfil().papel == 'adm' || 'adm' in perfil().get('papeis', [])); }
+    // Aceite simples só do ADM (1.12.14.010): quem não é ADM não passa a forma de aceite para simples
+    // nem registra o aceite pelo vendedor (ctAceite.porVendedor). Propostas que já estavam no simples seguem como estão.
+    function aceiteSimplesOk() {
+      return admPerfil()
+        || ((request.resource.data.get('aceiteForma', '') != 'simples' || resource.data.get('aceiteForma', '') == 'simples')
+            && (!('ctAceite' in request.resource.data.diff(resource.data).affectedKeys())
+                || request.resource.data.get('ctAceite', {}).get('porVendedor', null) == null));
+    }
     function task() { return ativo() && (perfil().papel == 'task' || 'task' in perfil().get('papeis', [])); }
     // Manutenção do app (1.12.11.026): proposta, lead e card do TASK novos levam appV, a versão do app que criou (log.js).
     // Com versão mínima exigida pelo ADM (publico/app.minV), a criação vinda de versão abaixo dela é recusada,
@@ -90,7 +100,8 @@ service cloud.firestore {
       allow update: if adm()
         || (ativo() && resource.data.owner == request.auth.uid
             && request.resource.data.status == resource.data.status
-            && request.resource.data.owner == resource.data.owner)
+            && request.resource.data.owner == resource.data.owner
+            && aceiteSimplesOk())
         // Atualizar / Refazer (1.12.11.016): o dono marca a versão anterior como substituída, no mesmo lote em que cria a nova
         || (ativo() && resource.data.owner == request.auth.uid
             && resource.data.status == 'enviada' && request.resource.data.status == 'substituida'
