@@ -61,10 +61,11 @@ service cloud.firestore {
       allow read, delete: if adm() || task();
       // Finalizado pelo ADM (finManual): so o administrador marca ou desfaz
       allow create: if (adm() || (task() && !('finManual' in request.resource.data))) && appVerOk();
+      // 1.12.14.010: datasAj (datas de Base e Start e modalidade alteradas no card) segue a mesma regra.
       // 1.12.14.002: nome do posto/central e "F1 - Loja" da tela Dados do posto (apelido, centralNome, ajFil): só a Equipe interna Argo
       // (TASK sem revenda e sem perfil Vendedor) ou ADM. O salvar do Pré TASK de cadastro direto (grava pre4) continua trocando o apelido.
       allow update: if adm() || (task() && request.resource.data.get('finManual', null) == resource.data.get('finManual', null)
-        && (interno() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['centralNome', 'ajFil', 'ajPor', 'ajEm'])
+        && (interno() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['centralNome', 'ajFil', 'ajPor', 'ajEm', 'datasAj'])
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['apelido']) || request.resource.data.diff(resource.data).affectedKeys().hasAny(['preSync']))));
     }
     match /taskTemplates/{id} {

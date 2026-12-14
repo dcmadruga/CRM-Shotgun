@@ -1087,6 +1087,8 @@
     const v2 = (e2 && e2.valores) || {};
     const pre = e4 && e4.pre ? copia(e4.pre) : migrar(e4, task, p, v2);
     if (task && task.status) pre.status = task.status; // o status do card é o que vale
+    // 1.12.14.010: datas e modalidade ajustadas pela Equipe interna Argo no card (datasAj) valem sobre as do Pré TASK salvo
+    if (task && task.datasAj) ['dataBase', 'start', 'modalidade'].forEach(k => { if (task[k] !== undefined) pre[k] = task[k]; });
     if (!pre.modalidade) { const im = p.implantacao || (p.dados && p.dados.implantacao); if (im) pre.modalidade = im === 'Remota' ? 'Remoto' : 'Presencial'; } // vem da proposta
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
