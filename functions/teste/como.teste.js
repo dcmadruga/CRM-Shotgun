@@ -1,7 +1,7 @@
 // Testes das regras do "Entrar como" (functions/como/regras.js). Rode: npm run teste (na pasta functions)
 'use strict';
 const assert = require('node:assert/strict');
-const { podeEntrar, podeVoltar, papelTxt, VOLTA_HORAS } = require('../como/regras');
+const { podeEntrar, podeVoltar, podeSenhaTemp, papelTxt, VOLTA_HORAS } = require('../como/regras');
 
 const adm = { ativo: true, papel: 'adm' }, vend = { ativo: true, papel: 'vendedor' };
 let n = 0; const t = (nome, fn) => { fn(); n++; console.log('ok -', nome); };
@@ -25,4 +25,10 @@ t('não volta sem a marca do Entrar como', () => assert.match(podeVoltar({ token
 t('não volta depois do prazo', () => assert.match(podeVoltar({ token: { comoAdm: 'a', comoEm: 1000 }, adm, agoraSeg: 1000 + VOLTA_HORAS * 3600 + 1 }), /expirou/));
 t('não volta se o ADM perdeu o acesso', () => assert.match(podeVoltar({ token: { comoAdm: 'a', comoEm: 1000 }, adm: { ...adm, papel: 'vendedor' }, agoraSeg: 1001 }), /não tem mais acesso/));
 t('texto do perfil', () => { assert.equal(papelTxt({ papeis: ['vendedor', 'task'] }), 'Vendedor, TASK'); assert.equal(papelTxt({}), 'Vendedor'); });
+const st = o => podeSenhaTemp({ token: {}, uid: 'a', eu: adm, alvoId: 'j', alvo: vend, senha: 'abc123', ...o });
+t('ADM define senha temporária', () => assert.equal(st({}), ''));
+t('senha temporária: só ADM ativo', () => { assert.match(st({ eu: vend }), /Só o administrador/); assert.match(st({ eu: { ...adm, ativo: false } }), /Só o administrador/); });
+t('senha temporária: não na sessão "vendo como"', () => assert.match(st({ token: { comoAdm: 'a' } }), /Volte para o ADM/));
+t('senha temporária: não para si mesmo nem excluído', () => { assert.match(st({ alvoId: 'a' }), /Esqueci/); assert.match(st({ alvo: { ...vend, excluido: true } }), /excluído/); assert.match(st({ alvo: null }), /não encontrado/); });
+t('senha temporária: tamanho', () => { assert.match(st({ senha: '12345' }), /6 caracteres/); assert.match(st({ senha: 'x'.repeat(129) }), /128/); assert.match(st({ senha: 7 }), /6 caracteres/); });
 console.log(`\n${n} testes do Entrar como passaram.`);

@@ -404,3 +404,30 @@ exports.voltarAdm = onCall(OPC_COMO, async req => {
   await logComo(admId, adm.nome || adm.email, `Voltou para o ADM (estava vendo como ${alvoNome})`, { alvo: req.auth.uid, alvoNome });
   return { token };
 });
+
+/* ---------- Senha temporária (ADM) ---------- */
+// O ADM define, em Usuários, uma senha temporária para outra pessoa. Antes, o app só gravava o pedido em senhasTemp/{uid} e o robô do
+// GitHub Actions aplicava "a cada 5 minutos" — mas o GitHub atrasa muito os agendamentos (na prática rodava a cada 8 a 14 horas),
+// e a pessoa recebia "E-mail ou senha incorretos". Agora a senha é aplicada na hora, aqui, com a conta do Firebase Admin SDK
+// (a mesma do "Entrar como", que é administradora do Firebase Authentication). O robô continua como reserva para pedidos antigos.
+exports.senhaTemporaria = onCall(OPC_COMO, async req => {
+  if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
+  const uid = req.auth.uid, { alvo: alvoId, senha } = req.data || {};
+  const [es, as] = await Promise.all([db.doc('usuarios/' + uid).get(), como.idOk(alvoId) ? db.doc('usuarios/' + alvoId).get() : null]);
+  const eu = es.exists ? es.data() : null, alvo = as && as.exists ? as.data() : null;
+  const nao = como.podeSenhaTemp({ token: req.auth.token, uid, eu, alvoId, alvo, senha });
+  if (nao) throw erro(/Entre no/.test(nao) ? 'unauthenticated' : /não encontrado|não informado/.test(nao) ? 'not-found' : /caracteres/.test(nao) ? 'invalid-argument' : 'permission-denied', nao);
+  const s = senha.trim();
+  try { await getAuth().updateUser(alvoId, { password: s }); }
+  catch (e) {
+    console.error('senhaTemporaria', e && e.code, e && e.message);
+    if (e && e.code === 'auth/user-not-found') throw erro('not-found', 'A conta dessa pessoa não existe no login do Shotgun.');
+    if (e && e.code === 'auth/invalid-password') throw erro('invalid-argument', 'O login recusou essa senha. Use pelo menos 6 caracteres.');
+    throw erro('internal', 'Não foi possível aplicar a senha no login (' + ((e && e.code) || 'erro') + ').');
+  }
+  const admNome = eu.nome || eu.email || 'ADM', alvoNome = alvo.nome || alvo.email || alvoId;
+  await db.doc('usuarios/' + alvoId).set({ trocarSenha: true, senhaTempEm: FieldValue.serverTimestamp(), senhaTempAplicadaEm: FieldValue.serverTimestamp(), senhaTempPor: admNome }, { merge: true });
+  await db.doc('senhasTemp/' + alvoId).delete().catch(() => {}); // pedido antigo, se houver: o robô não aplica outra senha por cima
+  await logComo(uid, admNome, `Definiu senha temporária para ${alvoNome}`, { alvo: alvoId, alvoNome, alvoEmail: alvo.email || '' });
+  return { ok: true, nome: alvoNome };
+});
