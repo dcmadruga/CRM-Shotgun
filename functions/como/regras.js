@@ -29,10 +29,24 @@ function podeVoltar({ token, adm, agoraSeg }) {
   return '';
 }
 
+// O ADM pode definir a senha temporária do alvo (usuarios/{alvo})? Devolve o texto do erro, ou '' quando pode.
+function podeSenhaTemp({ token, uid, eu, alvoId, alvo, senha }) {
+  if (!uid) return 'Entre no Shotgun para continuar.';
+  if (token && token.comoAdm) return 'Você está vendo o app como outro usuário. Volte para o ADM antes de definir senhas.';
+  if (!eu || eu.ativo !== true || !ehAdm(eu)) return 'Só o administrador pode definir a senha temporária.';
+  if (!idOk(alvoId)) return 'Usuário não informado.';
+  if (alvoId === uid) return 'Para a sua própria senha, use "Esqueci minha senha".';
+  if (!alvo) return 'Usuário não encontrado.';
+  if (alvo.excluido === true) return 'Esse usuário foi excluído.';
+  if (typeof senha !== 'string' || senha.trim().length < 6) return 'A senha temporária precisa ter pelo menos 6 caracteres.';
+  if (senha.length > 128) return 'A senha temporária pode ter no máximo 128 caracteres.';
+  return '';
+}
+
 const papelTxt = u => {
   const ps = Array.isArray(u && u.papeis) && u.papeis.length ? u.papeis : [(u && u.papel) || 'vendedor'];
   const nomes = { adm: 'ADM', vendedor: 'Vendedor', task: 'TASK', gerente: 'Gerente' };
   return ps.map(p => nomes[p] || p).join(', ');
 };
 
-module.exports = { ehAdm, idOk, podeEntrar, podeVoltar, papelTxt, VOLTA_HORAS };
+module.exports = { ehAdm, idOk, podeEntrar, podeVoltar, podeSenhaTemp, papelTxt, VOLTA_HORAS };

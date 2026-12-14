@@ -3374,14 +3374,14 @@ async function iniciar() {
   }
   ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
   $('ufLimpar').addEventListener('click', () => { ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
-  /* 1.12.60: senha temporária definida pelo ADM. O app grava o pedido em senhasTemp/{uid} (só ADM lê e grava) e marca trocarSenha;
-     o robô do GitHub Actions (scripts/contas/senhas-temporarias.mjs, a cada 5 minutos) aplica a senha no Firebase Authentication
-     e apaga o pedido. No próximo acesso, com a senha temporária, a pessoa cria a própria senha (tela Crie a sua senha). */
+  /* 1.12.60: senha temporária definida pelo ADM. Desde 1.12.14.001 o servidor aplica na hora (functions/index.js: senhaTemporaria).
+     Reserva: sem o servidor, o app grava o pedido em senhasTemp/{uid} (só ADM lê e grava) e marca trocarSenha; o robô do GitHub Actions
+     (scripts/contas/senhas-temporarias.mjs) aplica a senha no Firebase Authentication e apaga o pedido — o agendamento do GitHub atrasa horas. No próximo acesso, com a senha temporária, a pessoa cria a própria senha (tela Crie a sua senha). */
   let stAberta = null;
   const gerarSenha = () => { const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', a = new Uint32Array(10); crypto.getRandomValues(a); return [...a].map(n => L[n % L.length]).join(''); };
   const senhaTempHtml = u => `<div class="usenhatemp"><b>Senha temporária para ${esc(u.nome || u.email || '')}</b>
     <div class="usenhalin">${window.olhoSenha ? window.olhoSenha(`<input type="password" data-stsenha value="${esc(gerarSenha())}" minlength="6" autocomplete="new-password" aria-label="Senha temporária">`) : `<input type="text" data-stsenha value="${esc(gerarSenha())}" minlength="6" aria-label="Senha temporária">`}<button type="button" data-a="stgerar">Gerar outra</button><button type="button" class="primary" data-a="stsalvar">Salvar senha temporária</button><button type="button" data-a="stcanc">Cancelar</button></div>
-    <small class="hint">Passe esta senha para a pessoa. Ela passa a valer em até uns 10 minutos (o robô aplica a cada 5). No próximo acesso, com essa senha, a pessoa cria a própria senha.</small></div>`;
+    <small class="hint">Passe esta senha para a pessoa. Ela vale assim que você salvar. No próximo acesso, com essa senha, a pessoa cria a própria senha.</small></div>`;
   function desenharUsuarios() {
     opcoesFiltro();
     const f = filtroU(), ativo = !!(f.rev || f.uf || f.perfil || f.sit);
@@ -3507,11 +3507,19 @@ async function iniciar() {
         const i = tr.querySelector('[data-stsenha]'), senha = (i && i.value || '').trim();
         if (senha.length < 6) { uStatus('A senha temporária precisa ter pelo menos 6 caracteres.'); if (i) i.focus(); return; }
         e.target.disabled = true;
+        // 1.12.14.001: aplica na hora pelo servidor (functions: senhaTemporaria). O robô agendado do GitHub atrasava horas.
+        // Só se a função ainda não estiver publicada (ou sem servidor), cai no pedido antigo para o robô aplicar.
+        let naHora = false;
+        try { await chamarComo('senhaTemporaria', { alvo: u.uid, senha }); naHora = true; }
+        catch (err) {
+          if (!/ainda não está ativo|Sem conexão com o servidor/.test(err.message || '')) { e.target.disabled = false; uStatus(err.message || 'Não foi possível definir a senha temporária.'); return; }
+        }
+        if (naHora) { stAberta = null; desenharUsuarios(); uStatus(`Senha temporária de ${u.nome || u.email} já vale: ${senha} . Passe para a pessoa. No próximo acesso ela cria a própria senha.`); return; }
         try {
           await F.setDoc(F.doc(db, 'senhasTemp', u.uid), { senha, email: u.email || '', por: perfil.nome || perfil.email || '', porUid: perfil.uid || auth.currentUser.uid, em: F.serverTimestamp() });
           await F.updateDoc(F.doc(db, 'usuarios', u.uid), { trocarSenha: true, senhaTempEm: F.serverTimestamp() });
           stAberta = null; desenharUsuarios();
-          uStatus(`Senha temporária de ${u.nome || u.email} salva: ${senha} . Passe para a pessoa. Ela vale em até uns 10 minutos; no próximo acesso ela cria a própria senha.`);
+          uStatus(`Senha temporária de ${u.nome || u.email} salva: ${senha} . O servidor não respondeu agora, então ela só passa a valer quando o robô rodar (pode levar algumas horas). Se tiver pressa, use "Enviar link de nova senha".`);
         } catch (err) {
           e.target.disabled = false;
           uStatus(err.code === 'permission-denied' ? 'O Firestore recusou: falta publicar a regra de docs/senhas-temporarias-firestore.rules no console do Firebase (Firestore > Regras).' : 'Não foi possível salvar a senha temporária (' + (err.code || err.message) + ').');
