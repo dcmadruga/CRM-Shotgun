@@ -2601,6 +2601,7 @@ async function iniciar() {
     if (E4 && E4.legadoMudou) { delete E4.legadoMudou; marcarE4(); e4Status('Pré TASK: o campo Sistema Legado (Conversão de Dados) ganhou a lista nova de sistemas, em ordem alfabética. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (ligarSetoresE4()) desenharE4();
     if (E4 && E4.integDistribMudou) { delete E4.integDistribMudou; marcarE4(); e4Status('Pré TASK: no item Integração, o bloco de perguntas passou a se chamar Integração Distribuidora e a pergunta do setor agora é "Vai ter Integração?". Já vale para todos; toque em Publicar para gravar aqui também.'); }
+    if (E4 && E4.appTerceirosV2Mudou) { delete E4.appTerceirosV2Mudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros voltou a ter Sim / Não próprio, "Vai ter APP de terceiros?". A lista de apps só aparece, e só é obrigatória, com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     if (E4 && E4.appTerceirosMudou) { delete E4.appTerceirosMudou; marcarE4(); e4Status('Pré TASK: o bloco APP de terceiros agora começa com "Vai ter integração de terceiros?" (Sim / Não). A lista de apps só aparece com Sim. Já vale para todos; toque em Publicar para gravar aqui também.'); }
     // 1.12.10.020: ajustes automáticos do formulário (as migrações acima, ex.: Integração Distribuidora) são gravados sozinhos
     // quando um ADM entra, sem precisar tocar em Publicar (pedido do Diego). Só grava se o formulário já estava publicado e nada
