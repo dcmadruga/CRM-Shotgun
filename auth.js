@@ -728,7 +728,58 @@ async function iniciar() {
   // Atualizar / Refazer: a nova versão substitui a proposta anterior (que fica guardada como "substituida")
   let refazer = null;
   function mostrarRefazer() { if (window.sgTravaValores) window.sgTravaValores(); const el = $('refazInfo'); if (!el) return; el.hidden = !refazer; if (refazer) el.innerHTML = refazer.pend ? `<b>Proposta nº ${esc(refazer.numero)}, pendente de envio.</b> Se mudar algo antes de enviar ou salvar, a nova versão entra no lugar dela. <button type="button" class="lnk" id="refazCancel">Salvar como proposta nova</button>` : `<b>Atualizando a proposta nº ${esc(refazer.numero)}.</b> Ao enviar, a nova versão entra no lugar dela e o link antigo leva o cliente para a nova. <button type="button" class="lnk" id="refazCancel">Cancelar</button>`; }
-  function limparRefazer() { refazer = null; mostrarRefazer(); }
+  function limparRefazer() { refazer = null; mostrarRefazer(); limparAjuste(); }
+  /* 1.12.15.003: Alterar valores (só ADM). Abre uma proposta já aprovada no editor e grava na MESMA proposta: mesmo número, mesmo
+     link e os passos feitos (Pré-Contrato, contrato, Pré TASK, TASK) continuam. O PDF da proposta é gerado de novo (o anterior fica
+     em arquivo/pdfAnt) e cada alteração entra em valoresAlt (quem, quando, antes e depois). Contrato gerado e ainda sem aceite:
+     é gerado de novo com os valores novos, no mesmo link. Contrato já aceito: fica como foi aceito; o card avisa da alteração. */
+  let ajuste = null;
+  function mostrarAjuste() {
+    document.body.classList.toggle('ajustando', !!ajuste);
+    const txt = ajuste ? `<b>Alterando os valores da proposta nº ${esc(ajuste.numero)}</b> (${esc(ajuste.situacao)}). Mude itens, quantidades, preços, descontos ou o deslocamento e toque em <b>Salvar alterações</b>, no fim da página. Fica a mesma proposta, com o mesmo número e o mesmo link, e os passos já feitos continuam. ${ajuste.ctAceito ? 'O contrato aceito não muda: ele fica com os valores de quando foi aceito.' : ajuste.ctGerado ? 'O contrato, ainda sem aceite, é gerado de novo com os valores novos, no mesmo link.' : ''}` : '';
+    ['ajusteTopo', 'ajusteFim'].forEach(id => { const el = $(id); if (!el) return; el.hidden = !ajuste; el.querySelector('.ajtxt').innerHTML = txt; });
+  }
+  function limparAjuste() { if (!ajuste) return; ajuste = null; mostrarAjuste(); }
+  const valoresDe = p => ({ lic: Number(p.totLic) || 0, men: Number(p.totMen) || 0, des: Number(p.totDes) || 0, imp: p.implantacao || 'Presencial' });
+  async function salvarAjuste() {
+    const aj = ajuste; if (!aj || !fb.admin) return;
+    const p = propsTodas.find(x => x.id === aj.id); if (!p) throw new Error('a proposta não está mais na lista (foi excluída?)');
+    if (!String(S.cliente || '').trim()) { sgFalta('cliente'); throw new Error('preencha o cliente'); }
+    if (dig(S.cnpj) !== dig(p.cnpj)) throw new Error(`o CNPJ não muda ao alterar os valores (era ${p.cnpj || 'vazio'}). Volte o CNPJ ou faça uma proposta nova`);
+    if (!window.jspdf) throw new Error('o gerador de PDF não carregou. Recarregue a página');
+    const dados = JSON.parse(JSON.stringify(S));
+    const depois = { lic: sumRows(S.lic), men: sumRows(S.men), des: deslocamento(), imp: typeof impGeral === 'function' ? impGeral() : (S.implantacao === 'Remota' || S.implantacao === 'Combustível' ? S.implantacao : 'Presencial') };
+    if (JSON.stringify(dados) === JSON.stringify(p.dados || {})) throw new Error('nada mudou na proposta');
+    if (dados.pagamento && typeof dados.pagamento === 'object') { // parte cobrada pela revenda, como no salvarProposta
+      const pg = dados.pagamento, rv = Math.round(sumRows((S.lic || []).filter(r => r && r.cobRev)) * 100) / 100;
+      delete pg.revTot; delete pg.revNome;
+      if (rv > 0) pg.revTot = rv;
+      if (rv > 0 || pg.impRev) { let nm = ''; try { nm = await revendaNomePara(p.owner); } catch (e) {} if (nm) pg.revNome = nm; }
+    }
+    if (window.sgLogosPdf) await window.sgLogosPdf();
+    const b64 = buildPdf().output('datauristring').split(',')[1];
+    if (b64.length > 950000) throw new Error('o PDF ficou grande demais (troque o logo por uma imagem menor)');
+    const quem = perfil.nome || perfil.email || 'ADM', antes = valoresDe(p);
+    const ct = p.ctAceitoEm ? 'aceito' : p.ctEm ? 'regerado' : '';
+    const reg = { em: new Date().toISOString(), por: quem, uid: perfil.uid || '', antes, depois, ct };
+    const campos = { totLic: depois.lic, totMen: depois.men, totDes: depois.des, implantacao: depois.imp, dados, arquivo: fileName(),
+      cliente: String(S.cliente || '').trim(), contato: String(S.contato || '').trim(), cidade: S.cidade || '', tipoCli: S.tipoCli || p.tipoCli || '', validade: S.validade || '',
+      valoresAlt: F.arrayUnion(reg), valoresAltEm: F.serverTimestamp(), valoresAltPor: quem };
+    const ant = await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'pdf'));
+    const lote = F.writeBatch(db);
+    if (ant.exists()) lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'pdfAnt'), { ...ant.data(), ate: F.serverTimestamp() });
+    lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'pdf'), { b64, nome: fileName() });
+    lote.update(F.doc(db, 'propostas', p.id), campos);
+    await lote.commit();
+    const novo = { ...p, ...campos, valoresAlt: (p.valoresAlt || []).concat(reg) };
+    let ctMsg = '';
+    if (ct === 'regerado') {
+      try { await gerarContrato(novo); ctMsg = ' O contrato foi gerado de novo com os valores novos, no mesmo link. Reenvie ao cliente pelo passo 3 se ele já tinha aberto.'; }
+      catch (e) { ctMsg = ' Atenção: não consegui gerar o contrato de novo (' + (e.code || e.message) + '). No passo 3, toque em "Gerar de novo e enviar pelo WhatsApp".'; }
+    } else if (ct === 'aceito') ctMsg = ' O contrato aceito continua com os valores de quando foi aceito.';
+    ajuste = null; mostrarAjuste(); ultimo = null; travaSync(); mostrarDireto();
+    return { p: novo, antes, depois, ctMsg };
+  }
   // Logo da revenda que vai junto da proposta: o do vendedor logado (CFG, já com o da revenda dele) ou, quando o ADM atualiza a
   // proposta de outro vendedor, o da revenda do dono (ou o que já estava na versão anterior)
   // 1.12.13.011: nome da revenda do dono da proposta (vendedor da Equipe interna Argo: vazio)
@@ -877,6 +928,7 @@ async function iniciar() {
   // Pré-Contrato, Solicitação simplificada: texto fixo e cordial pedindo o Contrato Social e o telefone/WhatsApp do estabelecimento
   // Símbolo do WhatsApp (só nos botões que enviam pelo WhatsApp)
   const ICO_WA = '<svg class="icowa" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91C21.95 6.45 17.5 2 12.04 2Zm0 18.15h-.01a8.23 8.23 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.24-.64.8-.78.97-.14.17-.29.18-.54.06a6.77 6.77 0 0 1-1.99-1.23 7.47 7.47 0 0 1-1.38-1.72c-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.12-.56-1.35-.76-1.85-.2-.48-.41-.42-.56-.42h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.52.6.19 1.14.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.16-.48-.29Z"/></svg>';
+  const ICO_EDIT = '<svg class="icoedit" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   const ICO_OK = '<svg class="icook" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg>';
   const foneBr = n => { const d = dig(n).replace(/^55(?=\d{10,11}$)/, ''); return d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3'); };
   // Nome do vendedor que assina as mensagens ao cliente, com a sigla do estado dele em "Argo Sistemas XX" (cidade-uf.js).
@@ -1030,10 +1082,36 @@ async function iniciar() {
     pMsg(`Proposta nº ${ultimo.meta.numero} salva. Link copiado: cole no WhatsApp, e-mail ou onde preferir.`);
   });
   $('btnNova').addEventListener('click', () => { $('waAprov').value = ''; $('aprovLinkRow').hidden = true; ultimo = null; travaSync(); mostrarDireto(); });
+  $('btnAjSalvar')?.addEventListener('click', async () => {
+    const btn = $('btnAjSalvar'); btn.disabled = true; aprovMsg('Salvando as alterações…');
+    try {
+      const r = await salvarAjuste();
+      if (!r) return;
+      const m = `Valores da proposta nº ${r.p.numero} alterados.${r.ctMsg}`;
+      aprovMsg(m); abrirJornada(r.p.id, 0); pMsg(m);
+    } catch (e) { aprovMsg('Não foi possível salvar: ' + (e.code || e.message) + '.'); }
+    finally { btn.disabled = false; }
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('[data-ajcancel]') || !ajuste) return; const id = ajuste.id; limparAjuste(); msg('Alteração cancelada. Nada foi gravado.'); abrirJornada(id, 0); });
 
   // Abrir / Atualizar-Refazer uma proposta salva (cards do quadro e aviso de CNPJ já com proposta na Nova proposta)
   // a === 'base': usa os itens da proposta como ponto de partida de uma proposta nova (não substitui a anterior)
   function abrirProposta(p, a) {
+    if (a === 'ajustar') {
+      if (!fb.admin) return;
+      propAberta = p.id;
+      S = { ...JSON.parse(JSON.stringify(p.dados || {})) }; save(); renderProp(); aplicarValidade(); totals();
+      $('waAprov').value = p.waCli ? String(p.waCli).replace(/^55/, '') : '';
+      ultimo = null; limparRefazer(); window.crmLeadId = p.leadId || '';
+      ajuste = { id: p.id, numero: p.numero, ctAceito: !!p.ctAceitoEm, ctGerado: !!p.ctEm && !p.ctAceitoEm,
+        situacao: p.ctAceitoEm ? 'com contrato aceito' : p.ctEm ? 'contrato aguardando aceite' : 'aprovada' };
+      mostrarAjuste(); travaSync(); mostrarDireto();
+      showTab(false); abrirAba('tabProp');
+      msg(`Proposta nº ${p.numero} aberta para alterar os valores. Salve no fim da página.`);
+      aprovMsg('Salvar alterações atualiza esta mesma proposta. Nada é enviado ao cliente.');
+      setTimeout(() => { const t = $('ajusteTopo'); if (t) t.scrollIntoView({ block: 'center' }); }, 60);
+      return;
+    }
     if (a === 'base') {
       S = { ...JSON.parse(JSON.stringify(p.dados || {})), data: hojeIso() }; save(); renderProp(); aplicarValidade(); totals();
       ultimo = null; limparRefazer(); mostrarDireto(); propAberta = p.id; window.crmLeadId = p.leadId || window.crmLeadId || '';
@@ -1335,6 +1413,15 @@ async function iniciar() {
      o anterior fica em ctAceitesAnteriores. Pedido em aberto: ctRefazer = { em, por, uid }. */
   const aceiteSimplesDe = p => !!(p && p.ctAceitoEm && p.ctAceite && p.ctAceite.simples);
   const fmtQuando = v => v && v.toDate ? fmtTs(v) : v ? new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  // 1.12.15.003: última alteração de valores feita pelo ADM (valoresAlt), com o antes e o depois, no card da proposta
+  function valAltHtml(p) {
+    const l = Array.isArray(p.valoresAlt) ? p.valoresAlt : []; if (!l.length) return '';
+    const r = l[l.length - 1], a = r.antes || {}, d = r.depois || {};
+    const des = v => v.imp === 'Remota' ? 'remota' : v.imp === 'Combustível' ? 'só combustível' : brl(v.des);
+    const dif = [a.lic !== d.lic && `Licenças ${brl(a.lic)} → ${brl(d.lic)}`, a.men !== d.men && `Mensalidade ${brl(a.men)} → ${brl(d.men)}`,
+      (a.des !== d.des || a.imp !== d.imp) && `Deslocamento ${des(a)} → ${des(d)}`].filter(Boolean);
+    return `<span class="valalt"><b>Valores alterados por ${esc(r.por || 'ADM')} em ${esc(fmtQuando(r.em))}</b>${l.length > 1 ? ` (${l.length}ª alteração)` : ''}: ${esc(dif.length ? dif.join(' · ') : 'itens mudaram, totais iguais')}.${r.ct === 'aceito' ? ' O contrato aceito continua com os valores de antes.' : r.ct === 'regerado' ? ' O contrato foi gerado de novo com os valores novos.' : ''} <button type="button" class="lnk" data-a="pdfajant">ver PDF anterior</button></span>`;
+  }
   function refazHtml(p) {
     if (!p.ctAceitoEm) return '';
     if (p.ctRefazer) return `<div class="ctrefaz"><span class="pill wait">AGUARDANDO ACEITE COMPLETO</span> <span>Novo aceite completo pedido${p.ctRefazer.por ? ' por ' + esc(p.ctRefazer.por) : ''}${p.ctRefazer.em ? ' em ' + esc(fmtQuando(p.ctRefazer.em)) : ''}. O cliente faz pelo mesmo link do contrato, com documento, selfie e assinatura. Até lá, o aceite simples continua valendo.</span></div>`;
@@ -1619,7 +1706,7 @@ async function iniciar() {
         <div class="top"><div>${cabCli(p)}<div class="meta">Nº ${esc(p.numero)}${p.tipoCli ? ' · ' + esc(p.tipoCli) : ''} · ${esc(p.cidade || '')}${fb.admin ? ' · ' + esc(p.vendedor) : ''} ${tagInat(p)}</div>${seloArgo(p)}</div>
           ${fb.admin ? '<button type="button" class="danger" data-a="excluirp">Excluir proposta</button>' : ''}</div>
         <div class="vals">Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)} · ${p.implantacao === 'Remota' ? 'Implantação remota (sem custo)' : p.implantacao === 'Combustível' ? 'Deslocamento só combustível' + (p.dados && p.dados.km ? ' (' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km)' : '') : 'Deslocamento ' + brl(p.totDes)}</div>
-        <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok && p.envioDireto && !p.aprovadoNome ? `<br><b style="color:#1f7a46">Enviada com o contrato por ${esc(p.envioDiretoPor || p.vendedor || 'vendedor')} em ${esc(fmtTs(p.aprovadoEm))}</b> · sem aprovação pelo link; o cliente vê o resumo da proposta junto com o contrato` : ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
+        <div class="meta">${pend ? 'Salva em' : 'Enviada em'} ${esc(fmtTs(p.enviadaEm) && !pend ? fmtTs(p.enviadaEm) : fmtTs(p.criado) || fmtD(p.data))}${p.validade ? ' · válida até ' + esc(fmtD(p.validade)) : ''}${p.substitui ? `<br>Versão ${p.versao || 2} · atualiza a nº ${esc(p.substituiNumero || '')} <button type="button" class="lnk" data-a="pdfant">ver PDF anterior</button>` : ''}${ok && p.envioDireto && !p.aprovadoNome ? `<br><b style="color:#1f7a46">Enviada com o contrato por ${esc(p.envioDiretoPor || p.vendedor || 'vendedor')} em ${esc(fmtTs(p.aprovadoEm))}</b> · sem aprovação pelo link; o cliente vê o resumo da proposta junto com o contrato` : ok ? `<br><b style="color:#1f7a46">Aprovada por ${esc(p.aprovadoNome)}${p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : ''} em ${esc(fmtTs(p.aprovadoEm))}</b>` : ''}${valAltHtml(p)}${p._vias > 1 ? `<br>O cliente também aprovou ${p._vias - 1 === 1 ? 'a via igual' : 'as vias iguais'} nº ${esc(p._viasNums.join(', '))}. Siga por esta; ${p._vias - 1 === 1 ? 'a outra fica guardada' : 'as outras ficam guardadas'}.` : ''}</div>
         ${passosHtml(p, sel)}
         <div class="etapa" data-passo="0"${oc(0)}><div class="etit">Passo 1 · Proposta</div>
           <div class="acts">
@@ -1628,6 +1715,7 @@ async function iniciar() {
             ${ok || (p.owner && p.owner !== perfil.uid && !fb.admin) ? '' : `<button type="button"${pend ? '' : ' class="primary"'} data-a="refazer" title="Edita esta proposta e envia uma nova versão no lugar dela">Atualizar / Refazer proposta</button>`}
             ${ok || pend ? '' : `<button type="button" class="wa" data-a="reenviar">${ICO_WA}Reenviar pelo WhatsApp</button>`}
             <button type="button" data-a="copiar">Enviar Link da Proposta</button>
+            ${ok && fb.admin ? `<button type="button" class="altval" data-a="ajustar" title="Só ADM: muda itens e valores nesta mesma proposta, sem perder os passos já feitos">${ICO_EDIT}Alterar valores</button>` : ''}
             ${p.duvidaEm ? `<button type="button" data-a="duvidas"${duvNova(p) ? ' class="primary"' : ''}>Dúvidas do cliente${p.duvidaN ? ' (' + p.duvidaN + ')' : ''}${duvNova(p) ? ' · nova' : ''}</button>` : ''}
             <span class="pill ${st.cls}">${st.txt}</span>
           </div><div class="duvbox" hidden></div></div>
@@ -2046,11 +2134,12 @@ async function iniciar() {
       else { try { await navigator.clipboard.writeText(linkAprov(p.id)); pMsg('Link da proposta nº ' + p.numero + ' copiado.' + (era ? ' Ela passa para Aguardando aprovação.' : '')); } catch (_) { pMsg('Link: ' + linkAprov(p.id)); } }
       if (era) marcarEnviada(p.id).catch(err => pMsg('O link saiu, mas não consegui marcar a proposta como enviada (' + (err.code || 'erro') + ').'));
     }
-    if (a === 'abrir' || a === 'refazer') abrirProposta(p, a);
-    if (a === 'pdf' || a === 'pdfant') {
+    if (a === 'abrir' || a === 'refazer' || a === 'ajustar') abrirProposta(p, a);
+    if (a === 'pdf' || a === 'pdfant' || a === 'pdfajant') {
       pMsg('Abrindo o PDF…');
       try {
-        const snap = await F.getDoc(F.doc(db, 'propostas', a === 'pdfant' ? p.substitui : p.id, 'arquivo', 'pdf'));
+        const snap = await F.getDoc(F.doc(db, 'propostas', a === 'pdfant' ? p.substitui : p.id, 'arquivo', a === 'pdfajant' ? 'pdfAnt' : 'pdf'));
+        if (!snap.exists()) throw new Error('PDF anterior não encontrado');
         const bin = atob(snap.data().b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
         const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
         const l = document.createElement('a'); l.href = url; l.download = p.arquivo || 'Proposta Argo.pdf'; l.target = '_blank'; l.click();

@@ -399,6 +399,14 @@ body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important
 .cnpjja li span{min-width:0;overflow-wrap:anywhere}.cnpjja li small{color:var(--muted)}
 .cnpjja.bloq{background:color-mix(in srgb,var(--danger) 9%,var(--field));border-color:color-mix(in srgb,var(--danger) 35%,var(--line));border-left-color:var(--danger)}
 .cnpjja button{padding:6px 12px;font-size:13px}.cnpjja .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* 1.12.15.003: Alterar valores (só ADM): aviso no topo e no fim do editor; os botões de envio somem, porque grava na mesma proposta */
+.ajval{margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-left:4px solid var(--accent);font-size:13px;line-height:1.5;color:var(--fg)}
+.ajval .ajtxt{margin:0 0 8px}
+.ajval .tools{margin:0}
+body.ajustando #btnAprov,body.ajustando #btnAprovCopy,body.ajustando #btnAprovSalvar,body.ajustando #btnDireto,body.ajustando #diretoConf,body.ajustando #aprovLinkRow,body.ajustando #btnAprovVer{display:none!important}
+button.altval{display:inline-flex;align-items:center;gap:6px}
+button.altval .icoedit{width:16px;height:16px;flex:none;color:var(--accent-text,var(--accent))}
+.valalt{display:block;margin-top:4px;padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--fg)}
 .refaz{margin:8px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--purple) 10%,var(--field));border-left:3px solid var(--purple);font-size:13px}
 button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);text-decoration:underline;font:inherit;cursor:pointer}
 .uufs{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:4px;max-width:420px}
@@ -2745,6 +2753,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 </div></div></nav>
 
 <div class="wrap"><main id="viewProp">
+  <div class="ajval" id="ajusteTopo" hidden role="status"><p class="ajtxt"></p><div class="tools"><button type="button" data-ajcancel>Cancelar alteração</button></div></div>
   <p class="example" id="exNote" hidden>Exemplo carregado: proposta da Alberti Comércio de Combustíveis. Edite à vontade ou clique em <b>Nova proposta</b> para começar outra com os itens padrão dos Parâmetros. O rascunho fica salvo neste navegador.</p>
 
   <section class="sec"><h2>Proposta <span>cabeçalho do PDF</span></h2><div class="body">
@@ -2847,6 +2856,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <div class="tools"><button type="button" class="primary" id="btnDiretoOk">Confirmar e ir para o Pré-Contrato</button><button type="button" id="btnDiretoCanc">Cancelar</button></div>
     </div>
     <div class="tools" id="aprovLinkRow" hidden><input id="aprovLink" readonly aria-label="Link da proposta" style="flex:1;min-width:200px"><button type="button" id="btnAprovLinkCopy">Copiar</button></div>
+    <div class="ajval" id="ajusteFim" hidden><p class="ajtxt"></p><div class="tools"><button type="button" class="primary" id="btnAjSalvar">Salvar alterações</button><button type="button" data-ajcancel>Cancelar</button></div></div>
     <p class="refaz" id="refazInfo" hidden></p>
     <p class="hint" id="aprovMsg">A proposta fica salva no CRM, no bloco Propostas. Ainda não vai enviar? Use Salvar proposta: ela fica como PENDENTE DE ENVIO e você envia depois. Quando o cliente aprovar pelo link, ela aparece como APROVADA e o Pré-Contrato é liberado.</p>
   </div></section>
