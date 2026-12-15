@@ -1061,7 +1061,15 @@
     const lerCfg4 = async () => {
       let erro = null;
       for (let i = 0; i < 3; i++) {
-        try { const r = await prazo(F.getDoc(F.doc(db, 'config', 'etapa4')), 20000, 'ler os Parâmetros Pré TASK'); if (!r.exists()) return null; const d = r.data(); if (d.json && !json(d)) throw new Error('Parâmetros Pré TASK publicados ilegíveis'); return d; }
+        // 1.12.15.001: "não existe" só vale se o servidor disser. O getDoc comum, com o cache do aparelho com problema (ex.: depois de
+        // "Sessão apagada do navegador"), respondia que os Parâmetros não existem e o Pré TASK abria com o modelo padrão
+        // (Contato e agenda / O que foi vendido / Operação do cliente). Agora lê do servidor; sem servidor, só aceita a cópia do
+        // aparelho se ela tiver o formulário publicado. Sem nada confiável, mostra o erro com "Tentar de novo"
+        try {
+          const ref = F.doc(db, 'config', 'etapa4');
+          let r = null; try { r = await prazo((F.getDocFromServer || F.getDoc)(ref), 20000, 'ler os Parâmetros Pré TASK'); } catch (e) { if (e && e.code === ESGOTOU) throw e; r = await F.getDoc(ref); if (!r.exists() || !r.data().json) throw e; }
+          if (!r.exists()) return null; const d = r.data(); if (d.json && !json(d)) throw new Error('Parâmetros Pré TASK publicados ilegíveis'); return d;
+        }
         catch (e) { if (e && e.code === ESGOTOU) throw e; erro = e; await new Promise(ok => setTimeout(ok, 700 * (i + 1))); }
       }
       const e = new Error('Não foi possível carregar os Parâmetros Pré TASK publicados (' + ((erro && (erro.code || erro.message)) || 'erro') + '). Verifique a internet e tente de novo.'); e.code = 'parametros'; throw e;
