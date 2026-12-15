@@ -761,7 +761,7 @@
   const limpaNome = x => String(x || '').replace(/[\\/:*?"<>|]+/g, '-').trim();
   const nomePadrao = (orig, senha, ctx) => { const m = String(orig).match(/^(.*?)(\.[^.]+)?$/), ext = m[2] || '', pfx = /^\.(pfx|p12)$/i.test(ext); return [ctx.cod, dig(ctx.cnpj), ctx.razao, pfx ? (limpaNome(senha) ? '(' + senha + ')' : '') : m[1]].map(limpaNome).filter(Boolean).join('_') + ext; };
 
-  window.PtCampos = { campoHtml, camposHtml, sincronizar, lerCampo, lerCampos, contar, ligarAnexos, ligarCampos, subirAnexos, nomePadrao, esc, fmtD, estilos };
+  window.PtCampos = { resumoFin: p => resumoFinHtml(p), campoHtml, camposHtml, sincronizar, lerCampo, lerCampos, contar, ligarAnexos, ligarCampos, subirAnexos, nomePadrao, esc, fmtD, estilos };
 
   /* ---------- Campos do cabeçalho que substituem os antigos dos Parâmetros ---------- */
   // Campos que o cabeçalho fixo já cobre (tipo de start/base, datas, filiais) ficam fora das seções configuráveis
