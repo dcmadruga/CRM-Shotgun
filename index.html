@@ -888,6 +888,10 @@ button.mdfotobt{background:var(--field);color:var(--fg);font:inherit;font-size:1
 /* Módulos do TASK: abre maximizada, ocupando a tela toda (computador e celular) */
 .tkdlg.cheia{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;margin:0;border:0;border-radius:0}
 .tkdlg.cheia .dgmenu{top:16px}
+/* 1.12.14.013: com uma janela maximizada aberta (Pré TASK, módulos do TASK), a página de trás não rola. Antes a barra de rolagem
+   da página ficava por cima da barra da janela, no canto direito: arrastar não fazia nada e a roda do mouse, no fim, rolava a página */
+html:has(dialog.cheia[open]){overflow:hidden}
+.tkdlg.cheia #ptBody,.tkdlg.cheia[open]{overscroll-behavior:contain}
 .dgwrap{display:grid;grid-template-columns:230px 1fr;gap:18px;align-items:start}
 .dgmenu{display:flex;flex-direction:column;gap:4px;position:sticky;top:64px}
 .dgmais{display:contents}
