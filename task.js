@@ -1114,9 +1114,9 @@ async function mostrarCli(t, cli) {
     if (!p) { corpo.innerHTML = cab('Proposta', 'do cliente · todos os setores') + sem(direto(t) ? 'Cadastro direto no TASK: a proposta não se aplica.' : 'Sem proposta aprovada vinculada a este card.'); return; }
     corpo.innerHTML = cab('Proposta', 'valores da proposta só para leitura · todos os setores') + `<div class="ptsec"><h5>Proposta nº ${esc(p.numero || '')}</h5><div class="ptgrid">
       ${roCli('Cliente', esc(p.cliente))}${roCli('CNPJ', esc(fmtCnpj(p.cnpj)))}${roCli('Cidade', esc(p.cidade))}${roCli('Contato', esc(p.contato))}${roCli('Vendedor', esc(p.vendedor))}
-      ${roCli('Licenças', brlCli(p.totLic))}${roCli('Mensalidade', brlCli(p.totMen))}${p.implantacao === 'Remota' ? roCli('Implantação', 'Remota (sem custo)') : roCli('Deslocamento', brlCli(p.totDes))}
+      ${window.PtCampos && window.PtCampos.resumoFin ? '' : roCli('Licenças', brlCli(p.totLic)) + roCli('Mensalidade', brlCli(p.totMen)) + (p.implantacao === 'Remota' ? roCli('Implantação', 'Remota (sem custo)') : roCli('Deslocamento', brlCli(p.totDes)))}
       ${roCli('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(tsTxt(p.aprovadoEm))}</small>` : '')}
-      <div class="ptbtns full"><button type="button" class="verprop" data-mdcli="pver">${OLHO_SVG}Visualizar proposta</button><button type="button" data-mdcli="ppdf">Ver proposta (PDF)</button></div></div></div>`;
+      <div class="ptbtns full"><button type="button" class="verprop" data-mdcli="pver">${OLHO_SVG}Visualizar proposta</button><button type="button" data-mdcli="ppdf">Ver proposta (PDF)</button></div></div></div>${window.PtCampos && window.PtCampos.resumoFin ? window.PtCampos.resumoFin(p) : ''}`; // 1.12.15.005: Resumo financeiro Revenda e Argo, como na Pré TASK
     corpo.onclick = ev => { const b = ev.target.closest('[data-mdcli]'); if (!b) return;
       if (b.dataset.mdcli === 'ppdf') return verProposta(p.id, b);
       if (b.dataset.mdcli === 'pver') return verArquivo('Proposta nº ' + (p.numero || ''), p.cliente || 'Proposta do cliente', async () => ({ blob: await propostaPdfBlob(p.id), nome: 'Proposta ' + (p.numero || '') + '.pdf' }), { direto: true }); };

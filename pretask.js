@@ -104,6 +104,9 @@
 .ptfin ul{list-style:none;margin:0;padding:4px 14px}.ptfin li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.ptfin li:last-child{border-bottom:0}
 .ptfin .d{min-width:0;font-size:14px;font-weight:600;color:var(--fg)}.ptfin .d small{display:block;font-weight:400;font-size:13px;color:var(--muted);margin-top:2px}.ptfin .d em{display:block;font-style:normal;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .ptfin .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ptfin .v strong{display:block;font-size:15px;font-weight:700;color:var(--fg)}.ptfin .v small{display:block;font-size:12px;color:var(--muted)}
+.ptfin li.ptfl{display:block}.ptfin li.ptfl>.cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ptfin .its{margin:8px 0 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.ptfin .its>div{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:13px;color:var(--fg)}.ptfin .its>div:last-child{border-bottom:0}
+.ptfin .its .n{min-width:0;overflow-wrap:anywhere}.ptfin .its .n small{display:block;color:var(--muted);font-size:12px;margin-top:1px}.ptfin .its .q{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.ptfin .its .q s{color:var(--muted);font-weight:400;font-size:12px;display:block}
 .ptfin .tot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 14px;background:var(--accent-soft);font-size:13px;color:var(--fg)}.ptfin .tot b{font-weight:700;font-variant-numeric:tabular-nums}.ptfin .rev .tot{background:var(--ok-soft)}
 .ptfil{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 .ptfil th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -758,7 +761,7 @@
   const limpaNome = x => String(x || '').replace(/[\\/:*?"<>|]+/g, '-').trim();
   const nomePadrao = (orig, senha, ctx) => { const m = String(orig).match(/^(.*?)(\.[^.]+)?$/), ext = m[2] || '', pfx = /^\.(pfx|p12)$/i.test(ext); return [ctx.cod, dig(ctx.cnpj), ctx.razao, pfx ? (limpaNome(senha) ? '(' + senha + ')' : '') : m[1]].map(limpaNome).filter(Boolean).join('_') + ext; };
 
-  window.PtCampos = { campoHtml, camposHtml, sincronizar, lerCampo, lerCampos, contar, ligarAnexos, ligarCampos, subirAnexos, nomePadrao, esc, fmtD, estilos };
+  window.PtCampos = { resumoFin: p => resumoFinHtml(p), campoHtml, camposHtml, sincronizar, lerCampo, lerCampos, contar, ligarAnexos, ligarCampos, subirAnexos, nomePadrao, esc, fmtD, estilos };
 
   /* ---------- Campos do cabeçalho que substituem os antigos dos Parâmetros ---------- */
   // Campos que o cabeçalho fixo já cobre (tipo de start/base, datas, filiais) ficam fora das seções configuráveis
@@ -1878,15 +1881,33 @@
   }
   // 1.12.15.004: Resumo financeiro Revenda e Resumo financeiro Argo, cada um com o que cobra (item, forma e valor).
   // Revenda: licenças "Cobrado por: Revenda" e, se for o caso, o deslocamento. Argo: o resto das licenças, a mensalidade e o deslocamento.
+  // 1.12.15.005: licenças em detalhe (item, quantidade, valor unitário, desconto e subtotal), com as mesmas contas da proposta
+  const nm = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+  const qtd = q => { const t = String(q ?? '').trim(); return t === '' || t === '?' ? null : nm(t); };
+  function licItem(r, $) {
+    const q = qtd(r.qty), un = nm(r.price), integ = q === null ? 0 : q * un, temp = r.isento && nm(r.diasIsento) > 0;
+    let desc = 0;
+    if (!(r.isento && !temp) && integ > 0 && /licen[cç]a\s+(do\s+)?sistema\s+argo/i.test(String(r.desc || ''))) {
+      if (r.novoPreco != null && String(r.novoPreco).trim() !== '') desc = Math.max(0, Math.min(integ, (un - nm(r.novoPreco)) * (q || 0)));
+      else if (nm(r.descVal) > 0) desc = Math.min(integ, r.descTipo === 'pct' ? integ * nm(r.descVal) / 100 : nm(r.descVal));
+    }
+    const tot = r.isento && !temp ? 0 : Math.max(0, integ - desc);
+    const fil = Array.isArray(r.fil) && r.fil.length ? ' (' + r.fil.join(', ') + ')' : '';
+    const det = q === null ? `${$(un)} por unidade, quantidade a definir` : `${q.toLocaleString('pt-BR')} × ${$(un)}` + (desc > 0 ? ` · desconto de ${$(desc)}` : '');
+    const val = r.isento && !temp ? 'Isento' : q === null ? '—' : $(tot);
+    return `<div><span class="n">${esc(String(r.desc).trim() + fil)}<small>${esc(det)}</small></span><span class="q">${desc > 0 ? `<s>${esc($(integ))}</s>` : ''}${esc(val)}</span></div>`;
+  }
+  const licItens = (rows, $) => rows.length ? `<div class="its">${rows.map(r => licItem(r, $)).join('')}</div>` : '';
   function resumoFinHtml(p) {
     const PG = window.sgPagamento; if (!PG) return '';
     const pg = (p.dados || {}).pagamento, P = PG.normalizar(pg), t = PG.tDe(p), D = PG.partes(P, t), $ = PG.brl;
     const li = (rot, como, extra, v, sv) => `<li><div class="d">${esc(rot)}<small>${esc(como)}</small>${extra ? `<em>${esc(extra)}</em>` : ''}</div><div class="v"><strong>${esc(v)}</strong>${sv ? `<small>${esc(sv)}</small>` : ''}</div></li>`;
     const comb = t.implantacao === 'Combustível', desV = comb ? 'Só combustível' : $(t.totDes), desSv = comb ? '' : 'aprox., só o km';
-    const itensArgo = (Array.isArray((p.dados || {}).lic) ? p.dados.lic : []).filter(r => r && !r.cobRev && !r.oculto && !r.isento && String(r.desc || '').trim()).map(r => String(r.desc).trim());
+    const licRows = (Array.isArray((p.dados || {}).lic) ? p.dados.lic : []).filter(r => r && !r.oculto && String(r.desc || '').trim());
+    const liLic = (como, v, sv, rows) => `<li class="ptfl"><div class="cab"><div class="d">Licenças<small>${esc(como)}</small></div><div class="v"><strong>${esc(v)}</strong>${sv ? `<small>${esc(sv)}</small>` : ''}</div></div>${licItens(rows, $)}</li>`;
     // Argo
     const a = [], parc = P.lic.forma === 'boleto' && P.lic.parcelas > 1, xa = PG.parcelas(D.argo, P.lic.parcelas);
-    if (D.argo > 0 || !D.temRev) a.push(li('Licenças', PG.curtoLic(P, D.argo) + (PG.tem(pg) ? '' : ' (proposta anterior à escolha da forma)'), D.temRev ? itensArgo.join(', ') : '', $(D.argo), parc ? `${P.lic.parcelas}x de ${$(xa.valor)}` : 'à vista'));
+    if (D.argo > 0 || !D.temRev) a.push(liLic(PG.curtoLic(P, D.argo) + (PG.tem(pg) ? '' : ' (proposta anterior à escolha da forma)'), $(D.argo), parc ? `${P.lic.parcelas}x de ${$(xa.valor)}` : 'à vista', licRows.filter(x => !x.cobRev)));
     a.push(li('Mensalidade', 'Boleto, vencimento todo dia 5', '', $(p.totMen) + '/mês', ''));
     if (!D.comDes) a.push(li('Implantação', 'Remota', '', 'Sem custo', ''));
     else if (!D.impRev) a.push(li('Deslocamento da implantação', PG.curtoImp(P) + ', depois que a implantação termina', '', desV, desSv));
@@ -1896,7 +1917,7 @@
     if (!D.temRev && !D.impRev) return `<div class="ptfin">${argo}</div>`;
     // Revenda
     const r = [], pr = P.rev.forma === 'boleto' && P.rev.parcelas > 1, xr = PG.parcelas(D.rev, P.rev.parcelas);
-    if (D.temRev) r.push(li('Licenças', PG.curtoRev(P, D.rev), (t.itensRev || []).join(', '), $(D.rev), pr ? `${P.rev.parcelas}x de ${$(xr.valor)}` : P.rev.forma === 'combinar' ? 'total' : 'à vista'));
+    if (D.temRev) r.push(liLic(PG.curtoRev(P, D.rev), $(D.rev), pr ? `${P.rev.parcelas}x de ${$(xr.valor)}` : P.rev.forma === 'combinar' ? 'total' : 'à vista', licRows.filter(x => x.cobRev)));
     if (D.impRev) r.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'A combinar com a revenda' : PG.curtoImp(P) + ', depois que a implantação termina', '', desV, desSv));
     const unicoR = D.rev + (D.impRev && !comb ? Number(t.totDes) || 0 : 0);
     const rev = `<div class="ptsec rev"><h5>Resumo financeiro Revenda <span class="ptfq">cobrado à parte</span></h5><ul>${D.nome ? `<li><div class="d">${esc(D.nome)}<small>Cobra direto do cliente, fora do contrato da Argo</small></div></li>` : ''}${r.join('')}</ul>
