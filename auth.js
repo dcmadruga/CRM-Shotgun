@@ -2574,7 +2574,7 @@ async function iniciar() {
   /* ---------- Parâmetros da Etapa 4 - Referência Implantação (ADM) ---------- */
   const E4DOC = F.doc(db, 'config', 'etapa4');
   const TIPOS4 = { ...Object.fromEntries(Object.entries(TIPOS).filter(([k]) => k !== 'arquivo')), multicond: 'Multi condicional', anexo: 'Anexo' };
-  let E4 = null, e4Sujo = false, e4Pub = false;
+  let E4 = null, e4Sujo = false, e4Pub = false, e4Ok = false, e4Ver = ''; // e4Ok/e4Ver: a tela carregou do servidor e qual versão (em)
   const e4Status = t => { $('e4Status').textContent = t; const b = $('pbStatus'); if (b) b.textContent = t; const m = $('manStatus'); if (m) m.textContent = t; };
   const cfgE4 = () => E4 || copia(window.ETAPA4_PADRAO);
   async function carregarE4() {
@@ -2582,11 +2582,11 @@ async function iniciar() {
       // 1.12.15.001: lê do servidor. Com o cache do aparelho com problema, o getDoc comum dizia "não publicado" e o editor abria o
       // padrão: um Publicar ali apagaria o formulário de todos. Sem servidor, só usa a cópia do aparelho se ela tiver o formulário
       let snap; try { snap = await (F.getDocFromServer || F.getDoc)(E4DOC); } catch (e) { snap = await F.getDoc(E4DOC); if (!snap.exists() || !snap.data().json) throw e; }
-      e4Pub = snap.exists() && !!snap.data().json;
+      e4Pub = snap.exists() && !!snap.data().json; e4Ok = true; e4Ver = snap.exists() ? String(snap.data().em || '') : '';
       E4 = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.ETAPA4_PADRAO);
       if (window.pretaskCompletar) window.pretaskCompletar(E4);
       if (fb.admin) e4Status(snap.exists() ? (snap.data().por ? 'Publicado por ' + snap.data().por + (snap.data().em ? ' em ' + fmtQuando(snap.data().em) : '') + '.' : '') : 'Usando o formulário padrão. Ajuste e publique.');
-    } catch (e) { E4 = copia(window.ETAPA4_PADRAO); if (fb.admin) e4Status('Não foi possível carregar o formulário publicado; mostrando o padrão.'); }
+    } catch (e) { e4Ok = false; E4 = copia(window.ETAPA4_PADRAO); if (fb.admin) e4Status('Não foi possível carregar o formulário publicado; mostrando o padrão.'); }
     e4Sujo = false; desenharE4();
     if (E4 && E4.tefPixMudou) { delete E4.tefPixMudou; marcarE4(); e4Status('Seções novas no Pré TASK: PIX e Contato Cliente: TEF / PIX (dentro de TEF / PIX) e APP de terceiros (dentro de Integração), e o campo E-mail do Gerente ao lado do Telefone do Gerente. Confira e toque em Publicar para gravar.'); }
     else if (E4 && E4.bandPergMudou) { delete E4.bandPergMudou; marcarE4(); e4Status('Pré TASK: Perguntas por bandeira atualizadas (Ipiranga, Shell, Petrobras, Rodoil, Charrua e Petronas: avisos de ativação, subtítulos e os dados que cada integração pede), no fim desta página. Confira e toque em Publicar para gravar.'); }
@@ -2620,7 +2620,7 @@ async function iniciar() {
         const limpo = JSON.parse(JSON.stringify(E4)); Object.keys(limpo).forEach(k => { if (/Mudou$/.test(k)) delete limpo[k]; });
         const em = new Date().toISOString(), por = (perfil.nome || perfil.email || 'ADM') + ' (ajuste automático)';
         await F.setDoc(E4DOC, { json: JSON.stringify(limpo), em, por });
-        e4Sujo = false; e4Status('Ajustes automáticos do formulário publicados em ' + fmtQuando(em) + '. Vale para todas as propostas.');
+        e4Ver = em; e4Sujo = false; e4Status('Ajustes automáticos do formulário publicados em ' + fmtQuando(em) + '. Vale para todas as propostas.');
       } catch (err) { /* sem permissão ou sem internet: fica o aviso para publicar à mão */ }
     }
   }
@@ -3019,9 +3019,15 @@ async function iniciar() {
     E4.secoes.forEach(s => (s.campos || []).forEach(c => { delete c.setoresAuto; })); // publicar = o ADM conferiu os setores sugeridos
     const btn = $('btnE4Salvar'); btn.disabled = true; e4Status('Publicando…');
     try {
+      // 1.12.15.002: em 15/12 a tela abriu o modelo padrão por falha de conexão e um Publicar gravou o padrão por cima do formulário
+      // de todos. Só publica se esta tela carregou a versão do servidor e se ninguém publicou outra depois
+      if (!e4Ok) { e4Status('Esta tela não conseguiu carregar o formulário publicado, então não publica (apagaria o formulário de todos). Feche e abra o app e tente de novo.'); return; }
+      let srv; try { srv = await (F.getDocFromServer || F.getDoc)(E4DOC); } catch (err) { e4Status('Sem conexão com o servidor para conferir o formulário publicado. Verifique a internet e publique de novo.'); return; }
+      const verSrv = srv.exists() && srv.data().json ? String(srv.data().em || '') : '';
+      if (verSrv !== e4Ver) { e4Status('O formulário publicado no servidor ' + (srv.exists() && srv.data().por ? '(por ' + srv.data().por + (srv.data().em ? ' em ' + fmtQuando(srv.data().em) : '') + ') ' : '') + 'não é o que esta tela abriu. Feche e abra o app para ver a versão atual antes de publicar.'); return; }
       const em = new Date().toISOString();
       await F.setDoc(E4DOC, { json: JSON.stringify(E4), em, por: perfil.nome || perfil.email });
-      e4Sujo = false; e4Status('Formulário publicado em ' + fmtQuando(em) + '. Vale para todas as propostas.');
+      e4Ver = em; e4Sujo = false; e4Status('Formulário publicado em ' + fmtQuando(em) + '. Vale para todas as propostas.');
     } catch (err) { e4Status('Não foi possível publicar (' + (err.code || err.message) + ').'); }
     finally { btn.disabled = false; }
   });
