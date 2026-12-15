@@ -1914,10 +1914,12 @@
     const unicoA = D.argo + (D.comDes && !D.impRev && !comb ? Number(t.totDes) || 0 : 0);
     const argo = `<div class="ptsec arg"><h5>Resumo financeiro Argo <span class="ptfq">entra no contrato</span></h5><ul>${a.join('')}</ul>
       <div class="tot"><span>Pagamento único <b>${$(unicoA)}</b>${comb && D.comDes && !D.impRev ? ' + combustível' : ''}</span><span>Mensal <b>${$(p.totMen)}/mês</b></span></div></div>`;
-    if (!D.temRev && !D.impRev) return `<div class="ptfin">${argo}</div>`;
+    const revRows = licRows.filter(x => x.cobRev); // 1.12.15.006: licença da revenda isenta (R$ 0) também aparece, como Isento
+    if (!D.temRev && !D.impRev && !revRows.length) return `<div class="ptfin">${argo}</div>`;
     // Revenda
     const r = [], pr = P.rev.forma === 'boleto' && P.rev.parcelas > 1, xr = PG.parcelas(D.rev, P.rev.parcelas);
-    if (D.temRev) r.push(liLic(PG.curtoRev(P, D.rev), $(D.rev), pr ? `${P.rev.parcelas}x de ${$(xr.valor)}` : P.rev.forma === 'combinar' ? 'total' : 'à vista', licRows.filter(x => x.cobRev)));
+    if (D.temRev) r.push(liLic(PG.curtoRev(P, D.rev), $(D.rev), pr ? `${P.rev.parcelas}x de ${$(xr.valor)}` : P.rev.forma === 'combinar' ? 'total' : 'à vista', revRows));
+    else if (revRows.length) r.push(liLic('Sem cobrança', $(0), 'isento', revRows));
     if (D.impRev) r.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'A combinar com a revenda' : PG.curtoImp(P) + ', depois que a implantação termina', '', desV, desSv));
     const unicoR = D.rev + (D.impRev && !comb ? Number(t.totDes) || 0 : 0);
     const rev = `<div class="ptsec rev"><h5>Resumo financeiro Revenda <span class="ptfq">cobrado à parte</span></h5><ul>${D.nome ? `<li><div class="d">${esc(D.nome)}<small>Cobra direto do cliente, fora do contrato da Argo</small></div></li>` : ''}${r.join('')}</ul>
