@@ -1274,6 +1274,7 @@
     corpo.addEventListener('click', ev => { if (ev.target.closest('[data-ptparc]')) salvar(true); });
     ligarAnexosCli(corpo);
     ligarCampos(corpo); sincronizar(corpo); ligarAnexos(corpo, C.anx, msg); ligarSelo(corpo); marcarAuto(corpo); ligarTermos(corpo); ligarTermosCt(corpo); ligarRegime(corpo); ligarSefaz(corpo); ligarContatos(corpo); ligarMesmoEmail(corpo); ligarNomeCentral(corpo);
+    if (window.SgPista) window.SgPista.ligar(corpo);
     corpo.addEventListener('pt-mudou', ev => { cabecalhoMudou(ev); conferirFinal(); });
     corpo.addEventListener('input', () => conferirFinal()); corpo.addEventListener('change', () => conferirFinal());
     conferirFinal(true);
@@ -1812,7 +1813,32 @@
         <p class="ptnote">${central ? 'A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas.' + (pedeF100() ? ' Marque qual filial é a F100: ela aparece no topo e no card do TASK.' : ' Filial Nova em Central: não precisa marcar a F100, ela já é a da Central que recebe a filial.') : 'A razão social e a cidade vêm da consulta do CNPJ e podem ser corrigidas.'}</p></div>
       ${central ? '' : `<label class="ptf"><span>Nome do Posto <b>*</b></span><input data-hk="nome" value="${esc(P.nome || '')}"></label>`}
     </div></div>` : '<p class="ptnote">Escolha o Tipo de Base para informar o posto ou as filiais.</p>'}
-    ${anexos || ''}`);
+    ${anexos || ''}${pistaHtml()}`);
+  }
+  // 1.12.14.012: Pista (concentrador, tanques, bombas e bicos, combustíveis), em pista.js. Não obrigatória ("Configurar Pista?").
+  // Por filial na Central (f0__pista, f1__pista…), numa chave só (pista) no Posto simples
+  const pistaPorFil = () => !!C && C.pre.tipoBase === 'Central' && C.pre.filiais.length > 0;
+  const pistaChaves = () => pistaPorFil() ? C.pre.filiais.map((f, j) => ({ key: 'f' + j + '__pista', j, cod: f.cod || 'F' + (j + 1), f })) : [{ key: 'pista', j: null, cod: '', f: C.pre.filiais[0] || null }];
+  // Bandeira do posto, só para consulta: a resposta de "Qual Bandeira" do item Integração (a da filial, na Central).
+  // "Posto é bandeirado?" com Não e sem bandeira escolhida: Bandeira branca
+  function pistaBandeira(pf) {
+    try {
+      const cs = camposBand(), sn = cs.find(c => c.tipo === 'simnao'), qual = cs.find(c => c.tipo === 'opcoes' || c.tipo === 'multicond') || cs.find(c => c.tipo === 'texto' && /^\s*(qual\s+(a\s+)?)?bandeira\b/i.test(c.label || ''));
+      const lerV = k => { const x = C.v[pf + k]; return x != null && String(x).trim() ? String(x).trim() : String(C.v[k] || '').trim(); };
+      const q = qual ? lerV(qual.k).replace(/^outr[oa]s?:\s*/i, '') : '';
+      return q || (sn && lerV(sn.k) === 'Não' ? 'Bandeira branca' : '');
+    } catch (e) { return ''; }
+  }
+  function pistaHtml() {
+    if (!window.SgPista) return '';
+    const ks = pistaChaves(), at = Math.min(C.filAtiva, Math.max(0, C.pre.filiais.length - 1)), por = pistaPorFil();
+    return window.SgPista.datalist() + (por && ks.length > 1 ? barraFil(C.pre.filiais, at) : '') + ks.map(x => window.SgPista.secao({ key: x.key, titulo: 'Pista',
+      sub: por ? [x.f.cod, x.f.razao].filter(Boolean).join(' · ') : '', val: C.v[x.key], band: pistaBandeira(por ? 'f' + x.j + '__' : ''),
+      attrs: por ? ` data-ptfp="${x.j}"${x.j === at ? '' : ' hidden'}` : '' })).join('');
+  }
+  function colherPista() {
+    const corpo = document.getElementById('ptCorpo'); if (!corpo || !window.SgPista) return;
+    pistaChaves().forEach(x => { const o = window.SgPista.ler(corpo, x.key); if (o) C.v[x.key] = o; });
   }
   // Central com valores por CNPJ (1.12.10.034): o que cada filial paga, como veio da proposta, e como a mensalidade é cobrada
   function valoresCnpjHtml(p) {
@@ -2142,6 +2168,7 @@
   // Guarda o que já foi digitado nos campos dos parâmetros e do Pré-Contrato antes de redesenhar
   function colherCampos() {
     const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
+    colherPista();
     corpo.querySelectorAll('[data-pk]').forEach(el => { const k = el.dataset.pk; const alvo = k.startsWith('e2:') ? C.v2 : C.v, kk = k.startsWith('e2:') ? k.slice(3) : k; let v = el.dataset.seg ? (el.querySelector('[aria-pressed=true]')?.dataset.v || '') : el.value; const o = corpo.querySelector(`[data-outro="${CSS.escape(k)}"]`); if (o && !o.hidden && o.value.trim()) v += ': ' + o.value.trim(); alvo[kk] = v; });
   }
   // Simples: nome fantasia da unidade (consulta do CNPJ); sem nome fantasia, a razão social. Central: "Central " + nome fantasia
@@ -2432,6 +2459,10 @@
     blocosBase().forEach(b => { const rb = lerCampos(corpo, b.campos, '', C.anx); Object.assign(valores, rb.valores); Object.assign(campos, rb.legiveis); if (rb.falta) faltas.push(['base', 'campos de ' + b.titulo]);
       // anexos dos blocos da aba (ex.: arquivos da conversão quando o sistema legado é Outros), com o nome original
       b.campos.forEach(c => { if (c.tipo !== 'anexo' || rb.valores[c.k] === undefined) return; const st = C.anx[c.k]; if (!st) return; valores[c.k] = st.salvos; st.novos.forEach(f => fila.push({ f, lista: st.salvos, campo: c.label, nome: f.name })); }); });
+    if (window.SgPista) { const corpo2 = document.getElementById('ptCorpo'), porF = pistaPorFil(); pistaChaves().forEach(x => {
+      const o = window.SgPista.limpar((corpo2 && window.SgPista.ler(corpo2, x.key)) || C.v[x.key]); if (!o) return;
+      valores[x.key] = o; Object.assign(campos, window.SgPista.legivel(o, porF ? x.cod + ' - ' : ''));
+      if (porF && x.j != null) Object.entries(window.SgPista.legivel(o, '')).forEach(([k, t]) => { dadosFil[x.j][k] = t; }); }); }
     return { P, central, faltas, e2Lido, valores, campos, fila, ps, dadosFil, abaP, secFalta, ctFi };
     } finally { SILENCIO = false; }
   }
@@ -2460,7 +2491,7 @@
       bt.title = f.length ? faltaTxt(f) + ' Use "Salvar parcial" para guardar o que já foi preenchido.' : '';
       if (aguardaAceite()) { bt.setAttribute('aria-disabled', 'true'); bt.title = ACEITE_TXT; }
       // marcas do menu acompanham o preenchimento, sem precisar salvar
-      try { colherCampos(); const M = marcadores(); document.querySelectorAll('#ptWrap .dgnav[data-pt]').forEach(b => { const n = M[b.dataset.pt], old = b.querySelector('.dgm'); if (!n || !old) return; const t = document.createElement('span'); t.innerHTML = n; old.replaceWith(t.firstChild); }); } catch (e) {}
+      try { colherCampos(); if (window.SgPista) { const corpo = document.getElementById('ptCorpo'); pistaChaves().forEach(x => window.SgPista.bandeira(corpo, x.key, pistaBandeira(x.j == null ? '' : 'f' + x.j + '__'))); } const M = marcadores(); document.querySelectorAll('#ptWrap .dgnav[data-pt]').forEach(b => { const n = M[b.dataset.pt], old = b.querySelector('.dgm'); if (!n || !old) return; const t = document.createElement('span'); t.innerHTML = n; old.replaceWith(t.firstChild); }); } catch (e) {}
     }, ja ? 0 : 350);
   }
   async function salvar(parcial) {
@@ -2532,7 +2563,7 @@
       const secoes = [{ titulo: 'Status', labels: ['Data da Base', 'Data do Start', 'Modalidade'] }, { titulo: 'Base', labels: ['Tipo de Base', 'Inclusão', 'Central que recebe a filial', 'Cliente Potencial + de 5 Unidades'] }]
         // Conversão de Dados logo abaixo da Base, antes do Posto simples / Central (mesma ordem do formulário)
         .concat(blocosBase().map(b => ({ titulo: b.titulo, labels: b.campos.flatMap(c => [c.label, c.label + ' - ' + (c.detalhe || '')]) })))
-        .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })))
+        .concat([{ titulo: central ? 'Central' : 'Posto simples', labels: ['Nome da Central', 'Nome do Posto', 'Quantidade de Filiais', 'F100', 'Filiais', 'Unidade'] }]).concat(Object.keys(campos).some(k => /Configurar Pista\?$/.test(k)) ? [{ titulo: 'Pista', labels: Object.keys(campos).filter(k => /(Configurar Pista\?|Pista - [^]+)$/.test(k)) }] : []).concat(ps.map(s => ({ titulo: s.titulo, labels: s.campos.flatMap(c => [c.label, ...Object.values(c.cond || {}).flatMap(l => (l || []).map(x => x.label))]) })))
         .concat(C.e2 ? secs2Comp().filter(contabPorFil).map(sc => ({ titulo: tituloComp(sc.titulo) + ' (filiais)', labels: sc.campos.flatMap(c => [rotCt(sc, c.label)].concat(c.detalhe ? [rotCt(sc, c.label) + ' - ' + c.detalhe] : [])) })) : []);
       const libAntes = liberadas(), valOk = proxValOk(secsComFalta(vres));
       const doc = { pre, parcial: !!parcial, valores, campos: { ...cab, ...campos }, secoes, valOk: [...valOk], em: F.serverTimestamp(), por, porUid: perfil.uid, porEmail: perfil.email || '' };
