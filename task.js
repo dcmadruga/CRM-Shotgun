@@ -135,6 +135,8 @@ let CFG4 = null, unsubCfg4 = null;
 function ouvirCfg4() {
   if (unsubCfg4) unsubCfg4();
   unsubCfg4 = F.onSnapshot(F.doc(db, 'config', 'etapa4'), d => {
+    // 1.12.15.001: "não existe" vindo só do cache do aparelho não troca o formulário publicado pelo padrão (espera o servidor)
+    if (d && d.metadata && d.metadata.fromCache && !(d.exists() && d.data().json)) return;
     try { const j = d && d.exists && d.exists() && d.data().json; CFG4 = (window.pretaskCompletar || (x => x))(j ? JSON.parse(j) : JSON.parse(JSON.stringify(window.ETAPA4_PADRAO || { secoes: [] }))); }
     catch (e) { console.warn('TASK: formulário do Pré TASK', e); return; }
     redesenharMods();

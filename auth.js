@@ -2579,7 +2579,9 @@ async function iniciar() {
   const cfgE4 = () => E4 || copia(window.ETAPA4_PADRAO);
   async function carregarE4() {
     try {
-      const snap = await F.getDoc(E4DOC);
+      // 1.12.15.001: lê do servidor. Com o cache do aparelho com problema, o getDoc comum dizia "não publicado" e o editor abria o
+      // padrão: um Publicar ali apagaria o formulário de todos. Sem servidor, só usa a cópia do aparelho se ela tiver o formulário
+      let snap; try { snap = await (F.getDocFromServer || F.getDoc)(E4DOC); } catch (e) { snap = await F.getDoc(E4DOC); if (!snap.exists() || !snap.data().json) throw e; }
       e4Pub = snap.exists() && !!snap.data().json;
       E4 = snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : copia(window.ETAPA4_PADRAO);
       if (window.pretaskCompletar) window.pretaskCompletar(E4);
