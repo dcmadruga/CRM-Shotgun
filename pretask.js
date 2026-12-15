@@ -98,6 +98,13 @@
 .ptsec>h5 small{font-family:var(--body);font-weight:500;font-size:12px;opacity:.92}
 .ptsec>.ptgrid,.ptsec>.ptin{padding:14px}
 .ptpainel{display:flex;flex-direction:column;gap:14px}
+.ptfin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
+.ptfin .ptsec>h5 .ptfq{font-family:var(--body);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text)}
+.ptfin .ptsec.rev>h5{border-left-color:var(--ok-strong)}.ptfin .ptsec.rev>h5 .ptfq{background:var(--ok-soft);color:var(--ok-text)}
+.ptfin ul{list-style:none;margin:0;padding:4px 14px}.ptfin li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.ptfin li:last-child{border-bottom:0}
+.ptfin .d{min-width:0;font-size:14px;font-weight:600;color:var(--fg)}.ptfin .d small{display:block;font-weight:400;font-size:13px;color:var(--muted);margin-top:2px}.ptfin .d em{display:block;font-style:normal;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.ptfin .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ptfin .v strong{display:block;font-size:15px;font-weight:700;color:var(--fg)}.ptfin .v small{display:block;font-size:12px;color:var(--muted)}
+.ptfin .tot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 14px;background:var(--accent-soft);font-size:13px;color:var(--fg)}.ptfin .tot b{font-weight:700;font-variant-numeric:tabular-nums}.ptfin .rev .tot{background:var(--ok-soft)}
 .ptfil{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 .ptfil th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
 .ptfil td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -1869,13 +1876,32 @@
       + its.map(x => `<tr><td><b>${esc(x.cod)}</b>${x.tipo ? ' · ' + esc(x.tipo) : ''}</td><td>${esc(x.cidade || '')}</td><td>${esc(rot[x.mod] || x.mod || '')}</td><td class="r">${x.mesma || x.mod === 'Remota' ? '—' : km(x.km) + ' km'}</td><td class="r">${val(x)}</td></tr>`).join('')
       + `</tbody><tfoot><tr><td colspan="3">Total da implantação</td><td class="r">${km(r.km)} km</td><td class="r">${brl(r.total)}</td></tr></tfoot></table></div></div></div></div>`;
   }
-  // 1.12.12.004: forma de pagamento escolhida na proposta (Boleto ou PIX; boleto das licenças pode ser parcelado)
-  function pagamentoPt(p) {
+  // 1.12.15.004: Resumo financeiro Revenda e Resumo financeiro Argo, cada um com o que cobra (item, forma e valor).
+  // Revenda: licenças "Cobrado por: Revenda" e, se for o caso, o deslocamento. Argo: o resto das licenças, a mensalidade e o deslocamento.
+  function resumoFinHtml(p) {
     const PG = window.sgPagamento; if (!PG) return '';
-    // 1.12.13.011: com parte cobrada pela revenda, mostra as duas (a da Argo é a que vai para o financeiro e o contrato)
-    const pg = (p.dados || {}).pagamento, rs = PG.resumo(pg, p), t = [`Licenças: ${rs.lic}`];
-    if (p.implantacao !== 'Remota') t.push(`Implantação: ${rs.des}`);
-    return `<div class="ptf full"><span>Forma de pagamento</span><div class="ptro">${esc(t.join(' · '))}${PG.tem(pg) ? '' : '<small>(proposta anterior à escolha da forma: boleto)</small>'}</div></div>`;
+    const pg = (p.dados || {}).pagamento, P = PG.normalizar(pg), t = PG.tDe(p), D = PG.partes(P, t), $ = PG.brl;
+    const li = (rot, como, extra, v, sv) => `<li><div class="d">${esc(rot)}<small>${esc(como)}</small>${extra ? `<em>${esc(extra)}</em>` : ''}</div><div class="v"><strong>${esc(v)}</strong>${sv ? `<small>${esc(sv)}</small>` : ''}</div></li>`;
+    const comb = t.implantacao === 'Combustível', desV = comb ? 'Só combustível' : $(t.totDes), desSv = comb ? '' : 'aprox., só o km';
+    const itensArgo = (Array.isArray((p.dados || {}).lic) ? p.dados.lic : []).filter(r => r && !r.cobRev && !r.oculto && !r.isento && String(r.desc || '').trim()).map(r => String(r.desc).trim());
+    // Argo
+    const a = [], parc = P.lic.forma === 'boleto' && P.lic.parcelas > 1, xa = PG.parcelas(D.argo, P.lic.parcelas);
+    if (D.argo > 0 || !D.temRev) a.push(li('Licenças', PG.curtoLic(P, D.argo) + (PG.tem(pg) ? '' : ' (proposta anterior à escolha da forma)'), D.temRev ? itensArgo.join(', ') : '', $(D.argo), parc ? `${P.lic.parcelas}x de ${$(xa.valor)}` : 'à vista'));
+    a.push(li('Mensalidade', 'Boleto, vencimento todo dia 5', '', $(p.totMen) + '/mês', ''));
+    if (!D.comDes) a.push(li('Implantação', 'Remota', '', 'Sem custo', ''));
+    else if (!D.impRev) a.push(li('Deslocamento da implantação', PG.curtoImp(P) + ', depois que a implantação termina', '', desV, desSv));
+    const unicoA = D.argo + (D.comDes && !D.impRev && !comb ? Number(t.totDes) || 0 : 0);
+    const argo = `<div class="ptsec arg"><h5>Resumo financeiro Argo <span class="ptfq">entra no contrato</span></h5><ul>${a.join('')}</ul>
+      <div class="tot"><span>Pagamento único <b>${$(unicoA)}</b>${comb && D.comDes && !D.impRev ? ' + combustível' : ''}</span><span>Mensal <b>${$(p.totMen)}/mês</b></span></div></div>`;
+    if (!D.temRev && !D.impRev) return `<div class="ptfin">${argo}</div>`;
+    // Revenda
+    const r = [], pr = P.rev.forma === 'boleto' && P.rev.parcelas > 1, xr = PG.parcelas(D.rev, P.rev.parcelas);
+    if (D.temRev) r.push(li('Licenças', PG.curtoRev(P, D.rev), (t.itensRev || []).join(', '), $(D.rev), pr ? `${P.rev.parcelas}x de ${$(xr.valor)}` : P.rev.forma === 'combinar' ? 'total' : 'à vista'));
+    if (D.impRev) r.push(li('Deslocamento da implantação', P.imp.forma === 'combinar' ? 'A combinar com a revenda' : PG.curtoImp(P) + ', depois que a implantação termina', '', desV, desSv));
+    const unicoR = D.rev + (D.impRev && !comb ? Number(t.totDes) || 0 : 0);
+    const rev = `<div class="ptsec rev"><h5>Resumo financeiro Revenda <span class="ptfq">cobrado à parte</span></h5><ul>${D.nome ? `<li><div class="d">${esc(D.nome)}<small>Cobra direto do cliente, fora do contrato da Argo</small></div></li>` : ''}${r.join('')}</ul>
+      <div class="tot"><span>Total da revenda <b>${$(unicoR)}</b>${comb && D.impRev ? ' + combustível' : ''}</span></div></div>`;
+    return `<div class="ptfin">${rev}${argo}</div>`;
   }
   function painelProposta() {
     if (C.direto) {
@@ -1888,10 +1914,8 @@
     const p = C.p, l = (t, v) => v ? `<div class="ptf"><span>${t}</span><div class="ptro">${v}</div></div>` : '';
     return painel('proposta', 'Proposta', 'valores da proposta só para leitura', `<div class="ptsec"><h5>Proposta nº ${esc(p.numero || '')}</h5><div class="ptgrid">
       ${l('Cliente', esc(p.cliente))}${l('Tipo de cliente', esc(p.tipoCli || (p.dados && p.dados.tipoCli) || ''))}${l('CNPJ', esc(fmtCnpj(p.cnpj)))}${l('Cidade', esc(p.cidade))}${l('Contato', esc(p.contato))}${l('WhatsApp do contato', esc(p.fone || foneFmt(dig(p.waCli).replace(/^55(?=\d{10,11}$)/, ''))))}${l('Vendedor', esc(p.vendedor))}
-      ${l('Licenças', brl(p.totLic))}${l('Mensalidade', brl(p.totMen))}${p.implantacao === 'Remota' ? l('Implantação', 'Remota (sem custo)') : p.implantacao === 'Combustível' ? l('Deslocamento', 'Só combustível' + (p.dados && p.dados.km ? ' · ' + Number(p.dados.km).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km' : '')) : l('Deslocamento', brl(p.totDes))}
-      ${pagamentoPt(p)}
       ${p.envioDireto && !p.aprovadoNome ? l('Aprovação', 'Enviada com o contrato por ' + esc(p.envioDiretoPor || p.vendedor || 'vendedor') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>`) : ''}${l('Aprovada por', p.aprovadoNome ? esc(p.aprovadoNome) + (p.aprovadoCargo ? ' (' + esc(p.aprovadoCargo) + ')' : '') + `<small>${esc(fmtTs(p.aprovadoEm))}</small>` : '')}
-      <div class="ptbtns full"><button type="button" class="verprop" data-pta="ver" title="Abre o PDF da proposta aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar proposta</button><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${valoresCnpjHtml(p)}${impFilialHtml(p)}`);
+      <div class="ptbtns full"><button type="button" class="verprop" data-pta="ver" title="Abre o PDF da proposta aqui na tela"><svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Visualizar proposta</button><button type="button" data-pta="pdf">Ver proposta (PDF)</button></div></div></div>${resumoFinHtml(p)}${valoresCnpjHtml(p)}${impFilialHtml(p)}`);
   }
   function painelE2() {
     const e2 = C.e2;
