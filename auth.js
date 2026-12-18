@@ -717,9 +717,7 @@ async function iniciar() {
   const linkAprov = id => baseUrl('aprovar.html') + '#' + id;
   const hojeIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
   function abrirWa(num, texto, janela) {
-    const url = 'https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(texto);
-    if (janela && !janela.closed) { janela.location.href = url; return; }
-    window.open(url, '_blank') || (location.href = url);
+    window.sgWa.abrir(num, texto, janela); // computador: WhatsApp Web na aba fixa; celular: app (whats.js)
   }
   const textoAprov = p => `Olá${p.contato ? ' ' + p.contato : ''}! Segue a proposta comercial da Argo Sistemas nº ${p.numero} para ${p.cliente}.\n\nPara ver o PDF e aprovar, acesse:\n${linkAprov(p.id)}\n\n${vendAssin(p.vendedor, p)} - Argo Sistemas`;
 
@@ -977,7 +975,7 @@ async function iniciar() {
   }
   $('btnAprov').addEventListener('click', async () => {
     const v = validarEnvio(); if (!v) return;
-    const janela = window.open('', '_blank');
+    const janela = window.sgWa.preabrir();
     const btn = $('btnAprov'); btn.disabled = true; aprovMsg('Salvando a proposta…');
     try {
       const r = await salvarProposta(v.n);
@@ -989,7 +987,7 @@ async function iniciar() {
       abrirJornada(r.id, 0);
       pMsg(`Proposta nº ${r.meta.numero} salva e enviada pelo WhatsApp com o link.`);
     } catch (e) {
-      if (janela) janela.close();
+      window.sgWa.fechar(janela);
       aprovMsg('Não foi possível enviar: ' + (e.code || e.message) + '.');
     } finally { btn.disabled = false; mostrarDireto(); }
   });
@@ -2238,7 +2236,7 @@ async function iniciar() {
     }
     if (a === 'ctenviar' || a === 'ctcopy') {
       if (!p.e2Em) return;
-      const janela = a === 'ctenviar' ? window.open('', '_blank') : null;
+      const janela = a === 'ctenviar' ? window.sgWa.preabrir() : null;
       bt.disabled = true;
       try {
         if (!p.ctEm || (a === 'ctenviar' && !p.ctAceitoEm)) { pMsg('Gerando o contrato…'); await gerarContrato(p); }
@@ -2248,7 +2246,7 @@ async function iniciar() {
           catch (_) { pMsg('Link do contrato: ' + link); }
         } else { abrirWa(p.waCli, msgEtapa3(p, link), janela); pMsg(p.ctRefazer ? 'WhatsApp aberto com o link do novo aceite (completo).' : 'Contrato gerado e WhatsApp aberto com o link.'); registrarEnvio(p, 'ctEnvios', 'contrato', waNum(p.waCli)); }
       } catch (err) {
-        if (janela) janela.close();
+        window.sgWa.fechar(janela);
         pMsg('Não foi possível gerar o contrato: ' + (err.code || err.message) + '.');
       } finally { bt.disabled = false; }
       return;
@@ -2469,7 +2467,7 @@ async function iniciar() {
   $('ctrOk').addEventListener('click', async () => {
     const p = ctrP; if (!p || ctrOcupado) return;
     const m = $('ctrMsg'), b = $('ctrOk'), enviar = $('ctrWa').checked;
-    const janela = enviar ? window.open('', '_blank') : null;
+    const janela = enviar ? window.sgWa.preabrir() : null;
     ctrOcupado = true; b.disabled = true; $('ctrCancelar').disabled = true; m.classList.remove('erro'); m.textContent = 'Registrando o pedido…';
     try {
       const nome = perfil.nome || perfil.email || 'ADM';
@@ -2480,7 +2478,7 @@ async function iniciar() {
       ctrOcupado = false; $('ctrCancelar').disabled = false; $('ctrDlg').close();
       pMsg(`Novo aceite completo pedido para a proposta nº ${p.numero}. ` + (enviar ? 'WhatsApp aberto com o link do contrato.' : 'Envie o link ao cliente pelo passo 3.') + ' Até o cliente concluir, o aceite simples continua valendo.');
     } catch (err) {
-      if (janela) janela.close();
+      window.sgWa.fechar(janela);
       ctrOcupado = false; $('ctrCancelar').disabled = false; b.disabled = false;
       m.classList.add('erro'); m.textContent = 'Não foi possível registrar o pedido (' + (err.code || err.message || 'erro') + '). Tente de novo.';
     }

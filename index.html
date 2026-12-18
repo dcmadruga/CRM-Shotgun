@@ -2674,6 +2674,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .agcli{margin-top:4px}
 .agwa,.agg{display:inline-flex;align-items:center;gap:8px;min-height:40px}
 .agwa{border-color:var(--ok-text);color:var(--ok-text)}.agwa:hover{background:var(--ok-soft)}
+.agwadica{margin:6px 0 0;font-size:12.5px}
 .agg{font-size:13.5px;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:8px 14px;color:var(--fg);text-decoration:none;background:var(--surface)}
 .agg:hover{border-color:var(--accent)}.agg .agic{color:var(--accent-text)}
 /* Tela Hoje: demonstrações do dia (agenda.js) */
@@ -3722,6 +3723,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <p id="msg" role="status"></p>
 </div></div>
 
+<script src="whats.js"></script><!-- WhatsApp: no computador abre no WhatsApp Web (aba fixa), no celular no app -->
 <script src="jspdf.umd.min.js"></script>
 <script src="firebase-config.js"></script>
 <script src="obrigatorio.js"></script>
@@ -5845,8 +5847,7 @@ $('btnForm').addEventListener('click',()=>{
   if(!prontoParaForm()) return;
   const n=waNum($('waCli').value);
   if(n && n.length<12){ sgFalta('waCli',{msg:'Confira o WhatsApp: DDD e número.'}); formMsg('Confira o WhatsApp do cliente: DDD e número.'); return }
-  const url='https://wa.me/'+n+'?text='+encodeURIComponent(textoConvite());
-  window.open(url,'_blank') || (location.href=url);
+  sgWa.abrir(n, textoConvite());
   formMsg(n ? 'WhatsApp aberto com a mensagem para o cliente. É só tocar em enviar.' : 'WhatsApp aberto: escolha o contato do cliente e envie.');
 });
 $('btnCopyForm').addEventListener('click', async ()=>{

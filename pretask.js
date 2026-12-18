@@ -2108,19 +2108,18 @@
         if (fone.length < 10) { avisar('Informe o WhatsApp com DDD.'); box.querySelector('[data-ptofone]').focus(); return; }
         outro = { nome, fone, origem: 'outra pessoa' };
       }
-      const w = acao === 'zap' ? window.open('', '_blank') : null; bt.disabled = true;
+      const w = acao === 'zap' ? window.sgWa.preabrir() : null; bt.disabled = true;
       try {
         const t = await termoGarantir(root, pref, tipo, outro), link = termoLink(t.id);
         if (acao === 'link') { try { await navigator.clipboard.writeText(link); avisar(''); bt.textContent = 'Link copiado ✓'; setTimeout(() => { bt.textContent = 'Copiar link'; }, 2500); } catch (e) { prompt('Copie o link do termo:', link); } }
         else {
           const ct = t.contato || {}, num = ct.fone ? (ct.fone.length <= 11 ? '55' + ct.fone : ct.fone) : '';
           const txt = `Olá${ct.nome ? ' ' + ct.nome.split(' ')[0] : ''}! Para ativarmos o recebimento via PIX ${tipo === 'gpos' ? 'no PDV móvel (GPOS)' : 'no TEF (SiTef – Software Express)'} da ${t.cliente.razao}, precisamos que o responsável assine o Termo de Responsabilidade e Adesão.\n\nPara ler e assinar, acesse:\n${link}\n\n${(C.perfil && C.perfil.nome) || ''} - Argo Sistemas`.replace(/\n\n - Argo Sistemas$/, '\n\nArgo Sistemas');
-          const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(txt);
-          if (w && !w.closed) w.location.href = url; else window.open(url, '_blank');
+          window.sgWa.abrir(num, txt, w);
           if (!num) avisar('Sem o telefone de quem assinou o contrato: escolha o contato no WhatsApp, ou marque "Enviar para outra pessoa" e informe o número.');
         }
         termoPintar(box); if (acao === 'link') { const b2 = box.querySelector('[data-ptt="link"]'); if (b2) { b2.textContent = 'Link copiado ✓'; setTimeout(() => { b2.textContent = 'Copiar link'; }, 2500); } }
-      } catch (e) { if (w) w.close(); console.error('Termo PIX:', e); avisar(e.falta ? e.message : 'Não foi possível preparar o termo (' + (e.code || e.message) + ').'); bt.disabled = false; }
+      } catch (e) { window.sgWa.fechar(w); console.error('Termo PIX:', e); avisar(e.falta ? e.message : 'Não foi possível preparar o termo (' + (e.code || e.message) + ').'); bt.disabled = false; }
     });
   }
   // 1.12.10.006: pergunta do setor (Sim / Não): "Vai ter TEF / PIX?", "Vai gerar boletos…", "Vai ter integração de terceiros?",
