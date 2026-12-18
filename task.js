@@ -40,6 +40,19 @@ function ufsDe(t) {
 const visivel = t => !meusUfs || ufsDe(t).some(u => meusUfs.includes(u));
 // Despesas (despesas.js): cards que a pessoa enxerga, para vincular uma despesa a um TASK
 window.sgTkLista = () => tasks.filter(visivel);
+// Buscar CNPJ (tela Hoje, busca-cnpj.js): cards do TASK com o CNPJ do posto ou de uma filial da Central.
+// Quem não lê o TASK (vendedor) não tem tasksOk: o grupo nem aparece.
+(window.sgCnpjFontes = window.sgCnpjFontes || {}).task = casa => {
+  if (!tasksOk) return null;
+  return vistos().filter(t => casa(t.cnpj) || ((t.central && t.central.filiais) || []).some(f => f && casa(f.cnpj))).map(t => {
+    const st = statusDe(t), fil = !casa(t.cnpj) && ((t.central && t.central.filiais) || []).find(f => f && casa(f.cnpj));
+    return { grupo: 'task', nome: t.razao || t.apelido, cidade: t.cidade, titulo: nomeCard(t).nome, pill: { t: STATUS[st] || st, k: st === 'fin' ? 'ok' : st === 'sus' ? 'erro' : st === 'and' ? 'acc' : 'warn' },
+      sub: [fil ? 'filial ' + (fil.cod || fil.nome || fmtCnpj(fil.cnpj)) + ' da Central' : t.central ? 'Central' : 'Posto', t.cidade, t.dataBase ? 'Data da Base ' + t.dataBase.split('-').reverse().join('/') : ''].filter(Boolean).join(' · '),
+      quando: Date.parse((t.dataBase || '') + 'T12:00') || 0, botao: 'Abrir no TASK', abrir: () => window.TK_mostrarCnpj(dig(t.cnpj).length >= 3 ? dig(t.cnpj) : t.apelido || t.razao || '') };
+  });
+};
+// Abre o TASK em Todos com a busca preenchida (CNPJ do card ou, sem CNPJ, o nome)
+window.TK_mostrarCnpj = busca => { const tab = $('tabTask'); if (tab) tab.click(); minhas = false; painelOn = false; setorF = ''; setorSit = ''; aba = 'todos'; if ($('tkBusca')) $('tkBusca').value = busca || ''; desenhar(); };
 const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 

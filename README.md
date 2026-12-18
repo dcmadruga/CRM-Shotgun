@@ -51,6 +51,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Grava `redesArgo/{id}` e o índice `argo/indice` (CNPJ → rede). A rede aparece no lead do CRM, em Contratos (filtro e bloco da rede) e no Pré TASK, sem gravar nada nas propostas. Detalhes em `docs/clientes-argo.md`.
 - Selo "Aqui tem Argo" (`icons/aqui-tem-argo.png`) em todo cliente da base: cards do CRM, Propostas e TASK, ficha do lead, Pré TASK, Nova proposta (embaixo do CNPJ) e Contratos.
 
+## Buscar CNPJ (tela Hoje)
+
+- `busca-cnpj.js`: campo no topo do Hoje. Com os 14 números procura o CNPJ exato; com 8 a 13, a raiz (a empresa com todas as filiais). Mostra num lugar só: leads do CRM, visitas (Roteiro, visitas anotadas no lead e demonstrações da Agenda), propostas, contratos, cards do TASK (também pela filial da Central) e despesas (CNPJ do estabelecimento ou do cliente vinculado). Tocar no item abre o registro na tela dele.
+- Não lê o Firebase de novo: cada módulo entrega o que já carregou em `window.sgCnpjFontes` (`crm`, `roteiros`, `propostas`, `task`, `despesas`), então vale o perfil de cada tela. Grupo que a pessoa não lê (ex.: TASK para o vendedor) não aparece. No ADM, propostas que não são contrato vêm das 500 mais recentes do quadro.
+- Para testes: `window.sgBuscaCnpj.procurar('12345678000190')`.
+
 ## Pesquisar nas configurações
 
 - `busca-adm.js`: campo no topo das telas da Administração (aparece com qualquer subaba aberta; Ctrl K no computador). Procura, sem acento e sem diferença de maiúsculas, nos títulos de seção, campos, botões, abas internas e textos de ajuda de todas as subabas, e nos nomes de seções e campos dos formulários montados pelo ADM (Pré-Contrato, Pré TASK, Módulos TASK).

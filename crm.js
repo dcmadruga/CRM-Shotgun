@@ -473,6 +473,23 @@ let aposNovo = null; // Agenda: o que fazer depois de cadastrar um lead novo (vo
 window.crmAbrirLead = id => { const l = docs.find(d => d.id === id && d.tipo === 'lead'); if (l) formLead(l); };
 window.crmNovoLead = fn => { formLead(); aposNovo = fn || null; dmsg('Cadastre o lead e toque em Salvar: a demonstração continua de onde parou.'); };
 window.crmGerarProposta = id => { const l = docs.find(d => d.id === id && d.tipo === 'lead'); if (l) gerarProposta(l); };
+// Buscar CNPJ (tela Hoje, busca-cnpj.js): leads com o CNPJ, visitas anotadas no histórico (as do Roteiro vêm do roteiro.js)
+// e demonstrações da Agenda. Só o que a pessoa já vê no CRM (docs). casa(cnpj) diz se o CNPJ bate com a busca.
+(window.sgCnpjFontes = window.sgCnpjFontes || {}).crm = casa => {
+  if (!docsOk) return null;
+  const out = [], ST = { agendada: 'Agendada', confirmada: 'Confirmada', realizada: 'Realizada', naocompareceu: 'Não compareceu', remarcada: 'Reagendada', cancelada: 'Cancelada' };
+  docs.filter(d => d.tipo === 'lead' && casa(d.cnpj)).forEach(l => {
+    const p = propDoLead(l), et = p ? etapaProp(p) : (ETAPAS.some(e => e.id === l.etapa) ? l.etapa : 'lead'), abrir = () => window.crmAbrirLead(l.id);
+    const nome = l.fantasia && l.fantasia !== l.empresa ? l.fantasia : l.empresa || '(sem nome)';
+    out.push({ grupo: 'crm', nome: l.empresa, cnpj: l.cnpj, cidade: l.cidade, titulo: nome, pill: { t: (ETAPAS.find(e => e.id === et) || {}).nome || 'Lead', k: et === 'contrato' ? 'ok' : et === 'perdido' ? 'erro' : 'acc' },
+      sub: ['Lead' + (l.origem ? ' · ' + l.origem : ''), l.vendedor, l.prox ? 'próximo contato ' + fmtD(l.prox) : ''].filter(Boolean).join(' · '), quando: l.criado?.seconds ? l.criado.seconds * 1000 : 0, botao: 'Abrir lead', abrir });
+    (l.notas || []).forEach(n => { if (n.tipo !== 'Visita' || /^Visita presencial \(roteiro/.test(n.texto || '')) return;
+      out.push({ grupo: 'visitas', nome: l.empresa, titulo: 'Visita anotada no lead', pill: { t: 'Visita', k: 'ok' }, sub: [n.em ? fmtTs(n.em) : '', n.por, n.texto].filter(Boolean).join(' · '), quando: Date.parse(n.em) || 0, botao: 'Abrir lead', abrir }); });
+    (Array.isArray(l.demos) ? l.demos : []).forEach(d => out.push({ grupo: 'visitas', nome: l.empresa, titulo: 'Demonstração ' + (d.formato === 'online' ? 'online' : 'presencial'), pill: { t: ST[d.status] || 'Agendada', k: d.status === 'realizada' ? 'ok' : d.status === 'cancelada' || d.status === 'naocompareceu' ? 'erro' : 'warn' },
+      sub: [fmtD(d.data) + (d.hora ? ' às ' + d.hora : ''), l.vendedor].filter(Boolean).join(' · '), quando: Date.parse((d.data || '') + 'T' + (d.hora || '12:00')) || 0, botao: 'Abrir lead', abrir }));
+  });
+  return out;
+};
 // Contatos (nome e telefone) cadastrados nos leads e na ficha do cliente com este CNPJ/nome: vão no link dos dados para o contrato
 window.crmContatosDe = (cnpj, nome) => {
   const k = chave(cnpj, nome), out = [];

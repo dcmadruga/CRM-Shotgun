@@ -1645,6 +1645,24 @@ async function iniciar() {
   $('hList').addEventListener('click', e => { { const b = e.target.closest('[data-eqe4]'); if (b) { preTaskDaRevenda(b.dataset.eqe4, b); return; } } const v = e.target.closest('[data-ver]'); if (v) { window.open(v.dataset.ver, '_blank', 'noopener'); return; } const b = e.target.closest('[data-hoje]'); if (b) abrirJornada(b.dataset.hoje, +b.dataset.passo); });
   $('hList').addEventListener('click', e => { const g = e.target.closest('[data-hgrp]'); if (!g) return; const k = g.dataset.hgrp; hFechados.has(k) ? hFechados.delete(k) : hFechados.add(k); desenharHoje(); });
   $('hMinhas').addEventListener('change', desenharHoje);
+  // Buscar CNPJ (tela Hoje, busca-cnpj.js): propostas e contratos que a pessoa vê (as dela; gerente: da equipe; vendedor: também as
+  // dos Estados de atuação, como no Hoje; ADM: as mesmas 500 mais recentes do quadro). Central: confere também as filiais.
+  (window.sgCnpjFontes = window.sgCnpjFontes || {}).propostas = casa => {
+    if (!perfil) return null;
+    const cnpjs = p => window.sgArgo && window.sgArgo.cnpjsDoContrato ? window.sgArgo.cnpjsDoContrato(p) : [p.cnpj];
+    const todas = [props, fb.gerente ? propsEq : [], propsEst].reduce((acc, l) => acc.concat(l.filter(p => !acc.some(q => q.id === p.id))), []);
+    return todas.filter(p => !p.excluida && !p.removido && (casa(p.cnpj) || cnpjs(p).some(casa))).map(p => {
+      const outro = p._equipe || p._estado, vend = (p._equipe ? equipe[p.owner] : '') || p.vendedor || '';
+      const sit = p.ctAceitoEm ? { t: 'Contrato aceito', k: 'ok' } : p.ctEm ? { t: 'Aguardando aceite', k: 'warn' } : p.status === 'aprovada' ? { t: 'Proposta aprovada', k: 'acc' }
+        : p.crmPerdida ? { t: 'Perdida', k: 'erro' } : ehPend(p) ? { t: 'Pendente de envio', k: 'mut' } : { t: 'Proposta enviada', k: 'warn' };
+      const quando = p.ctAceitoEm || p.aprovadoEm || p.criado;
+      const abrir = p.ctAceitoEm && !p._estado && window.sgCtAbrir ? () => window.sgCtAbrir(p.id)
+        : p._estado ? () => window.open(linkAprov(p.id), '_blank', 'noopener') : () => abrirJornada(p.id, null);
+      return { grupo: p.ctAceitoEm ? 'contratos' : 'propostas', nome: p.cliente, cidade: p.cidade, titulo: (p.ctAceitoEm ? 'Contrato' : 'Proposta') + ' nº ' + (p.numero || '') + (p.fantasia ? ' · ' + p.fantasia : ''), pill: sit,
+        sub: [p.ctAceitoEm ? 'aceito em ' + fmtTs(p.ctAceitoEm) : p.aprovadoEm ? 'aprovada em ' + fmtTs(p.aprovadoEm) : fmtTs(p.criado) || fmtD(p.data), vend + (outro && vend ? (p._equipe ? ' (equipe)' : ' (outro vendedor)') : ''), p.e4Em ? 'Pré TASK salvo' : ''].filter(Boolean).join(' · '),
+        valor: 'Mensal ' + brl(p.totMen), quando: (quando && quando.seconds ? quando.seconds * 1000 : 0), botao: p.ctAceitoEm && !p._estado ? 'Abrir contrato' : outro && p._estado ? 'Ver proposta' : 'Abrir proposta', abrir };
+    });
+  };
   if ($('hAgr')) $('hAgr').addEventListener('change', () => { try { localStorage.setItem('sg-hoje-agrupar', $('hAgr').checked ? '1' : '0'); } catch (_) {} desenharHoje(); });
   if ($('hVend')) $('hVend').addEventListener('change', () => { $('hVend').classList.toggle('on', !!$('hVend').value); desenharHoje(); });
   // Gerente: o quadro também traz as propostas da equipe da revenda (propsEq, ouvidas em ouvirEquipe), só para leitura.
