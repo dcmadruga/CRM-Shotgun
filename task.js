@@ -1984,7 +1984,7 @@ async function formPublicar(id) {
   montar(); box.querySelectorAll('[data-pubsel]').forEach(x => x.addEventListener('change', montar));
   const marcar = async () => { const por = perfil.nome || perfil.email || ''; try { await F.updateDoc(F.doc(db, 'tasks', t.id), { publicado: { em: Date.now(), por, uid: perfil.uid || '' } }); } catch (e) { console.warn('Publicar: marca no card', e); } };
   $('tkPubCopiar').addEventListener('click', async () => { const tx = $('tkPubTxt').value; try { await navigator.clipboard.writeText(tx); dmsg('Texto copiado. Cole no grupo do WhatsApp.'); marcar(); } catch (e) { $('tkPubTxt').select(); dmsg('Não foi possível copiar pelo botão. O texto ficou selecionado: use Ctrl+C.'); } });
-  $('tkPubWa').addEventListener('click', () => { window.open('https://wa.me/?text=' + encodeURIComponent($('tkPubTxt').value), '_blank', 'noopener'); dmsg('WhatsApp aberto com a mensagem. Escolha o grupo dos setores e envie.'); marcar(); });
+  $('tkPubWa').addEventListener('click', () => { window.sgWa.abrir('', $('tkPubTxt').value); dmsg('WhatsApp aberto com a mensagem. Escolha o grupo dos setores e envie.'); marcar(); });
 }
 // Links da mensagem (?sga=anexo|contrato|card): abrem depois do login, numa janela com o botão para baixar (o navegador
 // bloqueia download e janela nova sem um toque da pessoa)

@@ -51,6 +51,12 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Grava `redesArgo/{id}` e o índice `argo/indice` (CNPJ → rede). A rede aparece no lead do CRM, em Contratos (filtro e bloco da rede) e no Pré TASK, sem gravar nada nas propostas. Detalhes em `docs/clientes-argo.md`.
 - Selo "Aqui tem Argo" (`icons/aqui-tem-argo.png`) em todo cliente da base: cards do CRM, Propostas e TASK, ficha do lead, Pré TASK, Nova proposta (embaixo do CNPJ) e Contratos.
 
+## WhatsApp da equipe (whats.js)
+
+- `whats.js` (carregado só no `index.html`): no computador, os botões de WhatsApp abrem `https://web.whatsapp.com/send?phone=…&text=…` numa aba de nome fixo (`sg-whatsapp`), reaproveitada nos próximos envios; no celular/tablet continuam no `https://wa.me/…` (abre o app). O WhatsApp Web não pode ficar dentro do Shotgun num iframe (ele bloqueia).
+- Use `sgWa.abrir(numero, texto[, janela])`; antes de algo assíncrono, `sgWa.preabrir()` e, se der erro, `sgWa.fechar(janela)` (só fecha se ainda estiver em branco). Links `<a href="https://wa.me/…">` das telas também são desviados para o WhatsApp Web no computador.
+- As telas do cliente (`dados.html`, `aprovar.html`, `contrato.html`, `complementar.html`) continuam no `wa.me`.
+
 ## Buscar CNPJ (tela Hoje)
 
 - `busca-cnpj.js`: campo no topo do Hoje. Com os 14 números procura o CNPJ exato; com 8 a 13, a raiz (a empresa com todas as filiais). Mostra num lugar só: leads do CRM, visitas (Roteiro, visitas anotadas no lead e demonstrações da Agenda), propostas, contratos, cards do TASK (também pela filial da Central) e despesas (CNPJ do estabelecimento ou do cliente vinculado). Tocar no item abre o registro na tela dele.

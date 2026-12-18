@@ -743,12 +743,11 @@
     const c = contatoWa(l, d);
     return `<div class="agacoes agcli">
       ${c ? `<button type="button" class="agwa" data-a="whats" title="Abre o WhatsApp com a mensagem pronta para ${esc(c.nome || 'o contato')}">${IC.whats}Confirmar pelo WhatsApp${c.nome ? ' com ' + esc(primeiro(c.nome)) : ''}</button>` : '<span class="hint">Cadastre o WhatsApp de um contato no lead para confirmar por mensagem.</span>'}
-      <a class="agg" href="${esc(linkGoogle(l, d))}" target="_blank" rel="noopener">${IC.cal}Adicionar ao Google Agenda</a></div>`;
+      <a class="agg" href="${esc(linkGoogle(l, d))}" target="_blank" rel="noopener">${IC.cal}Adicionar ao Google Agenda</a></div>${c ? `<p class="hint agwadica">${window.sgWa && window.sgWa.celular() ? 'Abre o app do WhatsApp.' : 'Abre no WhatsApp Web, na aba ao lado.'}</p>` : ''}`;
   }
   function abrirWhats(l, d) {
     const c = contatoWa(l, d); if (!c) return;
-    const url = 'https://wa.me/' + waNum(c.fone) + '?text=' + encodeURIComponent(textoWa(l, d, c));
-    window.open(url, '_blank', 'noopener') || (location.href = url);
+    window.sgWa.abrir(waNum(c.fone), textoWa(l, d, c)); // computador: WhatsApp Web; celular: app
     // Fica no histórico do lead (não bloqueia a abertura do WhatsApp)
     F.updateDoc(F.doc(db, 'crm', l.id), { notas: F.arrayUnion(nota(`Confirmação da demonstração de ${quando(d)} enviada pelo WhatsApp para ${c.nome || waNum(c.fone)}.`, d)), alterado: F.serverTimestamp() }).catch(() => {});
   }
