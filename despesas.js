@@ -116,6 +116,17 @@
   }
   window.addEventListener('shotgun-crm', e => entrou(e.detail, true));
   window.addEventListener('argo-perfil', e => entrou(e.detail, false));
+  // Buscar CNPJ (tela Hoje, busca-cnpj.js): despesas que a pessoa vê com o CNPJ no estabelecimento ou no cliente vinculado
+  (window.sgCnpjFontes = window.sgCnpjFontes || {}).despesas = casa => {
+    if (!carregou || !perfil || erroLista) return null;
+    return lista.filter(d => casa(d.cnpj) || (d.vinc && casa(d.vinc.cnpj))).map(d => {
+      const noCli = d.vinc && casa(d.vinc.cnpj);
+      return { grupo: 'despesas', nome: noCli ? d.vinc.nome : d.estab, titulo: [d.tipo, d.estab].filter(Boolean).join(' · ') || 'Despesa', valor: brl(d.valor),
+        pill: noCli ? { t: 'Vinculada ao cliente', k: 'acc' } : { t: 'Gasto no posto', k: 'mut' },
+        sub: [fmtD(d.data), d.nome, noCli ? vincTxt(d.vinc) : '', d.quemPaga === 'cliente' ? 'repassar ao cliente' : ''].filter(Boolean).join(' · '),
+        quando: Date.parse((d.data || '') + 'T12:00') || 0, botao: 'Abrir despesa', abrir: () => abrir({ ...d, novo: false, iaCampos: d.iaCampos || [] }) };
+    });
+  };
   window.addEventListener('crm-dados', e => { leads = e.detail.leads || []; if (D && $('dpDlg').open) desenharVinc(); });
   window.addEventListener('argo-sair', () => { if (unsub) unsub(); unsub = null; lista = []; leads = []; ligadoUid = ''; perfil = null; carregou = false; if ($('dpDlg') && $('dpDlg').open) $('dpDlg').close(); });
 

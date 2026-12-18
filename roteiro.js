@@ -132,6 +132,21 @@
     ouvir(); desenhar();
   }
   window.addEventListener('shotgun-crm', e => entrou(e.detail));
+  // Buscar CNPJ (tela Hoje, busca-cnpj.js): paradas dos roteiros que a pessoa vê (dela; gerente: da revenda; ADM: todos)
+  (window.sgCnpjFontes = window.sgCnpjFontes || {}).roteiros = casa => {
+    if (!carregou || !perfil) return null;
+    const out = [], hj = hoje(), C = { dono: 'Dono', gerente: 'Gerente', func: 'Funcionário', naoestava: 'Não estava', fechado: 'Fechado' }, Rs = { interessado: 'Interessado', proposta: 'Pediu proposta', demo: 'Agendar demonstração', voltar: 'Voltar em…', sem: 'Sem interesse' };
+    lista.forEach(r => (r.paradas || []).forEach(p => {
+      if (!casa(p.cnpj) || p.demoId) return; // demonstração no roteiro já aparece pela Agenda
+      const v = p.visita, pl = p.pulada, prev = !v && !pl && r.data >= hj;
+      const [y, m, d] = String(r.data || '').split('-');
+      out.push({ grupo: 'visitas', nome: p.nome, cidade: p.cidade, titulo: 'Visita no roteiro de ' + (d ? `${d}/${m}/${y}` : ''),
+        pill: v ? { t: 'Visitado', k: 'ok' } : pl ? { t: 'Pulado', k: 'erro' } : prev ? { t: 'Previsto', k: 'warn' } : { t: 'Não visitado', k: 'mut' },
+        sub: [r.vendedor, v && v.com ? 'falou com ' + (C[v.com] || v.com).toLowerCase() : '', v && v.res ? Rs[v.res] || v.res : '', pl && pl.motivo ? pl.motivo : '', v && v.obs ? v.obs : ''].filter(Boolean).join(' · '),
+        quando: Date.parse((r.data || '') + 'T12:00') || 0, botao: 'Abrir roteiro', abrir: () => { const t = $('tabRot'); if (t) t.click(); abrir(r.id); } });
+    }));
+    return out;
+  };
   window.addEventListener('crm-dados', e => {
     leads = e.detail.leads || []; usuarios = e.detail.usuarios || {};
     if (window.crmSituacoes) sits = window.crmSituacoes();

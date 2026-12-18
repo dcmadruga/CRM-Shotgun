@@ -375,6 +375,8 @@
   window.addEventListener('sg-argo-indice', () => { redesLidas.clear(); if (carregado && $('viewCt')) { montarFiltros(); desenhar(); } });
   // Clientes Argo › Ver contratos da rede
   window.sgCtFiltrarRede = id => { fRede = id || ''; fRev = fVend = fUf = fImp = fOrig = fPer = ''; fBusca = ''; if ($('ctBusca')) $('ctBusca').value = ''; sel = ''; limite = POR_PAGINA; if (carregado) montarFiltros(); desenhar(); };
+  // Buscar CNPJ (tela Hoje): abre Contratos com o contrato aberto no painel, sem filtros (todo o período)
+  window.sgCtAbrir = id => { fRede = fRev = fVend = fUf = fImp = fOrig = fPer = ''; fBusca = ''; if ($('ctBusca')) $('ctBusca').value = ''; sel = id || ''; limite = POR_PAGINA; const t = $('tabCt'); if (t) t.click(); if (carregado) { montarFiltros(); desenhar(); } };
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; props = []; usuarios = {}; revendas = {}; tasks = new Map(); carregado = carregando = false; sel = ''; });
   document.addEventListener('click', e => { if (e.target.closest('#tabCt')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
   document.addEventListener('DOMContentLoaded', ligar);
