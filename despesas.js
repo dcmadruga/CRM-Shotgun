@@ -762,4 +762,6 @@
   window.sgDespDemo = o => { ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo' }; admin = !!o.admin; gerente = !!o.gerente; lista = o.lista || []; leads = o.leads || []; carregou = true; erroLista = ''; if (o.mes) mes = o.mes; if (o.ver) ver = o.ver; desenhar(); atualizarBlocos(); };
   window.sgDespDemoAbrir = (o = {}) => { const d = o.id ? lista.find(x => x.id === o.id) : null; abrir(d ? { ...d, novo: false, iaCampos: d.iaCampos || [], arq: o.arq || null } : Object.assign(novaDespesa(o.ctx || {}), o.campos || {})); if (o.vincAberto) { vincAberto = true; desenharVinc(); } };
   window.sgDespTeste = { lerQrNfce, nfceDaChave, chaveOk, num };
+  // Liberações (liberacoes.js): lê o QR Code da NFC-e numa foto do cupom. Devolve { chave, cnpj, aamm, data?... } ou null
+  window.sgQrNfce = async canvas => { try { const det = await detector(), t = await det(canvas); return t ? lerQrNfce(t) : null; } catch (e) { return null; } };
 })();

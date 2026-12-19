@@ -45,6 +45,18 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - O painel do contrato mostra os itens (`dados.men` / `dados.lic`), o aceite, a linha do tempo e atalhos: PDF do contrato (`window.sgContratoPdf`, o mesmo do passo 3 das Propostas), a proposta nas Propostas, o card do TASK e o lead no CRM.
 - Prévia sem Firebase: `window.sgContratosDemo({ props, usuarios, revendas, tasks, hoje, sel })`.
 
+## Liberações
+
+- Menu Liberações (abaixo de Contratos), em `liberacoes.js`: o quadro que acompanha cada item de mensalidade de um contrato aceito até a entrega conferida. É a fase 1 do projeto "Gestão financeira das revendas" (mundo Argo). O faturamento dos clientes continua no sistema financeiro da Argo, fora do Shotgun.
+- Colunas: Aguardando entrega (`st: 'ag'`), A conferir (`conf`) e Liberado (`ok`); Cancelado (`can`) aparece em "Ver canceladas". O card mostra cliente, produto, quantidade, valor por mês e dias parado (aviso a partir de 10 dias).
+- Item da mensalidade do Sistema Argo (Posto ou Loja, `pedeCupom`): o gerente da revenda prova a entrega com a foto do primeiro cupom (NFC-e) emitido no Sistema Argo. O app reduz a foto, lê o QR Code (`window.sgQrNfce`, o mesmo leitor da tela Despesas) e compara o CNPJ do emitente com o do contrato (`confere`: `cnpj`, `raiz` = outra filial da mesma rede, `nao`, `semqr`). Os demais itens têm só Confirmar entrega.
+- Financeiro Argo (perfil novo `fin`, em Administração › Usuários) e ADM: veem todas as revendas, abrem o cupom, Conferir (libera), Devolver para a revenda (com motivo), Cancelar (com motivo), Reabrir e Já é carteira (cliente ativo antes do corte, dentro do valor fixo do repasse). Liberado depois do corte (dez/2026) mostra o fechamento trimestral em que o cliente entra (abril, julho, outubro ou janeiro).
+- Quem vê: ADM e Financeiro Argo, tudo; gerente da revenda, as da revenda (`where revenda ==`); vendedor, as próprias (`where vendedor ==`), só acompanhando.
+- Criação: ao abrir a tela, o ADM ou o Financeiro Argo cria as liberações que faltam a partir das propostas com `ctAceitoEm` (botão Buscar contratos novos faz o mesmo na hora). Uma por item de `dados.men` (fora os ocultos), com id fixo `{propostaId}_{índice}`, então nunca duplica. Contrato do sistema antigo (`legado`) já nasce Liberado, como carteira.
+- Dados: `liberacoes/{id}` (`proposta`, `numero`, `cliente`, `fantasia`, `cnpj`, `cidade`, `revenda`, `revNome`, `vendedor`, `vendNome`, `item`, `desc`, `qty`, `price`, `valor`, `pedeCupom`, `legado`, `carteira`, `st`, `aceiteEm`, `entrega` {em, por, cupom}, `conferencia` {em, por}, `cancel`, `hist`) e a foto em `liberacoes/{id}/cupom/img`. Regras no bloco "Liberações" do `firestore.rules` (explicadas em `docs/liberacoes-firestore.rules`).
+- Aviso no sino ao enviar o cupom (setor `fin`; o ADM vê todos os avisos).
+- Prévia sem Firebase: `window.sgLibDemo({ lista, perfil, admin, fin, gerente, sel, canc })`.
+
 ## Clientes Argo
 
 - Administração › Clientes Argo (só ADM), em `clientes-argo.js`: importa o .csv de clientes do sistema financeiro da Argo (Rede, Unidade de Negócio, Código Argo Cliente, CNPJ...), com prévia antes de gravar. Unidade 100 = Central Administrativa da rede; 1, 2, 3... = postos.
