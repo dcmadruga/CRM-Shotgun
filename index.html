@@ -990,7 +990,7 @@ html:has(dialog.cheia[open]){overflow:hidden}
 .tkimp li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .tkimp small{display:block;color:var(--muted);font-size:12px}
 /* Perfil TASK: só o módulo TASK */
-body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
+body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLib,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
 header.top .wrap>div{flex:1;min-width:0}
 #btnInstall{background:var(--accent);color:var(--accent-fg);border:0;border-radius:4px;padding:8px 12px;font-weight:600;white-space:nowrap}
 .team{border-left:4px solid var(--purple)}
@@ -1466,6 +1466,46 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
   .mtdefbot{flex-direction:column-reverse}.mtdefacoes{display:grid;grid-template-columns:1fr 1fr}.mtdefacoes .primary{grid-column:1/-1}
 }
 @media (prefers-reduced-motion:reduce){.mtbar i{transition:none}}
+/* Liberações (liberacoes.js): quadro Aguardando entrega → A conferir → Liberado */
+#viewLib{display:grid;gap:16px}#viewLib[hidden]{display:none}
+.lbbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.lbbar .ctbusca{flex:1 1 280px}
+.lbchk{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);min-height:44px;white-space:nowrap}#viewLib .lbchk{flex-direction:row}#viewLib .lbchk input{width:auto;min-height:0;margin:0}
+.lbmsg{margin:0;color:var(--muted);font-size:13px}.lbmsg:empty{display:none}
+.lbcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:900px){.lbcols{grid-template-columns:minmax(0,1fr)}}
+.lbcol{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--raio);padding:12px;min-height:160px}
+.lbch{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px;margin-bottom:8px;border-bottom:2px solid var(--line)}
+.lbch b{font-weight:600;font-size:15px}.lbch span{font-size:13px;color:var(--muted);font-weight:700}
+.lbcol.c-conf .lbch{border-color:var(--accent)}.lbcol.c-conf .lbch b{color:var(--accent-text)}
+.lbcol.c-ok .lbch{border-color:var(--ok-text)}.lbcol.c-ok .lbch b{color:var(--ok-text)}
+.lbsum{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.lbcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);padding:12px;margin-bottom:10px;cursor:pointer;transition:border-color var(--mov) var(--ease)}
+.lbcard:hover,.lbcard.sel{border-color:var(--accent)}.lbcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lbt{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.lbt b{font-weight:600;font-size:15px}
+.lbdias{font-size:12px;font-weight:600;border-radius:var(--raio-pill);padding:2px 8px;background:var(--chip-bg);color:var(--chip-fg);white-space:nowrap}
+.lbdias.parado{background:var(--warn-soft);color:var(--warn-text)}
+.lbd,.lbr{font-size:13px;color:var(--muted);margin-top:2px}
+.lbv{font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0 2px}.lbv small{font-weight:400;color:var(--muted)}
+.lba{margin-top:8px}.lba button{width:100%;min-height:40px;border-radius:var(--raio-pill);display:inline-flex;gap:6px;align-items:center;justify-content:center}
+.lba svg,.lbdacts svg,.lbokl svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbesp{font-size:13px;color:var(--muted)}
+.lbokl{display:flex;gap:6px;align-items:flex-start;font-size:13px;color:var(--ok-text)}
+.lbselo{display:inline-block;font-size:12px;font-weight:600;border-radius:var(--raio-pill);padding:2px 10px;margin-top:6px}
+.lbselo.ok{background:var(--ok-soft);color:var(--ok-text)}.lbselo.aten{background:var(--warn-soft);color:var(--warn-text)}.lbselo.erro{background:rgba(239,68,68,.14);color:var(--danger)}
+.lbvazio{color:var(--muted);margin:0}
+.lbdet{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio-lg);padding:16px}
+.lbdh{display:flex;justify-content:space-between;gap:12px}.lbdh h3{margin:0;font-weight:600}.lbdh p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.lbx{border:0;background:transparent;color:var(--muted);font-size:18px;min-width:44px;min-height:44px;cursor:pointer}
+.lbdl{margin:10px 0 0;font-size:14px}
+.lbdacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.lbdacts button{min-height:44px;display:inline-flex;gap:6px;align-items:center}
+.lbhist{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--line)}
+.lbhist li{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.lbhist time{color:var(--muted);flex:none;min-width:80px}
+.lbdlg{border:1px solid var(--line);border-radius:var(--raio-lg);background:var(--surface);color:var(--fg);padding:20px;width:min(480px,94vw)}
+.lbdlg::backdrop{background:rgba(0,0,0,.55)}.lbdlg h3{margin:0 0 6px;font-weight:600}
+.lbdp{font-size:14px;color:var(--muted);margin:8px 0 0}.lberro{color:var(--danger)}
+.lbprev{display:block;max-width:100%;max-height:50vh;margin:12px auto 0;border-radius:var(--raio-sm);border:1px solid var(--line)}
+.lbdlg textarea{width:100%;margin-top:6px;font:inherit;font-size:16px;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:var(--raio-sm);padding:8px}
+@media (prefers-reduced-motion:reduce){.lbcard{transition:none}}
 /* Contratos (contratos.js): usa o cabeçalho e os indicadores do Painel Financeiro */
 #viewCt{position:relative;display:grid;gap:16px}#viewCt[hidden]{display:none}
 button.finkpi{font:inherit;color:var(--fg);text-align:left;cursor:pointer}button.finkpi:hover{border-color:var(--accent)}
@@ -2763,6 +2803,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabTele" aria-selected="false" class="fbonly">Telemetria</button>
   <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel</button>
   <button type="button" role="tab" id="tabCt" aria-selected="false" class="fbonly">Contratos</button>
+  <button type="button" role="tab" id="tabLib" aria-selected="false" class="fbonly">Liberações</button>
   <button type="button" role="tab" id="tabNf" aria-selected="false" class="fbonly nftabbtn">Notas fiscais</button>
   <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly" hidden style="display:none">Painel de Leads</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
@@ -3238,6 +3279,19 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
   </dialog>
 
+<main id="viewLib" hidden>
+  <div class="finhead">
+    <div><h2>Liberações</h2><p id="lbSub"></p></div>
+    <div class="finfil"><select id="lbRev" aria-label="Filtrar por revenda" hidden></select><select id="lbVend" aria-label="Filtrar por vendedor" hidden></select><button type="button" id="lbGerar" hidden title="Cria as liberações dos contratos aceitos que ainda não têm">Buscar contratos novos</button></div>
+  </div>
+  <div class="lbbar">
+    <label class="ctbusca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input type="search" id="lbBusca" placeholder="Buscar por cliente, CNPJ, produto ou número" aria-label="Buscar liberação"></label>
+    <label class="lbchk"><input type="checkbox" id="lbCanc"> Ver canceladas</label>
+  </div>
+  <p id="lbMsg" class="lbmsg" role="status"></p>
+  <div id="lbCols" class="lbcols"></div>
+  <div id="lbDet"></div>
+</main>
 <main id="viewCt" hidden>
   <div class="finhead">
     <div><h2>Contratos</h2><p id="ctSub"></p></div>
@@ -3476,7 +3530,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>E-mail (login)<input id="u-email" type="email" autocomplete="off"></label>
       <label>Telefone / WhatsApp<input id="u-fone" inputmode="tel" autocomplete="off"></label>
       <label>Senha inicial (mín. 6)<input id="u-senha" autocomplete="new-password"></label>
-      <label>Perfil<select id="u-papel"><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="adm">Administrador</option></select></label>
+      <label>Perfil<select id="u-papel"><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="fin">Financeiro Argo</option><option value="adm">Administrador</option></select></label>
       <label id="u-rev-lab">Revenda (obrigatória)<select id="u-rev"><option value="">Escolha a revenda</option></select></label>
     </div>
     <div class="tools"><button type="button" class="primary" id="btnAddUser">Cadastrar usuário</button><span id="uStatus" class="hint"></span></div>
@@ -3496,7 +3550,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>Situação<select id="ufSit"><option value="">Ativos e bloqueados</option><option value="des">Desativados</option><option value="todos">Todos</option></select></label>
       <label>Revenda<select id="ufRev"><option value="">Todas</option></select></label>
       <label>Estado de atuação<select id="ufUf"><option value="">Todos</option></select></label>
-      <label>Perfil<select id="ufPerfil"><option value="">Todos</option><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="adm">Administrador</option><option value="gerente">Gerente de revenda</option></select></label>
+      <label>Perfil<select id="ufPerfil"><option value="">Todos</option><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="fin">Financeiro Argo</option><option value="adm">Administrador</option><option value="gerente">Gerente de revenda</option></select></label>
       <button type="button" class="lnk" id="ufLimpar" hidden>Limpar filtros</button>
     </div>
     <div id="usersBody" class="ulista"></div>
@@ -3789,6 +3843,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="painel-leads.js"></script>
 <script src="clientes-argo.js"></script>
 <script src="contratos.js"></script>
+<script src="liberacoes.js"></script>
 <script src="busca-cnpj.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
@@ -5872,6 +5927,7 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabCrm:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     tabTele:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
     tabNf:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+    tabLib:'<rect width="6" height="14" x="3" y="5" rx="1"/><rect width="6" height="10" x="15" y="5" rx="1"/><rect width="6" height="6" x="9" y="5" rx="1"/>',
     tabCt:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',
     tabFin:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     tabLeadP:'<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',

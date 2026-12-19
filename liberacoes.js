@@ -1,0 +1,303 @@
+// Liberações (menu Liberações): o quadro que acompanha cada item de mensalidade de um contrato aceito até ser liberado.
+// Faz parte do mundo Argo da gestão financeira (projeto "Gestão financeira das revendas"). O faturamento dos clientes
+// continua no sistema financeiro da Argo: o quadro termina na conferência da entrega.
+//
+// Colunas: Aguardando entrega (st 'ag') → A conferir ('conf') → Liberado ('ok'). Cancelado ('can') fica fora do quadro.
+//   - Item da mensalidade do Sistema Argo (Posto ou Loja), pedeCupom: a revenda prova a entrega com a foto do primeiro cupom
+//     (NFC-e) emitido no Sistema Argo. O app lê o QR Code (o mesmo leitor da tela Despesas, window.sgQrNfce) e confere o CNPJ
+//     do emitente com o do contrato. Os demais itens têm só "Confirmar entrega".
+//   - O Financeiro Argo (papel 'fin') ou o ADM confere e libera. Liberado depois da data de corte (dez/2026) = cliente novo:
+//     entra no fechamento trimestral do repasse seguinte (abril, julho, outubro ou janeiro).
+//   - Contratos do sistema antigo (legado) já nascem Liberados, como carteira (dentro do valor fixo do repasse).
+//     O Financeiro também pode marcar um contrato do Shotgun como carteira ("Já é carteira").
+// Quem vê o quê: ADM e Financeiro Argo, tudo (e são eles que criam as liberações que faltam, ao abrir a tela);
+//   gerente da revenda, as da revenda (envia o cupom); vendedor, as próprias (só acompanha).
+// Dados: liberacoes/{propostaId}_{índice do item em dados.men} e a foto do cupom em liberacoes/{id}/cupom/img.
+// Regras: firestore.rules, bloco "Liberações" (explicado em docs/liberacoes-firestore.rules).
+// Prévia sem Firebase: window.sgLibDemo({ lista, perfil, admin, fin, gerente }).
+(function () {
+  const $ = id => document.getElementById(id);
+  if (!$('viewLib')) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const nr = v => { const n = Number(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+  const dig = v => String(v || '').replace(/\D/g, '');
+  const dt = ts => ts && ts.toDate ? ts.toDate() : ts && ts.seconds ? new Date(ts.seconds * 1000) : ts instanceof Date ? ts : typeof ts === 'string' && ts ? new Date(ts) : null;
+  const fmtD = d => d ? d.toLocaleDateString('pt-BR') : '';
+  const fmtCnpj = v => { const d = dig(v); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const CORTE = new Date(2027, 0, 1); // data de corte do repasse: quem já estava liberado em dez/2026 fica dentro do valor fixo
+  const COLS = [['ag', 'Aguardando entrega'], ['conf', 'A conferir'], ['ok', 'Liberado']];
+  const PARADO = 10; // dias parado que acendem o aviso no card
+  const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const IC = { ok: ic('<path d="M20 6 9 17l-5-5"/>'), cam: ic('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>'), olho: ic('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') };
+
+  let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false;
+  let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
+  let fRev = '', fVend = '', fBusca = '', verCanc = false, sel = '', demo = false;
+  const argo = () => admin || fin;
+
+  /* ---------- Regras de cada item ---------- */
+  const pedeCupomDesc = d => /sistema\s+argo/i.test(String(d || ''));
+  const diasDesde = d => d ? Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5)) : 0;
+  // Liberado depois da data de corte: cliente novo no fechamento trimestral seguinte (jan-mar → abr, abr-jun → jul...)
+  function trimestral(d) {
+    if (!d || d < CORTE) return '';
+    const m = Math.floor(d.getMonth() / 3) * 3 + 3, a = d.getFullYear() + (m > 11 ? 1 : 0);
+    return `${MES[m % 12]}/${a}`;
+  }
+  const podeEntregar = x => x.st === 'ag' && (argo() || (gerente && x.revenda === perfil?.revenda));
+  const desde = x => dt(x.st === 'ag' ? x.aceiteEm : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
+
+  /* ---------- Desenho ---------- */
+  const filtradas = () => {
+    const b = norm(fBusca).trim(), bd = dig(fBusca);
+    return lista.filter(x => (verCanc ? x.st === 'can' : x.st !== 'can')
+      && (!fRev || x.revenda === fRev) && (!fVend || x.vendedor === fVend)
+      && (!b || norm([x.cliente, x.fantasia, x.desc, x.numero, x.cidade].join(' ')).includes(b) || (bd.length >= 4 && dig(x.cnpj).includes(bd))));
+  };
+  function selo(c) {
+    if (!c) return '';
+    const t = { cnpj: ['ok', 'CNPJ do cupom confere'], raiz: ['aten', 'Cupom de outra filial da mesma rede'], nao: ['erro', 'CNPJ do cupom é de outra empresa'], semqr: ['aten', 'QR Code não lido: confira a foto'] }[c.confere] || ['aten', 'Cupom enviado'];
+    return `<span class="lbselo ${t[0]}">${esc(t[1])}</span>`;
+  }
+  function card(x) {
+    const d = desde(x), dias = diasDesde(d), parado = x.st !== 'ok' && dias >= PARADO;
+    let acao = '';
+    if (x.st === 'ag') {
+      if (podeEntregar(x)) acao = x.pedeCupom ? `<button type="button" class="primary" data-lb="cupom">${IC.cam} Enviar cupom</button>` : `<button type="button" data-lb="entregar">${IC.ok} Confirmar entrega</button>`;
+      else acao = `<span class="lbesp">${x.pedeCupom ? 'Aguardando o cupom da revenda' : 'Aguardando a entrega'}</span>`;
+    } else if (x.st === 'conf') {
+      acao = argo() ? `<button type="button" class="primary" data-lb="conferir">${IC.ok} Conferir</button>` : '<span class="lbesp">A Argo está conferindo</span>';
+    } else if (x.st === 'ok') {
+      const tri = trimestral(dt(x.conferencia?.em));
+      acao = `<span class="lbokl">${IC.ok} ${x.carteira ? 'Carteira (dentro do valor fixo)' : 'Liberado' + (tri && x.pedeCupom ? ' · cliente novo no trimestral de ' + tri : '')}</span>`;
+    } else acao = `<span class="lbesp">Cancelado${x.cancel?.motivo ? ': ' + esc(x.cancel.motivo) : ''}</span>`;
+    return `<article class="lbcard${x.id === sel ? ' sel' : ''}" data-id="${esc(x.id)}" tabindex="0">
+      <div class="lbt"><b>${esc(x.fantasia || x.cliente || '(sem nome)')}</b>${x.st !== 'ok' && x.st !== 'can' ? `<span class="lbdias${parado ? ' parado' : ''}" title="Dias nesta coluna">${dias} d</span>` : ''}</div>
+      <div class="lbd">${esc(x.desc || '')}${nr(x.qty) > 1 ? ' · ' + nr(x.qty) + ' un.' : ''}</div>
+      <div class="lbv">${brl(x.valor)}<small>/mês</small></div>
+      <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
+      ${x.st === 'conf' ? selo(x.entrega?.cupom) : ''}
+      <div class="lba">${acao}</div>
+    </article>`;
+  }
+  function detalhe(x) {
+    if (!x) return '';
+    const h = (Array.isArray(x.hist) ? x.hist : []).slice().reverse();
+    const c = x.entrega?.cupom;
+    const extra = [];
+    if (argo() && x.st === 'ag') extra.push('<button type="button" data-lb="carteira" title="Cliente que já estava ativo antes do corte: fica dentro do valor fixo do repasse">Já é carteira</button>');
+    if (argo() && x.st === 'conf') extra.push('<button type="button" data-lb="devolver">Devolver para a revenda</button>');
+    if (argo() && x.st !== 'can') extra.push('<button type="button" class="danger" data-lb="cancelar">Cancelar</button>');
+    if (argo() && x.st === 'can') extra.push('<button type="button" data-lb="reabrir">Reabrir</button>');
+    if (c && (argo() || gerente)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
+    return `<div class="lbdet" role="region" aria-label="Liberação selecionada">
+      <div class="lbdh"><div><h3>${esc(x.fantasia || x.cliente || '')}</h3><p>${esc([x.numero ? 'Contrato ' + x.numero : '', fmtCnpj(x.cnpj), x.cidade].filter(Boolean).join(' · '))}</p></div><button type="button" class="lbx" data-lb="fechar" aria-label="Fechar">✕</button></div>
+      <p class="lbdl"><b>${esc(x.desc || '')}</b>${nr(x.qty) > 1 ? ` · ${nr(x.qty)} × ${brl(x.price)}` : ''} · ${brl(x.valor)}/mês · aceite ${esc(fmtD(dt(x.aceiteEm)))}</p>
+      ${c ? `<p class="lbdl">Cupom: ${selo(c)} ${c.cnpj ? 'emitente ' + esc(fmtCnpj(c.cnpj)) : ''}${c.data ? ' · emitido em ' + esc(fmtD(new Date(c.data + 'T12:00:00'))) : c.aamm ? ' · emitido em ' + esc(c.aamm.slice(2) + '/20' + c.aamm.slice(0, 2)) : ''}</p>` : ''}
+      ${extra.length ? `<div class="lbdacts">${extra.join('')}</div>` : ''}
+      ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtD(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
+    </div>`;
+  }
+  function desenhar() {
+    const v = $('viewLib'); if (!v || v.hidden && !demo) return;
+    const L = filtradas();
+    $('lbSub').textContent = argo() ? 'Do contrato aceito até a entrega conferida. A cobrança dos clientes segue no sistema da Argo.' : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
+    $('lbMsg').textContent = falha || msg;
+    if (!carregado && !demo) { $('lbCols').innerHTML = '<p class="lbvazio">Carregando as liberações…</p>'; $('lbDet').innerHTML = ''; return; }
+    if (verCanc) {
+      $('lbCols').innerHTML = L.length ? `<div class="lbcol lbcanc"><div class="lbch"><b>Cancelados</b><span>${L.length}</span></div>${L.map(card).join('')}</div>` : '<p class="lbvazio">Nenhuma liberação cancelada.</p>';
+    } else $('lbCols').innerHTML = COLS.map(([k, n]) => {
+      const ls = L.filter(x => x.st === k).sort((a, b) => k === 'ok' ? (desde(b) || 0) - (desde(a) || 0) : (desde(a) || 0) - (desde(b) || 0));
+      const vis = k === 'ok' ? ls.slice(0, 60) : ls;
+      return `<section class="lbcol c-${k}" aria-label="${n}"><div class="lbch"><b>${n}</b><span>${ls.length}</span></div><p class="lbsum">${brl(ls.reduce((a, x) => a + nr(x.valor), 0))}/mês</p>${vis.map(card).join('') || '<p class="lbsum">Nada aqui.</p>'}${ls.length > vis.length ? `<p class="lbsum">Mostrando os ${vis.length} mais recentes de ${ls.length}.</p>` : ''}</section>`;
+    }).join('');
+    $('lbDet').innerHTML = detalhe(lista.find(x => x.id === sel));
+  }
+  function montarFiltros() {
+    const revs = new Map(), vends = new Map();
+    lista.forEach(x => { if (x.revenda) revs.set(x.revenda, x.revNome || 'Revenda'); if (x.vendedor && (!fRev || x.revenda === fRev)) vends.set(x.vendedor, x.vendNome || 'Vendedor'); });
+    const op = (m, cur, todos) => `<option value="">${todos}</option>` + [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([k, n]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    $('lbRev').hidden = !argo(); $('lbRev').innerHTML = op(revs, fRev, 'Todas as revendas');
+    $('lbVend').hidden = !(argo() || gerente); $('lbVend').innerHTML = op(vends, fVend, 'Todos os vendedores');
+    $('lbGerar').hidden = !argo();
+  }
+
+  /* ---------- Leitura ---------- */
+  const parar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
+  function aplicar(docs) { lista = docs; carregado = true; montarFiltros(); desenhar(); if (argo() && !gerando && !aplicar.feito) { aplicar.feito = true; gerar(false); } }
+  function erro(e) { falha = 'Não foi possível ler as liberações (' + (e.code || e.message) + ').' + (e.code === 'permission-denied' ? ' As regras novas do Firestore ainda não foram publicadas.' : ''); carregado = true; desenhar(); }
+  function carregar() {
+    if (carregado || carregando || !F || !perfil || demo) return;
+    carregando = true; parar(); falha = ''; aplicar.feito = false;
+    const col = F.collection(db, 'liberacoes'), snap = s => aplicar(s.docs.map(d => ({ id: d.id, ...d.data() })));
+    if (argo()) unsubs.push(F.onSnapshot(col, snap, erro));
+    else if (gerente) unsubs.push(F.onSnapshot(F.query(col, F.where('revenda', '==', perfil.revenda)), snap, erro));
+    else unsubs.push(F.onSnapshot(F.query(col, F.where('vendedor', '==', perfil.uid)), snap, erro));
+    carregando = false;
+  }
+
+  /* ---------- Criar as liberações que faltam (ADM e Financeiro Argo) ----------
+     Uma por item de mensalidade (dados.men) de cada contrato aceito, com id fixo: nunca duplica. */
+  const totalItem = r => { try { if (typeof rowTotal === 'function') return rowTotal(r); } catch (e) {} return r.isento ? 0 : nr(r.qty || 1) * nr(r.price); };
+  async function gerar(avisar) {
+    if (!argo() || gerando || demo) return;
+    gerando = true; if (avisar) { msg = 'Procurando contratos aceitos sem liberação…'; desenhar(); }
+    try {
+      // O que já existe vem do servidor (não do cache do aparelho): assim nenhuma liberação é gravada de novo por cima
+      const [ls, ps, us, rs] = await Promise.all([
+        (F.getDocsFromServer || F.getDocs)(F.collection(db, 'liberacoes')),
+        F.getDocs(F.query(F.collection(db, 'propostas'), F.where('ctAceitoEm', '>=', new Date(2000, 0, 1)))),
+        F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas'))]);
+      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id));
+      us.forEach(d => { U[d.id] = { nome: d.data().nome || d.data().email || '', revenda: d.data().revenda || '' }; });
+      rs.forEach(d => { R[d.id] = d.data().nome || ''; });
+      const novos = [], quem = perfil.nome || perfil.email || 'Financeiro';
+      ps.forEach(d => {
+        const p = d.data(); if (p.status === 'substituida' || p.excluida) return;
+        const men = ((p.dados || {}).men || []);
+        men.forEach((r, i) => {
+          if (!r || r.oculto || !String(r.desc || '').trim()) return;
+          const id = `${d.id}_${i}`; if (tem.has(id)) return;
+          const u = U[p.owner] || {}, rev = u.revenda || '', leg = !!p.legado, agora = new Date();
+          novos.push([id, {
+            proposta: d.id, numero: String(p.numero || ''), cliente: p.cliente || '', fantasia: p.fantasia || '', cnpj: dig(p.cnpj), cidade: p.cidade || '', uf: p.uf || '',
+            revenda: rev, revNome: R[rev] || '', vendedor: p.owner || '', vendNome: u.nome || p.vendedor || '',
+            item: i, desc: String(r.desc).trim(), qty: nr(r.qty) || 1, price: nr(r.price), valor: Math.round(totalItem(r) * 100) / 100,
+            pedeCupom: pedeCupomDesc(r.desc), legado: leg, carteira: leg, st: leg ? 'ok' : 'ag', aceiteEm: p.ctAceitoEm || null,
+            ...(leg ? { conferencia: { em: agora, por: 'Shotgun' } } : {}),
+            criado: F.serverTimestamp(), criadoPor: quem,
+            hist: [{ em: agora, por: '', txt: leg ? 'Contrato do sistema antigo: entra como carteira (dentro do valor fixo).' : 'Criada a partir do contrato aceito.' }]
+          }]);
+        });
+      });
+      for (let i = 0; i < novos.length; i += 400) {
+        const b = F.writeBatch(db); novos.slice(i, i + 400).forEach(([id, o]) => b.set(F.doc(db, 'liberacoes', id), o)); await b.commit();
+      }
+      msg = novos.length ? `${novos.length} liberaç${novos.length === 1 ? 'ão criada' : 'ões criadas'} a partir dos contratos aceitos.` : avisar ? 'Todos os contratos aceitos já têm liberação.' : '';
+    } catch (e) { msg = 'Não foi possível criar as liberações (' + (e.code || e.message) + ').'; }
+    gerando = false; desenhar();
+  }
+
+  /* ---------- Ações ---------- */
+  const quemSou = () => perfil?.nome || perfil?.email || '';
+  const evento = txt => ({ em: new Date(), por: quemSou(), txt });
+  async function mudar(x, campos, txt) {
+    if (demo) { Object.assign(x, campos); (x.hist = x.hist || []).push(evento(txt)); desenhar(); return; }
+    await F.updateDoc(F.doc(db, 'liberacoes', x.id), { ...campos, hist: F.arrayUnion(evento(txt)), atualizado: F.serverTimestamp() });
+  }
+  async function acao(a, x, bt) {
+    if (a === 'fechar') { sel = ''; desenhar(); return; }
+    if (!x) return;
+    try {
+      if (a === 'entregar') { bt.disabled = true; await mudar(x, { st: 'conf', entrega: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega confirmada.'); return; }
+      if (a === 'cupom') { escolherFoto(x); return; }
+      if (a === 'conferir') { bt.disabled = true; const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no fechamento trimestral de ${tri}.` : '')); return; }
+      if (a === 'carteira') { await mudar(x, { st: 'ok', carteira: true, conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Marcada como carteira (já estava ativo antes do corte, dentro do valor fixo).'); return; }
+      if (a === 'devolver' || a === 'cancelar') { pedirMotivo(x, a); return; }
+      if (a === 'reabrir') { await mudar(x, { st: 'ag', cancel: null }, 'Reaberta.'); return; }
+      if (a === 'vercupom') { verCupom(x); return; }
+    } catch (e) { msg = 'Não foi possível salvar (' + (e.code || e.message) + ').'; desenhar(); }
+  }
+
+  /* Diálogo único da tela: cupom (prévia + leitura do QR), motivo e foto do cupom */
+  function dlg() {
+    let d = $('lbDlg'); if (d) return d;
+    d = document.createElement('dialog'); d.id = 'lbDlg'; d.className = 'lbdlg'; document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-lbd="fechar"]')) d.close(); });
+    return d;
+  }
+  async function escolherFoto(x) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const d = dlg(); d.innerHTML = '<h3>Foto do cupom</h3><p class="lbdp">Lendo o QR Code…</p>'; if (!d.open) d.showModal();
+      try {
+        const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        let lado = 1600, q = 0.72, r = null;
+        for (let i = 0; i < 6; i++) { // lado maior 1600 px, JPEG, até caber num documento do Firestore
+          const k = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+          c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          r = { b64: c.toDataURL('image/jpeg', q).split(',')[1], w: c.width, h: c.height, canvas: c };
+          if (r.b64.length < 850000) break; lado = Math.round(lado * 0.8); q = Math.max(0.5, q - 0.06);
+        }
+        const n = window.sgQrNfce ? await window.sgQrNfce(r.canvas) : null;
+        const cupom = n ? { chave: n.chave, cnpj: n.cnpj, aamm: n.aamm, ...(n.data ? { data: n.data } : {}), confere: n.cnpj === dig(x.cnpj) ? 'cnpj' : n.cnpj.slice(0, 8) === dig(x.cnpj).slice(0, 8) ? 'raiz' : 'nao' } : { confere: 'semqr' };
+        d.innerHTML = `<h3>Enviar o cupom</h3><p class="lbdp">${esc(x.fantasia || x.cliente)} · ${esc(x.desc)}</p>
+          <img class="lbprev" src="data:image/jpeg;base64,${r.b64}" alt="Foto do cupom">
+          <p class="lbdp">${selo(cupom)}${n ? ` Emitente ${esc(fmtCnpj(n.cnpj))}; contrato ${esc(fmtCnpj(x.cnpj))}.` : ' Tire a foto com o QR Code inteiro e nítido, ou envie assim para a Argo conferir pela imagem.'}</p>
+          ${cupom.confere === 'nao' ? '<p class="lbdp lberro">O cupom é de outra empresa. Confira se é o cupom certo antes de enviar.</p>' : ''}
+          <div class="lbdacts"><button type="button" data-lbd="fechar">Cancelar</button><button type="button" data-lbd="outra">Outra foto</button><button type="button" class="primary" data-lbd="enviar">Enviar cupom</button></div><p class="lbdp" id="lbDlgMsg" role="status"></p>`;
+        d.querySelector('[data-lbd="outra"]').onclick = () => { d.close(); escolherFoto(x); };
+        d.querySelector('[data-lbd="enviar"]').onclick = async e => {
+          e.target.disabled = true; $('lbDlgMsg').textContent = 'Enviando…';
+          try {
+            if (!demo) await F.setDoc(F.doc(db, 'liberacoes', x.id, 'cupom', 'img'), { b64: r.b64, w: r.w, h: r.h, em: F.serverTimestamp(), por: quemSou() });
+            else x._img = r.b64;
+            await mudar(x, { st: 'conf', entrega: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou(), cupom } }, 'Cupom enviado.');
+            if (!demo && window.shotgunNotificar) window.shotgunNotificar({ titulo: `Cupom para conferir: ${x.fantasia || x.cliente}`, texto: `${x.desc} · ${x.revNome || ''}`, setor: 'fin', aba: 'tabLib' }).catch(() => {});
+            d.close();
+          } catch (err) { e.target.disabled = false; $('lbDlgMsg').textContent = 'Não foi possível enviar (' + (err.code || err.message) + ').'; }
+        };
+      } catch (e) { d.innerHTML = `<h3>Foto do cupom</h3><p class="lbdp">Não foi possível abrir a imagem (${esc(e.message)}).</p><div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`; }
+    };
+    inp.click();
+  }
+  async function verCupom(x) {
+    const d = dlg(); d.innerHTML = '<h3>Cupom</h3><p class="lbdp">Carregando…</p>'; if (!d.open) d.showModal();
+    try {
+      let b64 = x._img || '';
+      if (!demo) { const s = await F.getDoc(F.doc(db, 'liberacoes', x.id, 'cupom', 'img')); b64 = s.exists() ? s.data().b64 || '' : ''; }
+      d.innerHTML = `<h3>Cupom · ${esc(x.fantasia || x.cliente)}</h3><p class="lbdp">${selo(x.entrega?.cupom)}</p>${b64 ? `<img class="lbprev" src="data:image/jpeg;base64,${b64}" alt="Foto do cupom">` : '<p class="lbdp">A foto não foi encontrada.</p>'}<div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`;
+    } catch (e) { d.innerHTML = `<h3>Cupom</h3><p class="lbdp">Não foi possível abrir (${esc(e.code || e.message)}).</p><div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`; }
+  }
+  function pedirMotivo(x, a) {
+    const d = dlg(), canc = a === 'cancelar';
+    d.innerHTML = `<h3>${canc ? 'Cancelar a liberação' : 'Devolver para a revenda'}</h3><p class="lbdp">${esc(x.fantasia || x.cliente)} · ${esc(x.desc)}</p>
+      <label class="lbdp" for="lbMot">${canc ? 'Motivo do cancelamento' : 'O que a revenda precisa corrigir'}</label><textarea id="lbMot" rows="3"></textarea>
+      <div class="lbdacts"><button type="button" data-lbd="fechar">Voltar</button><button type="button" class="${canc ? 'danger' : 'primary'}" data-lbd="ok">${canc ? 'Cancelar liberação' : 'Devolver'}</button></div><p class="lbdp" id="lbDlgMsg" role="status"></p>`;
+    if (!d.open) d.showModal(); setTimeout(() => $('lbMot').focus());
+    d.querySelector('[data-lbd="ok"]').onclick = async e => {
+      const m = $('lbMot').value.trim(); if (!m) { $('lbDlgMsg').textContent = 'Escreva o motivo.'; return; }
+      e.target.disabled = true;
+      try {
+        if (canc) await mudar(x, { st: 'can', cancel: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou(), motivo: m.slice(0, 300) } }, 'Cancelada: ' + m.slice(0, 300));
+        else await mudar(x, { st: 'ag' }, 'Devolvida para a revenda: ' + m.slice(0, 300));
+        d.close();
+      } catch (err) { e.target.disabled = false; $('lbDlgMsg').textContent = 'Não foi possível salvar (' + (err.code || err.message) + ').'; }
+    };
+  }
+
+  /* ---------- Ligação com a tela ---------- */
+  function ligar() {
+    const v = $('viewLib'); if (v.dataset.ok) return; v.dataset.ok = '1';
+    $('lbRev').addEventListener('change', e => { fRev = e.target.value; fVend = ''; montarFiltros(); desenhar(); });
+    $('lbVend').addEventListener('change', e => { fVend = e.target.value; desenhar(); });
+    let tm = null; $('lbBusca').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => { fBusca = e.target.value; desenhar(); }, 200); });
+    $('lbCanc').addEventListener('change', e => { verCanc = e.target.checked; desenhar(); });
+    $('lbGerar').addEventListener('click', () => gerar(true));
+    const clique = e => {
+      const b = e.target.closest('[data-lb]'), c = e.target.closest('[data-id]');
+      if (b) { const id = c ? c.dataset.id : sel; acao(b.dataset.lb, lista.find(x => x.id === id), b); return; }
+      if (c) { sel = sel === c.dataset.id ? '' : c.dataset.id; desenhar(); if (sel && matchMedia('(max-width: 720px)').matches) setTimeout(() => $('lbDet').scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+    };
+    $('lbCols').addEventListener('click', clique); $('lbDet').addEventListener('click', clique);
+    $('lbCols').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.lbcard')) e.target.click(); });
+  }
+  window.addEventListener('shotgun-crm', e => {
+    ({ F, db, perfil } = e.detail || {}); admin = !!e.detail?.admin;
+    const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
+    fin = !admin && ps.includes('fin');
+    gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
+    parar(); lista = []; carregado = carregando = false; fRev = fVend = fBusca = sel = msg = falha = ''; verCanc = false; demo = false;
+    ligar(); if (!$('viewLib').hidden) carregar();
+  });
+  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; lista = []; carregado = carregando = false; sel = ''; });
+  document.addEventListener('click', e => { if (e.target.closest('#tabLib')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
+  window.sgLibDemo = (o = {}) => {
+    demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
+    lista = (o.lista || []).map(x => ({ ...x })); carregado = true; sel = o.sel || ''; verCanc = !!o.canc; montarFiltros(); desenhar();
+  };
+})();

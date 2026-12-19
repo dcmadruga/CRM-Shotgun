@@ -1,0 +1,11 @@
+// Liberações (menu Liberações, liberacoes.js). A versão oficial está no firestore.rules (bloco "Liberações"),
+// publicada pelo robô depois do merge. Este arquivo só explica.
+//
+// Financeiro Argo = papel 'fin' em usuarios/{uid}.papeis (Administração › Usuários).
+// - ADM e Financeiro Argo: leem e alteram todas as liberações e criam as que faltam (só com st 'ag' ou 'ok').
+//   O Financeiro também lê propostas, usuarios e revendas (só leitura), para montar as liberações.
+// - Gerente da revenda (rvGerente): lê as da própria revenda e só confirma a entrega, de 'ag' para 'conf',
+//   mexendo apenas em st, entrega, hist e atualizado. Item do Sistema Argo (pedeCupom) só passa com entrega.cupom.
+//   Grava a foto do cupom (liberacoes/{id}/cupom/img, até ~900 mil caracteres) enquanto a liberação está em 'ag'.
+// - Vendedor: lê só as liberações em que vendedor == o próprio uid.
+// - Excluir: só o ADM.

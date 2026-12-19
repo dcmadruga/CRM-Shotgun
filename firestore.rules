@@ -599,5 +599,38 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         && request.resource.data.lat > -34 && request.resource.data.lat < 6
         && request.resource.data.lng > -74 && request.resource.data.lng < -28;
     }
+
+    // ===== Shotgun: Liberações (liberacoes.js, docs/liberacoes-firestore.rules) =====
+    // Mundo Argo da gestão financeira. Financeiro Argo = papel 'fin'. Usa rvGerente, do bloco das revendas.
+    function lbEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function lbTem(p) { return request.auth != null && lbEu().ativo == true && (lbEu().get('papel', '') == p || p in lbEu().get('papeis', [])); }
+    function lbArgo() { return lbTem('adm') || lbTem('fin'); }
+    function lbSo(c) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(c); }
+
+    // O Financeiro Argo lê os contratos, os usuários e as revendas para montar as liberações (só leitura)
+    match /propostas/{id} { allow get, list: if lbTem('fin'); }
+    match /usuarios/{uid} { allow read: if lbTem('fin'); }
+    match /revendas/{rid} { allow read: if lbTem('fin'); }
+
+    match /liberacoes/{id} {
+      allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid;
+      allow create: if lbArgo() && request.resource.data.st in ['ag', 'ok'];
+      allow update: if lbArgo();
+      // gerente da revenda: confirma a entrega (de "ag" para "conf"); item do Sistema Argo só com o cupom
+      allow update: if rvGerente(resource.data.revenda)
+        && resource.data.st == 'ag' && request.resource.data.st == 'conf'
+        && lbSo(['st', 'entrega', 'hist', 'atualizado'])
+        && (resource.data.get('pedeCupom', false) == false || request.resource.data.entrega.cupom is map);
+      allow delete: if lbTem('adm');
+
+      // foto do primeiro cupom emitido no Sistema Argo
+      match /cupom/{doc} {
+        allow read: if lbArgo() || rvGerente(get(/databases/$(database)/documents/liberacoes/$(id)).data.revenda);
+        allow write: if lbArgo()
+          || (rvGerente(get(/databases/$(database)/documents/liberacoes/$(id)).data.revenda)
+              && get(/databases/$(database)/documents/liberacoes/$(id)).data.st == 'ag'
+              && request.resource.data.b64 is string && request.resource.data.b64.size() < 900000);
+      }
+    }
   }
 }
