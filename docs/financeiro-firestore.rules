@@ -1,0 +1,23 @@
+// Gestão financeira das revendas: Repasse e meta nacional (repasse.js) e Financeiro da revenda (finrevenda.js).
+// Já está no firestore.rules (bloco "Repasse e meta nacional"), que é publicado sozinho no merge. Este arquivo só explica.
+// Usa lbTem, lbArgo e lbSo (bloco "Liberações") e rvGerente e rvMembro (bloco das revendas).
+//
+// Mundo Argo (ADM e Financeiro Argo, papel 'fin'):
+//   argoRepasse/{rid}       lê: Argo e o gerente da revenda. Cria e apaga: ADM. Atualiza: ADM; o Financeiro só os eventos
+//                           (correção e trimestral), nunca o valor fixo nem o percentual.
+//   argoTrimestres/{id}     lê: Argo; o gerente, só os aprovados da revenda dele (a consulta filtra revenda e st == 'aprovado').
+//                           Grava: Argo.
+//   argoFechamentos/{id}    lê: Argo e o gerente da revenda. Cria e apaga: Argo. Atualiza: Argo; o gerente só
+//                           conferencia → aprovado ou contestado (st, deAcordo, contestacao, hist) e aprovado → nf (st, nf, hist).
+//                           Não muda valor nem ajustes, e não marca pago.
+//   argoMetas/{AAAA-MM}     lê: todo usuário ativo (a meta é nacional). Grava: Argo.
+//   argoParam/{doc}         lê: todo usuário ativo. Grava: ADM (tabela de pontuação e prêmio padrão).
+//
+// Mundo da revenda (só os gerentes dela; a Argo, nem o ADM, não entra):
+//   revendas/{rid}/fin/{doc}           lê e grava: gerente. O vendedor lê só fin/cfg (para saber se está ligado).
+//   revendas/{rid}/liberacoes/{id}     lê: gerente e o vendedor do item. Grava: gerente.
+//   revendas/{rid}/metas/{mes}         lê e grava: gerente.
+//   revendas/{rid}/pagamentos/{mes}    lê e grava: gerente.
+//   revendas/{rid}/comissoes/{id}      lê: gerente e o próprio vendedor. Grava: gerente.
+//
+// Testado no simulador do Firestore (41 casos), junto com os 21 das Liberações.

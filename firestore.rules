@@ -632,5 +632,57 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
               && request.resource.data.b64 is string && request.resource.data.b64.size() < 900000);
       }
     }
+
+    // ===== Shotgun: Repasse e meta nacional (repasse.js) e Financeiro da revenda (finrevenda.js), docs/financeiro-firestore.rules =====
+    // Mundo Argo: ADM e Financeiro Argo. O gerente da revenda lê só o que é da própria revenda e dá o de acordo no fechamento.
+    function fnAtivo() { return request.auth != null && lbEu().ativo == true; }
+
+    // contrato de repasse: valor fixo no corte e percentual por cliente novo (só o ADM); correções e trimestrais em eventos
+    match /argoRepasse/{rid} {
+      allow read: if lbArgo() || rvGerente(rid);
+      allow create, delete: if lbTem('adm');
+      allow update: if lbTem('adm') || (lbTem('fin') && lbSo(['eventos', 'atualizado']));
+    }
+    // fechamento trimestral (a revenda vê os aprovados)
+    match /argoTrimestres/{id} {
+      allow read: if lbArgo() || (rvGerente(resource.data.revenda) && resource.data.st == 'aprovado');
+      allow write: if lbArgo();
+    }
+    // fechamento mensal (ponte): a revenda dá o de acordo ou contesta, e informa a NFS-e
+    match /argoFechamentos/{id} {
+      allow read: if lbArgo() || rvGerente(resource.data.revenda);
+      allow create, delete: if lbArgo();
+      allow update: if lbArgo()
+        || (rvGerente(resource.data.revenda) && resource.data.st == 'conferencia'
+            && request.resource.data.st in ['aprovado', 'contestado'] && lbSo(['st', 'deAcordo', 'contestacao', 'hist', 'atualizado']))
+        || (rvGerente(resource.data.revenda) && resource.data.st == 'aprovado'
+            && request.resource.data.st == 'nf' && lbSo(['st', 'nf', 'hist', 'atualizado']));
+    }
+    // meta nacional: todos leem; a Argo grava (o Financeiro mantém os pontos do mês, o ADM fecha e define o prêmio)
+    match /argoMetas/{mes} {
+      allow read: if fnAtivo();
+      allow write: if lbArgo();
+    }
+    // tabela de pontuação e prêmio padrão
+    match /argoParam/{doc} {
+      allow read: if fnAtivo();
+      allow write: if lbTem('adm');
+    }
+
+    // Mundo da revenda: só os gerentes dela (a Argo, nem o ADM, não entra). O vendedor lê só a própria comissão.
+    match /revendas/{rid}/fin/{doc} {
+      allow read: if rvGerente(rid) || (doc == 'cfg' && rvMembro(rid));
+      allow write: if rvGerente(rid);
+    }
+    match /revendas/{rid}/liberacoes/{id} {
+      allow read: if rvGerente(rid) || (rvMembro(rid) && resource.data.vendedor == request.auth.uid);
+      allow write: if rvGerente(rid);
+    }
+    match /revendas/{rid}/metas/{mes} { allow read, write: if rvGerente(rid); }
+    match /revendas/{rid}/pagamentos/{mes} { allow read, write: if rvGerente(rid); }
+    match /revendas/{rid}/comissoes/{id} {
+      allow read: if rvGerente(rid) || (rvMembro(rid) && resource.data.vendedor == request.auth.uid);
+      allow write: if rvGerente(rid);
+    }
   }
 }
