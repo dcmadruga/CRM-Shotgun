@@ -1,0 +1,462 @@
+// Repasse (menu Repasse): o dinheiro que a Argo paga a cada revenda e a meta nacional. Mundo Argo da gestão financeira,
+// com a "ponte" do fechamento mensal (a revenda dá o de acordo e informa a NFS-e). Nada aqui lê o financeiro interno da revenda.
+//
+// Regras de negócio (decididas com a Argo):
+//   - Valor fixo: cada revenda tem um valor mensal na data de corte (dez/2026), digitado pelo ADM. Os clientes ativos até o corte
+//     ficam dentro dele ("carteira").
+//   - Correção anual: o ADM aplica o mesmo percentual do Reajuste anual de preços (Administração › Parâmetros) a todas as revendas.
+//   - Fechamento trimestral: os clientes novos (mensalidade do Sistema Argo, Posto ou Loja, com o cupom conferido pela Argo no
+//     trimestre) somam ao valor mensal o percentual da revenda sobre a mensalidade de cada um. Quem saiu (liberação cancelada
+//     depois de liberada) é descontado. Vale a partir do mês seguinte ao fim do trimestre (abril, julho, outubro, janeiro), sem retroativo.
+//   - Fechamento mensal: o Financeiro Argo fecha o mês com o valor em vigor (mais estornos ou ajustes), a revenda dá o de acordo
+//     ou contesta, emite a NFS-e com esse valor e informa o número; a Argo marca pago.
+//   - Meta nacional: uma só para o país, em pontos (hoje 35 por mês). Cada produto vale os pontos da tabela que o ADM configura.
+//     Conta o item conferido pela Argo no mês (contratos novos e aditivos; a carteira não conta). Batida a meta, o valor do ponto é o
+//     prêmio total ÷ os pontos feitos no país, e cada revenda recebe os pontos dela × esse valor. Quem da equipe recebe é o gerente
+//     que decide, no Financeiro da revenda.
+// Quem vê o quê: ADM e Financeiro Argo, tudo (o ADM é quem muda valor fixo, percentual, correção, tabela de pontos e prêmio);
+//   gerente da revenda, só o da própria revenda (e a meta nacional).
+// Dados: argoRepasse/{rid}, argoTrimestres/{AAAA}-T{n}_{rid}, argoFechamentos/{AAAA-MM}_{rid}, argoMetas/{AAAA-MM},
+//   argoParam/pontuacao. Regras: firestore.rules, bloco "Repasse" (explicado em docs/financeiro-firestore.rules).
+// Prévia sem Firebase: window.sgRepDemo({ ... }).
+(function () {
+  const $ = id => document.getElementById(id);
+  if (!$('viewRep')) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const nr = v => { const n = Number(String(v ?? '').replace(/\./g, (m, i, s) => s.includes(',') ? '' : m).replace(',', '.')); return isFinite(n) ? n : 0; };
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const pctTxt = p => (Math.round((Number(p) || 0) * 100) / 100).toLocaleString('pt-BR') + '%';
+  const num = n => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const dt = ts => ts && ts.toDate ? ts.toDate() : ts && ts.seconds ? new Date(ts.seconds * 1000) : ts instanceof Date ? ts : typeof ts === 'string' && ts ? new Date(ts) : null;
+  const fmtD = d => d ? d.toLocaleDateString('pt-BR') : '';
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const MESL = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const pad = n => String(n).padStart(2, '0');
+  const compDe = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const compAdd = (c, n) => { const [a, m] = c.split('-').map(Number), d = new Date(a, m - 1 + n, 1); return compDe(d); };
+  const compTxt = c => { const [a, m] = String(c || '').split('-'); return m ? `${MES[+m - 1]}/${a}` : ''; };
+  const compLongo = c => { const [a, m] = String(c || '').split('-'); return m ? `${MESL[+m - 1]} de ${a}` : ''; };
+  const compIni = c => { const [a, m] = c.split('-').map(Number); return new Date(a, m - 1, 1); };
+  const CORTE_COMP = '2026-12', CORTE = new Date(2027, 0, 1); // dezembro de 2026: o valor fixo; quem foi liberado até lá é carteira
+  const META_PADRAO = 35;
+  // Trimestre: "2027-T1" (jan-mar) começa a valer em abril
+  const triDe = d => `${d.getFullYear()}-T${Math.floor(d.getMonth() / 3) + 1}`;
+  const triAdd = (t, n) => { const [a, q] = t.split('-T').map(Number), i = a * 4 + (q - 1) + n; return `${Math.floor(i / 4)}-T${i % 4 + 1}`; };
+  const triIni = t => { const [a, q] = t.split('-T').map(Number); return new Date(a, (q - 1) * 3, 1); };
+  const triFim = t => { const [a, q] = t.split('-T').map(Number); return new Date(a, q * 3, 1); };
+  const triAPartir = t => compDe(triFim(t));
+  const triTxt = t => { const [a, q] = t.split('-T'); return `${q}º trimestre de ${a}`; };
+  const triMeses = t => { const i = triIni(t).getMonth(); return `${MES[i]} a ${MES[i + 2]}`; };
+  const ST_FECH = { conferencia: ['aten', 'Com a revenda para o de acordo'], contestado: ['erro', 'Contestado pela revenda'], aprovado: ['ok', 'De acordo: aguardando a NFS-e'], nf: ['ok', 'NFS-e recebida: a pagar'], pago: ['ok', 'Pago'] };
+
+  let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false, demo = false;
+  let revs = {}, reps = {}, tris = {}, fechs = {}, metas = {}, param = null, libs = [];
+  let unsubs = [], carregado = false, carregando = false, falha = '', msg = '';
+  let aba = 'mes', comp = compDe(new Date()), tri = triAdd(triDe(new Date()), -1), compMeta = compDe(new Date()), aberto = '', editPts = false;
+  const argo = () => admin || fin;
+  const minhaRev = () => perfil?.revenda || '';
+  const quem = () => perfil?.nome || perfil?.email || '';
+  const agora = () => (demo ? new Date() : F.serverTimestamp());
+  const evento = txt => ({ em: new Date(), por: quem(), txt });
+
+  /* ---------- Cálculos ---------- */
+  // Valor mensal do repasse de uma revenda numa competência: valor fixo do corte + correções e trimestrais que já valiam
+  function eventosOrd(rep) {
+    return (Array.isArray(rep?.eventos) ? rep.eventos : []).slice().sort((a, b) => String(a.aPartir).localeCompare(String(b.aPartir)) || (dt(a.em) || 0) - (dt(b.em) || 0));
+  }
+  function linhaDoTempo(rep) {
+    let v = r2(rep?.valorCorte); const L = [{ aPartir: CORTE_COMP, txt: 'Valor fixo na data de corte', valor: v, delta: v }];
+    eventosOrd(rep).forEach(e => {
+      const antes = v;
+      if (e.tipo === 'correcao') v = r2(v * (1 + nr(e.pct) / 100));
+      else if (e.tipo === 'tri') v = r2(v + nr(e.delta));
+      L.push({ ...e, txt: e.tipo === 'correcao' ? `Correção anual de ${pctTxt(e.pct)}` : `Fechamento trimestral: ${triTxt(e.tri || '')}`, valor: v, delta: r2(v - antes) });
+    });
+    return L;
+  }
+  function valorEm(rep, c) { let v = 0; linhaDoTempo(rep).forEach(e => { if (String(e.aPartir) <= c) v = e.valor; }); return c < CORTE_COMP ? 0 : v; }
+  const nomeRev = rid => revs[rid]?.nome || reps[rid]?.revNome || 'Revenda';
+
+  // Clientes novos e saídas de um trimestre (só ADM e Financeiro Argo, que leem todas as liberações)
+  function movimentoTri(rid, t) {
+    const ini = triIni(t), fim = triFim(t), pct = nr(reps[rid]?.pctNovo);
+    const dentro = d => d && d >= ini && d < fim && d >= CORTE;
+    const novos = libs.filter(x => x.revenda === rid && x.st === 'ok' && x.pedeCupom && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em)))
+      .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), acrescimo: r2(nr(x.valor) * pct / 100), em: dt(x.conferencia.em).toISOString() }));
+    const saidas = libs.filter(x => x.revenda === rid && x.st === 'can' && x.pedeCupom && x.conferencia && dentro(dt(x.cancel?.em)))
+      .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), desconto: r2(nr(x.valor) * pct / 100), motivo: x.cancel?.motivo || '' }));
+    const delta = r2(novos.reduce((a, x) => a + x.acrescimo, 0) - saidas.reduce((a, x) => a + x.desconto, 0));
+    return { novos, saidas, delta, pct };
+  }
+
+  // Pontos de um item pela tabela do ADM: descrição igual ou a mais longa da tabela que começa a descrição do item
+  function pontosDe(x, tab) {
+    const d = norm(x.desc); let melhor = null;
+    (tab || []).forEach(t => { const n = norm(t.desc); if (!n) return; if (d === n || (d.startsWith(n) && (!melhor || n.length > norm(melhor.desc).length))) { if (d === n) melhor = { ...t, exato: true }; else if (!melhor?.exato) melhor = t; } });
+    if (!melhor) return 0;
+    return nr(melhor.pts) * (melhor.porQtd ? Math.max(1, Math.round(nr(x.qty) || 1)) : 1);
+  }
+  const tabela = () => Array.isArray(param?.itens) ? param.itens : [];
+  const metaPadrao = () => nr(param?.meta) || META_PADRAO;
+  // Meta de um mês, calculada das liberações (Argo). Devolve o mesmo formato gravado em argoMetas/{AAAA-MM}
+  function calcMeta(c) {
+    const ini = compIni(c), fim = compIni(compAdd(c, 1)), salvo = metas[c] || {};
+    const porRevenda = {}; let pontos = 0;
+    libs.forEach(x => {
+      if (x.st !== 'ok' || x.carteira || x.legado) return;
+      const d = dt(x.conferencia?.em); if (!d || d < ini || d >= fim) return;
+      const p = pontosDe(x, tabela()); if (!p) return;
+      const r = porRevenda[x.revenda || '_'] = porRevenda[x.revenda || '_'] || { nome: x.revNome || nomeRev(x.revenda), pontos: 0, itens: 0 };
+      r.pontos = r2(r.pontos + p); r.itens++; pontos = r2(pontos + p);
+    });
+    const meta = nr(salvo.meta) || metaPadrao(), premio = salvo.premio !== undefined ? nr(salvo.premio) : nr(param?.premio);
+    return fecharConta({ comp: c, meta, premio, pontos, porRevenda });
+  }
+  function fecharConta(m) {
+    const batida = m.pontos >= m.meta && m.meta > 0, vp = batida && m.pontos ? m.premio / m.pontos : 0;
+    Object.values(m.porRevenda || {}).forEach(r => { r.valor = r2(r.pontos * vp); });
+    return { ...m, batida, valorPonto: Math.round(vp * 10000) / 10000 };
+  }
+  const metaDoMes = c => argo() && !(metas[c]?.st === 'fechada') ? calcMeta(c) : metas[c] ? fecharConta(metas[c]) : null;
+
+  /* ---------- Desenho ---------- */
+  const seta = (dir, data) => `<button type="button" class="rpnav" data-rp="${data}" aria-label="${dir < 0 ? 'Anterior' : 'Seguinte'}">${dir < 0 ? '‹' : '›'}</button>`;
+  const selo = (cls, t) => `<span class="lbselo ${cls}">${esc(t)}</span>`;
+  const kpi = (rot, val, sub, hero) => `<div class="finkpi${hero ? ' hero' : ''}"><small>${esc(rot)}</small><b class="ctnum">${val}</b>${sub ? `<span class="rpksub">${sub}</span>` : ''}</div>`;
+  function desenhar() {
+    const v = $('viewRep'); if (!v || (v.hidden && !demo)) return;
+    $('rpSub').textContent = argo() ? 'O que a Argo paga a cada revenda: valor fixo, correção anual, fechamento trimestral e mensal, e a meta nacional.' : 'O repasse da Argo para a sua revenda e a meta nacional.';
+    const abas = [['mes', 'Fechamento do mês'], ['tri', 'Trimestral'], ['rep', argo() ? 'Valores fixos' : 'Meu repasse'], ['meta', 'Meta nacional']];
+    $('rpAbas').innerHTML = abas.map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${aba === k}">${n}</button>`).join('');
+    $('rpMsg').textContent = falha || msg;
+    if (!carregado && !demo) { $('rpBody').innerHTML = '<p class="lbvazio">Carregando…</p>'; return; }
+    $('rpBody').innerHTML = aba === 'mes' ? telaMes() : aba === 'tri' ? telaTri() : aba === 'rep' ? telaRep() : telaMeta();
+  }
+  // Revendas que entram no repasse (as do contrato de repasse; o ADM vê também as que ainda não têm valor)
+  const ridsArgo = () => [...new Set([...Object.keys(revs), ...Object.keys(reps)])].sort((a, b) => nomeRev(a).localeCompare(nomeRev(b), 'pt-BR'));
+  const ridsVisiveis = () => argo() ? ridsArgo() : minhaRev() ? [minhaRev()] : [];
+
+  /* Fechamento do mês */
+  function telaMes() {
+    const rows = ridsVisiveis().map(rid => ({ rid, f: fechs[`${comp}_${rid}`], v: valorEm(reps[rid], comp) })).filter(x => x.f || x.v > 0);
+    const totalF = f => r2(nr(f.valor) + (f.ajustes || []).reduce((a, x) => a + nr(x.valor), 0));
+    const falta = rows.filter(x => !x.f && x.v > 0).length, fim = compIni(compAdd(comp, 1)) <= new Date();
+    const soma = rows.reduce((a, x) => a + (x.f ? totalF(x.f) : x.v), 0);
+    let h = `<div class="rpbar">${seta(-1, 'comp-')}<b class="rpper">${esc(compLongo(comp))}</b>${seta(1, 'comp+')}
+      ${argo() && falta ? `<button type="button" class="primary" data-rp="fecharMes"${fim || comp <= compDe(new Date()) ? '' : ' disabled'}>Fechar o mês (${falta} revenda${falta === 1 ? '' : 's'})</button>` : ''}</div>`;
+    if (argo()) h += `<div class="finkpis rpkpis">${kpi('Repasse do mês', brl(soma), `${rows.length} revenda${rows.length === 1 ? '' : 's'}`, true)}${kpi('Com a revenda', String(rows.filter(x => x.f && ['conferencia', 'contestado'].includes(x.f.st)).length))}${kpi('Aguardando NFS-e', String(rows.filter(x => x.f?.st === 'aprovado').length))}${kpi('A pagar', String(rows.filter(x => x.f?.st === 'nf').length))}${kpi('Pago', String(rows.filter(x => x.f?.st === 'pago').length))}</div>`;
+    if (!rows.length) return h + `<p class="lbvazio">${argo() ? 'Nenhuma revenda com valor de repasse neste mês. Cadastre o valor fixo em "Valores fixos".' : 'A Argo ainda não fechou o repasse deste mês.'}</p>`;
+    if (argo()) h += `<div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Repasse</th><th class="r">Ajustes</th><th class="r">Total</th><th>Situação</th></tr></thead><tbody>${rows.map(({ rid, f, v }) => {
+      const aj = f ? (f.ajustes || []).reduce((a, x) => a + nr(x.valor), 0) : 0, s = f ? ST_FECH[f.st] || ['aten', f.st] : ['neutro', 'Mês não fechado'];
+      return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td class="r ctnum">${brl(f ? f.valor : v)}</td><td class="r ctnum">${aj ? brl(aj) : '—'}</td><td class="r ctnum">${brl(f ? totalF(f) : v)}</td><td>${selo(s[0], s[1])}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+    const sel = rows.find(x => x.rid === aberto) || (!argo() ? rows[0] : null);
+    if (sel) h += detalheMes(sel.rid, sel.f, sel.v, totalF);
+    return h;
+  }
+  function detalheMes(rid, f, v, totalF) {
+    const acts = [];
+    if (!f) return `<div class="lbdet"><div class="lbdh"><div><h3>${esc(nomeRev(rid))} · ${esc(compTxt(comp))}</h3><p>Valor em vigor: ${brl(v)}. O mês ainda não foi fechado.</p></div></div></div>`;
+    if (argo()) {
+      if (['conferencia', 'contestado'].includes(f.st)) acts.push('<button type="button" data-rp="ajuste">Lançar estorno ou ajuste</button>');
+      if (f.st === 'contestado') acts.push('<button type="button" class="primary" data-rp="reenviar">Reenviar para a revenda</button>');
+      if (['aprovado', 'nf'].includes(f.st)) acts.push('<button type="button" class="primary" data-rp="pago">Marcar pago</button>');
+      if (f.st !== 'conferencia') acts.push('<button type="button" data-rp="reabrirMes">Voltar para a revenda</button>');
+    }
+    if (gerente && rid === minhaRev()) {
+      if (f.st === 'conferencia') acts.push('<button type="button" class="primary" data-rp="deacordo">De acordo</button>', '<button type="button" data-rp="contestar">Contestar</button>');
+      if (f.st === 'aprovado') acts.push('<button type="button" class="primary" data-rp="nf">Informar a NFS-e</button>', '<button type="button" data-rp="abrirNf">Emitir em Notas fiscais</button>');
+    }
+    const h = (f.hist || []).slice().reverse();
+    return `<div class="lbdet" role="region" aria-label="Fechamento selecionado"><div class="lbdh"><div><h3>${esc(nomeRev(rid))} · ${esc(compLongo(comp))}</h3><p>${selo(...(ST_FECH[f.st] || ['aten', f.st]))}</p></div>${argo() ? '<button type="button" class="lbx" data-rp="fechar" aria-label="Fechar">✕</button>' : ''}</div>
+      <p class="lbdl">Repasse em vigor: <b>${brl(f.valor)}</b>${(f.ajustes || []).length ? '' : '. Sem ajustes.'}</p>
+      ${(f.ajustes || []).length ? `<ul class="rplst">${f.ajustes.map((a, i) => `<li><span>${esc(a.desc)}</span><b class="ctnum">${brl(a.valor)}</b>${argo() && ['conferencia', 'contestado'].includes(f.st) ? `<button type="button" class="lbx" data-rp="tirarAj" data-i="${i}" aria-label="Tirar ajuste">✕</button>` : ''}</li>`).join('')}</ul>` : ''}
+      <p class="lbdl">Total para a NFS-e: <b class="ctnum">${brl(totalF(f))}</b></p>
+      ${f.contestacao?.txt ? `<p class="lbdl lberro">Contestação: ${esc(f.contestacao.txt)}</p>` : ''}
+      ${f.nf?.numero ? `<p class="lbdl">NFS-e nº <b>${esc(f.nf.numero)}</b>${f.nf.por ? ' · informada por ' + esc(f.nf.por) : ''}</p>` : ''}
+      ${acts.length ? `<div class="lbdacts">${acts.join('')}</div>` : ''}
+      ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtD(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
+    </div>`;
+  }
+
+  /* Trimestral */
+  function telaTri() {
+    const fimOk = triFim(tri) <= new Date();
+    let h = `<div class="rpbar">${seta(-1, 'tri-')}<b class="rpper">${esc(triTxt(tri))} <small>(${esc(triMeses(tri))}, vale a partir de ${esc(compLongo(triAPartir(tri)))})</small></b>${seta(1, 'tri+')}</div>`;
+    if (tri < triDe(CORTE)) return h + '<p class="lbvazio">Antes da data de corte (dezembro de 2026) não há fechamento trimestral: os clientes ativos estão dentro do valor fixo.</p>';
+    if (!argo()) {
+      const t = tris[`${tri}_${minhaRev()}`];
+      if (!t) return h + `<p class="lbvazio">${fimOk ? 'A Argo ainda não aprovou este fechamento trimestral.' : 'O trimestre ainda não terminou.'} Os clientes novos entram quando o cupom é conferido.</p>`;
+      return h + cardTri(minhaRev(), t, true);
+    }
+    const rids = ridsArgo().filter(rid => reps[rid] || tris[`${tri}_${rid}`]);
+    if (!rids.length) return h + '<p class="lbvazio">Cadastre o valor fixo e o percentual de cada revenda em "Valores fixos".</p>';
+    if (!fimOk) h += `<p class="lbmsg">O trimestre termina em ${esc(fmtD(new Date(triFim(tri) - 1)))}. Até lá é uma prévia: dá para aprovar depois do último dia.</p>`;
+    return h + rids.map(rid => { const t = tris[`${tri}_${rid}`]; return cardTri(rid, t || { ...movimentoTri(rid, tri), ajustes: pendAj[`${tri}_${rid}`] || [], st: 'previa' }, !!t, fimOk); }).join('');
+  }
+  function cardTri(rid, t, gravado, fimOk) {
+    const novos = t.novos || [], saidas = t.saidas || [], ajs = t.ajustes || [];
+    const delta = gravado ? nr(t.delta) : r2(nr(t.delta) + ajs.reduce((a, x) => a + nr(x.valor), 0));
+    const antes = valorEm(reps[rid], compAdd(triAPartir(tri), -1));
+    const acts = [];
+    if (argo() && !gravado) acts.push(`<button type="button" class="primary" data-rp="aprovarTri" data-rid="${esc(rid)}"${fimOk ? '' : ' disabled'}>Aprovar: ${delta >= 0 ? '+' : ''}${brl(delta)} a partir de ${esc(compTxt(triAPartir(tri)))}</button>`);
+    if (admin && gravado) acts.push(`<button type="button" data-rp="desfazerTri" data-rid="${esc(rid)}">Desfazer a aprovação</button>`);
+    const li = (x, k) => `<li><span><b>${esc(x.cliente)}</b> · ${esc(x.desc)}${x.vendNome ? ' · ' + esc(x.vendNome) : ''}${x.motivo ? ' · ' + esc(x.motivo) : ''}</span><span class="ctnum">${brl(x.valor)}/mês → ${k === 'n' ? '+' : '−'}${brl(k === 'n' ? x.acrescimo : x.desconto)}</span></li>`;
+    return `<section class="lbdet rptri"><div class="lbdh"><div><h3>${esc(nomeRev(rid))}</h3><p>${gravado ? selo('ok', 'Aprovado' + (t.aprovado?.por ? ' por ' + t.aprovado.por : '')) : selo('aten', 'Prévia')} · ${pctTxt(t.pct)} da mensalidade de cada cliente novo</p></div>
+      <div class="rptot"><small>Valor mensal</small><b class="ctnum">${brl(antes)} → ${brl(r2(antes + delta))}</b></div></div>
+      <h4 class="rph">Clientes novos (${novos.length})</h4>${novos.length ? `<ul class="rplst">${novos.map(x => li(x, 'n')).join('')}</ul>` : '<p class="lbdp">Nenhum cupom conferido neste trimestre.</p>'}
+      ${saidas.length ? `<h4 class="rph">Saíram (${saidas.length})</h4><ul class="rplst">${saidas.map(x => li(x, 's')).join('')}</ul>` : ''}
+      ${ajs.length ? `<h4 class="rph">Ajustes</h4><ul class="rplst">${ajs.map(a => `<li><span>${esc(a.desc)}</span><span class="ctnum">${brl(a.valor)}</span></li>`).join('')}</ul>` : ''}
+      ${acts.length ? `<div class="lbdacts">${acts.join('')}${argo() && !gravado ? `<button type="button" data-rp="ajTri" data-rid="${esc(rid)}">Ajuste manual</button>` : ''}</div>` : ''}
+    </section>`;
+  }
+
+  /* Valores fixos (Argo) / Meu repasse (gerente) */
+  function telaRep() {
+    const hoje = compDe(new Date());
+    if (!argo()) {
+      const rep = reps[minhaRev()];
+      if (!rep) return '<p class="lbvazio">A Argo ainda não cadastrou o valor fixo do repasse da sua revenda.</p>';
+      return `<div class="finkpis rpkpis">${kpi('Repasse em vigor', brl(valorEm(rep, hoje)), compLongo(hoje), true)}${kpi('Valor fixo (dez/2026)', brl(rep.valorCorte))}${kpi('Por cliente novo', pctTxt(rep.pctNovo), 'da mensalidade do Sistema Argo')}</div>${historico(rep)}`;
+    }
+    const rows = ridsArgo();
+    const ult = (window.CFG && Array.isArray(CFG.reajustes) ? CFG.reajustes : []).slice(-1)[0];
+    return `<div class="rpbar"><p class="lbmsg rpgrow">Valor fixo na data de corte (dezembro de 2026) e o percentual que cada cliente novo soma, sobre a mensalidade do Sistema Argo (Posto ou Loja).</p>
+      ${admin ? `<button type="button" data-rp="correcao">Aplicar correção anual${ult ? ' (último reajuste: ' + pctTxt(ult.pct) + ')' : ''}</button>` : ''}</div>
+      <div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Valor fixo (dez/2026)</th><th class="r">Por cliente novo</th><th class="r">Em vigor (${esc(compTxt(hoje))})</th><th class="r">Próximo mês</th></tr></thead><tbody>${rows.map(rid => {
+        const r = reps[rid];
+        return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td class="r ctnum">${r ? brl(r.valorCorte) : '<span class="lbesp">não cadastrado</span>'}</td><td class="r ctnum">${r ? pctTxt(r.pctNovo) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, hoje)) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, compAdd(hoje, 1))) : '—'}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      ${aberto && rows.includes(aberto) ? `<div class="lbdet"><div class="lbdh"><div><h3>${esc(nomeRev(aberto))}</h3><p>Linha do tempo do repasse</p></div><button type="button" class="lbx" data-rp="fechar" aria-label="Fechar">✕</button></div>
+        ${admin ? `<div class="lbdacts"><button type="button" class="primary" data-rp="editarRep">${reps[aberto] ? 'Mudar valor fixo ou percentual' : 'Cadastrar valor fixo'}</button></div>` : ''}${reps[aberto] ? historico(reps[aberto]) : ''}</div>` : ''}`;
+  }
+  function historico(rep) {
+    return `<ul class="rplst rptl">${linhaDoTempo(rep).map(e => `<li><span><b>${esc(compTxt(e.aPartir))}</b> · ${esc(e.txt)}${e.por ? ' · ' + esc(e.por) : ''}</span><span class="ctnum">${e.delta >= 0 ? '+' : ''}${brl(e.delta)} = <b>${brl(e.valor)}</b></span></li>`).join('')}</ul>`;
+  }
+
+  /* Meta nacional */
+  function telaMeta() {
+    const m = metaDoMes(compMeta), fechada = metas[compMeta]?.st === 'fechada';
+    let h = `<div class="rpbar">${seta(-1, 'meta-')}<b class="rpper">${esc(compLongo(compMeta))}</b>${seta(1, 'meta+')}
+      ${admin && !fechada && compIni(compAdd(compMeta, 1)) <= new Date() ? '<button type="button" class="primary" data-rp="fecharMeta">Fechar a meta do mês</button>' : ''}
+      ${admin && fechada ? '<button type="button" data-rp="reabrirMeta">Reabrir a meta</button>' : ''}
+      ${admin ? `<button type="button" data-rp="premio">Prêmio${m ? ': ' + brl(m.premio) : ''}</button><button type="button" data-rp="tabPts" aria-expanded="${editPts}">Tabela de pontuação</button>` : ''}</div>`;
+    if (admin && editPts) h += telaPontos();
+    if (!m) return h + '<p class="lbvazio">Ainda não há pontos registrados neste mês.</p>';
+    const p = Math.min(1, m.meta ? m.pontos / m.meta : 0), minha = m.porRevenda?.[minhaRev()];
+    h += `<div class="finkpis rpkpis">${kpi('Pontos no país', `${num(m.pontos)} <small>de ${num(m.meta)}</small>`, `<span class="rpbarra"><i style="width:${Math.round(p * 100)}%"></i></span>${m.batida ? 'Meta batida' : `Faltam ${num(Math.max(0, m.meta - m.pontos))} pontos`}${fechada ? ' · mês fechado' : ''}`, true)}
+      ${kpi('Prêmio total', brl(m.premio))}${kpi('Valor do ponto', m.batida ? brl(m.valorPonto) : '—', m.batida ? 'prêmio ÷ pontos feitos' : 'só se a meta for batida')}
+      ${!argo() ? kpi('Sua revenda', `${num(minha?.pontos || 0)} pts`, m.batida ? brl(minha?.valor || 0) : '') : kpi('Revendas que pontuaram', String(Object.keys(m.porRevenda || {}).length))}</div>`;
+    if (argo()) {
+      const rows = Object.entries(m.porRevenda || {}).sort((a, b) => b[1].pontos - a[1].pontos);
+      h += rows.length ? `<div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Itens</th><th class="r">Pontos</th><th class="r">Comissão por meta</th></tr></thead><tbody>${rows.map(([rid, r]) => `<tr><td>${esc(r.nome || nomeRev(rid))}</td><td class="r">${num(r.itens)}</td><td class="r ctnum">${num(r.pontos)}</td><td class="r ctnum">${m.batida ? brl(r.valor) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lbvazio">Nenhum item conferido neste mês pontuou. Confira a tabela de pontuação.</p>';
+      if (!tabela().length) h += '<p class="lbmsg">A tabela de pontuação está vazia: nenhum produto vale pontos ainda.</p>';
+    } else h += `<p class="lbmsg">A meta é uma só para o país. Conta cada item conferido pela Argo no mês. ${m.atualizado ? 'Atualizado em ' + esc(fmtD(dt(m.atualizado))) + '.' : ''} Quem da equipe recebe a comissão por meta é você que decide, no Financeiro da revenda.</p>`;
+    return h;
+  }
+  function telaPontos() {
+    const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(Boolean) : [];
+    const ex = tabela(), todos = [...ex.map(x => x.desc), ...cat.filter(d => !ex.some(x => norm(x.desc) === norm(d)))];
+    return `<div class="lbdet rppts"><div class="lbdh"><div><h3>Tabela de pontuação</h3><p>Pontos de cada produto na meta nacional. Vale para os itens conferidos depois de salvar.</p></div></div>
+      <label class="rpcampo">Meta do mês (pontos) <input type="number" min="1" step="1" id="rpMetaPts" value="${esc(metaPadrao())}"></label>
+      <div class="cttab"><table><thead><tr><th>Produto (como está no catálogo)</th><th class="r">Pontos</th><th>Vezes a quantidade</th></tr></thead><tbody id="rpPtsRows">${todos.map(d => { const x = ex.find(e => norm(e.desc) === norm(d)) || {}; return `<tr><td><input type="text" data-pt="desc" value="${esc(d)}" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" value="${esc(x.pts ?? '')}" placeholder="0" aria-label="Pontos de ${esc(d)}" class="rpnum"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"${x.porQtd ? ' checked' : ''}> por unidade</label></td></tr>`; }).join('')}</tbody></table></div>
+      <div class="lbdacts"><button type="button" data-rp="maisPts">+ Produto</button><button type="button" class="primary" data-rp="salvarPts">Salvar tabela</button></div></div>`;
+  }
+
+  /* ---------- Gravação ---------- */
+  const salvar = async (col, id, dados, merge = true) => { if (demo) { demoSet(col, id, dados, merge); return; } await F.setDoc(F.doc(db, col, id), { ...dados, atualizado: F.serverTimestamp() }, { merge }); };
+  const atualizar = async (col, id, dados) => { if (demo) { demoSet(col, id, dados, true); return; } await F.updateDoc(F.doc(db, col, id), { ...dados, atualizado: F.serverTimestamp() }); };
+  const mapa = { argoRepasse: () => reps, argoTrimestres: () => tris, argoFechamentos: () => fechs, argoMetas: () => metas };
+  function demoSet(col, id, d, merge) {
+    if (col === 'argoParam') { param = { ...(merge ? param : {}), ...d }; desenhar(); return; }
+    const m = mapa[col](), o = { ...(merge ? m[id] : {}) };
+    Object.entries(d).forEach(([k, v]) => { if (v && v.__hist) o.hist = [...(o.hist || []), v.e]; else if (v && v.__add) o[k] = [...(o[k] || []), v.e]; else if (v === null) delete o[k]; else o[k] = v; });
+    m[id] = { id, ...o }; desenhar();
+  }
+  const hist = txt => demo ? { __hist: 1, e: evento(txt) } : F.arrayUnion(evento(txt));
+  const addArr = e => demo ? { __add: 1, e } : F.arrayUnion(e);
+
+  async function fecharMes() {
+    const rids = ridsArgo().filter(rid => !fechs[`${comp}_${rid}`] && valorEm(reps[rid], comp) > 0);
+    for (const rid of rids) {
+      const id = `${comp}_${rid}`, v = valorEm(reps[rid], comp);
+      await salvar('argoFechamentos', id, { comp, revenda: rid, revNome: nomeRev(rid), valor: v, ajustes: [], st: 'conferencia', criado: agora(), criadoPor: quem(), hist: [evento(`Mês fechado: repasse de ${brl(v)}. Enviado para o de acordo da revenda.`)] }, false);
+    }
+    if (!demo && window.shotgunNotificar && rids.length) rids.forEach(rid => (revs[rid]?.gerentes || []).forEach(g => window.shotgunNotificar({ titulo: `Repasse de ${compTxt(comp)} para o seu de acordo`, texto: `${nomeRev(rid)}: ${brl(valorEm(reps[rid], comp))}`, para: g, aba: 'tabRep' }).catch(() => {})));
+    msg = rids.length ? `Mês fechado para ${rids.length} revenda${rids.length === 1 ? '' : 's'}. Agora é com cada revenda dar o de acordo.` : 'Nada a fechar.';
+  }
+  async function aprovarTri(rid) {
+    const m = movimentoTri(rid, tri), id = `${tri}_${rid}`, aj = (pendAj[id] || []);
+    const delta = r2(m.delta + aj.reduce((a, x) => a + nr(x.valor), 0)), aPartir = triAPartir(tri);
+    await salvar('argoTrimestres', id, { tri, revenda: rid, revNome: nomeRev(rid), aPartir, pct: m.pct, novos: m.novos, saidas: m.saidas, ajustes: aj, delta, st: 'aprovado', aprovado: { em: agora(), por: quem() } }, false);
+    await atualizar('argoRepasse', rid, { eventos: addArr({ tipo: 'tri', tri, aPartir, delta, ref: id, em: new Date(), por: quem() }) });
+    delete pendAj[id];
+    msg = `${nomeRev(rid)}: ${delta >= 0 ? '+' : ''}${brl(delta)} no repasse a partir de ${compTxt(aPartir)}.`;
+  }
+  const pendAj = {}; // ajustes manuais do trimestral, antes de aprovar
+  async function desfazerTri(rid) {
+    const id = `${tri}_${rid}`, rep = reps[rid];
+    const evs = (rep?.eventos || []).filter(e => e.ref !== id);
+    await atualizar('argoRepasse', rid, { eventos: evs });
+    if (demo) { delete tris[id]; desenhar(); } else await F.deleteDoc(F.doc(db, 'argoTrimestres', id));
+    msg = 'Aprovação desfeita: o trimestre voltou para a prévia.';
+  }
+
+  /* Diálogos */
+  function dlg(html) {
+    let d = $('rpDlg');
+    if (!d) { d = document.createElement('dialog'); d.id = 'rpDlg'; d.className = 'lbdlg'; document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-rpd="fechar"]')) d.close(); }); }
+    d.innerHTML = html + '<p class="lbdp" id="rpDlgMsg" role="status"></p>'; if (!d.open) d.showModal();
+    const f = d.querySelector('input,textarea'); if (f) setTimeout(() => f.focus());
+    return d;
+  }
+  function formulario(tit, sub, campos, rotOk, fn) {
+    const d = dlg(`<h3>${esc(tit)}</h3>${sub ? `<p class="lbdp">${sub}</p>` : ''}${campos.map(c => `<label class="rpcampo">${esc(c.rot)}${c.area ? `<textarea id="rpF_${c.id}" rows="3">${esc(c.val ?? '')}</textarea>` : `<input id="rpF_${c.id}" type="${c.tipo || 'text'}" ${c.tipo === 'number' ? 'step="0.01" inputmode="decimal"' : ''} value="${esc(c.val ?? '')}"${c.ph ? ` placeholder="${esc(c.ph)}"` : ''}>`}</label>`).join('')}
+      <div class="lbdacts"><button type="button" data-rpd="fechar">Voltar</button><button type="button" class="primary" data-rpd="ok">${esc(rotOk)}</button></div>`);
+    d.querySelector('[data-rpd="ok"]').onclick = async e => {
+      const v = {}; campos.forEach(c => { v[c.id] = $('rpF_' + c.id).value.trim(); });
+      const erro = campos.find(c => c.obrig && !v[c.id]); if (erro) { $('rpDlgMsg').textContent = `Preencha: ${erro.rot}.`; return; }
+      e.target.disabled = true;
+      try { await fn(v); d.close(); desenhar(); } catch (err) { e.target.disabled = false; $('rpDlgMsg').textContent = 'Não foi possível salvar (' + (err.code || err.message) + ').'; }
+    };
+  }
+
+  async function acao(a, el) {
+    const rid = el.dataset.rid || aberto || (!argo() ? minhaRev() : '');
+    const fid = `${comp}_${rid}`, f = fechs[fid];
+    switch (a) {
+      case 'comp-': comp = compAdd(comp, -1); aberto = argo() ? '' : aberto; break;
+      case 'comp+': comp = compAdd(comp, 1); aberto = argo() ? '' : aberto; break;
+      case 'tri-': tri = triAdd(tri, -1); break;
+      case 'tri+': tri = triAdd(tri, 1); break;
+      case 'meta-': compMeta = compAdd(compMeta, -1); break;
+      case 'meta+': compMeta = compAdd(compMeta, 1); break;
+      case 'fechar': aberto = ''; break;
+      case 'fecharMes': el.disabled = true; await fecharMes(); break;
+      case 'ajuste': return formulario('Estorno ou ajuste', `${esc(nomeRev(rid))} · ${esc(compLongo(comp))}. Use valor negativo para descontar.`, [{ id: 'desc', rot: 'Descrição', obrig: true, ph: 'Ex.: estorno do posto que cancelou em março' }, { id: 'valor', rot: 'Valor (R$)', tipo: 'number', obrig: true, ph: '-500,00' }], 'Lançar',
+        v => atualizar('argoFechamentos', fid, { ajustes: [...(f.ajustes || []), { desc: v.desc.slice(0, 200), valor: r2(nr(v.valor)), em: new Date().toISOString(), por: quem() }], hist: hist(`Ajuste: ${v.desc.slice(0, 200)} (${brl(nr(v.valor))}).`) }));
+      case 'tirarAj': { const aj = (f.ajustes || []).filter((x, i) => i !== +el.dataset.i), t = (f.ajustes || [])[+el.dataset.i]; await atualizar('argoFechamentos', fid, { ajustes: aj, hist: hist(`Ajuste retirado: ${t?.desc || ''}.`) }); break; }
+      case 'reenviar': await atualizar('argoFechamentos', fid, { st: 'conferencia', hist: hist('Reenviado para o de acordo da revenda.') }); break;
+      case 'pago': await atualizar('argoFechamentos', fid, { st: 'pago', pago: { em: agora(), por: quem() }, hist: hist('Marcado como pago.') }); break;
+      case 'reabrirMes': await atualizar('argoFechamentos', fid, { st: 'conferencia', hist: hist('Voltou para o de acordo da revenda.') }); break;
+      case 'deacordo': await atualizar('argoFechamentos', fid, { st: 'aprovado', deAcordo: { em: agora(), por: quem() }, hist: hist('De acordo da revenda.') }); msg = 'De acordo registrado. Agora emita a NFS-e com o total e informe o número.'; break;
+      case 'contestar': return formulario('Contestar o repasse', `${esc(compLongo(comp))}: ${brl(f?.valor)}`, [{ id: 'txt', rot: 'O que está errado', area: true, obrig: true }], 'Enviar contestação',
+        v => atualizar('argoFechamentos', fid, { st: 'contestado', contestacao: { em: agora(), por: quem(), txt: v.txt.slice(0, 500) }, hist: hist('Contestado: ' + v.txt.slice(0, 500)) }));
+      case 'nf': return formulario('Informar a NFS-e', `Total do repasse: ${brl(r2(nr(f?.valor) + (f?.ajustes || []).reduce((s, x) => s + nr(x.valor), 0)))}`, [{ id: 'numero', rot: 'Número da NFS-e', obrig: true }], 'Salvar',
+        v => atualizar('argoFechamentos', fid, { st: 'nf', nf: { numero: v.numero.slice(0, 40), em: agora(), por: quem() }, hist: hist(`NFS-e nº ${v.numero.slice(0, 40)} informada.`) }));
+      case 'abrirNf': { const t = $('tabNf'); if (t) t.click(); return; }
+      case 'aprovarTri': el.disabled = true; await aprovarTri(el.dataset.rid); break;
+      case 'desfazerTri': if (!confirmar(el, 'Toque de novo para desfazer')) return; await desfazerTri(el.dataset.rid); break;
+      case 'ajTri': { const id = `${tri}_${el.dataset.rid}`; return formulario('Ajuste manual no trimestral', 'Some ou desconte um valor no repasse mensal (negativo desconta). Entra na aprovação.', [{ id: 'desc', rot: 'Descrição', obrig: true }, { id: 'valor', rot: 'Valor por mês (R$)', tipo: 'number', obrig: true }], 'Incluir',
+        async v => { (pendAj[id] = pendAj[id] || []).push({ desc: v.desc.slice(0, 200), valor: r2(nr(v.valor)) }); }); }
+      case 'editarRep': { const r = reps[rid] || {}; return formulario(r.valorCorte !== undefined ? 'Valor fixo e percentual' : 'Cadastrar o repasse', esc(nomeRev(rid)), [{ id: 'valor', rot: 'Valor fixo mensal na data de corte, dez/2026 (R$)', tipo: 'number', val: r.valorCorte ?? '', obrig: true }, { id: 'pct', rot: 'Cada cliente novo soma (% da mensalidade do Sistema Argo)', tipo: 'number', val: r.pctNovo ?? '', obrig: true }], 'Salvar',
+        v => salvar('argoRepasse', rid, { revenda: rid, revNome: nomeRev(rid), valorCorte: r2(nr(v.valor)), pctNovo: nr(v.pct), ...(reps[rid] ? {} : { eventos: [] }), hist: hist(`Valor fixo ${brl(nr(v.valor))}, ${pctTxt(nr(v.pct))} por cliente novo.`) })); }
+      case 'correcao': { const ult = (window.CFG && Array.isArray(CFG.reajustes) ? CFG.reajustes : []).slice(-1)[0], prox = `${new Date().getFullYear() + (new Date().getMonth() >= 0 ? 1 : 0)}-01`, n = Object.keys(reps).length;
+        return formulario('Correção anual do repasse', `Aplica o percentual ao valor em vigor de ${n} revenda${n === 1 ? '' : 's'}. ${ult ? 'Último Reajuste anual de preços: <b>' + pctTxt(ult.pct) + '</b>.' : ''}`, [{ id: 'pct', rot: 'Percentual (%)', tipo: 'number', val: ult ? ult.pct : '', obrig: true }, { id: 'a', rot: 'A partir de (AAAA-MM)', val: prox, obrig: true }], 'Aplicar',
+          async v => {
+            if (!/^\d{4}-\d{2}$/.test(v.a)) throw new Error('mês no formato AAAA-MM');
+            for (const rid2 of Object.keys(reps)) {
+              if ((reps[rid2].eventos || []).some(e => e.tipo === 'correcao' && e.aPartir === v.a)) continue; // já aplicada
+              await atualizar('argoRepasse', rid2, { eventos: addArr({ tipo: 'correcao', pct: nr(v.pct), aPartir: v.a, em: new Date(), por: quem() }) });
+            }
+            msg = `Correção de ${pctTxt(nr(v.pct))} aplicada a partir de ${compTxt(v.a)}.`;
+          }); }
+      case 'premio': { const m = metaDoMes(compMeta); return formulario('Prêmio da meta nacional', esc(compLongo(compMeta)), [{ id: 'premio', rot: 'Prêmio total do mês (R$)', tipo: 'number', val: m ? m.premio : nr(param?.premio), obrig: true }, { id: 'padrao', rot: 'Usar também como padrão dos próximos meses? (sim/não)', val: 'sim' }], 'Salvar',
+        async v => { await salvar('argoMetas', compMeta, { comp: compMeta, premio: r2(nr(v.premio)) }); if (/^s/i.test(v.padrao)) await salvar('argoParam', 'pontuacao', { premio: r2(nr(v.premio)) }); }); }
+      case 'tabPts': editPts = !editPts; break;
+      case 'maisPts': { const tb = $('rpPtsRows'); if (tb) tb.insertAdjacentHTML('beforeend', '<tr><td><input type="text" data-pt="desc" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" placeholder="0" class="rpnum" aria-label="Pontos"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"> por unidade</label></td></tr>'); return; }
+      case 'salvarPts': {
+        const itens = [...document.querySelectorAll('#rpPtsRows tr')].map(tr => ({ desc: tr.querySelector('[data-pt="desc"]').value.trim(), pts: nr(tr.querySelector('[data-pt="pts"]').value), porQtd: tr.querySelector('[data-pt="porQtd"]').checked })).filter(x => x.desc && x.pts > 0);
+        el.disabled = true; await salvar('argoParam', 'pontuacao', { itens, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
+      }
+      case 'fecharMeta': { const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
+      case 'reabrirMeta': await salvar('argoMetas', compMeta, { st: 'aberta' }); break;
+      default: return;
+    }
+    desenhar();
+  }
+  function confirmar(el, txt) {
+    if (el.dataset.arm && Date.now() - el.dataset.arm < 5000) return true;
+    el.dataset.arm = Date.now(); el.dataset.txt = el.textContent; el.textContent = txt;
+    setTimeout(() => { if (el.isConnected) { el.textContent = el.dataset.txt; delete el.dataset.arm; } }, 5000); return false;
+  }
+
+  // Meta do mês corrente: a Argo mantém argoMetas/{mês} atualizado (a revenda não lê as liberações das outras)
+  let ultMeta = '';
+  async function publicarMeta() {
+    if (!argo() || demo || !carregado) return;
+    const c = compDe(new Date()); if (metas[c]?.st === 'fechada') return;
+    const m = calcMeta(c), chave = JSON.stringify([m.pontos, m.meta, m.premio, m.porRevenda]);
+    if (chave === ultMeta) return; ultMeta = chave;
+    const s = metas[c] || {};
+    if (JSON.stringify([s.pontos, s.meta, s.premio, s.porRevenda]) === JSON.stringify([m.pontos, m.meta, m.premio, Object.fromEntries(Object.entries(m.porRevenda).map(([k, v]) => [k, v]))])) return;
+    try { await F.setDoc(F.doc(db, 'argoMetas', c), { comp: c, meta: m.meta, premio: m.premio, pontos: m.pontos, porRevenda: m.porRevenda, batida: m.batida, valorPonto: m.valorPonto, st: 'aberta', atualizado: F.serverTimestamp() }, { merge: true }); } catch (e) {}
+  }
+
+  /* ---------- Leitura ---------- */
+  const parar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
+  function erro(e) { falha = 'Não foi possível ler o repasse (' + (e.code || e.message) + ').' + (e.code === 'permission-denied' ? ' As regras novas do Firestore ainda não foram publicadas.' : ''); carregado = true; desenhar(); }
+  function carregar() {
+    if (carregado || carregando || !F || !perfil || demo) return;
+    carregando = true; parar(); falha = '';
+    const pend = new Set(), pronto = k => { pend.delete(k); if (!pend.size) { carregado = true; publicarMeta(); } desenhar(); };
+    const ouvir = (k, q, fn) => { pend.add(k); unsubs.push(F.onSnapshot(q, s => { fn(s); pronto(k); }, e => { if (k === 'param') return pronto(k); erro(e); })); };
+    const porId = (alvo, s) => { Object.keys(alvo).forEach(k => delete alvo[k]); s.docs.forEach(d => { alvo[d.id] = { id: d.id, ...d.data() }; }); };
+    ouvir('param', F.doc(db, 'argoParam', 'pontuacao'), s => { param = s.exists() ? s.data() : null; });
+    ouvir('metas', F.collection(db, 'argoMetas'), s => porId(metas, s));
+    if (argo()) {
+      ouvir('revs', F.collection(db, 'revendas'), s => { revs = {}; s.docs.forEach(d => { if (!d.data().excluida) revs[d.id] = { nome: d.data().nome || '', gerentes: Array.isArray(d.data().gerentes) ? d.data().gerentes : [d.data().gerente].filter(Boolean) }; }); });
+      ouvir('reps', F.collection(db, 'argoRepasse'), s => porId(reps, s));
+      ouvir('tris', F.collection(db, 'argoTrimestres'), s => porId(tris, s));
+      ouvir('fechs', F.collection(db, 'argoFechamentos'), s => porId(fechs, s));
+      ouvir('libs', F.collection(db, 'liberacoes'), s => { libs = s.docs.map(d => ({ id: d.id, ...d.data() })); });
+    } else {
+      const rid = minhaRev();
+      revs = { [rid]: { nome: '' } }; F.getDoc(F.doc(db, 'revendas', rid)).then(s => { if (s.exists()) revs[rid].nome = s.data().nome || ''; desenhar(); }).catch(() => {});
+      ouvir('reps', F.doc(db, 'argoRepasse', rid), s => { Object.keys(reps).forEach(k => delete reps[k]); if (s.exists()) reps[rid] = { id: rid, ...s.data() }; });
+      ouvir('tris', F.query(F.collection(db, 'argoTrimestres'), F.where('revenda', '==', rid), F.where('st', '==', 'aprovado')), s => porId(tris, s));
+      ouvir('fechs', F.query(F.collection(db, 'argoFechamentos'), F.where('revenda', '==', rid)), s => porId(fechs, s));
+    }
+    carregando = false;
+  }
+
+  /* ---------- Ligação com a tela ---------- */
+  function ligar() {
+    const v = $('viewRep'); if (v.dataset.ok) return; v.dataset.ok = '1';
+    $('rpAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; aberto = ''; msg = ''; desenhar(); });
+    $('rpBody').addEventListener('click', async e => {
+      const b = e.target.closest('[data-rp]');
+      if (b) { msg = ''; try { await acao(b.dataset.rp, b); } catch (err) { msg = 'Não foi possível salvar (' + (err.code || err.message) + ').'; b.disabled = false; desenhar(); } return; }
+      const tr = e.target.closest('[data-abre]'); if (tr && argo()) { aberto = aberto === tr.dataset.abre ? '' : tr.dataset.abre; desenhar(); }
+    });
+    $('rpBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-abre]')) e.target.click(); });
+  }
+  function mostrarAba() {
+    const t = $('tabRep'); if (!t) return;
+    const pode = demo || argo() || gerente;
+    t.hidden = !pode; t.style.display = pode ? '' : 'none';
+  }
+  window.addEventListener('shotgun-crm', e => {
+    ({ F, db, perfil } = e.detail || {}); admin = !!e.detail?.admin;
+    const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
+    fin = !admin && ps.includes('fin');
+    gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
+    parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; param = null; ultMeta = '';
+    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes';
+    ligar(); mostrarAba(); if (!$('viewRep').hidden) carregar();
+  });
+  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; carregado = carregando = false; });
+  document.addEventListener('click', e => { if (e.target.closest('#tabRep')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
+  // Quando o Financeiro confere um cupom, a meta do mês se atualiza sozinha (a lista de liberações chega pelo onSnapshot)
+  setInterval(() => { if (carregado && argo() && !demo) publicarMeta(); }, 60000);
+  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe }; // usado pelo Financeiro da revenda
+  window.sgRepDemo = (o = {}) => {
+    demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
+    revs = o.revs || {}; libs = o.libs || []; param = o.param || null;
+    [[reps, o.reps], [tris, o.tris], [fechs, o.fechs], [metas, o.metas]].forEach(([a, b]) => { Object.keys(a).forEach(k => delete a[k]); Object.assign(a, b || {}); });
+    aba = o.aba || 'mes'; if (o.comp) comp = o.comp; if (o.tri) tri = o.tri; if (o.compMeta) compMeta = o.compMeta; aberto = o.aberto || ''; editPts = !!o.editPts;
+    carregado = true; mostrarAba(); desenhar();
+  };
+})();

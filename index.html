@@ -990,7 +990,7 @@ html:has(dialog.cheia[open]){overflow:hidden}
 .tkimp li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .tkimp small{display:block;color:var(--muted);font-size:12px}
 /* Perfil TASK: só o módulo TASK */
-body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLib,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
+body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLib,body.is-task #viewRep,body.is-task #viewFR,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
 header.top .wrap>div{flex:1;min-width:0}
 #btnInstall{background:var(--accent);color:var(--accent-fg);border:0;border-radius:4px;padding:8px 12px;font-weight:600;white-space:nowrap}
 .team{border-left:4px solid var(--purple)}
@@ -1506,6 +1506,26 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 .lbprev{display:block;max-width:100%;max-height:50vh;margin:12px auto 0;border-radius:var(--raio-sm);border:1px solid var(--line)}
 .lbdlg textarea{width:100%;margin-top:6px;font:inherit;font-size:16px;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:var(--raio-sm);padding:8px}
 @media (prefers-reduced-motion:reduce){.lbcard{transition:none}}
+/* Repasse (repasse.js) e Financeiro da revenda (finrevenda.js): usam o cabeçalho do Painel, a tabela de Contratos e os cards de Liberações */
+#viewRep,#viewFR{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.rpbody{grid-template-columns:minmax(0,1fr)}#viewRep[hidden],#viewFR[hidden]{display:none}
+.rpbody{display:grid;gap:16px}
+.rpbar{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center}.rpbar button{min-height:40px}.rpgrow{flex:1 1 320px}
+.rpper{font-weight:600;font-size:16px;min-width:150px;text-align:center}.rpper small{font-weight:400;color:var(--muted);font-size:13px}
+.rpnav{min-width:44px;min-height:44px;border-radius:var(--raio-pill);font-size:20px;line-height:1;padding:0}
+.rpkpis{grid-template-columns:1.5fr repeat(4,1fr)}.rpkpis .finkpi small{color:var(--muted);font-size:12px;font-weight:600}.rpkpis .finkpi b{font-size:20px}.rpkpis .finkpi b small{font-size:13px;font-weight:400}
+@media (max-width:900px){.rpkpis{grid-template-columns:repeat(2,1fr)}.rpkpis .finkpi.hero{grid-column:span 2}}
+.rpksub{font-size:12.5px;color:var(--muted)}
+.rpbarra{display:block;height:8px;border-radius:var(--raio-pill);background:var(--surface-2);overflow:hidden;margin:4px 0 6px}.rpbarra i{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.rplst{list-style:none;margin:8px 0 0;padding:0}.rplst li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.rplst li:first-child{border-top:0}.rplst li>span:first-child{min-width:0}.rplst .ctnum{text-align:right}
+.rph{margin:14px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
+.rptot{text-align:right}.rptot small{display:block;font-size:12px;color:var(--muted)}
+.rpcampo{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted);margin-top:12px}.rpcampo input,.rpcampo select,.rpcampo textarea{font-size:16px;font-weight:400}
+.cttab input.rpnum{width:96px;text-align:right}.cttab td input[type=text]{width:100%;min-width:220px}
+#viewRep .lbchk,#viewFR .lbchk{flex-direction:row}#viewRep .lbchk input,#viewFR .lbchk input{width:auto;min-height:0;margin:0}
+.frcols{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.frcols{grid-template-columns:minmax(0,1fr)}}
+.lbselo.neutro{background:var(--chip-bg);color:var(--chip-fg)}
+#viewRep .cttab,#viewFR .cttab{display:block;border-radius:var(--raio)}#viewRep .finhead>div,#viewFR .finhead>div{min-width:0;max-width:100%}#viewRep .finfil,#viewFR .finfil{max-width:100%;min-width:0}
+.rppts .rpcampo input{max-width:160px;text-align:right}.rplst li .lbx{min-width:36px;min-height:36px}
 /* Contratos (contratos.js): usa o cabeçalho e os indicadores do Painel Financeiro */
 #viewCt{position:relative;display:grid;gap:16px}#viewCt[hidden]{display:none}
 button.finkpi{font:inherit;color:var(--fg);text-align:left;cursor:pointer}button.finkpi:hover{border-color:var(--accent)}
@@ -2804,6 +2824,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <button type="button" role="tab" id="tabFin" aria-selected="false" class="fbonly">Painel</button>
   <button type="button" role="tab" id="tabCt" aria-selected="false" class="fbonly">Contratos</button>
   <button type="button" role="tab" id="tabLib" aria-selected="false" class="fbonly">Liberações</button>
+  <button type="button" role="tab" id="tabRep" aria-selected="false" class="fbonly" hidden style="display:none">Repasse</button>
+  <button type="button" role="tab" id="tabFR" aria-selected="false" class="fbonly" hidden style="display:none">Fin. revenda</button>
   <button type="button" role="tab" id="tabNf" aria-selected="false" class="fbonly nftabbtn">Notas fiscais</button>
   <button type="button" role="tab" id="tabLeadP" aria-selected="false" class="fbonly" hidden style="display:none">Painel de Leads</button>
   <button type="button" role="tab" id="tabParam" aria-selected="false" aria-expanded="false" aria-controls="subParam" class="cfgtab">Administração ▾</button>
@@ -3291,6 +3313,22 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <p id="lbMsg" class="lbmsg" role="status"></p>
   <div id="lbCols" class="lbcols"></div>
   <div id="lbDet"></div>
+</main>
+<main id="viewRep" hidden>
+  <div class="finhead">
+    <div><h2>Repasse</h2><p id="rpSub"></p></div>
+    <div class="finfil"><span class="finseg" id="rpAbas" role="group" aria-label="Seção do repasse"></span></div>
+  </div>
+  <p id="rpMsg" class="lbmsg" role="status"></p>
+  <div id="rpBody" class="rpbody"></div>
+</main>
+<main id="viewFR" hidden>
+  <div class="finhead">
+    <div><h2>Financeiro da revenda</h2><p id="frSub"></p></div>
+    <div class="finfil"><span class="finseg" id="frAbas" role="group" aria-label="Seção do financeiro da revenda"></span></div>
+  </div>
+  <p id="frMsg" class="lbmsg" role="status"></p>
+  <div id="frBody" class="rpbody"></div>
 </main>
 <main id="viewCt" hidden>
   <div class="finhead">
@@ -3844,6 +3882,8 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="clientes-argo.js"></script>
 <script src="contratos.js"></script>
 <script src="liberacoes.js"></script>
+<script src="repasse.js"></script>
+<script src="finrevenda.js"></script>
 <script src="busca-cnpj.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
@@ -4001,7 +4041,7 @@ function renderItems(key){
         ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
-        ${key==='lic'?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
+        ${(key==='lic'||key==='catLic')?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
         ${key==='lic'?'':`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
         <span class="iord" role="group" aria-label="Ordem"><button type="button" data-mv="-1" aria-label="Subir item"${i===0?' disabled':''}>${ITEM_SETA(-1)}</button><button type="button" data-mv="1" aria-label="Descer item"${i===L.get().length-1?' disabled':''}>${ITEM_SETA(1)}</button></span>
@@ -5926,6 +5966,8 @@ $('btnNova').addEventListener('click',()=>{ $('waCli').value=''; formMsg('O clie
     tabRot:'<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
     tabCrm:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     tabTele:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    tabRep:'<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    tabFR:'<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
     tabNf:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
     tabLib:'<rect width="6" height="14" x="3" y="5" rx="1"/><rect width="6" height="10" x="15" y="5" rx="1"/><rect width="6" height="6" x="9" y="5" rx="1"/>',
     tabCt:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',

@@ -57,6 +57,26 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Aviso no sino ao enviar o cupom (setor `fin`; o ADM vê todos os avisos).
 - Prévia sem Firebase: `window.sgLibDemo({ lista, perfil, admin, fin, gerente, sel, canc })`.
 
+## Repasse e meta nacional
+
+- Menu Repasse, em `repasse.js` (fases 2, 3 e 5 do projeto "Gestão financeira das revendas"). ADM e Financeiro Argo veem todas as revendas; o gerente da revenda vê só a dele. Abas:
+  - Fechamento do mês: o Financeiro fecha o mês (`argoFechamentos/{AAAA-MM}_{rid}`, `st: 'conferencia'`) com o valor em vigor e lança estornos ou ajustes. O gerente dá o de acordo (`aprovado`) ou contesta (`contestado`), emite a NFS-e (atalho para Notas fiscais) e informa o número (`nf`). A Argo marca pago (`pago`). Aviso no sino para os gerentes da revenda.
+  - Trimestral: prévia dos clientes novos (liberação `ok`, `pedeCupom`, fora de carteira e legado, conferida no trimestre e depois do corte) e de quem saiu (cancelada no trimestre depois de liberada). Cada um soma ou desconta o percentual da revenda sobre a mensalidade. Aprovar (só depois do fim do trimestre) grava `argoTrimestres/{AAAA}-T{n}_{rid}` e um evento `tri` no repasse, que vale a partir do mês seguinte ao fim do trimestre, sem retroativo.
+  - Valores fixos: `argoRepasse/{rid}` = `valorCorte` (dez/2026) e `pctNovo`, que só o ADM muda, e `eventos` (`correcao` com `pct`, `tri` com `delta`, cada um com `aPartir: 'AAAA-MM'`). O valor de um mês soma os eventos em ordem (`window.sgRepasse.valorEm`). Aplicar correção anual (ADM) sugere o percentual do último Reajuste anual de preços.
+  - Meta nacional: `argoParam/pontuacao` (ADM) = `itens` [{desc, pts, porQtd}], `meta` (35) e `premio` padrão. Os pontos de um item vêm da linha da tabela com a mesma descrição (ou a mais longa que começa a descrição). Conta o item conferido no mês, fora carteira e legado. Batida a meta, valor do ponto = prêmio ÷ pontos feitos no país, e cada revenda recebe os pontos dela × esse valor. O Financeiro e o ADM mantêm `argoMetas/{AAAA-MM}` atualizado (a revenda não lê as liberações das outras); o ADM define o prêmio do mês e fecha a meta.
+- Prévia sem Firebase: `window.sgRepDemo({ admin, fin, gerente, perfil, revs, reps, tris, fechs, metas, libs, param, aba, comp, tri, compMeta, aberto })`.
+
+## Financeiro da revenda
+
+- Menu Fin. revenda, em `finrevenda.js` (fase 4): o mundo da revenda. Só os gerentes dela mexem; a Argo (nem o ADM) não lê nada aqui. É opcional: o gerente liga (`revendas/{rid}/fin/cfg.on`).
+  - Faturamento direto: as licenças "Cobrado por: Revenda" (`lic[].cobRev`) dos contratos aceitos da equipe viram `revendas/{rid}/liberacoes/{propostaId}_L{i}`, no quadro A faturar (`af`) → Faturado (`fat`, com competência e número da nota). No catálogo de licenças, o ADM já define quem cobra cada item.
+  - Plano da equipe (`fin/plano`): padrão e exceções por vendedor: % do acréscimo que cada cliente novo trouxe ao repasse, por N meses (0 = enquanto durar), e % do faturamento direto.
+  - Comissão por meta (`metas/{AAAA-MM}`): o prêmio da revenda na meta nacional e quanto cada vendedor recebe (pode ser ninguém).
+  - Comissões: prévia do mês pelo plano (clientes novos dos trimestrais aprovados, faturamento direto, meta e ajustes). Fechar o mês grava `pagamentos/{AAAA-MM}` e o extrato de cada vendedor em `comissoes/{AAAA-MM}_{uid}`; depois, Marcar pago.
+- Vendedor: o menu aparece como Minha comissão, com os meses fechados.
+- Prévia sem Firebase: `window.sgFrDemo({ gerente, ligado, equipe, plano, libs, tris, metasArgo, metasRev, pags, minhas, aba, comp })`.
+- Regras dos dois menus no bloco "Repasse e meta nacional" do `firestore.rules` (explicadas em `docs/financeiro-firestore.rules`).
+
 ## Clientes Argo
 
 - Administração › Clientes Argo (só ADM), em `clientes-argo.js`: importa o .csv de clientes do sistema financeiro da Argo (Rede, Unidade de Negócio, Código Argo Cliente, CNPJ...), com prévia antes de gravar. Unidade 100 = Central Administrativa da rede; 1, 2, 3... = postos.
