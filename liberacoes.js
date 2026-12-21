@@ -127,7 +127,7 @@
 
   /* ---------- Leitura ---------- */
   const parar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
-  function aplicar(docs) { lista = docs; carregado = true; montarFiltros(); desenhar(); if (argo() && !gerando && !aplicar.feito) { aplicar.feito = true; gerar(false); } }
+  function aplicar(docs) { lista = docs; carregado = true; montarFiltros(); desenhar(); if (argo() && !document.body.classList.contains('is-dir') && !gerando && !aplicar.feito) { aplicar.feito = true; gerar(false); } }
   function erro(e) { falha = 'Não foi possível ler as liberações (' + (e.code || e.message) + ').' + (e.code === 'permission-denied' ? ' As regras novas do Firestore ainda não foram publicadas.' : ''); carregado = true; desenhar(); }
   function carregar() {
     if (carregado || carregando || !F || !perfil || demo) return;
