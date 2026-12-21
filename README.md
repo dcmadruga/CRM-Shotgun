@@ -77,6 +77,17 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Prévia sem Firebase: `window.sgFrDemo({ gerente, ligado, equipe, plano, libs, tris, metasArgo, metasRev, pags, minhas, aba, comp })`.
 - Regras dos dois menus no bloco "Repasse e meta nacional" do `firestore.rules` (explicadas em `docs/financeiro-firestore.rules`).
 
+## Perfis de acesso
+
+- Administração › Perfis de acesso, em `acessos.js`: o ADM escolhe, menu a menu, o que cada perfil vê. Fase 1: controla quais menus aparecem (esconde o botão e a tela); o que cada um lê e grava continua pelas regras de cada perfil.
+- Colunas: Vendedor, Gerente de revenda (vale no lugar de Vendedor para quem é gerente de uma revenda), TASK e Financeiro Argo, mais os perfis personalizados. "—" é um menu que o perfil não usa hoje (a tabela `MENUS` diz quem usa cada um). O TASK sempre vê o TASK. O ADM vê sempre tudo.
+- Padrão = acesso de hoje: sem `publico/acessos`, nada some. Quem tem mais de um perfil vê a soma (o menu some só se todos os perfis da pessoa que usam aquele menu o escondem).
+- Perfil personalizado: `nome`, `base` (perfil da casa, para saber quais menus existem) e `ocultos`. Escolhido em Usuários › Perfil de acesso (`usuarios/{uid}.acesso`), substitui os menus dos perfis marcados na pessoa.
+- Ver menu: o ADM vê o menu de um perfil (com o que está na tela, mesmo sem salvar), com uma faixa para voltar. Entrar como aplica o perfil da pessoa.
+- Atalho para um menu escondido (sino, busca, botão de outra tela) leva ao primeiro menu que sobrou.
+- Dados: `publico/acessos` = `{ papeis: { vendedor, gerente, task, fin: { ocultos: [ids das abas] } }, perfis: { id: { nome, base, ocultos } }, em, por }`. Gravado só pelo ADM (regra de `publico`). Cópia no aparelho em `sg-acessos` para abrir sem internet.
+- Prévia sem Firebase: `window.sgAcessosDemo({ cfg, perfil, admin, gerente, vendo, abrir })`.
+
 ## Clientes Argo
 
 - Administração › Clientes Argo (só ADM), em `clientes-argo.js`: importa o .csv de clientes do sistema financeiro da Argo (Rede, Unidade de Negócio, Código Argo Cliente, CNPJ...), com prévia antes de gravar. Unidade 100 = Central Administrativa da rede; 1, 2, 3... = postos.

@@ -381,6 +381,29 @@ body.is-gerente:not(.is-admin) #viewCfg .noadmin{display:none!important}
 body.is-gerente:not(.is-admin) #viewCfg .soadm{display:none!important}
 body.is-gerente:not(.is-admin) #tabRev{display:revert!important}
 body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important}
+/* Perfis de acesso (acessos.js) */
+#tabParam.sgacoff{display:none!important}
+.acscroll{margin-top:12px;overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.actab{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
+.actab th,.actab td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+.actab tbody tr:last-child>*{border-bottom:0}
+.actab thead th{background:var(--surface-2,var(--surface));font-weight:600;vertical-align:top}
+.actab th[scope=row],.actab .acmenu{text-align:left;font-weight:600;position:sticky;left:0;background:var(--surface);min-width:190px}
+.actab th[scope=row] small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.accol{min-width:130px}.accol b{display:block;margin-bottom:4px}
+.accol input,.accol select{width:100%;margin-bottom:4px;font-size:12.5px}
+.acacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.acacts .lnk{font-size:12px;padding:2px 0;min-height:0}
+.acdel.arm{color:var(--danger)}
+.acna{color:var(--muted)}
+.acchk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-height:44px;justify-content:center}
+.acchk input{accent-color:var(--accent);width:18px;height:18px}
+.acchk input:not(:checked)+span{color:var(--danger)}
+.acchk input:disabled+span{color:var(--muted)}
+.acaviso{color:var(--danger);font-weight:600;margin:12px 0 0}
+.acbody .tools{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.uacesso{margin-top:8px;max-width:280px}
+.sgacfaixa{position:sticky;top:0;z-index:60;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;background:var(--accent);color:var(--accent-fg);padding:8px 16px;font-size:13px}
+.sgacfaixa button{background:transparent;color:var(--accent-fg);border:1px solid currentColor;border-radius:999px;padding:4px 14px;font-weight:600}
 .ulista{display:flex;flex-direction:column}
 .ucard{display:grid;grid-template-columns:48px minmax(0,1.4fr) minmax(0,.8fr) auto;grid-template-areas:"f n t a" "f n t b" "f p p p";gap:8px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
 .ucard:last-child{border-bottom:0}
@@ -2833,6 +2856,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 </div>
 <div class="subtabs" id="subParam" hidden><div class="wrap" role="tablist" aria-label="Administração">
   <button type="button" role="tab" id="tabUsers" aria-selected="false" class="admin fbonly">Usuários</button>
+  <button type="button" role="tab" id="tabAcessos" aria-selected="false" class="admin fbonly">Perfis de acesso</button>
   <button type="button" role="tab" id="tabRev" aria-selected="false" class="admin fbonly">Revendas</button>
   <button type="button" role="tab" id="tabArgo" aria-selected="false" class="admin fbonly">Clientes Argo</button>
   <button type="button" role="tab" id="tabDel" aria-selected="false" class="admin fbonly">Excluir propostas</button>
@@ -3604,6 +3628,11 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
   </dialog>
 </main>
+<main id="viewAcessos" hidden>
+  <section class="sec admin"><h2>Perfis de acesso <span>o que cada perfil vê no menu</span></h2><div class="body">
+    <div id="acBody" class="acbody"></div>
+  </div></section>
+</main>
 <main id="viewRev" hidden>
   <section class="sec admin"><h2>Nova revenda <span>só o administrador vê esta parte</span></h2><div class="body">
     <div class="grid">
@@ -3838,14 +3867,14 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
    Tocar em Administração com o submenu aberto fecha (e abre de novo no próximo toque); tocar fora do menu também fecha.
    A subaba que está na tela continua aberta: só o submenu recolhe. */
 (function(){
-  const ids=['tabUsers','tabRev','tabArgo','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
+  const ids=['tabUsers','tabAcessos','tabRev','tabArgo','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
   let fechado=false, antes=false;
   const naAdm=()=>ids.some(id=>el(id).getAttribute('aria-selected')==='true');
   const sync=()=>{ const on=naAdm(); if(on&&!antes) fechado=false; antes=on; const vis=on&&!fechado;
     sub.hidden=!vis; bt.setAttribute('aria-selected',String(on)); bt.setAttribute('aria-expanded',String(vis)) };
   bt.addEventListener('click',()=>{
     if(naAdm()){ fechado=!fechado; sync(); return }
-    fechado=false; (document.body.classList.contains('is-admin')?el('tabUsers'):el('tabCfg')).click() });
+    fechado=false; const vis=ids.map(el).find(b=>b&&getComputedStyle(b).display!=='none'); (vis||(document.body.classList.contains('is-admin')?el('tabUsers'):el('tabCfg'))).click() });
   document.addEventListener('click',e=>{ if(sub.hidden||!e.target.closest) return;
     if(e.target.closest('#tabParam,#subParam')) return;
     fechado=true; sync() },true);
@@ -3884,6 +3913,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="liberacoes.js"></script>
 <script src="repasse.js"></script>
 <script src="finrevenda.js"></script>
+<script src="acessos.js"></script>
 <script src="busca-cnpj.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>
