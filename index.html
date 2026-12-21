@@ -380,9 +380,19 @@ body.is-gerente:not(.is-admin) #viewCfg .noadmin{display:none!important}
 #viewCfg .sogerente{display:none}body.is-gerente:not(.is-admin) #viewCfg .sogerente{display:revert}
 body.is-gerente:not(.is-admin) #viewCfg .soadm{display:none!important}
 body.is-gerente:not(.is-admin) #tabRev{display:revert!important}
-body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important}
+body:not(.is-admin):not(.is-task):not(.tem-task):not(.tk-leitura) .tasktab{display:none!important}
+/* Gerente que só consulta o TASK: sem botões de criar */
+body.tk-leitura #tkNovo,body.tk-leitura #tkImportar{display:none!important}
 /* Perfis de acesso (acessos.js) */
 #tabParam.sgacoff{display:none!important}
+/* Equipe da revenda (equipe-revenda.js): só o gerente que não é ADM */
+#tabEquipe{display:none}body.is-gerente:not(.is-admin) #tabEquipe{display:revert}
+.eqnovo{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;padding:16px;border:1px solid var(--line);border-radius:12px;margin:12px 0 4px}
+.eqlista{display:flex;flex-direction:column;margin-top:8px}
+.eqcard{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.2fr) auto;gap:12px;align-items:end;padding:12px 4px;border-bottom:1px solid var(--line)}
+.eqinfo{display:flex;flex-direction:column;gap:2px;min-width:0;padding-bottom:6px}.eqinfo small{color:var(--muted);font-size:12px}
+.eqacts{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding-bottom:2px}
+@media (max-width:720px){.eqcard{grid-template-columns:1fr 1fr}.eqinfo,.eqacts{grid-column:1/-1;justify-content:flex-start}}
 .acscroll{margin-top:12px;overflow-x:auto;border:1px solid var(--line);border-radius:12px}
 .actab{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
 .actab th,.actab td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
@@ -2861,6 +2871,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <div class="subtabs" id="subParam" hidden><div class="wrap" role="tablist" aria-label="Administração">
   <button type="button" role="tab" id="tabUsers" aria-selected="false" class="admin fbonly">Usuários</button>
   <button type="button" role="tab" id="tabAcessos" aria-selected="false" class="admin fbonly">Perfis de acesso</button>
+  <button type="button" role="tab" id="tabEquipe" aria-selected="false" class="fbonly">Equipe da revenda</button>
   <button type="button" role="tab" id="tabRev" aria-selected="false" class="admin fbonly">Revendas</button>
   <button type="button" role="tab" id="tabArgo" aria-selected="false" class="admin fbonly">Clientes Argo</button>
   <button type="button" role="tab" id="tabDel" aria-selected="false" class="admin fbonly">Excluir propostas</button>
@@ -3637,6 +3648,11 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div id="acBody" class="acbody"></div>
   </div></section>
 </main>
+<main id="viewEquipe" hidden>
+  <section class="sec"><h2>Equipe da revenda <span>só o gerente da revenda vê esta tela</span></h2><div class="body">
+    <div id="eqBody" class="eqbody"></div>
+  </div></section>
+</main>
 <main id="viewRev" hidden>
   <section class="sec admin"><h2>Nova revenda <span>só o administrador vê esta parte</span></h2><div class="body">
     <div class="grid">
@@ -3871,7 +3887,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
    Tocar em Administração com o submenu aberto fecha (e abre de novo no próximo toque); tocar fora do menu também fecha.
    A subaba que está na tela continua aberta: só o submenu recolhe. */
 (function(){
-  const ids=['tabUsers','tabAcessos','tabRev','tabArgo','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
+  const ids=['tabUsers','tabAcessos','tabEquipe','tabRev','tabArgo','tabDel','tabLog','tabCfg','tabE2','tabE4','tabMod','tabE3'], el=id=>document.getElementById(id), sub=el('subParam'), bt=el('tabParam');
   let fechado=false, antes=false;
   const naAdm=()=>ids.some(id=>el(id).getAttribute('aria-selected')==='true');
   const sync=()=>{ const on=naAdm(); if(on&&!antes) fechado=false; antes=on; const vis=on&&!fechado;
@@ -3918,6 +3934,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="repasse.js"></script>
 <script src="finrevenda.js"></script>
 <script src="acessos.js"></script>
+<script src="equipe-revenda.js"></script>
 <script src="busca-cnpj.js"></script>
 <script type="module" src="radar.js"></script>
 <script src="telemetria-anp.js"></script>

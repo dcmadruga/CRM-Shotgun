@@ -319,6 +319,32 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       allow read: if rvDaEquipe(resource.data.owner);
     }
 
+    // 1.12.21.004 (Perfis de acesso): o gerente consulta o TASK dos clientes da revenda (tasks/{id}.revenda, mantido pelo ADM e pelo TASK).
+    // Só leitura: as gravações no TASK continuam só do ADM e do TASK.
+    match /tasks/{id} {
+      allow read: if rvSouGerente() && resource.data.get('revenda', '') == rvEu().get('revenda', '');
+    }
+    match /tasks/{id}/anexos/{rest=**} {
+      allow read: if rvSouGerente() && get(/databases/$(database)/documents/tasks/$(id)).data.get('revenda', '') == rvEu().get('revenda', '');
+    }
+    // Equipe da revenda (equipe-revenda.js): o gerente cadastra vendedor na própria revenda e libera, bloqueia e corrige nome e telefone
+    // de quem é da revenda. Não mexe em si, em outro gerente nem em ADM; perfil, revenda, senha e exclusão continuam com o ADM.
+    function eqRevMinha() { return rvEu().get('revenda', ''); }
+    function eqGerentes() { let r = get(/databases/$(database)/documents/revendas/$(eqRevMinha())).data; return r.get('gerentes', [r.get('gerente', '')]); }
+    match /usuarios/{uid} {
+      allow create: if rvSouGerente() && uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'fone', 'papel', 'papeis', 'ativo', 'trocarSenha', 'revenda', 'criado', 'criadoPor'])
+        && request.resource.data.papel == 'vendedor' && request.resource.data.papeis == ['vendedor']
+        && request.resource.data.revenda == eqRevMinha() && request.resource.data.ativo == true && request.resource.data.trocarSenha == true
+        && request.resource.data.nome is string && request.resource.data.nome.size() > 0 && request.resource.data.email is string
+        && request.resource.data.criadoPor == request.auth.uid;
+      allow update: if rvSouGerente() && uid != request.auth.uid
+        && resource.data.get('revenda', '') == eqRevMinha() && !(uid in eqGerentes())
+        && resource.data.get('papel', '') != 'adm' && !('adm' in resource.data.get('papeis', []))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'fone', 'ativo', 'pendente'])
+        && request.resource.data.get('ativo', false) is bool;
+    }
+
     // ===== Shotgun: quem é da mesma revenda (vendedor ou gerente) preenche o Pré TASK das propostas dos colegas =====
     // Lê o Pré-Contrato, os anexos e o Pré TASK; grava o Pré TASK (depois do contrato aceito, como o vendedor) e marca o passo 4 na proposta.
     function pgMesmaRev(uid) { return rvAtivo() && rvEu().get('revenda', '') != '' && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', '') == rvEu().get('revenda', ''); }
@@ -611,6 +637,13 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     match /propostas/{id} { allow get, list: if lbTem('fin'); }
     match /usuarios/{uid} { allow read: if lbTem('fin'); }
     match /revendas/{rid} { allow read: if lbTem('fin'); }
+    // 1.12.21.003 (Perfis de acesso): o Financeiro Argo vê Painel, Painel de Leads, Contratos e Despesas de todas as revendas, só leitura
+    match /crm/{id} { allow read: if lbTem('fin'); }
+    match /roteiros/{id} { allow read: if lbTem('fin'); }
+    match /metas/{id} { allow read: if lbTem('fin'); }
+    match /fotos/{uid} { allow read: if lbTem('fin'); }
+    match /despesas/{id} { allow read: if lbTem('fin'); }
+    match /despesas/{id}/arquivo/{arq} { allow read: if lbTem('fin'); }
 
     match /liberacoes/{id} {
       allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid;

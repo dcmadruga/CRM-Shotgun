@@ -32,7 +32,7 @@
   const PERIODOS = [{ id: 'mes', nome: 'Este mês' }, { id: 'ant', nome: 'Mês passado' }, { id: 'tri', nome: 'Trimestre' }, { id: 'ano', nome: 'Este ano' }, { id: '12m', nome: '12 meses' }];
   const METRICAS = [{ id: 'mrr', nome: 'Receita/mês' }, { id: 'aceitas', nome: 'Aceitas' }, { id: 'enviadas', nome: 'Enviadas' }, { id: 'conv', nome: 'Convertidos em Negócio efetivo' }];
 
-  let F = null, db = null, perfil = null, admin = false, gerente = false;
+  let F = null, db = null, perfil = null, admin = false, gerente = false, soLer = false;
   let props = [], usuarios = {}, revendas = {}, fotos = {}, unsubs = [], carregado = false, carregando = false;
   let periodo = 'mes', metrica = 'mrr', fRev = '', agora = () => new Date();
 
@@ -224,7 +224,7 @@
     document.querySelectorAll('#finAbas [data-aba="metas"], #plAbas [data-aba="metas"]').forEach(b => { b.hidden = !podeMetas; });
     document.querySelectorAll('#finAbas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
     v.classList.toggle('fin-metas', aba === 'metas'); v.classList.toggle('fin-definindo', aba === 'metas' && ((definindo && admin) || !!distribuindo));
-    $('finDefMetas').hidden = !(admin && aba === 'metas' && !definindo && !distribuindo);
+    $('finDefMetas').hidden = !(admin && !soLer && aba === 'metas' && !definindo && !distribuindo);
     v.classList.toggle('fin-proj', aba === 'proj');
     if (aba === 'proj') { $('finSub').textContent = $('finSub').textContent.split(' · ')[0] + ` · projeção de ${MESES[ref.getMonth()]}/${ref.getFullYear()} e dos próximos 3 meses`; desenharProj(); return; }
     if (aba === 'metas') { desenharMetas(); return; }
@@ -387,7 +387,7 @@
   const temVend = mv => !!(mv && (mv.mrr || mv.aceitas || mv.enviadas));
   const temMetaVend = (rid, iv) => mesesDo(iv).some(m => { const v = metas[`${m}_${rid}`]?.vendedores; return v && Object.keys(v).length > 0; });
   const daRevenda = rid => Object.entries(usuarios).filter(([, u]) => u.revenda === rid).map(([uid]) => uid);
-  const podeDistribuir = rid => !!rid && (admin || (gerente && rid === perfil?.revenda));
+  const podeDistribuir = rid => !!rid && !soLer && (admin || (gerente && rid === perfil?.revenda));
   // Linha de vendedor com meta individual: posição, foto, nome, barra, % e situação
   const linhaVend = (x, i, sub) => `<li class="mtvrow">
       <span class="finpos-n${i < 3 && x.p > 0 ? ' top' : ''}">${x.mv && x.mv.mrr ? i + 1 : '–'}</span>${avatar(x.uid, x.nome)}
@@ -897,6 +897,7 @@
 
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
+    { const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel]; soLer = !admin && ps.includes('fin'); admin = admin || soLer; } // Financeiro Argo (1.12.21.003): vê todas as revendas, só leitura
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     carregado = carregando = false; props = []; usuarios = {}; revendas = {}; fRev = ''; metas = {}; metasOk = false; aba = 'res'; definindo = false; distribuindo = ''; parar(); ligar(); avisosAgendar();
     if ($('viewFin') && !$('viewFin').hidden) carregar();

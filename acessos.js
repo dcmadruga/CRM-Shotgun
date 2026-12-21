@@ -23,7 +23,7 @@
     { id: 'tabAgenda', nome: 'Agenda', usa: 'vgfd' },
     { id: 'tabRot', nome: 'Roteiro', usa: 'vgfd' },
     { id: 'tabCrm', nome: 'CRM', obs: 'inclui Nova proposta e Propostas', usa: 'vgfd', junto: ['tabProp', 'tabList'] },
-    { id: 'tabTask', nome: 'TASK', usa: 'td' },
+    { id: 'tabTask', nome: 'TASK', obs: 'gerente: só consulta, clientes da revenda', usa: 'tgd' },
     { id: 'tabDesp', nome: 'Despesas', usa: 'vgtfd' },
     { id: 'tabTele', nome: 'Telemetria', usa: 'vgfd' },
     { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgfd', junto: ['tabLeadP'] },
@@ -31,10 +31,11 @@
     { id: 'tabLib', nome: 'Liberações', usa: 'vgfd' },
     { id: 'tabRep', nome: 'Repasse', usa: 'gfd' },
     { id: 'tabFR', nome: 'Fin. revenda / Minha comissão', usa: 'vg' },
+    { id: 'tabEquipe', nome: 'Administração › Equipe da revenda', usa: 'g' },
     { id: 'tabRev', nome: 'Administração › Revendas', usa: 'g' },
     { id: 'tabCfg', nome: 'Administração › Parâmetros Proposta', usa: 'g' }
   ];
-  const VIEW = { tabHoje: 'viewHoje', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabCrm: 'viewCrm', tabProp: 'viewProp', tabList: 'viewList', tabTask: 'viewTask', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabLeadP: 'viewLeadP', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabRev: 'viewRev', tabCfg: 'viewCfg' };
+  const VIEW = { tabEquipe: 'viewEquipe', tabHoje: 'viewHoje', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabCrm: 'viewCrm', tabProp: 'viewProp', tabList: 'viewList', tabTask: 'viewTask', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabLeadP: 'viewLeadP', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabRev: 'viewRev', tabCfg: 'viewCfg' };
   const CASA = [['vendedor', 'Vendedor', 'v'], ['gerente', 'Gerente de revenda', 'g'], ['task', 'TASK', 't'], ['fin', 'Financeiro Argo', 'f'], ['dir', 'Diretoria', 'd']];
   const LETRA = Object.fromEntries(CASA.map(([k, , l]) => [k, l])), NOME_CASA = Object.fromEntries(CASA.map(([k, n]) => [k, n]));
   // TASK sem o menu TASK fica sem tela: essa célula não desliga
@@ -82,7 +83,7 @@
     let css = ids.map(id => `#${id}${VIEW[id] ? ',#' + VIEW[id] : ''}`).join(',');
     css = css ? css + '{display:none!important}' : '';
     // Administração sem nenhuma subaba visível: some também
-    const subs = ['tabUsers', 'tabRev', 'tabArgo', 'tabDel', 'tabLog', 'tabCfg', 'tabE2', 'tabE3', 'tabE4', 'tabMod', 'tabAcessos'];
+    const subs = ['tabUsers', 'tabEquipe', 'tabRev', 'tabArgo', 'tabDel', 'tabLog', 'tabCfg', 'tabE2', 'tabE3', 'tabE4', 'tabMod', 'tabAcessos'];
     let st = $('sgAcessosCss'); if (!st) { st = document.createElement('style'); st.id = 'sgAcessosCss'; document.head.appendChild(st); }
     st.textContent = css;
     const adm = $('tabParam'); if (adm) { const algum = subs.some(id => { const b = $(id); return b && getComputedStyle(b).display !== 'none'; }); adm.classList.toggle('sgacoff', !algum); }
@@ -118,7 +119,7 @@
   window.sgDirAviso = () => {
     if (Date.now() - avisoEm < 4000) return; avisoEm = Date.now();
     let t = $('sgDirToast'); if (!t) { t = document.createElement('div'); t.id = 'sgDirToast'; t.className = 'sgdirtoast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-    t.textContent = 'Perfil Diretoria: só consulta. Esta alteração não foi gravada.'; t.hidden = false;
+    t.textContent = document.body.classList.contains('is-dir') ? 'Perfil Diretoria: só consulta. Esta alteração não foi gravada.' : 'No TASK você só consulta. Esta alteração não foi gravada.'; t.hidden = false;
     clearTimeout(t._tm); t._tm = setTimeout(() => { t.hidden = true; }, 4000);
   };
 

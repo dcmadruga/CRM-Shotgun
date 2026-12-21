@@ -1,6 +1,6 @@
 // Módulo TASK: checklist de implantação. Roda para usuários TASK e administradores.
 // Dados: tasks/{id} (cadastros com checklists) e taskTemplates/{id} (modelos de checklist).
-let F, db, perfil, admin = false, podeCriar = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
+let F, db, perfil, admin = false, leitura = false, podeCriar = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
 // Módulos do TASK (Implantação, TEF/PIX…): configurados em Parâmetros Módulos TASK
 let MODS = window.MODULOS_PADRAO ? JSON.parse(JSON.stringify(window.MODULOS_PADRAO)) : { secoes: [] };
 let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, painelOn = false, setorVer = null, modsOk = false;
@@ -56,7 +56,10 @@ window.TK_mostrarCnpj = busca => { const tab = $('tabTask'); if (tab) tab.click(
 const vistos = () => tasks.filter(visivel);
 const msg = t => { const el = $('tkMsg'); el.textContent = t || ''; el.hidden = !t; };
 
-window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); iniciar(); });
+window.addEventListener('argo-perfil', e => { ({ F, db, perfil, admin } = e.detail); leitura = false; iniciar(); });
+// 1.12.21.004: gerente de revenda sem perfil TASK vê os cards dos clientes da revenda dele, só leitura (auth.js manda este evento).
+// Lê só tasks com revenda == a dele (campo mantido pelo ADM/TASK em completarRevenda) e as propostas da equipe; não roda nada automático.
+window.addEventListener('tk-leitura', e => { ({ F, db, perfil } = e.detail); admin = false; leitura = true; iniciar(); });
 window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(religP); clearTimeout(religMod); clearTimeout(modsEspera); if (unsubT) unsubT(); if (unsubM) unsubM(); if (unsubP) unsubP(); if (unsubMod) unsubMod(); if (unsubCfg4) unsubCfg4(); unsubT = unsubM = unsubP = unsubMod = unsubCfg4 = null; CFG4 = null; aprovadas = null; tasksOk = false; tasks = []; templates = []; revDe = {}; revNomes = null; revUfs = {}; });
 
 // Ouvintes do quadro: se o banco recusar (ex.: cota diária de leituras esgotada), o Firestore encerra o ouvinte
@@ -64,14 +67,14 @@ window.addEventListener('argo-sair', () => { clearTimeout(religT); clearTimeout(
 let religT = null, religP = null, tasksErro = false;
 function ouvirTasks() {
   if (unsubT) unsubT(); clearTimeout(religT);
-  unsubT = F.onSnapshot(F.collection(db, 'tasks'), qs => {
+  unsubT = F.onSnapshot(leitura ? F.query(F.collection(db, 'tasks'), F.where('revenda', '==', perfil.revenda || '-')) : F.collection(db, 'tasks'), qs => {
     const todos = qs.docs.map(d => ({ id: d.id, ...d.data() }));
     // Cards removidos pelo ADM ficam só como marca (removido: true), para o automático não recriar
     removidas = new Set(todos.filter(t => t.removido).flatMap(t => [t.id, t.propostaId]).filter(Boolean));
     tasks = todos.filter(t => !t.removido);
     if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); // andamento lançado no módulo PIX da v271 volta para o TEF / PIX
     if (tasksErro) { tasksErro = false; msg(''); }
-    tasksOk = true; desenhar(); sincronizar(); completarDatas(); acertarStatus(); lembrarPreparacao(); window.dispatchEvent(new Event('tk-tasks'));
+    tasksOk = true; desenhar(); if (!leitura) { sincronizar(); completarDatas(); acertarStatus(); lembrarPreparacao(); completarRevenda(); } window.dispatchEvent(new Event('tk-tasks'));
   }, e => { tasksErro = true; msg('Não foi possível carregar os cadastros (' + (e.code || 'erro') + '). Tentando de novo em 1 minuto…'); console.warn('TASK: cards', e); unsubT = null; if (perfil) religT = setTimeout(() => { if (perfil && !unsubT) ouvirTasks(); }, 60000); });
 }
 // 26.12.05.009: processos dos módulos (Parâmetros Módulos TASK, config/modulos). Antes o ouvinte não tinha tratamento de erro:
@@ -157,16 +160,44 @@ function ouvirCfg4() {
 }
 function ouvirAprovadas() {
   if (unsubP) unsubP(); clearTimeout(religP);
+  if (leitura) { ouvirAprovadasEquipe(); return; }
   unsubP = F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')), qs => {
-    aprovadas = qs.docs.map(d => ({ id: d.id, ...d.data() })); sincronizar(); desenhar(); lembrarPreparacao();
+    aprovadas = qs.docs.map(d => ({ id: d.id, ...d.data() })); sincronizar(); desenhar(); lembrarPreparacao(); completarRevenda();
   }, e => { console.warn('TASK: propostas aprovadas', e); unsubP = null; if (perfil) religP = setTimeout(() => { if (perfil && !unsubP) ouvirAprovadas(); }, 60000); });
+}
+// Gerente (leitura): propostas aprovadas da equipe, pelos donos (as regras deixam o gerente ler as da equipe)
+async function ouvirAprovadasEquipe() {
+  try {
+    const us = await F.getDocs(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', perfil.revenda || '-')));
+    const uids = us.docs.map(d => d.id), partes = {}, subs = [];
+    if (!uids.length) { aprovadas = []; desenhar(); return; }
+    for (let i = 0; i < uids.length; i += 30) {
+      const k = i;
+      subs.push(F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('owner', 'in', uids.slice(i, i + 30))), qs => {
+        partes[k] = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status === 'aprovada'); aprovadas = Object.values(partes).flat(); desenhar();
+      }, e => console.warn('TASK leitura: propostas', e)));
+    }
+    unsubP = () => subs.forEach(f => f());
+  } catch (e) { console.warn('TASK leitura: equipe', e); aprovadas = []; desenhar(); }
+}
+// Revenda do card (tasks/{id}.revenda) = a do vendedor dono da proposta. É o que deixa o gerente ler os cards da revenda.
+// Quem grava: ADM (não a Diretoria) e TASK, quando a revenda falta ou mudou. Card sem proposta (cadastro direto) fica sem.
+const acertandoRev = new Set();
+function completarRevenda() {
+  if (leitura || !tasksOk || !aprovadas || !podeCriar || document.body.classList.contains('is-dir') || !Object.keys(revDe).length) return;
+  tasks.forEach(t => {
+    const u = vendUid(t); if (!u || !(u in revDe) || acertandoRev.has(t.id)) return;
+    const r = revDe[u] || ''; if ((t.revenda || '') === r && 'revenda' in t) return;
+    acertandoRev.add(t.id);
+    F.updateDoc(F.doc(db, 'tasks', t.id), { revenda: r }).catch(e => console.warn('TASK: revenda do card', t.id, e)).finally(() => setTimeout(() => acertandoRev.delete(t.id), 60000));
+  });
 }
 function iniciar() {
   linkPublicado(); // link de anexo/contrato/card vindo da mensagem do Publicar
   const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
-  meusUfs = admin || !papeis.includes('vendedor') ? null : (Array.isArray(perfil.estados) ? perfil.estados : []).map(u => String(u).toUpperCase());
+  meusUfs = admin || leitura || !papeis.includes('vendedor') ? null : (Array.isArray(perfil.estados) ? perfil.estados : []).map(u => String(u).toUpperCase());
   // Importar das propostas e + Novo cadastro: só perfis Administrador e TASK
-  podeCriar = !!admin || perfil.papel === 'adm' || perfil.papel === 'task' || papeis.includes('adm') || papeis.includes('task');
+  podeCriar = !leitura && (!!admin || perfil.papel === 'adm' || perfil.papel === 'task' || papeis.includes('adm') || papeis.includes('task'));
   ['tkNovo', 'tkImportar'].forEach(id => { const b = $(id); if (b) b.hidden = !podeCriar; });
   if (unsubT) unsubT();
   if (unsubM) unsubM();
@@ -180,9 +211,9 @@ function iniciar() {
     templates = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     if ($('tkDlg').open && $('tkDlg').dataset.modo === 'templates') desenharTemplates();
   }, () => {});
-  F.getDocs(F.collection(db, 'usuarios')).then(qs => {
+  F.getDocs(leitura ? F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', perfil.revenda || '-')) : F.collection(db, 'usuarios')).then(qs => {
     todosU = qs.docs.map(d => ({ uid: d.id, nome: d.data().nome || d.data().email || '' }));
-    revDe = Object.fromEntries(qs.docs.map(d => [d.id, d.data().revenda || '']));
+    revDe = Object.fromEntries(qs.docs.map(d => [d.id, d.data().revenda || ''])); completarRevenda();
     if (admin) F.getDocs(F.collection(db, 'revendas')).then(rs => { revNomes = Object.fromEntries(rs.docs.map(d => [d.id, d.data().nome || 'Sem nome'])); revUfs = Object.fromEntries(rs.docs.map(d => [d.id, Array.isArray(d.data().estados) ? d.data().estados : []])); desenhar(); }).catch(() => {});
     // 26.12.05: vendedores com os Estados de atuação da revenda, para escolher quem acompanha o start
     // 1.12.08.014: o Administrador também entra e aparece em qualquer Estado (o ADM não é limitado por Estado)
@@ -515,7 +546,7 @@ function inicioAdm() { if (!perfil || !ehAdmTask()) return false; setorF = ''; s
 // 1.12.58: Pré Start, Start e Pós Start também são do vendedor (perfil Vendedor), além do TASK
 const ehStartMod = m => !!m && /start/i.test(String(m.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 const souVendedor = () => !!perfil && (perfil.papel === 'vendedor' || (Array.isArray(perfil.papeis) && perfil.papeis.includes('vendedor')));
-const podeMod = m => admin || (ehStartMod(m) && souVendedor()) || !meusSetores().length || meusSetores().includes(topDe(m).id);
+const podeMod = m => !leitura && (admin || (ehStartMod(m) && souVendedor()) || !meusSetores().length || meusSetores().includes(topDe(m).id));
 /* ---------- Liberação, pendências e diário dos módulos ----------
    Cada módulo principal é a área de trabalho de uma equipe. Ele fica "Aguardando liberação" até a regra dele valer
    (TASK pronto, ou um processo de outro módulo finalizado: config "libera" em Parâmetros Módulos TASK).
@@ -583,6 +614,7 @@ window.TK_abrirProposta = pid => { const t = tasks.find(x => !x.removido && x.id
 // 1.13.11: card "Em preparação" parado há 3 dias ou mais: lembra o vendedor no sino (no máximo a cada 3 dias). Quem é ADM ou TASK dispara
 const lembrando = new Set();
 function lembrarPreparacao() {
+  if (soConsulta()) return;
   if (!tasksOk || !podeCriar || !aprovadas) return; const agora = Date.now(), D3 = 3 * 864e5;
   tasks.forEach(t => {
     if (pronto(t) || parado(t) || lembrando.has(t.id)) return;
@@ -603,6 +635,7 @@ function avisarVendedor(t, titulo, texto) {
 // Só quem é ADM ou TASK grava; os finalizados na mão antes da 1.13.6 ficam como estão.
 const acertando = new Set();
 function acertarStatus() {
+  if (soConsulta()) return;
   if (!tasksOk || !modsOk || !podeCriar) return;
   tasks.forEach(t => {
     if (legadoFin(t) && !t.suspenso) return;
@@ -1689,6 +1722,7 @@ let todosU = [], vendsU = [];
 const respE4 = d => { if (!d || !d.por) return null; const u = (d.porUid && todosU.find(x => x.uid === d.porUid)) || todosU.find(x => x.nome === d.por); return { uid: u ? u.uid : (d.porUid || 'nome:' + d.por), nome: u ? u.nome : d.por, email: d.porEmail || '' }; };
 const completando = new Set();
 function completarDatas() {
+  if (soConsulta()) return;
   // Cadastro direto: só o logo (vem do anexo de logo do Pré TASK, guardado no próprio card)
   tasks.filter(t => t.origem === 'direto' && t.pre4 && (t.logoV !== 3 || !t.logo) && !completando.has(t.id)).forEach(t => {
     completando.add(t.id);
@@ -1740,7 +1774,7 @@ async function criarDaProposta(pid, auto) {
     apelido: v.fantasia || p.cliente || '', razao: v.razao || p.cliente || '', cnpj: dig(v.cnpj || p.cnpj), cidade: v.cidade || sc.cidade, uf: (v.uf || sc.uf || '').toUpperCase(),
     email: v.respEmail || v.finEmail || '', contato: v.respNome || p.ctAceitoNome || p.contato || '', fone: v.respFone || p.fone || '',
     respCadastro: respE4(d4) || (auto ? null : { uid: perfil.uid, nome: perfil.nome || perfil.email }), respStart: null, start: d4.start || v.dataImpl || '', obs: v.obs || '',
-    propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', finalizado: false, status: 'fut', stAuto: true, modalidade: d4.modalidade || '', preSync: d4.emMs || 0, checklists: [],
+    propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', revenda: revDe[p.owner] || '', finalizado: false, status: 'fut', stAuto: true, modalidade: d4.modalidade || '', preSync: d4.emMs || 0, checklists: [],
     criado: F.serverTimestamp(), criadoPor: auto ? 'Automático (Etapa 4 concluída)' : (perfil.nome || perfil.email), auto: !!auto
   };
   if (ficha) novo.ficha = ficha;
@@ -1796,8 +1830,9 @@ async function importar(pid, bt) {
 }
 // Alimentação automática: Etapa 4 concluída (dados de referência salvos pelo vendedor) vira cadastro no TASK
 const criando = new Set();
+const soConsulta = () => leitura || document.body.classList.contains('is-dir'); // gerente (leitura) e Diretoria: nada automático
 function sincronizar() {
-  if (!tasksOk || !aprovadas) return;
+  if (!tasksOk || !aprovadas || soConsulta()) return;
   const tem = new Set([...tasks.flatMap(t => [t.id, t.propostaId, t.propostaVinc]).filter(Boolean), ...removidas]);
   aprovadas.filter(p => p.ctAceitoEm && p.e4Em && !tem.has(p.id) && !criando.has(p.id)).forEach(p => {
     criando.add(p.id);

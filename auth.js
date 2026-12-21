@@ -25,11 +25,13 @@ async function iniciar() {
   /* Diretoria (1.12.21): só consulta. Toda gravação no Firestore é recusada aqui, com a mesma cara de erro das regras
      (code), menos o que é da própria pessoa e do funcionamento do app: presença, log, avisos lidos, tema e foto. */
   {
-    const so = window.argoFbSoLeitura = { on: false, uid: '' };
-    const livre = r => { const p = String((r && r.path) || ''); return /^(presenca|logs)\//.test(p) || (!!so.uid && ['usuarios/', 'fotos/', 'notifLidas/'].some(c => p === c + so.uid)); };
-    const nao = r => { console.warn('[Shotgun] Diretoria: gravação recusada', (r && r.path) || ''); const e = new Error('O perfil Diretoria só consulta: não grava alterações.'); e.code = 'Diretoria só consulta'; window.sgDirAviso?.(); return e; };
-    ['setDoc', 'updateDoc', 'deleteDoc'].forEach(k => { const f = F[k]; F[k] = (r, ...a) => so.on && !livre(r) ? Promise.reject(nao(r)) : f(r, ...a); });
-    { const f = F.addDoc; F.addDoc = (c, ...a) => so.on && !/^(presenca|logs)$/.test(String((c && c.path) || '')) ? Promise.reject(nao(c)) : f(c, ...a); }
+    // on: Diretoria (recusa tudo); tk: gerente que só consulta o TASK (recusa só os cards do TASK)
+    const so = window.argoFbSoLeitura = { on: false, tk: false, uid: '' };
+    const TK = /^(tasks|taskTemplates)(\/|$)/;
+    const livre = r => { const p = String((r && r.path) || ''); if (!so.on) return !(so.tk && TK.test(p)); return /^(presenca|logs)\//.test(p) || (!!so.uid && ['usuarios/', 'fotos/', 'notifLidas/'].some(c => p === c + so.uid)); };
+    const nao = r => { console.warn('[Shotgun] Só consulta: gravação recusada', (r && r.path) || ''); const e = new Error(so.on ? 'O perfil Diretoria só consulta: não grava alterações.' : 'O gerente só consulta o TASK.'); e.code = so.on ? 'Diretoria só consulta' : 'TASK só consulta'; window.sgDirAviso?.(); return e; };
+    ['setDoc', 'updateDoc', 'deleteDoc'].forEach(k => { const f = F[k]; F[k] = (r, ...a) => (so.on || so.tk) && !livre(r) ? Promise.reject(nao(r)) : f(r, ...a); });
+    { const f = F.addDoc; F.addDoc = (c, ...a) => (so.on && !/^(presenca|logs)$/.test(String((c && c.path) || ''))) || (so.tk && TK.test(String((c && c.path) || ''))) ? Promise.reject(nao(c)) : f(c, ...a); }
     { const f = F.writeBatch; F.writeBatch = (...a) => { const b = f(...a); if (!so.on) return b; const w = { set: () => w, update: () => w, delete: () => w, commit: () => Promise.reject(nao()) }; return w; }; }
     { const f = F.runTransaction; if (f) F.runTransaction = (...a) => so.on ? Promise.reject(nao()) : f(...a); }
   }
@@ -466,7 +468,7 @@ async function iniciar() {
   }
   window.addEventListener('tk-modulos', () => { if (perfil && !fb.admin && Array.isArray(perfil.setores) && perfil.setores.length) mostrarUsuario(); });
   A.onAuthStateChanged(auth, async user => {
-    perfil = null; fb.admin = false; fb.task = false; fb.temTask = false; fb.gerente = false; fb.revenda = null; fb.dir = false; Object.assign(window.argoFbSoLeitura, { on: false, uid: '' }); body.classList.remove('is-admin', 'is-task', 'tem-task', 'is-gerente', 'is-dir'); window.dispatchEvent(new Event('argo-sair'));
+    perfil = null; fb.admin = false; fb.task = false; fb.temTask = false; fb.gerente = false; fb.revenda = null; fb.dir = false; fb.tkLeitura = false; Object.assign(window.argoFbSoLeitura, { on: false, tk: false, uid: '' }); body.classList.remove('is-admin', 'is-task', 'tem-task', 'is-gerente', 'is-dir', 'tk-leitura'); window.dispatchEvent(new Event('argo-sair'));
     if (!user) { sbox.hidden = true; trocaOk = null; fbox.hidden = true; fotoOk = null; cadCtx = null; pararCam(); }
     if (!user) {
       const caiu = userAtual; userAtual = null;
@@ -534,6 +536,8 @@ async function iniciar() {
     perfil.estados = estadosDaRevenda(fb.revenda);
     fb.gerente = !fb.admin && !fb.task && !!fb.revenda && ehGerente(fb.revenda, user.uid);
     body.classList.toggle('is-gerente', fb.gerente);
+    // 1.12.21.004: gerente sem perfil TASK consulta o TASK dos clientes da revenda (task.js, evento tk-leitura)
+    fb.tkLeitura = fb.gerente && !fb.temTask; body.classList.toggle('tk-leitura', fb.tkLeitura); window.argoFbSoLeitura.tk = fb.tkLeitura;
     { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
     if (como) {
       const nomes = { vendedor: 'Vendedor', task: 'TASK', fin: 'Financeiro Argo', dir: 'Diretoria' }, pp = papeis.map(p => nomes[p] || p).concat(fb.gerente ? ['Gerente'] : []);
@@ -549,6 +553,7 @@ async function iniciar() {
       window.dispatchEvent(new CustomEvent('argo-perfil', { detail: { F, db, perfil, admin: false } })); return;
     }
     if (fb.admin || fb.temTask) window.dispatchEvent(new CustomEvent('argo-perfil', { detail: { F, db, perfil, admin: fb.admin } }));
+    else if (fb.tkLeitura) window.dispatchEvent(new CustomEvent('tk-leitura', { detail: { F, db, perfil } }));
     box.hidden = true; body.classList.remove('locked');
     mostrarUsuario();
     aplicarPerfil();
@@ -709,7 +714,7 @@ async function iniciar() {
   };
 
   /* ---------- Abas ---------- */
-  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabAcessos: 'viewAcessos', tabRev: 'viewRev', tabArgo: 'viewArgo', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
+  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabAcessos: 'viewAcessos', tabEquipe: 'viewEquipe', tabRev: 'viewRev', tabArgo: 'viewArgo', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
   function abrirAba(tab) {
     Object.entries(EXTRA).forEach(([t, v]) => { const on = t === tab; $(v).hidden = !on; $(t).setAttribute('aria-selected', String(on)); });
     document.body.classList.toggle('semBarra', !!EXTRA[tab]);
@@ -4042,6 +4047,14 @@ async function iniciar() {
 
   // Cadastro: usa uma segunda instância para não deslogar o administrador.
   let app2 = null;
+  // 1.12.21.004: cria a conta no Firebase Authentication sem trocar quem está logado (Equipe da revenda, do gerente). Devolve o uid.
+  window.sgCriarConta = async (email, senha) => {
+    app2 = app2 || initializeApp(C, 'cadastro');
+    const auth2 = A.getAuth(app2); auth2.languageCode = 'pt-BR';
+    const cred = await A.createUserWithEmailAndPassword(auth2, email, senha);
+    window.sgSairConta2 = () => A.signOut(auth2).catch(() => {});
+    return cred.user.uid;
+  };
   // Revenda no Novo usuário: obrigatória para Vendedor; TASK e Administrador podem ficar na Equipe interna Argo
   function revNovo() {
     const s = $('u-rev'); if (!s) return;

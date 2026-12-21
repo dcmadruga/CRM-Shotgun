@@ -28,7 +28,7 @@
   const IMP = { pre: ['pre', 'Aguardando Pré TASK'], task: ['and', 'No TASK'], ok: ['ok', 'Implantado'], sus: ['sus', 'Suspenso'], leg: ['leg', 'Só registro'] };
   const POR_PAGINA = 50;
 
-  let F = null, db = null, perfil = null, admin = false, gerente = false, comTask = false;
+  let F = null, db = null, perfil = null, admin = false, gerente = false, comTask = false, soLer = false;
   let props = [], usuarios = {}, revendas = {}, tasks = new Map(), unsubs = [], carregado = false, carregando = false, falha = '';
   let fPer = 'mes', fRev = '', fBusca = '', fOrig = '', fImp = '', fVend = '', fUf = '', fRede = '', sel = '', limite = POR_PAGINA;
   let agora = () => new Date();
@@ -366,8 +366,9 @@
 
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
+    { const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel]; soLer = !admin && ps.includes('fin'); admin = admin || soLer; } // Financeiro Argo (1.12.21.003): vê todas as revendas, só leitura
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    comTask = admin || document.body.classList.contains('tem-task') || document.body.classList.contains('is-task');
+    comTask = (admin && !soLer) || document.body.classList.contains('tem-task') || document.body.classList.contains('is-task');
     parar(); carregado = carregando = false; props = []; usuarios = {}; revendas = {}; tasks = new Map(); fRev = fVend = fUf = fImp = fOrig = fBusca = fRede = ''; fPer = 'mes'; agrupar = true; abertos = new Set(); sel = ''; limite = POR_PAGINA; falha = '';
     ligar(); if (!$('viewCt').hidden) carregar();
   });
