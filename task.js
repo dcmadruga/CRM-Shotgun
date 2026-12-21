@@ -1609,12 +1609,13 @@ function verFiliais(t) {
   anexosFiliais(t); ligarAjuste(t);
 }
 const tituloFiliais = t => { const c = (t && t.central) || {}; return c.tipo === 'simples' ? 'Posto - ' + (t.apelido || t.razao || '') : 'Filiais' + (nomeCentral(t) ? ' - ' + nomeCentral(t) : ''); };
-// Equipe interna Argo (TASK sem revenda e sem perfil Vendedor) e Administrador: alteram o nome e o "F1 - Loja" na tela Dados do posto.
+// Equipe interna Argo (TASK sem revenda e sem perfil Vendedor, ou TASK marcado como também da Equipe interna Argo) e Administrador: alteram o nome e o "F1 - Loja" na tela Dados do posto.
 // As regras do Firestore fazem a mesma conferência (firestore.rules, tasks/{id}).
 function podeAjustarPosto() {
   if (ehAdmTask()) return true;
   const ps = perfil && Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [(perfil && perfil.papel) || 'vendedor'];
-  return ps.includes('task') && !ps.includes('vendedor') && !(perfil && perfil.revenda);
+  // 1.12.21.006: quem está numa revenda e foi marcado como também da Equipe interna Argo (equipeArgo) também altera
+  return ps.includes('task') && ((!ps.includes('vendedor') && !(perfil && perfil.revenda)) || !!(perfil && perfil.revenda && perfil.equipeArgo === true));
 }
 const barraAjuste = t => `<div class="tkfilaj"><span class="hint">Equipe interna Argo: dá para alterar o nome ${t.central && t.central.tipo !== 'simples' ? 'da central' : 'do posto'} e o código e tipo ${(t.central.filiais || []).length > 1 ? 'das filiais' : 'da filial'}.</span><button type="button" data-aj="abrir"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg> Alterar</button></div>`;
 function formAjuste(t) {
