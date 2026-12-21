@@ -40,7 +40,7 @@
   const compLongo = c => { const [a, m] = String(c || '').split('-'); return m ? `${MESL[+m - 1]} de ${a}` : ''; };
   const compIni = c => { const [a, m] = c.split('-').map(Number); return new Date(a, m - 1, 1); };
   const CORTE_COMP = '2026-12', CORTE = new Date(2027, 0, 1); // dezembro de 2026: o valor fixo; quem foi liberado até lá é carteira
-  const META_PADRAO = 35;
+  const META_PADRAO = 33, PREMIO_PADRAO = 22000; // janeiro/2027
   // Trimestre: "2027-T1" (jan-mar) começa a valer em abril
   const triDe = d => `${d.getFullYear()}-T${Math.floor(d.getMonth() / 3) + 1}`;
   const triAdd = (t, n) => { const [a, q] = t.split('-T').map(Number), i = a * 4 + (q - 1) + n; return `${Math.floor(i / 4)}-T${i % 4 + 1}`; };
@@ -91,32 +91,70 @@
     return { novos, saidas, delta, pct };
   }
 
-  // Pontos de um item pela tabela do ADM: descrição igual ou a mais longa da tabela que começa a descrição do item
-  function pontosDe(x, tab) {
-    const d = norm(x.desc); let melhor = null;
-    (tab || []).forEach(t => { const n = norm(t.desc); if (!n) return; if (d === n || (d.startsWith(n) && (!melhor || n.length > norm(melhor.desc).length))) { if (d === n) melhor = { ...t, exato: true }; else if (!melhor?.exato) melhor = t; } });
+  // Pontos de um item pela tabela de produtos do ADM: a linha da tabela cujo nome aparece na descrição do item (a mais longa ganha)
+  const chave = s => ' ' + norm(s).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  function pontosTabela(x, tab) {
+    const d = chave(x.desc); let melhor = null;
+    (tab || []).forEach(t => { const n = chave(t.desc); if (n.length < 3 || !d.includes(n)) return; if (!melhor || n.length > chave(melhor.desc).length) melhor = t; });
     if (!melhor) return 0;
     return nr(melhor.pts) * (melhor.porQtd ? Math.max(1, Math.round(nr(x.qty) || 1)) : 1);
   }
-  const tabela = () => Array.isArray(param?.itens) ? param.itens : [];
+  const r3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
+  // Regras por faixa de valor da mensalidade do Sistema Argo (tabela de jan/2027). O ADM muda os números em Tabela de pontuação.
+  const REGRAS = { menPadrao: 1037, lic1: 5000, pLic1: 3, lic2: 2000, pLic2: 2, pPadrao: 1, pAbaixo: 0.75, pLight: 0.5, pImpl: 0.5,
+    lojaLim: 600, pLojaAcima: 0.5, pLojaAbaixo: 0.25, divLim: 599, pLojaDiv: 0.1, pEmpAcima: 0.25, pEmpAbaixo: 0.1 };
+  const regras = () => ({ ...REGRAS, ...(param?.regras || {}) });
+  // Pontos de um item: { venda, impl, regra }. A mensalidade do Sistema Argo (Posto ou Loja) conta por CNPJ (× quantidade), pela faixa:
+  //   posto: licença ≥ R$ 5 mil = 3; ≥ R$ 2 mil = 2; senão mensalidade no padrão = 1, abaixo = 0,75, Argo Light = 0,5.
+  //     Licença de implantação faturada pela Argo: a venda perde 0,5 e a Implantação Remota ganha 0,5.
+  //   loja de posto ou de conveniência: mensalidade ≥ R$ 600 = 0,5, abaixo = 0,25.
+  //   loja diversa = 0,1 abaixo de R$ 599 (acima, 0,25); empresa diversa e holding: acima de R$ 599 = 0,25, abaixo = 0,1.
+  // Os demais produtos vêm da tabela de produtos.
+  function pontosDe(x, tab) {
+    const pi = x.pi;
+    if (!x.pedeCupom || !pi) return { venda: pontosTabela(x, tab), impl: 0, regra: '' };
+    const R = regras(), q = Math.max(1, Math.round(nr(x.qty) || 1)), men = nr(pi.menUnit), lic = nr(pi.licUnit), tc = pi.tipoCli || '';
+    let p, regra, impl = 0;
+    if (tc === 'Loja diversa') { p = men < R.divLim ? R.pLojaDiv : R.pEmpAcima; regra = 'Loja diversa'; }
+    else if (tc === 'Empresa diversa' || tc === 'Holding') { p = men >= R.divLim ? R.pEmpAcima : R.pEmpAbaixo; regra = tc; }
+    else if (/loja/i.test(x.desc) || tc === 'Loja de conveniência') { p = men >= R.lojaLim ? R.pLojaAcima : R.pLojaAbaixo; regra = 'Loja'; }
+    else {
+      if (lic >= R.lic1) { p = R.pLic1; regra = 'Posto, licença de ' + brl(R.lic1); }
+      else if (lic >= R.lic2) { p = R.pLic2; regra = 'Posto, licença de ' + brl(R.lic2); }
+      else if (pi.light) { p = R.pLight; regra = 'Posto Argo Light'; }
+      else if (men >= R.menPadrao) { p = R.pPadrao; regra = 'Posto, mensalidade no padrão'; }
+      else { p = R.pAbaixo; regra = 'Posto, mensalidade abaixo do padrão'; }
+      if (pi.licArgo) { impl = Math.min(p, R.pImpl); p = p - impl; regra += ', implantação faturada pela Argo'; }
+    }
+    return { venda: r3(p * q), impl: r3(impl * q), regra };
+  }
+  // Tabela de janeiro/2027 (enviada pela Argo). Vale enquanto o ADM não salvar outra.
+  const ITENS_PADRAO = [['Aplicativo Argo 360', 2], ['Módulo adicional app', 0.5], ['Conversão de Central', 0.5], ['Nota de Serviço Nacional', 0.5], ['Conciliação Argo', 0.5],
+    ['Portal do Cliente', 0.25], ['Espelho de vendas', 0.25, true], ['PIX Verdecard', 0.25, true], ['MDF-e e CT-e', 0.25], ['MDF-e', 0.125], ['CT-e', 0.125], ['CIOT', 0.125], ['Comandas', 0.25]]
+    .map(([desc, pts, porQtd]) => ({ desc, pts, porQtd: !!porQtd }));
+  const tabela = () => Array.isArray(param?.itens) ? param.itens : ITENS_PADRAO;
   const metaPadrao = () => nr(param?.meta) || META_PADRAO;
-  // Meta de um mês, calculada das liberações (Argo). Devolve o mesmo formato gravado em argoMetas/{AAAA-MM}
+  const PART = { _impl: 'Implantação Remota', _argo: 'Venda direta da Argo' };
+  // Meta de um mês, calculada das liberações (Argo). Devolve o mesmo formato gravado em argoMetas/{AAAA-MM}.
+  // Soma os itens conferidos no mês (fora carteira e legado) e desconta, no mês do cancelamento, os pontos de quem saiu.
   function calcMeta(c) {
     const ini = compIni(c), fim = compIni(compAdd(c, 1)), salvo = metas[c] || {};
     const porRevenda = {}; let pontos = 0;
+    const somar = (k, nome, v, perda) => { if (!v) return; const r = porRevenda[k] = porRevenda[k] || { nome, pontos: 0, itens: 0, perdas: 0 }; r.pontos = r3(r.pontos + v); if (perda) r.perdas++; else r.itens++; pontos = r3(pontos + v); };
     libs.forEach(x => {
-      if (x.st !== 'ok' || x.carteira || x.legado) return;
-      const d = dt(x.conferencia?.em); if (!d || d < ini || d >= fim) return;
-      const p = pontosDe(x, tabela()); if (!p) return;
-      const r = porRevenda[x.revenda || '_'] = porRevenda[x.revenda || '_'] || { nome: x.revNome || nomeRev(x.revenda), pontos: 0, itens: 0 };
-      r.pontos = r2(r.pontos + p); r.itens++; pontos = r2(pontos + p);
+      if (x.carteira || x.legado) return;
+      const conf = dt(x.conferencia?.em); if (!conf || conf < CORTE) return;
+      const k = x.revenda || '_argo', nome = x.revenda ? (x.revNome || nomeRev(x.revenda)) : PART._argo;
+      if (x.st === 'ok' && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); somar(k, nome, p.venda); somar('_impl', PART._impl, p.impl); }
+      const can = x.st === 'can' && dt(x.cancel?.em);
+      if (can && can >= ini && can < fim) somar(k, nome, -pontosDe(x, tabela()).venda, true); // serviço perdido: perde o mesmo da venda
     });
-    const meta = nr(salvo.meta) || metaPadrao(), premio = salvo.premio !== undefined ? nr(salvo.premio) : nr(param?.premio);
+    const meta = nr(salvo.meta) || metaPadrao(), premio = salvo.premio !== undefined ? nr(salvo.premio) : param?.premio !== undefined ? nr(param.premio) : PREMIO_PADRAO;
     return fecharConta({ comp: c, meta, premio, pontos, porRevenda });
   }
   function fecharConta(m) {
     const batida = m.pontos >= m.meta && m.meta > 0, vp = batida && m.pontos ? m.premio / m.pontos : 0;
-    Object.values(m.porRevenda || {}).forEach(r => { r.valor = r2(r.pontos * vp); });
+    Object.values(m.porRevenda || {}).forEach(r => { r.valor = r2(Math.max(0, r.pontos) * vp); });
     return { ...m, batida, valorPonto: Math.round(vp * 10000) / 10000 };
   }
   const metaDoMes = c => argo() && !(metas[c]?.st === 'fechada') ? calcMeta(c) : metas[c] ? fecharConta(metas[c]) : null;
@@ -251,16 +289,23 @@
       ${!argo() ? kpi('Sua revenda', `${num(minha?.pontos || 0)} pts`, m.batida ? brl(minha?.valor || 0) : '') : kpi('Revendas que pontuaram', String(Object.keys(m.porRevenda || {}).length))}</div>`;
     if (argo()) {
       const rows = Object.entries(m.porRevenda || {}).sort((a, b) => b[1].pontos - a[1].pontos);
-      h += rows.length ? `<div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Itens</th><th class="r">Pontos</th><th class="r">Comissão por meta</th></tr></thead><tbody>${rows.map(([rid, r]) => `<tr><td>${esc(r.nome || nomeRev(rid))}</td><td class="r">${num(r.itens)}</td><td class="r ctnum">${num(r.pontos)}</td><td class="r ctnum">${m.batida ? brl(r.valor) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lbvazio">Nenhum item conferido neste mês pontuou. Confira a tabela de pontuação.</p>';
+      h += rows.length ? `<div class="cttab"><table><thead><tr><th>Quem pontuou</th><th class="r">Itens</th><th class="r">Perdas</th><th class="r">Pontos</th><th class="r">Comissão por meta</th></tr></thead><tbody>${rows.map(([rid, r]) => `<tr><td>${esc(r.nome || nomeRev(rid))}</td><td class="r">${num(r.itens)}</td><td class="r">${num(r.perdas || 0)}</td><td class="r ctnum">${num(r.pontos)}</td><td class="r ctnum">${m.batida ? brl(r.valor) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lbvazio">Nenhum item conferido neste mês pontuou. Confira a tabela de pontuação.</p>';
       if (!tabela().length) h += '<p class="lbmsg">A tabela de pontuação está vazia: nenhum produto vale pontos ainda.</p>';
     } else h += `<p class="lbmsg">A meta é uma só para o país. Conta cada item conferido pela Argo no mês. ${m.atualizado ? 'Atualizado em ' + esc(fmtD(dt(m.atualizado))) + '.' : ''} Quem da equipe recebe a comissão por meta é você que decide, no Financeiro da revenda.</p>`;
     return h;
   }
+  const REGRAS_UI = [['lic1', 'Licença maior (R$)'], ['pLic1', 'Posto com a licença maior: pontos'], ['lic2', 'Licença menor (R$)'], ['pLic2', 'Posto com a licença menor: pontos'],
+    ['menPadrao', 'Mensalidade padrão do posto (R$)'], ['pPadrao', 'Posto isento, mensalidade no padrão'], ['pAbaixo', 'Posto, mensalidade abaixo do padrão'], ['pLight', 'Posto Argo Light abaixo do padrão'],
+    ['pImpl', 'Implantação faturada pela Argo: sai da venda e vai para a Implantação Remota'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
+    ['divLim', 'Lojas e empresas diversas: corte (R$)'], ['pLojaDiv', 'Loja diversa abaixo do corte'], ['pEmpAcima', 'Empresa diversa, holding ou loja diversa acima do corte'], ['pEmpAbaixo', 'Empresa diversa ou holding abaixo do corte']];
   function telaPontos() {
-    const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(Boolean) : [];
+    const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(d => d && !/sistema\s+argo/i.test(d)) : [];
     const ex = tabela(), todos = [...ex.map(x => x.desc), ...cat.filter(d => !ex.some(x => norm(x.desc) === norm(d)))];
     return `<div class="lbdet rppts"><div class="lbdh"><div><h3>Tabela de pontuação</h3><p>Pontos de cada produto na meta nacional. Vale para os itens conferidos depois de salvar.</p></div></div>
       <label class="rpcampo">Meta do mês (pontos) <input type="number" min="1" step="1" id="rpMetaPts" value="${esc(metaPadrao())}"></label>
+      <h4 class="rph">Mensalidade do Sistema Argo, por CNPJ (vale a maior faixa)</h4>
+      <div class="rpregras">${REGRAS_UI.map(([k, rot]) => `<label class="rpcampo">${esc(rot)}<input type="number" min="0" step="any" data-rg="${k}" value="${esc(regras()[k])}"></label>`).join('')}</div>
+      <h4 class="rph">Outros produtos</h4><p class="lbdp">Vale a linha cujo nome aparece na descrição do item do contrato (a mais longa ganha). A mensalidade do Sistema Argo segue as faixas acima.</p>
       <div class="cttab"><table><thead><tr><th>Produto (como está no catálogo)</th><th class="r">Pontos</th><th>Vezes a quantidade</th></tr></thead><tbody id="rpPtsRows">${todos.map(d => { const x = ex.find(e => norm(e.desc) === norm(d)) || {}; return `<tr><td><input type="text" data-pt="desc" value="${esc(d)}" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" value="${esc(x.pts ?? '')}" placeholder="0" aria-label="Pontos de ${esc(d)}" class="rpnum"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"${x.porQtd ? ' checked' : ''}> por unidade</label></td></tr>`; }).join('')}</tbody></table></div>
       <div class="lbdacts"><button type="button" data-rp="maisPts">+ Produto</button><button type="button" class="primary" data-rp="salvarPts">Salvar tabela</button></div></div>`;
   }
@@ -369,7 +414,8 @@
       case 'maisPts': { const tb = $('rpPtsRows'); if (tb) tb.insertAdjacentHTML('beforeend', '<tr><td><input type="text" data-pt="desc" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" placeholder="0" class="rpnum" aria-label="Pontos"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"> por unidade</label></td></tr>'); return; }
       case 'salvarPts': {
         const itens = [...document.querySelectorAll('#rpPtsRows tr')].map(tr => ({ desc: tr.querySelector('[data-pt="desc"]').value.trim(), pts: nr(tr.querySelector('[data-pt="pts"]').value), porQtd: tr.querySelector('[data-pt="porQtd"]').checked })).filter(x => x.desc && x.pts > 0);
-        el.disabled = true; await salvar('argoParam', 'pontuacao', { itens, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
+        el.disabled = true; const rg = {}; document.querySelectorAll('[data-rg]').forEach(i => { rg[i.dataset.rg] = nr(i.value); });
+        await salvar('argoParam', 'pontuacao', { itens, regras: rg, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
       }
       case 'fecharMeta': { const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
       case 'reabrirMeta': await salvar('argoMetas', compMeta, { st: 'aberta' }); break;

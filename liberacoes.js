@@ -142,6 +142,16 @@
   /* ---------- Criar as liberações que faltam (ADM e Financeiro Argo) ----------
      Uma por item de mensalidade (dados.men) de cada contrato aceito, com id fixo: nunca duplica. */
   const totalItem = r => { try { if (typeof rowTotal === 'function') return rowTotal(r); } catch (e) {} return r.isento ? 0 : nr(r.qty || 1) * nr(r.price); };
+  // Dados que a meta nacional usa para pontuar o item (repasse.js, pontosDe): tipo de cliente, licença do Sistema Argo
+  // (valor por unidade e se a Argo fatura a implantação) e a mensalidade por unidade.
+  function infoPontos(p, r) {
+    const d = p.dados || {}, loja = /loja/i.test(String(r.desc || ''));
+    const lics = (d.lic || []).filter(l => l && !l.oculto && /licen[çc]a\s+(e\s+implanta[çc][ãa]o\s+)?(do\s+)?sistema\s+argo/i.test(String(l.desc || '')));
+    const lic = lics.find(l => /loja/i.test(String(l.desc || '')) === loja) || lics[0];
+    const q = nr(lic && lic.qty) || 1, licTot = lic ? totalItem(lic) : 0;
+    return { tipoCli: String(p.tipoCli || d.tipoCli || ''), licUnit: Math.round(licTot / q * 100) / 100, licArgo: !!(lic && licTot > 0 && !lic.cobRev),
+      menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')) };
+  }
   async function gerar(avisar) {
     if (!argo() || gerando || demo) return;
     gerando = true; if (avisar) { msg = 'Procurando contratos aceitos sem liberação…'; desenhar(); }
@@ -151,7 +161,7 @@
         (F.getDocsFromServer || F.getDocs)(F.collection(db, 'liberacoes')),
         F.getDocs(F.query(F.collection(db, 'propostas'), F.where('ctAceitoEm', '>=', new Date(2000, 0, 1)))),
         F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas'))]);
-      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id));
+      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id)), semPi = new Set(ls.docs.filter(d => !d.data().pi).map(d => d.id)), completar = [];
       us.forEach(d => { U[d.id] = { nome: d.data().nome || d.data().email || '', revenda: d.data().revenda || '' }; });
       rs.forEach(d => { R[d.id] = d.data().nome || ''; });
       const novos = [], quem = perfil.nome || perfil.email || 'Financeiro';
@@ -160,13 +170,14 @@
         const men = ((p.dados || {}).men || []);
         men.forEach((r, i) => {
           if (!r || r.oculto || !String(r.desc || '').trim()) return;
-          const id = `${d.id}_${i}`; if (tem.has(id)) return;
+          const id = `${d.id}_${i}`;
+          if (tem.has(id)) { if (semPi.has(id)) completar.push([id, infoPontos(p, r)]); return; }
           const u = U[p.owner] || {}, rev = u.revenda || '', leg = !!p.legado, agora = new Date();
           novos.push([id, {
             proposta: d.id, numero: String(p.numero || ''), cliente: p.cliente || '', fantasia: p.fantasia || '', cnpj: dig(p.cnpj), cidade: p.cidade || '', uf: p.uf || '',
             revenda: rev, revNome: R[rev] || '', vendedor: p.owner || '', vendNome: u.nome || p.vendedor || '',
             item: i, desc: String(r.desc).trim(), qty: nr(r.qty) || 1, price: nr(r.price), valor: Math.round(totalItem(r) * 100) / 100,
-            pedeCupom: pedeCupomDesc(r.desc), legado: leg, carteira: leg, st: leg ? 'ok' : 'ag', aceiteEm: p.ctAceitoEm || null,
+            pedeCupom: pedeCupomDesc(r.desc), pi: infoPontos(p, r), legado: leg, carteira: leg, st: leg ? 'ok' : 'ag', aceiteEm: p.ctAceitoEm || null,
             ...(leg ? { conferencia: { em: agora, por: 'Shotgun' } } : {}),
             criado: F.serverTimestamp(), criadoPor: quem,
             hist: [{ em: agora, por: '', txt: leg ? 'Contrato do sistema antigo: entra como carteira (dentro do valor fixo).' : 'Criada a partir do contrato aceito.' }]
@@ -175,6 +186,9 @@
       });
       for (let i = 0; i < novos.length; i += 400) {
         const b = F.writeBatch(db); novos.slice(i, i + 400).forEach(([id, o]) => b.set(F.doc(db, 'liberacoes', id), o)); await b.commit();
+      }
+      for (let i = 0; i < completar.length; i += 400) { // liberações antigas: grava os dados da meta (sem mudar mais nada)
+        const b = F.writeBatch(db); completar.slice(i, i + 400).forEach(([id, pi]) => b.update(F.doc(db, 'liberacoes', id), { pi })); await b.commit();
       }
       msg = novos.length ? `${novos.length} liberaç${novos.length === 1 ? 'ão criada' : 'ões criadas'} a partir dos contratos aceitos.` : avisar ? 'Todos os contratos aceitos já têm liberação.' : '';
     } catch (e) { msg = 'Não foi possível criar as liberações (' + (e.code || e.message) + ').'; }
