@@ -1560,6 +1560,8 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 .rpcampo{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted);margin-top:12px}.rpcampo input,.rpcampo select,.rpcampo textarea{font-size:16px;font-weight:400}
 .cttab input.rpnum{width:96px;text-align:right}.cttab td input[type=text]{width:100%;min-width:220px}
 #viewRep .lbchk,#viewFR .lbchk{flex-direction:row}#viewRep .lbchk input,#viewFR .lbchk input{width:auto;min-height:0;margin:0}
+/* 1.12.21.007: na lista Venda direta da Argo (Repasse › Meta nacional › Tabela de pontuação) o nome com a revenda não cabia na coluna e o quadradinho de marcar sumia */
+#viewRep .lbchk input,#viewFR .lbchk input{flex:none}.rpregras .lbchk{white-space:normal;min-width:0}
 .frcols{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.frcols{grid-template-columns:minmax(0,1fr)}}
 .lbselo.neutro{background:var(--chip-bg);color:var(--chip-fg)}
 #viewRep .cttab,#viewFR .cttab{display:block;border-radius:var(--raio)}#viewRep .finhead>div,#viewFR .finhead>div{min-width:0;max-width:100%}#viewRep .finfil,#viewFR .finfil{max-width:100%;min-width:0}
