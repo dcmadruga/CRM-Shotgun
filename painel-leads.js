@@ -32,7 +32,7 @@
   const METRICAS = [{ id: 'trab', nome: 'Trabalhados' }, { id: 'novos', nome: 'Novos' }, { id: 'prop', nome: 'Propostas' }, { id: 'ctenv', nome: 'Contratos enviados' }, { id: 'contr', nome: 'Contratos aceitos' }, { id: 'conv', nome: '% Conversão' }];
   const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
-  let F = null, db = null, perfil = null, admin = false, gerente = false;
+  let F = null, db = null, perfil = null, admin = false, gerente = false, soLer = false;
   let rots = [], rotErro = false, crm = [], props = [], usuarios = {}, revendas = {}, fotos = {}, unsubs = [], carregado = false, carregando = false, okC = false, okP = false;
   let leads = [], periodo = 'mes', metrica = 'trab', fRev = '', agora = () => new Date();
 
@@ -410,6 +410,7 @@
 
   window.addEventListener('shotgun-crm', e => {
     ({ F, db, perfil, admin } = e.detail || {}); admin = !!admin;
+    { const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel]; soLer = !admin && ps.includes('fin'); admin = admin || soLer; } // Financeiro Argo (1.12.21.003): vê todas as revendas, só leitura
     gerente = !admin && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     carregado = carregando = okC = okP = false; crm = []; props = []; rots = []; rotErro = false; leads = []; usuarios = {}; revendas = {}; fRev = ''; parar(); ligar();
     if ($('viewLeadP') && !$('viewLeadP').hidden) carregar();

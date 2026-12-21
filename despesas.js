@@ -65,7 +65,7 @@
     repasse: { t: 'Repassar ao cliente', s: 'Entra na cobrança da implantação.', ic: 'pessoa', curto: 'Repassar ao cliente' }
   };
 
-  let F = null, db = null, perfil = null, admin = false, gerente = false, ligadoUid = '', unsub = null;
+  let F = null, db = null, perfil = null, admin = false, gerente = false, leTudo = false, ligadoUid = '', unsub = null;
   let lista = [], carregou = false, erroLista = '', leads = [], mes = hoje().slice(0, 7), ver = 'minhas', busca = '';
   let D = null; // despesa aberta no formulário
   let aoLancar = null; // retorno de window.sgDespNovaKm (roteiro.js), chamado depois de gravar
@@ -95,7 +95,7 @@
   function ouvir() {
     if (unsub) unsub(); carregou = false; erroLista = '';
     const col = F.collection(db, 'despesas');
-    const q = admin ? F.query(col, F.orderBy('data', 'desc'), F.limit(2000))
+    const q = leTudo ? F.query(col, F.orderBy('data', 'desc'), F.limit(2000))
       : gerente && perfil.revenda ? F.query(col, F.where('revenda', '==', perfil.revenda))
         : F.query(col, F.where('uid', '==', perfil.uid));
     unsub = F.onSnapshot(q, qs => {
@@ -109,9 +109,10 @@
   function entrou(det, crm) {
     if (!det || !det.perfil) return;
     F = det.F; db = det.db; perfil = det.perfil; admin = !!det.admin;
+    { const ps = Array.isArray(perfil.papeis) ? perfil.papeis : [perfil.papel]; leTudo = admin || ps.includes('fin'); } // Financeiro Argo (1.12.21.003): vê todas, só edita as próprias
     gerente = !admin && !!(window.argoFb && window.argoFb.gerente);
     if (ligadoUid === perfil.uid && unsub) { if (crm) desenhar(); return; }
-    ligadoUid = perfil.uid; mes = hoje().slice(0, 7); ver = 'minhas'; busca = '';
+    ligadoUid = perfil.uid; mes = hoje().slice(0, 7); ver = leTudo && !admin ? 'equipe' : 'minhas'; busca = '';
     ligar(); ouvir(); desenhar();
   }
   window.addEventListener('shotgun-crm', e => entrou(e.detail, true));
@@ -156,8 +157,8 @@
   function desenhar() {
     const area = $('dpArea'); if (!area || !perfil) return;
     const sel = $('dpMes'); if (sel && sel.dataset.m !== mes) { sel.innerHTML = meses().map(m => `<option value="${m}"${m === mes ? ' selected' : ''}>${mesCurto(m)}</option>`).join(''); sel.dataset.m = mes; }
-    const seg = $('dpVer'); if (seg) { seg.hidden = !(admin || gerente); seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ver === ver))); }
-    $('dpSub').textContent = ver === 'equipe' ? (admin ? 'Despesas de toda a equipe' : 'Despesas da sua revenda') : 'Suas despesas, vinculadas aos leads e aos TASKs';
+    const seg = $('dpVer'); if (seg) { seg.hidden = !(leTudo || gerente); seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ver === ver))); }
+    $('dpSub').textContent = ver === 'equipe' ? (leTudo ? 'Despesas de toda a equipe' : 'Despesas da sua revenda') : 'Suas despesas, vinculadas aos leads e aos TASKs';
     if (erroLista) { area.innerHTML = `<p class="dpaviso">${ic('alerta')}${esc(erroLista)}</p>`; return; }
     if (!carregou) { area.innerHTML = '<p class="hint">Carregando…</p>'; return; }
     const vs = visiveis(), soma = f => vs.filter(f).reduce((s, d) => s + (Number(d.valor) || 0), 0);

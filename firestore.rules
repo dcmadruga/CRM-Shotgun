@@ -611,6 +611,13 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     match /propostas/{id} { allow get, list: if lbTem('fin'); }
     match /usuarios/{uid} { allow read: if lbTem('fin'); }
     match /revendas/{rid} { allow read: if lbTem('fin'); }
+    // 1.12.21.003 (Perfis de acesso): o Financeiro Argo vê Painel, Painel de Leads, Contratos e Despesas de todas as revendas, só leitura
+    match /crm/{id} { allow read: if lbTem('fin'); }
+    match /roteiros/{id} { allow read: if lbTem('fin'); }
+    match /metas/{id} { allow read: if lbTem('fin'); }
+    match /fotos/{uid} { allow read: if lbTem('fin'); }
+    match /despesas/{id} { allow read: if lbTem('fin'); }
+    match /despesas/{id}/arquivo/{arq} { allow read: if lbTem('fin'); }
 
     match /liberacoes/{id} {
       allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid;

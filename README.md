@@ -88,6 +88,11 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Dados: `publico/acessos` = `{ papeis: { vendedor, gerente, task, fin: { ocultos: [ids das abas] } }, perfis: { id: { nome, base, ocultos } }, em, por }`. Gravado só pelo ADM (regra de `publico`). Cópia no aparelho em `sg-acessos` para abrir sem internet.
 - Prévia sem Firebase: `window.sgAcessosDemo({ cfg, perfil, admin, gerente, vendo, abrir })`.
 
+### Financeiro Argo no Painel, Contratos e Despesas
+
+- 1.12.21.003: o papel `fin` vê o Painel (e o Painel de Leads), os Contratos e as Despesas de todas as revendas, como o ADM, só lendo. Nos três primeiros, `soLer` liga a visão do ADM (`admin = admin || soLer`) e esconde Definir metas e Distribuir meta; em Despesas, `leTudo` abre toda a equipe e a edição continua só das próprias (`podeEditar`). Os Contratos não leem o TASK para o Financeiro (as regras do TASK são do ADM e do TASK).
+- Regras: no bloco das Liberações, leitura de `crm`, `roteiros`, `metas`, `fotos`, `despesas` e `despesas/{id}/arquivo` para `lbTem('fin')`. Nenhuma gravação nova.
+
 ### Diretoria
 
 - Perfil `dir` (Diretoria) em Usuários: vê tudo como o ADM (`fb.admin` fica ligado, `body.is-dir`) e não grava nada. Administração, Entrar como e Buscar contratos novos ficam escondidos; tarefas automáticas do ADM (criar liberações, atualizar a meta nacional) não rodam.
