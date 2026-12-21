@@ -102,11 +102,12 @@
   const r3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
   // Regras por faixa de valor da mensalidade do Sistema Argo (tabela de jan/2027). O ADM muda os números em Tabela de pontuação.
   const REGRAS = { menPadrao: 1037, lic1: 5000, pLic1: 3, lic2: 2000, pLic2: 2, pPadrao: 1, pAbaixo: 0.75, pLight: 0.5, pImpl: 0.5,
-    lojaLim: 600, pLojaAcima: 0.5, pLojaAbaixo: 0.25, divLim: 599, pLojaDiv: 0.1, pEmpAcima: 0.25, pEmpAbaixo: 0.1 };
+    pDiretaVenda: 0.25, pDiretaImpl: 0.25, lojaLim: 600, pLojaAcima: 0.5, pLojaAbaixo: 0.25, divLim: 599, pLojaDiv: 0.1, pEmpAcima: 0.25, pEmpAbaixo: 0.1 };
   const regras = () => ({ ...REGRAS, ...(param?.regras || {}) });
   // Pontos de um item: { venda, impl, regra }. A mensalidade do Sistema Argo (Posto ou Loja) conta por CNPJ (× quantidade), pela faixa:
   //   posto: licença ≥ R$ 5 mil = 3; ≥ R$ 2 mil = 2; senão mensalidade no padrão = 1, abaixo = 0,75, Argo Light = 0,5.
   //     Licença de implantação faturada pela Argo: a venda perde 0,5 e a Implantação Remota ganha 0,5.
+  //   venda direta da Argo (sem revenda): 0,25 para a venda e 0,25 para a Implantação Remota.
   //   loja de posto ou de conveniência: mensalidade ≥ R$ 600 = 0,5, abaixo = 0,25.
   //   loja diversa = 0,1 abaixo de R$ 599 (acima, 0,25); empresa diversa e holding: acima de R$ 599 = 0,25, abaixo = 0,1.
   // Os demais produtos vêm da tabela de produtos.
@@ -115,6 +116,8 @@
     if (!x.pedeCupom || !pi) return { venda: pontosTabela(x, tab), impl: 0, regra: '' };
     const R = regras(), q = Math.max(1, Math.round(nr(x.qty) || 1)), men = nr(pi.menUnit), lic = nr(pi.licUnit), tc = pi.tipoCli || '';
     let p, regra, impl = 0;
+    // venda direta da Argo (sem revenda: diretoria, Argo): o sistema vale 0,5, metade para a venda e metade para quem implanta
+    if (!x.revenda) return { venda: r3(R.pDiretaVenda * q), impl: r3(R.pDiretaImpl * q), regra: 'Venda direta da Argo' };
     if (tc === 'Loja diversa') { p = men < R.divLim ? R.pLojaDiv : R.pEmpAcima; regra = 'Loja diversa'; }
     else if (tc === 'Empresa diversa' || tc === 'Holding') { p = men >= R.divLim ? R.pEmpAcima : R.pEmpAbaixo; regra = tc; }
     else if (/loja/i.test(x.desc) || tc === 'Loja de conveniência') { p = men >= R.lojaLim ? R.pLojaAcima : R.pLojaAbaixo; regra = 'Loja'; }
@@ -296,7 +299,7 @@
   }
   const REGRAS_UI = [['lic1', 'Licença maior (R$)'], ['pLic1', 'Posto com a licença maior: pontos'], ['lic2', 'Licença menor (R$)'], ['pLic2', 'Posto com a licença menor: pontos'],
     ['menPadrao', 'Mensalidade padrão do posto (R$)'], ['pPadrao', 'Posto isento, mensalidade no padrão'], ['pAbaixo', 'Posto, mensalidade abaixo do padrão'], ['pLight', 'Posto Argo Light abaixo do padrão'],
-    ['pImpl', 'Implantação faturada pela Argo: sai da venda e vai para a Implantação Remota'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
+    ['pImpl', 'Implantação faturada pela Argo: sai da venda e vai para a Implantação Remota'], ['pDiretaVenda', 'Venda direta da Argo: pontos da venda'], ['pDiretaImpl', 'Venda direta da Argo: pontos de quem implanta'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
     ['divLim', 'Lojas e empresas diversas: corte (R$)'], ['pLojaDiv', 'Loja diversa abaixo do corte'], ['pEmpAcima', 'Empresa diversa, holding ou loja diversa acima do corte'], ['pEmpAbaixo', 'Empresa diversa ou holding abaixo do corte']];
   function telaPontos() {
     const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(d => d && !/sistema\s+argo/i.test(d)) : [];
