@@ -93,6 +93,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - 1.12.21.003: o papel `fin` vê o Painel (e o Painel de Leads), os Contratos e as Despesas de todas as revendas, como o ADM, só lendo. Nos três primeiros, `soLer` liga a visão do ADM (`admin = admin || soLer`) e esconde Definir metas e Distribuir meta; em Despesas, `leTudo` abre toda a equipe e a edição continua só das próprias (`podeEditar`). Os Contratos não leem o TASK para o Financeiro (as regras do TASK são do ADM e do TASK).
 - Regras: no bloco das Liberações, leitura de `crm`, `roteiros`, `metas`, `fotos`, `despesas` e `despesas/{id}/arquivo` para `lbTem('fin')`. Nenhuma gravação nova.
 
+### Gerente da revenda: equipe e TASK
+
+- 1.12.21.004, Administração › Equipe da revenda (`equipe-revenda.js`, só para o gerente que não é ADM): cadastra vendedor na própria revenda (conta pelo `window.sgCriarConta` de `auth.js`, com a 2ª instância do Firebase, e `usuarios/{uid}` com `papel: 'vendedor'`, `trocarSenha` e `criadoPor`), libera, bloqueia e corrige nome e telefone. Não mexe em si, em outro gerente nem em ADM.
+- TASK só consulta: o gerente sem perfil TASK (`body.tk-leitura`) recebe o evento `tk-leitura` e o `task.js` lê só `tasks` com `revenda ==` a dele e as propostas aprovadas da equipe. Nada automático roda (`soConsulta()`, que vale também para a Diretoria) e a guarda de gravação de `auth.js` recusa gravações em `tasks` e `taskTemplates`.
+- `tasks/{id}.revenda` = revenda do vendedor dono da proposta: gravada na criação do card e acertada por `completarRevenda()` quando o ADM (não a Diretoria) ou o TASK abrem o quadro. Card de cadastro direto (sem proposta) fica sem revenda e o gerente não vê.
+- Regras: no bloco do gerente, leitura de `tasks` e anexos da revenda e `create`/`update` de `usuarios` com os limites acima.
+
 ### Diretoria
 
 - Perfil `dir` (Diretoria) em Usuários: vê tudo como o ADM (`fb.admin` fica ligado, `body.is-dir`) e não grava nada. Administração, Entrar como e Buscar contratos novos ficam escondidos; tarefas automáticas do ADM (criar liberações, atualizar a meta nacional) não rodam.
