@@ -5,10 +5,11 @@ service cloud.firestore {
     function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
     function ativo() { return logado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && perfil().ativo == true; }
     function adm() { return ativo() && perfil().papel == 'adm'; }
-    // Equipe interna Argo: ADM, ou TASK sem revenda e sem perfil Vendedor (mesma regra da Administração › Usuários)
+    // Equipe interna Argo: ADM, ou TASK sem revenda e sem perfil Vendedor, ou TASK numa revenda marcado como também da
+    // Equipe interna Argo (equipeArgo, 1.12.21.006) (mesma regra da Administração › Usuários)
     function interno() {
-      return ativo() && ('adm' in perfil().get('papeis', []) || (task() && perfil().get('revenda', '') == ''
-        && !('vendedor' in perfil().get('papeis', [perfil().get('papel', 'vendedor')]))));
+      return ativo() && ('adm' in perfil().get('papeis', []) || (task() && ((perfil().get('revenda', '') == ''
+        && !('vendedor' in perfil().get('papeis', [perfil().get('papel', 'vendedor')]))) || (perfil().get('revenda', '') != '' && perfil().get('equipeArgo', false) == true))));
     }
     // ADM pelo papel principal ou entre os perfis (mesma regra do app: fb.admin)
     function admPerfil() { return ativo() && (perfil().papel == 'adm' || 'adm' in perfil().get('papeis', [])); }
