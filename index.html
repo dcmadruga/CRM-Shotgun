@@ -403,6 +403,10 @@ body:not(.is-admin):not(.is-task):not(.tem-task) .tasktab{display:none!important
 .acbody .tools{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .uacesso{margin-top:8px;max-width:280px}
 .sgacfaixa{position:sticky;top:0;z-index:60;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;background:var(--accent);color:var(--accent-fg);padding:8px 16px;font-size:13px}
+.sgdirtoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;background:var(--surface);color:var(--fg);border:1px solid var(--accent);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;font-size:13.5px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
+/* Diretoria: vê tudo, não grava. A Administração (cadastros e parâmetros) fica fora */
+body.is-dir #tabParam,body.is-dir #subParam,body.is-dir .ucomo,body.is-dir #lbGerar{display:none!important}
+body.is-dir #tabUser::after{content:'Diretoria · só consulta';display:block;font-size:11px;font-weight:600;color:var(--accent-text);margin-top:2px}
 .sgacfaixa button{background:transparent;color:var(--accent-fg);border:1px solid currentColor;border-radius:999px;padding:4px 14px;font-weight:600}
 .ulista{display:flex;flex-direction:column}
 .ucard{display:grid;grid-template-columns:48px minmax(0,1.4fr) minmax(0,.8fr) auto;grid-template-areas:"f n t a" "f n t b" "f p p p";gap:8px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
@@ -3592,7 +3596,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>E-mail (login)<input id="u-email" type="email" autocomplete="off"></label>
       <label>Telefone / WhatsApp<input id="u-fone" inputmode="tel" autocomplete="off"></label>
       <label>Senha inicial (mín. 6)<input id="u-senha" autocomplete="new-password"></label>
-      <label>Perfil<select id="u-papel"><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="fin">Financeiro Argo</option><option value="adm">Administrador</option></select></label>
+      <label>Perfil<select id="u-papel"><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="fin">Financeiro Argo</option><option value="dir">Diretoria (só consulta)</option><option value="adm">Administrador</option></select></label>
       <label id="u-rev-lab">Revenda (obrigatória)<select id="u-rev"><option value="">Escolha a revenda</option></select></label>
     </div>
     <div class="tools"><button type="button" class="primary" id="btnAddUser">Cadastrar usuário</button><span id="uStatus" class="hint"></span></div>
@@ -3612,7 +3616,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
       <label>Situação<select id="ufSit"><option value="">Ativos e bloqueados</option><option value="des">Desativados</option><option value="todos">Todos</option></select></label>
       <label>Revenda<select id="ufRev"><option value="">Todas</option></select></label>
       <label>Estado de atuação<select id="ufUf"><option value="">Todos</option></select></label>
-      <label>Perfil<select id="ufPerfil"><option value="">Todos</option><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="fin">Financeiro Argo</option><option value="adm">Administrador</option><option value="gerente">Gerente de revenda</option></select></label>
+      <label>Perfil<select id="ufPerfil"><option value="">Todos</option><option value="vendedor">Vendedor</option><option value="task">TASK</option><option value="fin">Financeiro Argo</option><option value="dir">Diretoria</option><option value="adm">Administrador</option><option value="gerente">Gerente de revenda</option></select></label>
       <button type="button" class="lnk" id="ufLimpar" hidden>Limpar filtros</button>
     </div>
     <div id="usersBody" class="ulista"></div>

@@ -386,7 +386,7 @@
   // Meta do mês corrente: a Argo mantém argoMetas/{mês} atualizado (a revenda não lê as liberações das outras)
   let ultMeta = '';
   async function publicarMeta() {
-    if (!argo() || demo || !carregado) return;
+    if (!argo() || demo || !carregado || document.body.classList.contains('is-dir')) return; // Diretoria só consulta
     const c = compDe(new Date()); if (metas[c]?.st === 'fechada') return;
     const m = calcMeta(c), chave = JSON.stringify([m.pontos, m.meta, m.premio, m.porRevenda]);
     if (chave === ultMeta) return; ultMeta = chave;

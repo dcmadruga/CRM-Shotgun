@@ -88,6 +88,13 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Dados: `publico/acessos` = `{ papeis: { vendedor, gerente, task, fin: { ocultos: [ids das abas] } }, perfis: { id: { nome, base, ocultos } }, em, por }`. Gravado só pelo ADM (regra de `publico`). Cópia no aparelho em `sg-acessos` para abrir sem internet.
 - Prévia sem Firebase: `window.sgAcessosDemo({ cfg, perfil, admin, gerente, vendo, abrir })`.
 
+### Diretoria
+
+- Perfil `dir` (Diretoria) em Usuários: vê tudo como o ADM (`fb.admin` fica ligado, `body.is-dir`) e não grava nada. Administração, Entrar como e Buscar contratos novos ficam escondidos; tarefas automáticas do ADM (criar liberações, atualizar a meta nacional) não rodam.
+- Guarda de gravação em `auth.js` (`argoFbSoLeitura`): com o perfil ligado, `setDoc`, `updateDoc`, `deleteDoc`, `addDoc`, `writeBatch` e `runTransaction` são recusados com o código "Diretoria só consulta" e o aviso `sgDirAviso` (em `acessos.js`). Passam só presença, log e o próprio cadastro, foto e avisos lidos.
+- Regras: bloco "Diretoria" no fim do `firestore.rules`: leitura de qualquer coleção (até 3 níveis), menos `nfseCofre`, `senhasTemp`, `notasFiscais`, `nfseEmissores` e o mundo financeiro da revenda (`revendas/{rid}/fin`, `liberacoes`, `metas`, `pagamentos`, `comissoes`). Nenhuma gravação nova.
+- Quem tem Diretoria e outro perfil (menos ADM) fica como Diretoria.
+
 ## Clientes Argo
 
 - Administração › Clientes Argo (só ADM), em `clientes-argo.js`: importa o .csv de clientes do sistema financeiro da Argo (Rede, Unidade de Negócio, Código Argo Cliente, CNPJ...), com prévia antes de gravar. Unidade 100 = Central Administrativa da rede; 1, 2, 3... = postos.

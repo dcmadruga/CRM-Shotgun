@@ -21,7 +21,18 @@ async function iniciar() {
   const [{ initializeApp }, A, F0] = await Promise.all([
     import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
   // Log do sistema (log.js): as gravações feitas pelo app passam a ser anotadas no log. O F daqui é passado para todas as telas
-  const F = window.sgLogEnvolverF ? window.sgLogEnvolverF(F0) : F0;
+  const F = Object.assign({}, window.sgLogEnvolverF ? window.sgLogEnvolverF(F0) : F0);
+  /* Diretoria (1.12.21): só consulta. Toda gravação no Firestore é recusada aqui, com a mesma cara de erro das regras
+     (code), menos o que é da própria pessoa e do funcionamento do app: presença, log, avisos lidos, tema e foto. */
+  {
+    const so = window.argoFbSoLeitura = { on: false, uid: '' };
+    const livre = r => { const p = String((r && r.path) || ''); return /^(presenca|logs)\//.test(p) || (!!so.uid && ['usuarios/', 'fotos/', 'notifLidas/'].some(c => p === c + so.uid)); };
+    const nao = r => { console.warn('[Shotgun] Diretoria: gravação recusada', (r && r.path) || ''); const e = new Error('O perfil Diretoria só consulta: não grava alterações.'); e.code = 'Diretoria só consulta'; window.sgDirAviso?.(); return e; };
+    ['setDoc', 'updateDoc', 'deleteDoc'].forEach(k => { const f = F[k]; F[k] = (r, ...a) => so.on && !livre(r) ? Promise.reject(nao(r)) : f(r, ...a); });
+    { const f = F.addDoc; F.addDoc = (c, ...a) => so.on && !/^(presenca|logs)$/.test(String((c && c.path) || '')) ? Promise.reject(nao(c)) : f(c, ...a); }
+    { const f = F.writeBatch; F.writeBatch = (...a) => { const b = f(...a); if (!so.on) return b; const w = { set: () => w, update: () => w, delete: () => w, commit: () => Promise.reject(nao()) }; return w; }; }
+    { const f = F.runTransaction; if (f) F.runTransaction = (...a) => so.on ? Promise.reject(nao()) : f(...a); }
+  }
   // Manutenção do app: a versão desta aba vai junto da criação de proposta, lead e TASK (log.js). Espera a leitura do sw.js, no máximo 3 s
   try { await Promise.race([window.sgAppVersao && window.sgAppVersao.pronta, new Promise(r => setTimeout(r, 3000))]); } catch (e) { /* segue */ }
   const app = initializeApp(C);
@@ -455,7 +466,7 @@ async function iniciar() {
   }
   window.addEventListener('tk-modulos', () => { if (perfil && !fb.admin && Array.isArray(perfil.setores) && perfil.setores.length) mostrarUsuario(); });
   A.onAuthStateChanged(auth, async user => {
-    perfil = null; fb.admin = false; fb.task = false; fb.temTask = false; fb.gerente = false; fb.revenda = null; body.classList.remove('is-admin', 'is-task', 'tem-task', 'is-gerente'); window.dispatchEvent(new Event('argo-sair'));
+    perfil = null; fb.admin = false; fb.task = false; fb.temTask = false; fb.gerente = false; fb.revenda = null; fb.dir = false; Object.assign(window.argoFbSoLeitura, { on: false, uid: '' }); body.classList.remove('is-admin', 'is-task', 'tem-task', 'is-gerente', 'is-dir'); window.dispatchEvent(new Event('argo-sair'));
     if (!user) { sbox.hidden = true; trocaOk = null; fbox.hidden = true; fotoOk = null; cadCtx = null; pararCam(); }
     if (!user) {
       const caiu = userAtual; userAtual = null;
@@ -504,6 +515,10 @@ async function iniciar() {
     // Perfis: a pessoa pode ter mais de um (papeis); "papel" guarda o principal
     const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
     fb.admin = perfil.papel === 'adm' || papeis.includes('adm');
+    // Diretoria (1.12.21): vê tudo como o ADM e não grava nada (guarda de gravação abaixo + regras do Firestore)
+    fb.dir = !fb.admin && papeis.includes('dir'); body.classList.toggle('is-dir', fb.dir);
+    Object.assign(window.argoFbSoLeitura, { on: fb.dir, uid: user.uid });
+    if (fb.dir) fb.admin = true;
     fb.temTask = !fb.admin && papeis.includes('task');
     fb.task = fb.temTask && !papeis.includes('vendedor'); // só TASK
     body.classList.toggle('is-task', fb.task); body.classList.toggle('tem-task', fb.temTask);
@@ -521,7 +536,7 @@ async function iniciar() {
     body.classList.toggle('is-gerente', fb.gerente);
     { const n = $('cfgRevNome'); if (n) n.textContent = fb.revenda?.nome || ''; const b = $('btnPublish'); if (b) b.textContent = fb.gerente ? 'Publicar para a revenda' : 'Publicar para a equipe'; }
     if (como) {
-      const nomes = { vendedor: 'Vendedor', task: 'TASK' }, pp = papeis.map(p => nomes[p] || p).concat(fb.gerente ? ['Gerente'] : []);
+      const nomes = { vendedor: 'Vendedor', task: 'TASK', fin: 'Financeiro Argo', dir: 'Diretoria' }, pp = papeis.map(p => nomes[p] || p).concat(fb.gerente ? ['Gerente'] : []);
       faixaComo({ nome: perfil.nome || perfil.email || '', primeiro: String(perfil.nome || perfil.email || '').trim().split(/\s+/)[0], admNome: como.admNome,
         det: [pp.join(', '), fb.revenda?.nome].filter(Boolean).join(' · ') });
     }
@@ -3526,7 +3541,7 @@ async function iniciar() {
   // Filtros da lista: revenda, estado de atuação (o da revenda) e perfil (o gerente é quem está marcado como gerente de uma revenda)
   // Estados de atuação de um usuário = os da revenda dele (sem revenda, nenhum)
   const estadosU = u => estadosDaRevenda(u.revenda && revendas.find(r => r.id === u.revenda));
-  const papeisDe = u => Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [['adm', 'task', 'fin'].includes(u.papel) ? u.papel : 'vendedor'];
+  const papeisDe = u => Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [['adm', 'task', 'fin', 'dir'].includes(u.papel) ? u.papel : 'vendedor'];
   /* 1.12.10.016: a revenda é obrigatória só para quem é Vendedor (e não é Administrador). Quem é só TASK e/ou Administrador e não está
      numa revenda é da Equipe interna Argo: etiqueta própria e opção no filtro Revenda. "Sem revenda" mostra só os vendedores sem revenda
      (ou com revenda apagada), que são o problema de verdade (mesma regra da aba Inconsistências do Log). */
@@ -3580,7 +3595,7 @@ async function iniciar() {
         <div class="ucol0">${fotosU[u.uid] ? `<img class="ufoto" src="${fotosU[u.uid]}" alt="Foto de ${esc(u.nome)}">` : `<span class="ufoto" title="${fotosU[u.uid] === '' ? 'Ainda não enviou a foto' : 'Carregando'}"></span>`}</div>
         <div class="ucol1"><label class="ulab">Nome<input data-f="nome" value="${esc(u.nome)}" aria-label="Nome"></label><span class="umail">${esc(u.email)}</span></div>
         <label class="ulab ucol2">Telefone<input data-f="fone" value="${esc(u.fone)}" aria-label="Telefone" inputmode="tel"></label>
-        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [['adm', 'task', 'fin'].includes(u.papel) ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['fin', 'Financeiro Argo'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>${!ehAdmU(u) && window.sgAcessos ? window.sgAcessos.selHtml(u) : ''}`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev${semRevU(u) ? ' falta' : ''}" style="margin-top:8px">Revenda${semRevU(u) ? ' <span class="urevfalta">obrigatória para vendedor</span>' : ''}<select data-rev aria-label="Revenda"><option value=""${precisaRev(u) ? '' : ' data-ico="argo"'}>${precisaRev(u) ? 'Escolha a revenda' : 'Equipe interna Argo'}</option>${revendas.map(r => `<option value="${esc(r.id)}" data-ufs="${esc(estadosDaRevenda(r).join(','))}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${ehGerente(r, u.uid) ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); if (!es.length && !u.revenda) return ''; return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
+        <div class="ucol3"><span class="ulabt">Perfil</span>${(() => { const ps = Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [['adm', 'task', 'fin', 'dir'].includes(u.papel) ? u.papel : 'vendedor']; return `<div class="upapeis">${[['vendedor', 'Vendedor'], ['task', 'TASK'], ['fin', 'Financeiro Argo'], ['dir', 'Diretoria'], ['adm', 'Administrador']].map(([k, l]) => `<label class="uchip"><input type="checkbox" data-papel="${k}"${ps.includes(k) ? ' checked' : ''}${eu ? ' disabled' : ''}> ${l}</label>`).join('')}</div>${!ehAdmU(u) && window.sgAcessos ? window.sgAcessos.selHtml(u) : ''}`; })()}${(() => { const ss = Array.isArray(u.setores) ? u.setores : [], top = ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai); return top.length ? `<span class="ulabt" style="display:block;margin-top:8px">Setor no TASK</span><div class="upapeis">${top.map(m => `<label class="uchip"><input type="checkbox" data-setor="${esc(m.id)}"${ss.includes(m.id) ? ' checked' : ''}> ${esc(m.titulo)}</label>`).join('')}</div>` : ''; })()}${revendas.length ? `<label class="ulab urev${semRevU(u) ? ' falta' : ''}" style="margin-top:8px">Revenda${semRevU(u) ? ' <span class="urevfalta">obrigatória para vendedor</span>' : ''}<select data-rev aria-label="Revenda"><option value=""${precisaRev(u) ? '' : ' data-ico="argo"'}>${precisaRev(u) ? 'Escolha a revenda' : 'Equipe interna Argo'}</option>${revendas.map(r => `<option value="${esc(r.id)}" data-ufs="${esc(estadosDaRevenda(r).join(','))}"${u.revenda === r.id ? ' selected' : ''}>${esc(r.nome)}${ehGerente(r, u.uid) ? ' (gerente)' : ''}</option>`).join('')}</select></label>${(() => { if (!papeisDe(u).includes('vendedor') || papeisDe(u).includes('adm')) return ''; const es = estadosU(u); if (!es.length && !u.revenda) return ''; return `<p class="uufrev">${es.length ? `<span class="ulabt">Estados de atuação <small class="uufn">da revenda</small></span><span class="uufrevl">${es.map(uf => `<span class="tabuf" title="${UF_NOMES[uf] || uf}"><img src="icons/uf/${uf.toLowerCase()}.png" alt="">${uf}</span>`).join('')}</span>` : `<span class="hint">${u.revenda ? 'A revenda ainda não tem Estados de atuação.' : 'Sem revenda: fica sem Estado de atuação.'}</span>`}</p>`; })()}` : ''}</div>
         <div class="ucol4">${internoU(u) ? '<span class="pill int" title="Só TASK e/ou Administrador: não precisa de revenda">Equipe interna Argo</span>' : ''}<span class="pill ${des ? 'des' : u.ativo ? '' : pend(u) ? 'pend' : 'off'}">${des ? 'Desativado' + (dtBr(u.desativadoEm) ? ' em ' + dtBr(u.desativadoEm) : '') : u.ativo ? 'Liberado' : pend(u) ? 'Aguardando liberação' : 'Bloqueado'}</span>${eu ? '<span class="hint">você</span>' : ''}</div>
         <div class="uacts">${eu ? '' : des
           ? `<button type="button" class="primary" data-a="trfabrir"${trf && trf.uid === u.uid && trf.onde === 'card' ? ' aria-pressed="true"' : ''}>Transferir registros</button><button type="button" data-a="reativar" title="Volta a liberar o acesso">Reativar</button><button type="button" data-a="excluir" class="danger${vinc[u.uid] && totalBloqueio(u.uid) ? ' udis' : ''}"${vinc[u.uid] && totalBloqueio(u.uid) ? ' title="Tem registros vinculados: transfira antes de excluir"' : ''}>Excluir</button>`
@@ -3613,7 +3628,7 @@ async function iniciar() {
     if (e.target.dataset.papel) {
       const tr = e.target.closest('[data-uid]'), papeis = [...tr.querySelectorAll('[data-papel]:checked')].map(x => x.dataset.papel);
       if (!papeis.length) { e.target.checked = true; uStatus('A pessoa precisa ter pelo menos um perfil.'); return; }
-      const papel = papeis.includes('adm') ? 'adm' : papeis.includes('vendedor') ? 'vendedor' : papeis.includes('task') ? 'task' : 'fin';
+      const papel = papeis.includes('adm') ? 'adm' : papeis.includes('vendedor') ? 'vendedor' : papeis.includes('task') ? 'task' : papeis.includes('fin') ? 'fin' : 'dir';
       try { await F.updateDoc(F.doc(db, 'usuarios', tr.dataset.uid), { papeis, papel }); const u = lista.find(x => x.uid === tr.dataset.uid); if (u) { Object.assign(u, { papeis, papel }); desenharUsuarios(); } uStatus('Perfis salvos. Valem no próximo acesso da pessoa.'); }
       catch (err) { uStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
       return;
@@ -4088,7 +4103,7 @@ async function iniciar() {
     { k: 'situacao', t: 'Situação', w: 20, d: 'Liberado ou Bloqueado. Vazio: novo entra Liberado; existente mantém.' },
     { k: 'senha', t: 'Senha inicial', w: 18, d: 'Obrigatória para usuário novo (mínimo 6 caracteres); no primeiro acesso o app pede para criar outra. Para quem já tem conta é ignorada. A exportação nunca traz senhas.' }
   ];
-  const PL_PAPEL = { vendedor: 'Vendedor', task: 'TASK', fin: 'Financeiro Argo', adm: 'Administrador' };
+  const PL_PAPEL = { vendedor: 'Vendedor', task: 'TASK', fin: 'Financeiro Argo', dir: 'Diretoria', adm: 'Administrador' };
   const normPl = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const listaPl = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
   const modulosTop = () => ((MOD || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai);
@@ -4158,7 +4173,7 @@ async function iniciar() {
       const nome = cel('nome').replace(/\s+/g, ' '), fone = cel('fone');
       // Perfil
       let papeis = null; const tp = cel('perfil');
-      if (tp) { const ps = []; listaPl(tp).forEach(x => { const n = normPl(x), k = n === 'vendedor' || n === 'vendedora' ? 'vendedor' : n === 'task' ? 'task' : /^financeiro( argo)?$/.test(n) ? 'fin' : /^(adm|admin|administrador|administradora)$/.test(n) ? 'adm' : ''; if (!k) it.erros.push(`Perfil "${x}" não existe. Use Vendedor, TASK, Financeiro Argo ou Administrador.`); else if (!ps.includes(k)) ps.push(k); }); if (ps.length) papeis = ps; }
+      if (tp) { const ps = []; listaPl(tp).forEach(x => { const n = normPl(x), k = n === 'vendedor' || n === 'vendedora' ? 'vendedor' : n === 'task' ? 'task' : /^financeiro( argo)?$/.test(n) ? 'fin' : /^diretori[ao]s?$/.test(n) ? 'dir' : /^(adm|admin|administrador|administradora)$/.test(n) ? 'adm' : ''; if (!k) it.erros.push(`Perfil "${x}" não existe. Use Vendedor, TASK, Financeiro Argo ou Administrador.`); else if (!ps.includes(k)) ps.push(k); }); if (ps.length) papeis = ps; }
       // Setor no TASK
       let setores = null; const ts = cel('setor');
       if (ts) { if (/^(todos|nenhum|-)$/.test(normPl(ts))) setores = []; else { const ss = []; listaPl(ts).forEach(x => { const m = mods.find(mm => normPl(mm.titulo) === normPl(x) || mm.id === x); if (!m) it.erros.push(`Setor "${x}" não existe${mods.length ? ' (válidos: ' + mods.map(mm => mm.titulo).join(', ') + ')' : ''}.`); else if (!ss.includes(m.id)) ss.push(m.id); }); setores = ss; } }
@@ -4186,7 +4201,7 @@ async function iniciar() {
       if (papeis) {
         const atual = papeisDe(u), igual = atual.length === papeis.length && atual.every(p => papeis.includes(p));
         if (!igual && eu) it.avisos.push('Seu próprio perfil não muda pela planilha.');
-        else if (!igual) { up.papeis = papeis; up.papel = papeis.includes('adm') ? 'adm' : papeis.includes('vendedor') ? 'vendedor' : papeis.includes('task') ? 'task' : 'fin'; mud.push(`Perfil: ${atual.map(p => PL_PAPEL[p] || p).join(', ')} → ${papeis.map(p => PL_PAPEL[p]).join(', ')}`); }
+        else if (!igual) { up.papeis = papeis; up.papel = papeis.includes('adm') ? 'adm' : papeis.includes('vendedor') ? 'vendedor' : papeis.includes('task') ? 'task' : papeis.includes('fin') ? 'fin' : 'dir'; mud.push(`Perfil: ${atual.map(p => PL_PAPEL[p] || p).join(', ')} → ${papeis.map(p => PL_PAPEL[p]).join(', ')}`); }
       }
       if (setores) {
         const atual = Array.isArray(u.setores) ? u.setores : [], igual = atual.length === setores.length && atual.every(s => setores.includes(s)), nm = ids => ids.length ? ids.map(id => (mods.find(m => m.id === id) || {}).titulo || id).join(', ') : 'Todos';

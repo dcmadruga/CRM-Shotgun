@@ -684,5 +684,18 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       allow read: if rvGerente(rid) || (rvMembro(rid) && resource.data.vendedor == request.auth.uid);
       allow write: if rvGerente(rid);
     }
+
+    // Diretoria (1.12.21, perfil 'dir' em Administração › Usuários): lê tudo o que a Argo lê e não grava nada.
+    // Só leitura: estes blocos não liberam gravação. Sem ser ADM nem dona dos registros dos outros, a Diretoria só grava o que
+    // qualquer usuário ativo grava em nome próprio (presença, log, tema), e o app recusa o resto antes de chegar aqui.
+    // Fora: segredos e senhas (nfseCofre, senhasTemp), as notas fiscais do dono da conta e o mundo financeiro de cada revenda,
+    // que nem o ADM lê (revendas/{rid}/fin, liberacoes, metas, pagamentos, comissoes).
+    function dirEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function dirLe() { return request.auth != null && dirEu().ativo == true && 'dir' in dirEu().get('papeis', []); }
+    function dirFora(col) { return col in ['nfseCofre', 'senhasTemp', 'notasFiscais', 'nfseEmissores']; }
+    function dirForaSub(col, sub) { return dirFora(col) || (col == 'revendas' && sub in ['fin', 'liberacoes', 'metas', 'pagamentos', 'comissoes']); }
+    match /{col}/{id} { allow read: if dirLe() && !dirFora(col); }
+    match /{col}/{id}/{sub}/{sid} { allow read: if dirLe() && !dirForaSub(col, sub); }
+    match /{col}/{id}/{sub}/{sid}/{sub2}/{sid2} { allow read: if dirLe() && !dirForaSub(col, sub); }
   }
 }

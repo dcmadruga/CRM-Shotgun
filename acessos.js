@@ -2,7 +2,8 @@
    O ADM escolhe, menu a menu, o que cada perfil vê. Fase 1: controla quais menus aparecem.
    - Nada muda até o ADM editar: o padrão de cada perfil é o acesso de hoje (o que o código já mostra para ele).
    - Só esconde: um menu que o perfil não usa hoje continua fora (aparece como "—" na tabela).
-   - Perfis da casa: Vendedor, Gerente de revenda (no lugar do Vendedor para quem é gerente), TASK e Financeiro Argo.
+   - Perfis da casa: Vendedor, Gerente de revenda (no lugar do Vendedor para quem é gerente), TASK, Financeiro Argo e Diretoria
+     (vê tudo como o ADM e não grava nada; a guarda de gravação fica em auth.js e nas regras).
      Quem tem mais de um vê a soma (um menu aparece se algum dos perfis dele mostra).
    - Perfis personalizados: nome + "baseado em" um perfil da casa + menus. Escolhido em Administração › Usuários (campo
      Perfil de acesso), substitui os perfis da casa daquela pessoa só no que diz respeito aos menus.
@@ -16,25 +17,25 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CACHE = 'sg-acessos';
 
-  // Menus controlados e quem usa cada um hoje (v = Vendedor, g = Gerente de revenda, t = TASK, f = Financeiro Argo)
+  // Menus controlados e quem usa cada um hoje (v = Vendedor, g = Gerente de revenda, t = TASK, f = Financeiro Argo, d = Diretoria)
   const MENUS = [
-    { id: 'tabHoje', nome: 'Hoje', usa: 'vgf' },
-    { id: 'tabAgenda', nome: 'Agenda', usa: 'vgf' },
-    { id: 'tabRot', nome: 'Roteiro', usa: 'vgf' },
-    { id: 'tabCrm', nome: 'CRM', obs: 'inclui Nova proposta e Propostas', usa: 'vgf', junto: ['tabProp', 'tabList'] },
-    { id: 'tabTask', nome: 'TASK', usa: 't' },
-    { id: 'tabDesp', nome: 'Despesas', usa: 'vgtf' },
-    { id: 'tabTele', nome: 'Telemetria', usa: 'vgf' },
-    { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgf', junto: ['tabLeadP'] },
-    { id: 'tabCt', nome: 'Contratos', usa: 'vgf' },
-    { id: 'tabLib', nome: 'Liberações', usa: 'vgf' },
-    { id: 'tabRep', nome: 'Repasse', usa: 'gf' },
+    { id: 'tabHoje', nome: 'Hoje', usa: 'vgfd' },
+    { id: 'tabAgenda', nome: 'Agenda', usa: 'vgfd' },
+    { id: 'tabRot', nome: 'Roteiro', usa: 'vgfd' },
+    { id: 'tabCrm', nome: 'CRM', obs: 'inclui Nova proposta e Propostas', usa: 'vgfd', junto: ['tabProp', 'tabList'] },
+    { id: 'tabTask', nome: 'TASK', usa: 'td' },
+    { id: 'tabDesp', nome: 'Despesas', usa: 'vgtfd' },
+    { id: 'tabTele', nome: 'Telemetria', usa: 'vgfd' },
+    { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgfd', junto: ['tabLeadP'] },
+    { id: 'tabCt', nome: 'Contratos', usa: 'vgfd' },
+    { id: 'tabLib', nome: 'Liberações', usa: 'vgfd' },
+    { id: 'tabRep', nome: 'Repasse', usa: 'gfd' },
     { id: 'tabFR', nome: 'Fin. revenda / Minha comissão', usa: 'vg' },
     { id: 'tabRev', nome: 'Administração › Revendas', usa: 'g' },
     { id: 'tabCfg', nome: 'Administração › Parâmetros Proposta', usa: 'g' }
   ];
   const VIEW = { tabHoje: 'viewHoje', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabCrm: 'viewCrm', tabProp: 'viewProp', tabList: 'viewList', tabTask: 'viewTask', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabLeadP: 'viewLeadP', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabRev: 'viewRev', tabCfg: 'viewCfg' };
-  const CASA = [['vendedor', 'Vendedor', 'v'], ['gerente', 'Gerente de revenda', 'g'], ['task', 'TASK', 't'], ['fin', 'Financeiro Argo', 'f']];
+  const CASA = [['vendedor', 'Vendedor', 'v'], ['gerente', 'Gerente de revenda', 'g'], ['task', 'TASK', 't'], ['fin', 'Financeiro Argo', 'f'], ['dir', 'Diretoria', 'd']];
   const LETRA = Object.fromEntries(CASA.map(([k, , l]) => [k, l])), NOME_CASA = Object.fromEntries(CASA.map(([k, n]) => [k, n]));
   // TASK sem o menu TASK fica sem tela: essa célula não desliga
   const travado = (base, menu) => base === 'task' && menu === 'tabTask';
@@ -42,7 +43,7 @@
   let F = null, db = null, perfil = null, admin = false;
   let cfg = vazio(), carregado = false, rascunho = null, msg = '', vendo = ''; // vendo = coluna em "Ver menu deste perfil"
 
-  function vazio() { return { papeis: { vendedor: { ocultos: [] }, gerente: { ocultos: [] }, task: { ocultos: [] }, fin: { ocultos: [] } }, perfis: {} }; }
+  function vazio() { return normal({}); }
   function normal(d) {
     const c = { papeis: {}, perfis: {} }; d = d || {};
     Object.keys(NOME_CASA).forEach(k => { const o = d.papeis && d.papeis[k]; c.papeis[k] = { ocultos: Array.isArray(o && o.ocultos) ? o.ocultos.filter(x => typeof x === 'string') : [] }; });
@@ -59,11 +60,12 @@
   // Menus ocultos para a pessoa logada (ADM: nenhum, a não ser no "Ver menu deste perfil")
   function ocultosDaPessoa() {
     if (vendo) { const col = colunas(cfg).find(x => x.k === vendo); return col ? ocultosDaColuna(col) : []; }
-    if (!perfil || admin) return [];
+    const dir = document.body.classList.contains('is-dir'); // Diretoria entra como ADM nos dados, mas segue a coluna dela
+    if (!perfil || (admin && !dir)) return [];
     const pp = perfil.acesso && cfg.perfis[perfil.acesso];
     if (pp) return pp.ocultos.filter(id => !travado(pp.base, id));
     const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
-    let bases = papeis.filter(p => NOME_CASA[p]);
+    let bases = dir ? ['dir'] : papeis.filter(p => NOME_CASA[p]);
     if (document.body.classList.contains('is-gerente')) bases = bases.filter(p => p !== 'vendedor').concat('gerente');
     if (!bases.length) return [];
     // Um menu some só se todos os perfis da pessoa que usam esse menu o escondem
@@ -110,6 +112,15 @@
     if (!e.target.closest) return;
     if (e.target.closest('#sgAcSair')) { vendo = ''; aplicar(); const t = $('tabAcessos'); if (t) t.click(); }
   });
+
+  // Diretoria tentou gravar (auth.js): aviso curto, no máximo um a cada 4 s
+  let avisoEm = 0;
+  window.sgDirAviso = () => {
+    if (Date.now() - avisoEm < 4000) return; avisoEm = Date.now();
+    let t = $('sgDirToast'); if (!t) { t = document.createElement('div'); t.id = 'sgDirToast'; t.className = 'sgdirtoast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = 'Perfil Diretoria: só consulta. Esta alteração não foi gravada.'; t.hidden = false;
+    clearTimeout(t._tm); t._tm = setTimeout(() => { t.hidden = true; }, 4000);
+  };
 
   /* ---------- Leitura ---------- */
   function doCache() { try { const s = localStorage.getItem(CACHE); if (s) cfg = normal(JSON.parse(s)); } catch (e) { /* sem cache */ } }
