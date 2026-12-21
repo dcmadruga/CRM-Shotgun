@@ -117,7 +117,7 @@
     const R = regras(), q = Math.max(1, Math.round(nr(x.qty) || 1)), men = nr(pi.menUnit), lic = nr(pi.licUnit), tc = pi.tipoCli || '';
     let p, regra, impl = 0;
     // venda direta da Argo (sem revenda: diretoria, Argo): o sistema vale 0,5, metade para a venda e metade para quem implanta
-    if (!x.revenda) return { venda: r3(R.pDiretaVenda * q), impl: r3(R.pDiretaImpl * q), regra: 'Venda direta da Argo' };
+    if (direta(x)) return { venda: r3(R.pDiretaVenda * q), impl: r3(R.pDiretaImpl * q), regra: 'Venda direta da Argo' };
     if (tc === 'Loja diversa') { p = men < R.divLim ? R.pLojaDiv : R.pEmpAcima; regra = 'Loja diversa'; }
     else if (tc === 'Empresa diversa' || tc === 'Holding') { p = men >= R.divLim ? R.pEmpAcima : R.pEmpAbaixo; regra = tc; }
     else if (/loja/i.test(x.desc) || tc === 'Loja de conveniência') { p = men >= R.lojaLim ? R.pLojaAcima : R.pLojaAbaixo; regra = 'Loja'; }
@@ -135,6 +135,9 @@
   const ITENS_PADRAO = [['Aplicativo Argo 360', 2], ['Módulo adicional app', 0.5], ['Conversão de Central', 0.5], ['Nota de Serviço Nacional', 0.5], ['Conciliação Argo', 0.5],
     ['Portal do Cliente', 0.25], ['Espelho de vendas', 0.25, true], ['PIX Verdecard', 0.25, true], ['MDF-e e CT-e', 0.25], ['MDF-e', 0.125], ['CT-e', 0.125], ['CIOT', 0.125], ['Comandas', 0.25]]
     .map(([desc, pts, porQtd]) => ({ desc, pts, porQtd: !!porQtd }));
+  // Venda direta da Argo: vendedor sem revenda ou marcado pelo ADM na Tabela de pontuação (ex.: Rodrigo Policastro, Alerio)
+  const diretos = () => Array.isArray(param?.diretos) ? param.diretos : [];
+  const direta = x => !x.revenda || diretos().includes(x.vendedor);
   const tabela = () => Array.isArray(param?.itens) ? param.itens : ITENS_PADRAO;
   const metaPadrao = () => nr(param?.meta) || META_PADRAO;
   const PART = { _impl: 'Implantação Remota', _argo: 'Venda direta da Argo' };
@@ -147,7 +150,7 @@
     libs.forEach(x => {
       if (x.carteira || x.legado) return;
       const conf = dt(x.conferencia?.em); if (!conf || conf < CORTE) return;
-      const k = x.revenda || '_argo', nome = x.revenda ? (x.revNome || nomeRev(x.revenda)) : PART._argo;
+      const k = direta(x) ? '_argo' : x.revenda, nome = k === '_argo' ? PART._argo : (x.revNome || nomeRev(x.revenda));
       if (x.st === 'ok' && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); somar(k, nome, p.venda); somar('_impl', PART._impl, p.impl); }
       const can = x.st === 'can' && dt(x.cancel?.em);
       if (can && can >= ini && can < fim) somar(k, nome, -pontosDe(x, tabela()).venda, true); // serviço perdido: perde o mesmo da venda
@@ -301,6 +304,7 @@
     ['menPadrao', 'Mensalidade padrão do posto (R$)'], ['pPadrao', 'Posto isento, mensalidade no padrão'], ['pAbaixo', 'Posto, mensalidade abaixo do padrão'], ['pLight', 'Posto Argo Light abaixo do padrão'],
     ['pImpl', 'Implantação faturada pela Argo: sai da venda e vai para a Implantação Remota'], ['pDiretaVenda', 'Venda direta da Argo: pontos da venda'], ['pDiretaImpl', 'Venda direta da Argo: pontos de quem implanta'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
     ['divLim', 'Lojas e empresas diversas: corte (R$)'], ['pLojaDiv', 'Loja diversa abaixo do corte'], ['pEmpAcima', 'Empresa diversa, holding ou loja diversa acima do corte'], ['pEmpAbaixo', 'Empresa diversa ou holding abaixo do corte']];
+  const vendedoresLibs = () => { const m = new Map(); libs.forEach(x => { if (x.vendedor) m.set(x.vendedor, (x.vendNome || 'Vendedor') + (x.revNome ? ' (' + x.revNome + ')' : '')); }); return [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')); };
   function telaPontos() {
     const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(d => d && !/sistema\s+argo/i.test(d)) : [];
     const ex = tabela(), todos = [...ex.map(x => x.desc), ...cat.filter(d => !ex.some(x => norm(x.desc) === norm(d)))];
@@ -308,6 +312,8 @@
       <label class="rpcampo">Meta do mês (pontos) <input type="number" min="1" step="1" id="rpMetaPts" value="${esc(metaPadrao())}"></label>
       <h4 class="rph">Mensalidade do Sistema Argo, por CNPJ (vale a maior faixa)</h4>
       <div class="rpregras">${REGRAS_UI.map(([k, rot]) => `<label class="rpcampo">${esc(rot)}<input type="number" min="0" step="any" data-rg="${k}" value="${esc(regras()[k])}"></label>`).join('')}</div>
+      <h4 class="rph">Venda direta da Argo</h4><p class="lbdp">Marque quem vende pela diretoria ou pela Argo. As vendas dessas pessoas (e de quem não tem revenda) contam como venda direta, mesmo que estejam ligadas a uma revenda.</p>
+      <div class="rpregras">${vendedoresLibs().map(([u, n]) => `<label class="lbchk"><input type="checkbox" data-dir="${esc(u)}"${diretos().includes(u) ? ' checked' : ''}> ${esc(n)}</label>`).join('') || '<p class="lbdp">Nenhum vendedor nas liberações ainda.</p>'}</div>
       <h4 class="rph">Outros produtos</h4><p class="lbdp">Vale a linha cujo nome aparece na descrição do item do contrato (a mais longa ganha). A mensalidade do Sistema Argo segue as faixas acima.</p>
       <div class="cttab"><table><thead><tr><th>Produto (como está no catálogo)</th><th class="r">Pontos</th><th>Vezes a quantidade</th></tr></thead><tbody id="rpPtsRows">${todos.map(d => { const x = ex.find(e => norm(e.desc) === norm(d)) || {}; return `<tr><td><input type="text" data-pt="desc" value="${esc(d)}" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" value="${esc(x.pts ?? '')}" placeholder="0" aria-label="Pontos de ${esc(d)}" class="rpnum"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"${x.porQtd ? ' checked' : ''}> por unidade</label></td></tr>`; }).join('')}</tbody></table></div>
       <div class="lbdacts"><button type="button" data-rp="maisPts">+ Produto</button><button type="button" class="primary" data-rp="salvarPts">Salvar tabela</button></div></div>`;
@@ -418,7 +424,8 @@
       case 'salvarPts': {
         const itens = [...document.querySelectorAll('#rpPtsRows tr')].map(tr => ({ desc: tr.querySelector('[data-pt="desc"]').value.trim(), pts: nr(tr.querySelector('[data-pt="pts"]').value), porQtd: tr.querySelector('[data-pt="porQtd"]').checked })).filter(x => x.desc && x.pts > 0);
         el.disabled = true; const rg = {}; document.querySelectorAll('[data-rg]').forEach(i => { rg[i.dataset.rg] = nr(i.value); });
-        await salvar('argoParam', 'pontuacao', { itens, regras: rg, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
+        const dir = [...document.querySelectorAll('[data-dir]:checked')].map(i => i.dataset.dir);
+        await salvar('argoParam', 'pontuacao', { itens, regras: rg, diretos: dir, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
       }
       case 'fecharMeta': { const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
       case 'reabrirMeta': await salvar('argoMetas', compMeta, { st: 'aberta' }); break;
