@@ -82,6 +82,8 @@ async function iniciar() {
   const tipoLogo = t => t === true ? 'claro' : (t === 'claro' || t === 'transp') ? t : 'escuro';
   const tipoDoBotao = c => /c$/.test(c) ? 'claro' : /t$/.test(c) ? 'transp' : 'escuro';
   const ehBotaoUp = c => c === 'up' || c === 'upc' || c === 'upt', ehBotaoDel = c => c === 'del' || c === 'delc' || c === 'delt';
+  // Logo no topo da tela (logo-topo.js). Sem conexão para ler a revenda, usa o que ficou guardado nos parâmetros deste aparelho.
+  const pintarLogoTopo = () => window.sgLogoTopo.pintar(fb.revenda ? fb.revenda.base : perfil && perfil.revenda ? CFG : null).catch(e => console.warn('logo no topo', e));
   const comBaseRev = c => { fb.geral = BASE_REV.reduce((o, k) => (o[k] = c[k], o), {}); const b = (fb.revenda && fb.revenda.base) || {}; aplicarLogoRev(c, b); fb.tplSemRev = c.templates; fb.refsSemRev = c.refs; if (!fb.revenda) return c; if (Array.isArray(b.templates)) c.templates = JSON.parse(JSON.stringify(b.templates)); if (Array.isArray(b.refs)) c.refs = JSON.parse(JSON.stringify(b.refs)); BASE_REV.forEach(k => { if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') c[k] = b[k]; }); return c; };
 
   /* ---------- Login ---------- */
@@ -530,6 +532,7 @@ async function iniciar() {
       catch (e) { /* regras ainda não publicadas: segue com os parâmetros gerais */ }
       if (auth.currentUser?.uid !== user.uid) return;
     }
+    pintarLogoTopo();
     // Estados de atuação: vêm só da revenda (Administração → Revendas). Sobrescreve em memória o antigo usuarios/{uid}.estados
     // (que fica no Firestore, sem uso), então tudo que lê perfil.estados (TASK, Telemetria, ANP, sino, mensagens) já usa os da revenda.
     // Quem não tem revenda fica sem estado; o ADM não é limitado por estado.
@@ -3785,6 +3788,7 @@ async function iniciar() {
     if (unsubR) return;
     unsubR = F.onSnapshot(F.collection(db, 'revendas'), qs => {
       revendas = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+      { const minha = fb.revenda && revendas.find(r => r.id === fb.revenda.id); if (minha) { fb.revenda = minha; pintarLogoTopo(); } } // o ADM trocou o logo da própria revenda
       desenharRevendas(); desenharUsuarios(); window.dispatchEvent(new Event("sg-revendas"));
       revendas.filter(r => !(r.id in revPar)).forEach(r => { revPar[r.id] = undefined; F.getDoc(paramRev(r.id)).then(sn => { revPar[r.id] = sn.exists() ? sn.data() : null; desenharRevendas(); }).catch(() => {}); });
     }, err => { revendas = []; desenharRevendas(); rStatus(err.code === 'permission-denied' ? 'As regras do Firestore ainda não liberam as revendas. Publique as regras de docs/revendas-firestore.rules.' : 'Não foi possível carregar as revendas.'); });
@@ -3797,7 +3801,7 @@ async function iniciar() {
     const rid = fb.revenda.id;
     unsubR = F.onSnapshot(F.doc(db, 'revendas', rid), sn => {
       revendas = sn.exists() ? [{ id: sn.id, ...sn.data() }] : [];
-      if (revendas[0]) { fb.revenda = revendas[0]; try { comBaseRev(CFG); lsSet(CFG_KEY, CFG); aplicarLogo(); } catch (e) {} try { mostrarBaseRev(); } catch (e) {} }
+      if (revendas[0]) { fb.revenda = revendas[0]; try { comBaseRev(CFG); lsSet(CFG_KEY, CFG); aplicarLogo(); } catch (e) {} pintarLogoTopo(); try { mostrarBaseRev(); } catch (e) {} }
       desenharRevendas();
     }, () => { revendas = []; desenharRevendas(); });
     unsubRU = F.onSnapshot(F.query(F.collection(db, 'usuarios'), F.where('revenda', '==', rid)), qs => {
