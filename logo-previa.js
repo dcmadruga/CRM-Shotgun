@@ -2,6 +2,7 @@
 // Nada aqui é desenho à parte: cada quadro usa o código de verdade, para a prévia não mentir quando uma tela mudar.
 //   PDF da proposta     o buildPdf() do index.html com um cliente de exemplo, 1ª página desenhada pelo pdf.js
 //   Páginas do cliente  o cabeçalho e os estilos de aprovar.html, contrato.html e complementar.html, com o marca-cliente.js (window.sgMarcaPrevia)
+//   Topo da tela        o cabeçalho do index.html com o logo escolhido por logo-topo.js, nos dois temas
 //   Painéis             as linhas dos rankings com os estilos do app, nos dois temas. A escolha do logo repete avatarRev (financeiro.js e
 //                       painel-leads.js): mudou lá, mude em doPainel() aqui
 // Uso: window.sgLogoPrevia({ nome, base, cfg, marca })
@@ -76,6 +77,17 @@
       <script>window.sgMarcaPrevia=${JSON.stringify({ logo })}<\/script><script src="firebase-config.js"><\/script><script src="marca-cliente.js"><\/script></body></html>`, tela === 'cel' ? 390 : 900, titulo);
   }
 
+  /* ---------- Topo da tela principal ---------- */
+  async function desenharTopo(alvo, tema, eu) {
+    const cab = document.querySelector('header.top').cloneNode(true);
+    cab.querySelectorAll('.sgnpainel,.sgnqtd,#btnInstall').forEach(x => x.remove());
+    const lt = cab.querySelector('#logoTopo'); lt.innerHTML = await window.sgLogoTopo.html(C.base); lt.hidden = false;
+    if (eu !== vez) return;
+    const css = [...document.querySelectorAll('link[rel=stylesheet],style')].map(x => x.outerHTML).join('');
+    quadro(alvo, `<!DOCTYPE html><html lang="pt-BR" data-theme="${tema}"><head><meta charset="utf-8">${css}<style>html,body{margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:hidden!important}</style></head><body class="sg-app">${cab.outerHTML}</body></html>`,
+      tela === 'cel' ? 390 : 900, 'Topo da tela no tema ' + (tema === 'light' ? 'claro' : 'escuro'));
+  }
+
   /* ---------- Painéis ---------- */
   // Como avatarRev: no tema claro o de fundo branco, no escuro o de fundo escuro; falta um, vale o outro. O de fundo transparente não entra
   function doPainel(temaClaro) {
@@ -118,12 +130,13 @@
     const painel = [['light', 'Tema claro'], ['dark', 'Tema escuro']], pU = painel.map(([t]) => doPainel(t === 'light'));
     const usaPainel = pU[0] === pU[1] ? usa(pU[0], 'Sem logo: mostra as iniciais') : `<span class="lgpusa">Usa o logo: <b>${NOME[pU[0]]}</b> no tema claro e <b>${NOME[pU[1]]}</b> no escuro</span>`;
     const bt = (v, t) => `<button type="button" data-lgptela="${v}" aria-pressed="${tela === v}">${t}</button>`;
-    corpo.innerHTML = `${C.base.semLogo ? '<p class="lgpav">A opção "Não vincular logo da revenda nas propostas" está marcada: o logo não aparece em nenhum destes lugares.</p>' : ''}
+    corpo.innerHTML = `${C.base.semLogo ? '<p class="lgpav">A opção "Não vincular logo da revenda nas propostas" está marcada: o logo não aparece em nenhum destes lugares. No topo da tela entra o da Argo.</p>' : ''}
       <div class="lgptopo"><p class="hint">Cliente e números de exemplo. O logo aparece como está salvo agora.</p><span class="finseg" role="group" aria-label="Tamanho da tela">${bt('desk', 'Computador')}${bt('cel', 'Celular')}</span></div>
       <section class="lgps"><h4>PDF da proposta</h4><span class="lgpusa" data-lgpusapdf></span>${quad('pdf')}</section>
       <section class="lgps"><h4>Páginas que o cliente abre</h4>${usa(marca, 'Só o logo da Argo')}
         ${PAGS.map(([, t], i) => quad('pag' + i, t)).join('')}
         <p class="hint">Proposta já salva guarda o logo daquele dia. Para trocar, atualize a proposta.</p></section>
+      <section class="lgps"><h4>Topo da tela principal</h4><span class="lgpusa" data-lgpusatopo></span>${painel.map(([t, r]) => quad('topo-' + t, r)).join('')}</section>
       <section class="lgps"><h4>Painel Financeiro e Painel de Leads <small>ranking de revendas</small></h4>${usaPainel}${painel.map(([t, r]) => quad('rank-' + t, r)).join('')}</section>
       <section class="lgps"><h4>Painel Financeiro <small>metas das revendas</small></h4>${usaPainel}${painel.map(([t, r]) => quad('meta-' + t, r)).join('')}</section>
       <p class="hint">O PDF do contrato sai só com o logo da Argo.</p>`;
@@ -132,7 +145,10 @@
     const falhou = (id, e) => { console.warn('prévia do logo', id, e); if (eu === vez) alvo(id).innerHTML = '<span class="lgpesp">Não foi possível montar esta prévia. Confira a internet e abra de novo.</span>'; };
     painel.forEach(([t]) => { desenharPainel(alvo('rank-' + t), 'rank', t); desenharPainel(alvo('meta-' + t), 'meta', t); });
     const tema = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    const usaTopo = async () => { const t = await window.sgLogoTopo.tipos(C.base); if (eu !== vez) return;
+      corpo.querySelector('[data-lgpusatopo]').outerHTML = t.claro === t.escuro ? usa(t.claro, 'Sem logo: mostra o da Argo') : `<span class="lgpusa">Usa o logo: <b>${NOME[t.claro]}</b> no tema claro e <b>${NOME[t.escuro]}</b> no escuro</span>`; };
     await Promise.all([
+      usaTopo().catch(e => console.warn('prévia do logo', 'topo', e)), ...painel.map(([t]) => desenharTopo(alvo('topo-' + t), t, eu).catch(e => falhou('topo-' + t, e))),
       ...PAGS.map((p, i) => desenharPagina(alvo('pag' + i), p, tema, eu).catch(e => falhou('pag' + i, e))),
       desenharPdf(alvo('pdf'), eu).then(() => { if (eu === vez) corpo.querySelector('[data-lgpusapdf]').outerHTML = usa(doPdf(), 'Só o logo da Argo'); }).catch(e => falhou('pdf', e))
     ]);

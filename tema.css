@@ -222,6 +222,12 @@ header.top .versao { align-self: center; }
 :root[data-theme="dark"] .sgtema .ic-sol { display: block; }
 :root[data-theme="dark"] .sgtema .ic-lua { display: none; }
 .sgnbtn svg { stroke-width: 1.75; }
+/* Logo da revenda (ou da Argo) no topo, antes do botão do tema: logo-topo.js */
+.sglogotopo { display: flex; align-items: center; flex: none; margin-right: 10px; }
+.sglogotopo[hidden] { display: none; }
+header.top .sglogotopo img { display: block; width: auto; height: auto; max-width: 150px; max-height: 40px; border-radius: 6px; object-fit: contain; }
+header.top .sglogotopo img.caixa { box-sizing: border-box; padding: 4px 6px; background: var(--sg-chumbo); }
+header.top .sglogotopo img.sg-neg.caixa { background: #fff; }
 
 /* Ícones Lucide (traço fino) */
 .sgic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
@@ -296,9 +302,13 @@ header.top .versao { align-self: center; }
   header.top .wrap > div:has(> h1) { display: contents; }
   header.top h1 { margin-right: auto; }
   header.top img.sgmarca { height: 30px; }
+  header.top .wrap { column-gap: 10px; }
+  .sglogotopo { margin-right: 0; }
+  header.top .sglogotopo img { max-width: min(96px, calc(100vw - 292px)); max-height: 36px; } /* cabe na linha do logo do Shotgun e dos botões */
   header.top p { order: 10; flex-basis: 100%; margin-top: 0; font-size: 12px; line-height: 1.35; }
   header.top::after { background: repeating-linear-gradient(115deg, transparent 0 22px, rgba(255, 255, 255, .025) 22px 23px); } /* sem traço de destaque sobre o slogan */
 }
+@media (max-width: 345px) { .sglogotopo { display: none; } } /* tela muito estreita: não sobra espaço para ele */
 @media (max-width: 1099.98px) {
   .tabs .tabuser .tabmail { display: none; } /* no celular a barra de abas mostra só o nome */
   /* celular: só as bandeiras, antes do nome (o nome é que encurta com reticências) */
