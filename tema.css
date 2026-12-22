@@ -395,7 +395,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(2px); }
 :root[data-theme="light"] .tkcard .tkacts button:first-child { border-color: var(--line); }
 :root[data-theme="light"] .delbarra, :root[data-theme="light"] .fintip { border: 1px solid var(--line); }
 :root[data-theme="light"] .novdlg .tkdlghead { border-bottom: 1px solid var(--line); }
-:root[data-theme="light"] .logoprev { background: var(--sg-chumbo); } /* prévia de logo segue sobre fundo escuro */
+:root[data-theme="light"] .logoprev:not(.rvprev .logoprev) { background: var(--sg-chumbo); } /* prévia de logo segue sobre fundo escuro */
 @media (min-width: 1100px) {
   :root[data-theme="light"] .tabs { box-shadow: 1px 0 2px rgba(16, 16, 16, .03); }
   :root[data-theme="light"] .tabs [role=tab], :root[data-theme="light"] .tabs #btnSair { opacity: .85; }
