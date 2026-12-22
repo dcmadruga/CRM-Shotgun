@@ -468,7 +468,7 @@ function nomeCard(t) {
 }
 function menuCard(t) {
   const p = propostaDe(t), fs = (t.central && t.central.filiais) || [], lk = linkBaseDe(t);
-  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', podeAjustarPosto() && !t.removido ? '<button type="button" data-tk="datas">Alterar datas e modalidade</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
+  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', `<button type="button" data-tk="mods" data-mid="cli:tv">Fotos do TeamViewer${tvLista(t).length ? ' (' + tvLista(t).length + ')' : ''}</button>`, podeAjustarPosto() && !t.removido ? '<button type="button" data-tk="datas">Alterar datas e modalidade</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
   return `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações">${ICO.mais}</summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small>${itens}</div></details>`;
 }
 function baseFaixa(t) {
@@ -1132,7 +1132,7 @@ const OLHO_SVG = '<svg class="icover" viewBox="0 0 24 24" aria-hidden="true"><pa
 function navCli(t, cli) {
   const p = propostaDe(t), ok = '<span class="dgm ok" title="Completo">✓</span>', vazio = '<span class="dgm vazio"></span>';
   const it = (k, tit, ic, marca) => `<button type="button" class="dgnav" data-md="cli:${k}" aria-selected="${cli === k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[ic]}</svg><span>${esc(tit)}</span>${marca}</button>`;
-  return `<span class="mdcligt">Do cliente · todos os setores</span>${it('prop', 'Proposta', 'lista', p ? ok : vazio)}${it('ct', 'Contratos e Termos', 'lista', p && p.ctAceitoEm ? ok : vazio)}${it('anx', 'Anexos', 'clipe', `<small class="mdn" data-mdanxn>${anxCont[t.id] != null ? anxCont[t.id] : ''}</small>`)}`;
+  return `<span class="mdcligt">Do cliente · todos os setores</span>${it('prop', 'Proposta', 'lista', p ? ok : vazio)}${it('ct', 'Contratos e Termos', 'lista', p && p.ctAceitoEm ? ok : vazio)}${it('anx', 'Anexos', 'clipe', `<small class="mdn" data-mdanxn>${anxCont[t.id] != null ? anxCont[t.id] : ''}</small>`)}${it('tv', 'TeamViewer', 'monitor', `<small class="mdn" data-mdtvn>${tvLista(t).length + tvProcs(t).length || ''}</small>`)}`;
 }
 const anxCont = {};
 async function anexosDoCard(t) {
@@ -1196,6 +1196,7 @@ async function mostrarCli(t, cli) {
     } catch (e) { const box = $('mdCliTermos'); if (box) box.innerHTML = '<div class="ptsec"><h5>Termos do TEF / PIX</h5><div class="ptgrid"><p class="ptnote full">Não foi possível carregar os termos agora.</p></div></div>'; }
     return;
   }
+  if (cli === 'tv') { mostrarTv(t, corpo); return; }
   // Anexos: os mesmos do Pré TASK (proposta e card), com a filial do campo na Central
   if (!window.SgAnexos) { corpo.innerHTML = cab('Anexos', 'do cliente · todos os setores') + sem('Não foi possível carregar os anexos. Atualize o app.'); return; }
   window.SgAnexos.estilos();
@@ -1203,6 +1204,112 @@ async function mostrarCli(t, cli) {
   const { itens, fils } = await anexosDoCard(t);
   const box = $('mdCliAnx'); if (!box) return;
   box.innerHTML = window.SgAnexos.html(itens, { filiais: fils }); window.SgAnexos.ligar(box, F, db, itens, dmsg);
+}
+/* ---------- TeamViewer: fotos das telas de acesso remoto do cliente (pedido do Diego) ----------
+   Item TeamViewer do grupo Do cliente, em qualquer setor: quantas fotos precisar, uma por computador (caixa, servidor, escritório).
+   A imagem vai para tasks/{id}/anexos (etapa 'teamviewer', mesmo formato e mesma regra das fotos dos processos) e o resto fica no
+   card, em tasks/{id}.tv.{aid} = { local, id, fil, por, em }. Cada foto grava só a chave dela: duas pessoas podem lançar juntas.
+   As fotos anexadas nos processos de TeamViewer / AnyDesk aparecem na mesma tela, só para consulta. */
+const podeTv = () => podeCriar && !soConsulta();
+const tvLista = t => Object.entries(t.tv || {}).map(([aid, x]) => ({ aid, ...x })).sort((a, b) => (a.em || 0) - (b.em || 0));
+const tvProcs = t => (MODS.secoes || []).flatMap(m => (m.processos || []).map(p => ({ m, p, s: acessoTipo(p) ? procDe(t, m.id, p.id) : null })).filter(x => x.s && x.s.foto && x.s.foto.aid));
+const tvFils = t => ((t.central && t.central.filiais) || []).map(f => rotFil(t, f).cod).filter(Boolean);
+const tvNaTela = id => { const b = document.querySelector('#tkMods .tvtela'); return b && b.dataset.id === id && dlg().open ? b : null; };
+const tvMini = (aid, leg) => `<button type="button" class="tvmini" data-fotover="${esc(aid)}" data-fotoleg="${esc(leg)}" aria-label="Ampliar a foto: ${esc(leg)}"><img data-fotoaid="${esc(aid)}" alt=""></button>`;
+function tvCartao(t, x) {
+  const ed = podeTv(), fs = tvFils(t), quem = [x.por, fmtQ(x.em)].filter(Boolean).join(' · ');
+  const fil = fs.length > 1 ? (ed ? `<label>Filial<select data-tvc="fil"><option value="">Escolha</option>${[...new Set(fs.concat(x.fil || []))].map(c => `<option${c === x.fil ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : x.fil ? `<span>${esc(x.fil)}</span>` : '') : '';
+  return `<li class="tvit" data-aid="${esc(x.aid)}">${tvMini(x.aid, 'TeamViewer · ' + quem)}<div class="tvcp">
+    ${ed ? `<label>Computador<input data-tvc="local" value="${esc(x.local || '')}" maxlength="60" autocomplete="off" placeholder="Ex.: Caixa 1, Servidor"></label>` : `<b>${esc(x.local || 'Computador não informado')}</b>`}${fil}
+    ${ed ? `<label>ID TeamViewer<input data-tvc="id" value="${esc(x.id || '')}" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1 234 567 890"></label>` : x.id ? `<span class="mdacid">${esc(x.id)}</span>` : ''}
+    <small data-tvinfo>${esc(quem)}</small>
+    <div class="tvbt"><button type="button" data-tvcopiar${x.id ? '' : ' hidden'}>Copiar ID</button>${ed ? '<button type="button" class="tvdel" data-tvdel>Excluir</button>' : ''}</div></div></li>`;
+}
+function mostrarTv(t, corpo) {
+  corpo.onclick = null;
+  const L = tvLista(t), P = tvProcs(t), ed = podeTv();
+  const bt = (rot, extra, prim) => `<label class="mdfotobt${prim ? ' primary' : ''}">${ICO_CAM}<span>${rot}</span><input type="file" accept="image/*" ${extra} data-tvin hidden></label>`;
+  corpo.innerHTML = `<div class="tvtela" data-id="${esc(t.id)}"><div class="mdtopo"><h4>TeamViewer<small>fotos das telas de acesso remoto do cliente · todos os setores</small></h4></div>
+    ${ed ? `<div class="ptsec"><h5>Lançar fotos</h5><div class="tvadd">${bt('Enviar fotos', 'multiple', true)}${bt('Tirar foto', 'capture="environment"')}<button type="button" class="mdfotobt" data-tvcolar>${ICO_COLAR}<span>Colar print</span></button>
+      <small>Pode escolher várias fotos de uma vez ou colar o print com Ctrl+V. O app lê o ID de cada foto: confira e diga de qual computador é.</small>
+      <small>Quem acessa este card do TASK vê estas fotos, inclusive o gerente da revenda. Se aparecer uma senha fixa, cubra antes de enviar.</small></div></div>` : ''}
+    <div class="ptsec"><h5>Computadores do cliente</h5><ul class="tvl" data-tvl>${L.map(x => tvCartao(t, x)).join('')}</ul><p class="hint" data-tvvazio${L.length ? ' hidden' : ''}>Nenhuma foto lançada aqui ainda.</p></div>
+    ${P.length ? `<div class="ptsec"><h5>Fotos anexadas nos processos<small>só consulta · altera-se no processo do setor</small></h5><ul class="tvl">${P.map(({ m, p, s }) => `<li class="tvit">${tvMini(s.foto.aid, p.t)}<div class="tvcp"><b>${esc(p.t)}</b>${s.acesso && s.acesso.id ? `<span class="mdacid">${esc(s.acesso.id)}</span>` : ''}<small>${esc([m.titulo, s.foto.por, fmtQ(s.foto.em)].filter(Boolean).join(' · '))}</small>${s.acesso && s.acesso.id ? `<div class="tvbt"><button type="button" data-accopiar="${esc(s.acesso.id)}">Copiar ID</button></div>` : ''}</div></li>`).join('')}</ul></div>` : ''}</div>`;
+  carregarFotos(t.id);
+}
+// Contadores do menu e aviso de lista vazia, sem redesenhar a tela (não perde o que está sendo digitado em outra foto)
+function tvContar(id) {
+  const t = tasks.find(x => x.id === id), b = tvNaTela(id); if (!t || !b) return;
+  const n = document.querySelector('#tkMods [data-mdtvn]'); if (n) n.textContent = tvLista(t).length + tvProcs(t).length || '';
+  b.querySelector('[data-tvvazio]').hidden = !!b.querySelector('[data-tvl] .tvit');
+  anexosDoCard(t).catch(() => {});
+}
+async function tvGravar(id, aid, muda) {
+  const t = tasks.find(x => x.id === id); if (!t) return false;
+  const novo = { ...((t.tv || {})[aid] || {}), ...muda };
+  const up = { alteradoEm: F.serverTimestamp(), alteradoPor: quemSou() };
+  Object.entries(muda).forEach(([k, v]) => { up[`tv.${aid}.${k}`] = v; });
+  await F.updateDoc(F.doc(db, 'tasks', id), up);
+  const t2 = tasks.find(x => x.id === id); if (t2) t2.tv = { ...(t2.tv || {}), [aid]: novo };
+  return true;
+}
+async function tvApagarArquivo(id, aid) {
+  const ps = await F.getDocs(F.collection(db, 'tasks', id, 'anexos', aid, 'partes'));
+  await Promise.all(ps.docs.map(d => F.deleteDoc(d.ref))); await F.deleteDoc(F.doc(db, 'tasks', id, 'anexos', aid)); delete fotoCache[aid];
+}
+async function tvEnviar(id, files) {
+  if (!podeTv()) { dmsg('Só os perfis Administrador e TASK lançam fotos.'); return; }
+  const L = [...files]; let ok = 0; const falhas = [], ler = [];
+  for (const [i, file] of L.entries()) {
+    dmsg(L.length > 1 ? `Enviando foto ${i + 1} de ${L.length}…` : 'Enviando a foto…');
+    let r; try { r = await reduzirFoto(file); } catch (e) { falhas.push((file.name || 'imagem') + ' (não é uma imagem que o app consiga abrir; use JPG ou PNG)'); continue; }
+    const ref = F.doc(F.collection(db, 'tasks', id, 'anexos')), aid = ref.id, agora = Date.now(), PART = 700000, partes = Math.max(1, Math.ceil(r.b64.length / PART));
+    const nome = 'teamviewer-' + new Date(agora - new Date(agora).getTimezoneOffset() * 6e4).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-') + '.jpg';
+    try {
+      for (let k = 0; k < partes; k++) await F.setDoc(F.doc(db, 'tasks', id, 'anexos', aid, 'partes', String(k).padStart(3, '0')), { d: r.b64.slice(k * PART, (k + 1) * PART) });
+      await F.setDoc(ref, { nome, orig: file.name || nome, tipo: 'image/jpeg', tamanho: Math.round(r.b64.length * 3 / 4), campo: 'TeamViewer', partes, etapa: 'teamviewer', em: F.serverTimestamp(), por: quemSou() });
+      const x = { local: '', id: '', fil: '', por: quemSou(), em: agora };
+      await tvGravar(id, aid, x); fotoCache[aid] = r.du; ok++; ler.push([aid, r.du]);
+      const b = tvNaTela(id), t = tasks.find(y => y.id === id);
+      if (b && t && !b.querySelector(`[data-aid="${CSS.escape(aid)}"]`)) { b.querySelector('[data-tvl]').insertAdjacentHTML('beforeend', tvCartao(t, { aid, ...x })); carregarFotos(id); }
+      tvContar(id);
+    } catch (e) { tvApagarArquivo(id, aid).catch(() => {}); falhas.push((file.name || 'foto') + ' (' + (e.code || e.message || 'erro') + ')'); }
+  }
+  const res = [ok ? (ok > 1 ? ok + ' fotos lançadas.' : 'Foto lançada.') : '', falhas.length ? 'Não foi possível enviar: ' + falhas.join('; ') + '.' : ''].filter(Boolean).join(' ');
+  dmsg(res); let lidos = 0;
+  for (const [aid, du] of ler) if (await tvLerId(id, aid, du)) lidos++;
+  if (ler.length && tvNaTela(id)) dmsg(res + (lidos === ler.length ? ' ID lido da foto: confira e informe o computador.' : ` ID lido em ${lidos} de ${ler.length}: preencha à mão o que faltou.`));
+}
+const tvCard = (id, aid) => { const b = tvNaTela(id); return b && b.querySelector(`[data-aid="${CSS.escape(aid)}"]`); };
+// Lê o ID da foto no próprio navegador. O que a pessoa já digitou não é trocado
+async function tvLerId(id, aid, du) {
+  const info = tx => { const c = tvCard(id, aid), x = ((tasks.find(y => y.id === id) || {}).tv || {})[aid] || {}; if (c) c.querySelector('[data-tvinfo]').textContent = tx || [x.por, fmtQ(x.em)].filter(Boolean).join(' · '); };
+  info('Lendo o ID da foto…');
+  try {
+    const T = await carregarOcr(), r = await T.recognize(du, 'eng'), lido = acharIdAcesso(r && r.data && r.data.text);
+    const x = ((tasks.find(y => y.id === id) || {}).tv || {})[aid], c = tvCard(id, aid), inp = c && c.querySelector('[data-tvc="id"]');
+    if (!x || !lido) return false;
+    if (x.id || (inp && inp.value.trim())) return true;
+    await tvGravar(id, aid, { id: lido }); if (inp) inp.value = lido; if (c) c.querySelector('[data-tvcopiar]').hidden = false;
+    return true;
+  } catch (e) { return false; } finally { info(''); }
+}
+async function tvMudar(el) {
+  const c = el.closest('.tvit'), b = el.closest('.tvtela'); if (!c || !b || !podeTv()) return;
+  const id = b.dataset.id, aid = c.dataset.aid, k = el.dataset.tvc; let v = el.value.trim();
+  if (k === 'id') { const d = dig(v); if (v && (d.length < 9 || d.length > 10)) { dmsg('O ID do TeamViewer tem 9 ou 10 números. Ainda não foi salvo.'); return; } v = fmtIdAcesso(d); el.value = v; }
+  try { await tvGravar(id, aid, { [k]: v }); if (k === 'id') c.querySelector('[data-tvcopiar]').hidden = !v; dmsg('Salvo.'); }
+  catch (e) { dmsg('Não foi possível salvar (' + (e.code || 'erro') + ').'); }
+}
+async function tvExcluir(bt) {
+  const c = bt.closest('.tvit'), id = bt.closest('.tvtela').dataset.id, aid = c.dataset.aid; if (!podeTv() || !confirmar(bt, 'tv' + aid, 'Confirmar exclusão')) return;
+  bt.disabled = true;
+  try { await F.updateDoc(F.doc(db, 'tasks', id), { ['tv.' + aid]: F.deleteField(), alteradoEm: F.serverTimestamp(), alteradoPor: quemSou() }); }
+  catch (e) { bt.disabled = false; bt.textContent = 'Excluir'; dmsg('Não foi possível excluir (' + (e.code || 'erro') + ').'); return; }
+  const t = tasks.find(x => x.id === id); if (t && t.tv) { t.tv = { ...t.tv }; delete t.tv[aid]; }
+  c.remove(); dmsg('Foto excluída.');
+  try { await tvApagarArquivo(id, aid); } catch (e) { dmsg('A foto saiu da lista, mas o arquivo ainda aparece em Anexos (' + (e.code || 'erro') + ').'); }
+  tvContar(id);
 }
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
@@ -2143,7 +2250,7 @@ function ligar() {
     if (b.dataset.tk === 'e4') return verRef(b.dataset.pid);
     if (b.dataset.tk === 'filiais') return verFiliais(tasks.find(t => t.id === id));
     if (b.dataset.tk === 'datas') { e.preventDefault(); e.stopPropagation(); const dt = b.closest('details'); if (dt) dt.open = false; return verDatas(tasks.find(t => t.id === id)); }
-    if (b.dataset.tk === 'mods') { if (b.dataset.mid) { e.preventDefault(); e.stopPropagation(); } return formMods(id, b.dataset.mid); }
+    if (b.dataset.tk === 'mods') { if (b.dataset.mid) { e.preventDefault(); e.stopPropagation(); } const mais = b.closest('details.tkmais'); if (mais) mais.open = false; return formMods(id, b.dataset.mid); }
     if (b.dataset.tk === 'vermods') { if (modsAbertos.has(id)) modsAbertos.delete(id); else modsAbertos.add(id); desenhar(); return; }
     if (b.dataset.tk === 'linkbase') { const lk = linkBaseDe(tasks.find(t => t.id === id) || {}); if (!lk) return formMods(id, modDoLink());
       const ok = () => { b.classList.add('ok'); b.title = 'Link copiado'; msg('Link da base copiado: ' + lk.url); setTimeout(() => { b.classList.remove('ok'); b.title = 'Copiar link para baixar a base'; }, 1800); };
@@ -2172,6 +2279,29 @@ function ligar() {
     if (d && (d.length < 8 || d.length > 12)) { dmsg(`O ID do ${tipo} tem 9 ou 10 números.`); if (inp) inp.focus(); return; }
     const idf = fmtIdAcesso(d);
     salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; x.proc = x.proc || {}; const ant = x.proc[pid] || {}; if (d) x.proc[pid] = { ...ant, acesso: { tipo, id: idf, origem: 'manual', por: quemSou(), em: Date.now() } }; else { delete ant.acesso; x.proc[pid] = ant; } }, mid, d ? `informou o ID ${tipo}: ${idf}.` : `apagou o ID ${tipo}.`).then(ok => { if (ok) dmsg(d ? 'ID salvo.' : 'ID apagado.'); });
+  });
+  // Tela TeamViewer (grupo Do cliente): enviar, colar, corrigir, copiar e excluir
+  $('tkDlgBody').addEventListener('change', e => {
+    const tela = e.target.closest('.tvtela'); if (!tela) return;
+    if (e.target.matches('[data-tvin]')) { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) tvEnviar(tela.dataset.id, fs); }
+    else if (e.target.matches('[data-tvc]')) tvMudar(e.target);
+  });
+  $('tkDlgBody').addEventListener('click', async e => {
+    const tela = e.target.closest('.tvtela'); if (!tela) return;
+    const del = e.target.closest('[data-tvdel]'); if (del) return tvExcluir(del);
+    const cp = e.target.closest('[data-tvcopiar]');
+    if (cp) { const x = ((tasks.find(y => y.id === tela.dataset.id) || {}).tv || {})[cp.closest('.tvit').dataset.aid] || {}; try { await navigator.clipboard.writeText(dig(x.id)); dmsg('ID copiado.'); } catch (er) { dmsg('Não foi possível copiar. Selecione o ID e copie.'); } return; }
+    if (!e.target.closest('[data-tvcolar]')) return;
+    if (!navigator.clipboard || !navigator.clipboard.read) { dmsg('Este navegador não deixa ler a imagem copiada pelo botão. Use Ctrl+V nesta tela.'); return; }
+    try {
+      for (const it of await navigator.clipboard.read()) { const tp = it.types.find(x => /^image\//.test(x)); if (tp) return tvEnviar(tela.dataset.id, [arqDoPrint(await it.getType(tp), tp)]); }
+      dmsg('Não há imagem copiada. Tire o print e toque em Colar print de novo.');
+    } catch (er) { dmsg('Não foi possível ler a imagem copiada. Use Ctrl+V nesta tela.'); }
+  });
+  document.addEventListener('paste', e => {
+    const tela = document.querySelector('#tkMods .tvtela'); if (!tela || !$('tkDlg').open || !podeTv()) return;
+    const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type)), f = it && it.getAsFile(); if (!f) return;
+    e.preventDefault(); tvEnviar(tela.dataset.id, [arqDoPrint(f, f.type)]);
   });
   // Excluir foto do processo (dois toques): tira do processo, anota no diário e apaga o arquivo
   $('tkDlgBody').addEventListener('click', async e => {

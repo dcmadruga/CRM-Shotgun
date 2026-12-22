@@ -13,12 +13,14 @@
     ['logo', 'Logo', ''],
     ['base', 'Arquivos da base', 'para a conversão de dados'],
     ['foto', 'Fotos dos processos', 'enviadas pelos setores no TASK'],
+    ['tv', 'TeamViewer', 'telas de acesso remoto, lançadas no TASK'],
     ['outro', 'Outros arquivos', '']
   ];
   const SVG = { clipe: '<path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/>', doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>', cadeado: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>' };
   const ehPfx = n => /\.(pfx|p12)$/i.test(n || '');
   function categoria(a) {
     const c = String(a.campo || ''), s = c + ' ' + (a.nome || '');
+    if (a.etapa === 'teamviewer') return 'tv';
     if (a.etapa === 'modulo' || /^foto do processo/i.test(c)) return 'foto';
     if (/certificad|\be-?cnpj/i.test(c) || ehPfx(a.nome) || ehPfx(a.orig)) return 'cert';
     if (/contrato\s*social/i.test(s) || /^aceite\b/i.test(c) || /selfie|\b(rg|cnh)\b|documento/i.test(c)) return 'doc';
@@ -28,7 +30,7 @@
   }
   // ordem dentro dos documentos: contrato social, documento (frente, verso), selfie
   const ordemDoc = a => { const s = (a.campo || '') + ' ' + (a.nome || ''); return /contrato\s*social/i.test(s) ? 0 : /selfie/i.test(s) ? 3 : /verso/i.test(s) ? 2 : 1; };
-  const origemDe = a => a.etapa === 'modulo' ? 'Setor ' + (a.setor || '') : a.etapa === 4 ? 'Pré TASK' : /^aceite\b/i.test(a.campo || '') ? 'Aceite do contrato' : a.R && a.R[0] === 'tasks' ? 'Cadastro' : 'Pré-Contrato';
+  const origemDe = a => a.etapa === 'teamviewer' ? 'TASK' : a.etapa === 'modulo' ? 'Setor ' + (a.setor || '') : a.etapa === 4 ? 'Pré TASK' : /^aceite\b/i.test(a.campo || '') ? 'Aceite do contrato' : a.R && a.R[0] === 'tasks' ? 'Cadastro' : 'Pré-Contrato';
   const tsMs = x => x && x.toMillis ? x.toMillis() : x && x.seconds ? x.seconds * 1000 : typeof x === 'number' ? x : 0;
   const kb = n => { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
   const ehImg = a => /^image\//.test(a.tipo || '') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(a.orig || a.nome || '');

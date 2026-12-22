@@ -93,6 +93,11 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - 1.12.21.003: o papel `fin` vê o Painel (e o Painel de Leads), os Contratos e as Despesas de todas as revendas, como o ADM, só lendo. Nos três primeiros, `soLer` liga a visão do ADM (`admin = admin || soLer`) e esconde Definir metas e Distribuir meta; em Despesas, `leTudo` abre toda a equipe e a edição continua só das próprias (`podeEditar`). Os Contratos não leem o TASK para o Financeiro (as regras do TASK são do ADM e do TASK).
 - Regras: no bloco das Liberações, leitura de `crm`, `roteiros`, `metas`, `fotos`, `despesas` e `despesas/{id}/arquivo` para `lbTem('fin')`. Nenhuma gravação nova.
 
+### TASK: fotos do TeamViewer
+
+- Módulos do TASK › Do cliente › TeamViewer (`mostrarTv`, em `task.js`; também no menu ... do card). Uma foto por computador do cliente: ADM e TASK lançam, corrigem e excluem; o gerente da revenda e a Diretoria só veem.
+- A imagem fica em `tasks/{id}/anexos/{aid}` (`etapa: 'teamviewer'`, mesma regra das fotos dos processos) e os dados no card, em `tasks/{id}.tv.{aid}` = `{ local, id, fil, por, em }`. Não entra na mensagem do Publicar.
+
 ### Gerente da revenda: equipe e TASK
 
 - 1.12.21.004, Administração › Equipe da revenda (`equipe-revenda.js`, só para o gerente que não é ADM): cadastra vendedor na própria revenda (conta pelo `window.sgCriarConta` de `auth.js`, com a 2ª instância do Firebase, e `usuarios/{uid}` com `papel: 'vendedor'`, `trocarSenha` e `criadoPor`), libera, bloqueia e corrige nome e telefone. Não mexe em si, em outro gerente nem em ADM.
