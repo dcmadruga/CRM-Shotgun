@@ -55,7 +55,7 @@ Regras: bloco "Clientes Argo" em `firestore.rules`. Todo usuário liberado lê `
   que estão neste contrato (CNPJ do cliente e, na proposta de Central, os CNPJs das filiais) e os que estão fora.
 - **Pré TASK**: etiqueta da rede no cabeçalho.
 - **Clientes Argo**: receita mensal ligada à base, redes, postos, Centrais e contratos fora da base; lista de redes
-  com filtro por Estado, bandeira e vínculo; painel da rede com a Central, os postos e a situação de cada um no
+  com filtro por Estado, cidade (só as do Estado escolhido; a coluna Postos passa a contar os da cidade), bandeira e vínculo; painel da rede com a Central, os postos e a situação de cada um no
   Shotgun (contrato, lead ou perdido).
 
 API para outras telas: `window.sgArgo.de(cnpj)`, `window.sgArgo.tag(cnpj, 'bloco'?)`, `window.sgArgo.rede(id)`,

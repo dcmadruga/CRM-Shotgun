@@ -124,7 +124,7 @@
   let base = null, baseCarregando = false, baseFalha = '';   // { redes: [{id,...}] } para a tela do ADM
   let contratos = null;                       // propostas com contrato aceito (só ADM), para o vínculo
   let prev = null;                            // prévia em andamento: { nomeArq, an, novos, alterados, saiu, iguais, ... }
-  let fBusca = '', fUf = '', fBand = '', fVinc = '', sel = '', fPrev = 'novo', limPrev = 100, limRedes = 60, gravando = false, msgTela = '';
+  let fBusca = '', fUf = '', fCid = '', fBand = '', fVinc = '', sel = '', fPrev = 'novo', limPrev = 100, limRedes = 60, gravando = false, msgTela = '';
 
   function emitir() { window.dispatchEvent(new CustomEvent('sg-argo-indice')); preencherTags(); }
 
@@ -371,10 +371,26 @@
         <div class="ctrod"><span>Mostrando ${num(mostra.length)} de <b>${num(lista.length)}</b>${lista.length > mostra.length ? ' <button type="button" class="lnk" data-ag="maisprev">Mostrar mais</button>' : ''}</span></div>` : '<p class="finvazio">Nada aqui.</p>'}`;
   }
 
+  // Cidade: a chave junta nome (sem acento nem maiúscula) e UF, para não misturar cidades de mesmo nome em Estados diferentes
+  const chaveCid = u => { const c = norm(u.cidade).replace(/\s+/g, ' ').trim(); return c ? c + '|' + (u.uf || '') : ''; };
+  const naCidade = u => !!u.ativo && chaveCid(u) === fCid;
+  // Postos de uma rede: sem a Central; no "sem rede", a unidade 100 conta quando é a única linha daquele CNPJ
+  const postosDe = rd => { const at = (rd.unidades || []).filter(u => u.ativo); return at.filter(u => u.unidade !== CENTRAL || rd.semRede && !at.some(x => x !== u && x.cnpj === u.cnpj)); };
+  // Cidades da base (só as do Estado escolhido, se houver): [[chave, nome]]. Grafias diferentes da mesma cidade viram uma só, de preferência a com acento
+  function cidadesDaBase() {
+    const m = new Map();
+    base.redes.forEach(r => (r.unidades || []).forEach(u => {
+      if (!u.ativo || fUf && u.uf !== fUf) return;
+      const k = chaveCid(u); if (!k) return;
+      const n = titulo(u.cidade).trim(), a = m.get(k); if (!a || norm(a) === a.toLowerCase() && norm(n) !== n.toLowerCase()) m.set(k, n);
+    }));
+    return [...m].map(([k, n]) => { const uf = k.split('|')[1]; return [k, fUf || !uf ? n : `${n} - ${uf}`]; }).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  }
+
   function redesFiltradas(mc) {
     const q = norm(fBusca).trim(), qd = dig(fBusca);
     return (base ? base.redes : []).filter(r => r.ativa !== false).map(r => ({ r, s: resumoRede(r, mc) })).filter(({ r, s }) =>
-      (!fUf || (r.ufs || []).includes(fUf)) && (!fBand || (r.bandeiras || []).includes(fBand))
+      (!fUf || (r.ufs || []).includes(fUf)) && (!fCid || (r.unidades || []).some(naCidade)) && (!fBand || (r.bandeiras || []).includes(fBand))
       && (!fVinc || (fVinc === 'com' ? s.comCt > 0 : s.comCt === 0))
       && (!q || norm(r.nome).includes(q) || (r.unidades || []).some(u => norm([u.razao, u.fantasia, u.cidade, u.codigo].join(' ')).includes(q)) || (qd.length >= 4 && (r.cnpjs || []).some(c => c.includes(qd)))))
       .sort((a, b) => (b.r.semRede ? 1 : 0) - (a.r.semRede ? 1 : 0) || b.s.men - a.s.men || ((b.r.qtd || {}).postos || 0) - ((a.r.qtd || {}).postos || 0) || a.r.nome.localeCompare(b.r.nome, 'pt-BR'));
@@ -383,7 +399,7 @@
   function detalheRede(rd, mc) {
     const s = resumoRede(rd, mc), crm = sitCrm();
     const at = (rd.unidades || []).filter(u => u.ativo), cen = rd.semRede ? null : at.find(u => u.unidade === CENTRAL);
-    const postos = at.filter(u => u.unidade !== CENTRAL || rd.semRede && !at.some(x => x !== u && x.cnpj === u.cnpj));
+    const postos = postosDe(rd);
     const sitDe = u => {
       const l = mc.get(u.cnpj);
       if (l && l.length) return `<span class="ctpill ok" title="${esc(l.map(p => 'Contrato nº ' + p.numero).join(', '))}"><i></i>Contrato ${esc(l[0].numero || '')}</span>`;
@@ -394,13 +410,16 @@
     };
     const end = u => [[u.logradouro, u.numero].filter(Boolean).join(', '), u.bairro, [u.cidade, u.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · ');
     const cenHtml = cen ? `<div class="ctds"><h4>Central administrativa</h4><dl class="ctgr"><div><dt>Razão social</dt><dd>${esc(cen.razao || '—')}</dd></div><div><dt>CNPJ</dt><dd>${esc(fmtDoc(cen.cnpj))}</dd></div><div><dt>Código Argo</dt><dd>${esc(cen.codigo)}</dd></div><div><dt>Vendedor</dt><dd>${esc(titulo(cen.vendedor) || '—')}</dd></div><div class="full"><dt>Endereço</dt><dd>${esc(end(cen) || '—')}</dd></div>${cen.fones ? `<div class="full"><dt>Telefones</dt><dd>${esc(cen.fones)}</dd></div>` : ''}${cen.email ? `<div class="full"><dt>E-mail</dt><dd>${esc(cen.email)}</dd></div>` : ''}</dl></div>` : rd.semRede ? '' : '<div class="ctds"><p class="agaviso">Esta rede não tem Central Administrativa (unidade 100) no arquivo.</p></div>';
-    const tab = `<div class="agpostos">${postos.map(u => `<div class="agpo"><span class="agun">${esc(rotUn(u.unidade, rd.semRede))}</span><span class="agpon"><b>${esc(u.fantasia || u.razao || '(sem nome)')}</b><small>${esc([fmtDoc(u.cnpj), [u.cidade, u.uf].filter(Boolean).join(' - '), u.bandeira && !/nao definido/.test(norm(u.bandeira)) ? titulo(u.bandeira) : ''].filter(Boolean).join(' · '))}</small><small>Cód. ${esc(u.codigo)}${u.vendedor ? ' · ' + esc(titulo(u.vendedor)) : ''}</small></span>${sitDe(u)}</div>`).join('')}</div>`;
+    const tab = l => `<div class="agpostos">${l.map(u => `<div class="agpo"><span class="agun">${esc(rotUn(u.unidade, rd.semRede))}</span><span class="agpon"><b>${esc(u.fantasia || u.razao || '(sem nome)')}</b><small>${esc([fmtDoc(u.cnpj), [u.cidade, u.uf].filter(Boolean).join(' - '), u.bandeira && !/nao definido/.test(norm(u.bandeira)) ? titulo(u.bandeira) : ''].filter(Boolean).join(' · '))}</small><small>Cód. ${esc(u.codigo)}${u.vendedor ? ' · ' + esc(titulo(u.vendedor)) : ''}</small></span>${sitDe(u)}</div>`).join('')}</div>`;
+    // Com o filtro de cidade, os postos da cidade vêm primeiro e os demais ficam abaixo
+    const daCid = fCid ? postos.filter(naCidade) : [], outros = postos.filter(u => !daCid.includes(u));
+    const postosHtml = daCid.length ? `<div class="ctds"><h4>Postos em ${esc(titulo(daCid[0].cidade))} (${num(daCid.length)})</h4>${tab(daCid)}</div>${outros.length ? `<div class="ctds"><h4>Outros postos (${num(outros.length)})</h4>${tab(outros)}</div>` : ''}` : `<div class="ctds"><h4>Postos</h4>${tab(postos)}</div>`;
     const sai = (rd.saidas || []).length ? `<div class="ctds"><h4>Saíram da base</h4>${rd.saidas.slice(0, 20).map(u => `<div class="agsai"><span>${esc(rotUn(u.unidade, rd.semRede))} · ${esc(u.fantasia || u.razao || '')}<small>${esc(fmtDoc(u.cnpj))} · cód. ${esc(u.codigo)}</small></span><small>${esc(fmtD(u.saiuEm ? new Date(u.saiuEm + 'T12:00') : null))}</small></div>`).join('')}</div>` : '';
     const ini = rd.semRede ? '—' : String(rd.nome || '?').replace(/^rede\s+/i, '').trim().slice(0, 2).toUpperCase();
     return `<div class="ctdh"><div class="av" aria-hidden="true">${esc(ini)}</div><div class="ctdhn"><h3>${esc(rd.semRede ? NOME_SEM : titulo(rd.nome))}</h3><p>${esc([`${num(postos.length)} posto${postos.length === 1 ? '' : 's'}`, (rd.ufs || []).join(', ')].filter(Boolean).join(' · '))}</p></div><button type="button" class="x" data-ag="fechar" aria-label="Fechar">✕</button></div>
       <div class="ctds"><h4>No Shotgun</h4><div class="agmini"><div><b>${contratos ? num(s.contratos) : '…'}</b><small>contratos</small></div><div><b>${contratos ? brl0(s.men) : '…'}</b><small>por mês</small></div><div><b>${num(s.comCt)}/${num(postos.length)}</b><small>postos com contrato</small></div></div>
         ${s.contratos ? '<div class="ctacts"><button type="button" data-ag="vercontratos">Ver contratos da rede</button></div>' : ''}</div>
-      ${cenHtml}<div class="ctds"><h4>Postos</h4>${tab}</div>${sai}`;
+      ${cenHtml}${postosHtml}${sai}`;
   }
 
   function desenharBase(mc) {
@@ -412,17 +431,20 @@
     const ufs = [...new Set(base.redes.flatMap(r => r.ufs || []))].sort(), bands = [...new Set(base.redes.flatMap(r => r.bandeiras || []))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const opc = (id, todos, l, v) => { const s = $(id); const h = `<option value="">${todos}</option>` + l.map(x => `<option value="${esc(x)}">${esc(titulo(x))}</option>`).join(''); if (s.dataset.h !== h) { s.innerHTML = h; s.dataset.h = h; } s.value = l.includes(v) ? v : ''; };
     opc('agUf', 'Todos os Estados', ufs, fUf); opc('agBand', 'Todas as bandeiras', bands, fBand); $('agVinc').value = fVinc;
-    const l = redesFiltradas(mc), mostra = l.slice(0, limRedes);
+    const cids = cidadesDaBase(); if (!cids.some(([k]) => k === fCid)) fCid = ''; // trocou de Estado ou a cidade saiu da base
+    const sc = $('agCid'), hc = '<option value="">Todas as cidades</option>' + cids.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join(''); if (sc.dataset.h !== hc) { sc.innerHTML = hc; sc.dataset.h = hc; } sc.value = fCid;
+    const nPostos = r => fCid ? postosDe(r).filter(naCidade).length : (r.qtd || {}).postos || 0;
+    const l = redesFiltradas(mc), mostra = l.slice(0, limRedes), totP = l.reduce((s, x) => s + nPostos(x.r), 0);
     const linha = ({ r, s }) => { const cen = (r.unidades || []).find(u => u.ativo && u.unidade === CENTRAL); return `<tr data-rede="${esc(r.id)}" tabindex="0"${r.id === sel ? ' class="sel"' : ''}>
       <td class="agnome"><b>${esc(r.semRede ? NOME_SEM : titulo(r.nome))}</b><small>${esc(r.semRede ? 'clientes avulsos' : cen ? `Central: ${cen.cidade ? titulo(cen.cidade) + ' - ' + cen.uf : fmtDoc(cen.cnpj)} · cód. ${cen.codigo}` : 'sem Central')}</small></td>
-      <td class="r"><b class="agn">${num((r.qtd || {}).postos || 0)}</b></td><td>${esc((r.ufs || []).join(', '))}</td>
+      <td class="r"><b class="agn">${num(nPostos(r))}</b>${fCid ? '<small>na cidade</small>' : ''}</td><td>${esc((r.ufs || []).join(', '))}</td>
       <td class="agband">${esc((r.bandeiras || []).filter(b => !/nao definido/.test(norm(b))).map(titulo).slice(0, 3).join(', ') || '—')}</td>
       <td class="r">${contratos ? (s.contratos ? `<b class="agn">${brl0(s.men)}</b><small>${num(s.comCt)} de ${num((r.qtd || {}).postos || 0)} com contrato</small>` : '<small>sem contrato</small>') : '<small>…</small>'}</td></tr>`; };
-    const card = ({ r, s }) => `<button type="button" class="ctc${r.id === sel ? ' sel' : ''}" data-rede="${esc(r.id)}"><span class="l1"><span><b>${esc(r.semRede ? NOME_SEM : titulo(r.nome))}</b><small>${num((r.qtd || {}).postos || 0)} postos · ${esc((r.ufs || []).join(', '))}</small></span>${s.contratos ? `<span class="ctval">${brl0(s.men)}<small>/mês</small></span>` : ''}</span></button>`;
+    const card = ({ r, s }) => `<button type="button" class="ctc${r.id === sel ? ' sel' : ''}" data-rede="${esc(r.id)}"><span class="l1"><span><b>${esc(r.semRede ? NOME_SEM : titulo(r.nome))}</b><small>${num(nPostos(r))} ${nPostos(r) === 1 ? 'posto' : 'postos'}${fCid ? ' na cidade' : ''} · ${esc((r.ufs || []).join(', '))}</small></span>${s.contratos ? `<span class="ctval">${brl0(s.men)}<small>/mês</small></span>` : ''}</span></button>`;
     box.innerHTML = !l.length ? '<p class="finvazio">Nenhuma rede com estes filtros.</p>'
       : `<div class="cttab"><table><thead><tr><th>Rede</th><th class="r">Postos</th><th>Estados</th><th>Bandeiras</th><th class="r">No Shotgun</th></tr></thead><tbody>${mostra.map(linha).join('')}</tbody></table></div>
         <div class="ctcards">${mostra.map(card).join('')}</div>
-        <div class="ctrod"><span>Mostrando ${num(mostra.length)} de <b>${num(l.length)}</b> redes${l.length > mostra.length ? ' <button type="button" class="lnk" data-ag="maisredes">Mostrar mais</button>' : ''}</span><span>${num(l.reduce((s, x) => s + ((x.r.qtd || {}).postos || 0), 0))} postos na lista</span></div>`;
+        <div class="ctrod"><span>Mostrando ${num(mostra.length)} de <b>${num(l.length)}</b> redes${l.length > mostra.length ? ' <button type="button" class="lnk" data-ag="maisredes">Mostrar mais</button>' : ''}</span><span>${num(totP)} ${totP === 1 ? 'posto' : 'postos'} ${fCid ? 'na cidade' : 'na lista'}</span></div>`;
     const rd = sel && base.redes.find(r => r.id === sel);
     if (rd) { det.innerHTML = detalheRede(rd, mc); det.hidden = false; } else { sel = ''; det.hidden = true; det.innerHTML = ''; }
     $('agLay').classList.toggle('com', !!rd); $('viewArgo').classList.toggle('agdetaberto', !!rd);
@@ -558,7 +580,7 @@
       <div id="agBaseBox">
         <div class="agbar" id="agBar" hidden>
           <label class="ctbusca">${ic(IC.busca).replace('finic', '')}<input type="search" id="agBusca" placeholder="Buscar rede, posto, cidade, CNPJ ou código Argo" aria-label="Buscar na base Argo"></label>
-          <select id="agUf" aria-label="Estado"></select><select id="agBand" aria-label="Bandeira"></select>
+          <select id="agUf" aria-label="Estado"></select><select id="agCid" aria-label="Cidade"></select><select id="agBand" aria-label="Bandeira"></select>
           <select id="agVinc" aria-label="Vínculo com o Shotgun"><option value="">Shotgun: todas</option><option value="com">Com contrato no Shotgun</option><option value="sem">Sem contrato no Shotgun</option></select>
         </div>
         <div class="aglay" id="agLay"><div id="agLista"></div><aside class="ctdet" id="agDet" aria-label="Detalhes da rede" hidden></aside></div>
@@ -580,6 +602,7 @@
     $('agExp').addEventListener('click', () => prev ? exportarPrevia() : exportarBase());
     let tm = null; $('agBusca').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => { fBusca = e.target.value; limRedes = 60; desenhar(); }, 200); });
     $('agUf').addEventListener('change', e => { fUf = e.target.value; limRedes = 60; desenhar(); });
+    $('agCid').addEventListener('change', e => { fCid = e.target.value; limRedes = 60; desenhar(); });
     $('agBand').addEventListener('change', e => { fBand = e.target.value; limRedes = 60; desenhar(); });
     $('agVinc').addEventListener('change', e => { fVinc = e.target.value; limRedes = 60; desenhar(); });
     v.addEventListener('click', e => {
