@@ -93,10 +93,11 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - 1.12.21.003: o papel `fin` vê o Painel (e o Painel de Leads), os Contratos e as Despesas de todas as revendas, como o ADM, só lendo. Nos três primeiros, `soLer` liga a visão do ADM (`admin = admin || soLer`) e esconde Definir metas e Distribuir meta; em Despesas, `leTudo` abre toda a equipe e a edição continua só das próprias (`podeEditar`). Os Contratos não leem o TASK para o Financeiro (as regras do TASK são do ADM e do TASK).
 - Regras: no bloco das Liberações, leitura de `crm`, `roteiros`, `metas`, `fotos`, `despesas` e `despesas/{id}/arquivo` para `lbTem('fin')`. Nenhuma gravação nova.
 
-### TASK: fotos do TeamViewer
+### Fotos do TeamViewer
 
-- Módulos do TASK › Do cliente › TeamViewer (`mostrarTv`, em `task.js`; também no menu ... do card). Uma foto por computador do cliente: ADM e TASK lançam, corrigem e excluem; o gerente da revenda e a Diretoria só veem.
-- A imagem fica em `tasks/{id}/anexos/{aid}` (`etapa: 'teamviewer'`, mesma regra das fotos dos processos) e os dados no card, em `tasks/{id}.tv.{aid}` = `{ local, id, fil, por, em }`. Não entra na mensagem do Publicar.
+- `teamviewer.js` (`window.sgTeamViewer`): botão TeamViewer no topo do Pré TASK, no card do TASK e no topo dos Módulos. Uma foto por computador do cliente, as mesmas nos três lugares. O ID é lido da foto no navegador (`window.sgLerIdAcesso`, em `task.js`).
+- Dados: `teamviewer/{chave}` (`fotos.{aid}` = `local`, `id`, `fil`, `por`, `uid`, `em`) e a imagem em `teamviewer/{chave}/fotos/{aid}`. Chave = id da proposta ou, no cadastro direto, id do card. Coleção própria porque o vendedor não lê `tasks`.
+- Lançam e veem: ADM, TASK, o vendedor da proposta e quem é da mesma revenda. No cadastro direto, o gerente da revenda só vê. A Diretoria só vê. Não entra em Anexos nem na mensagem do Publicar.
 
 ### Gerente da revenda: equipe e TASK
 

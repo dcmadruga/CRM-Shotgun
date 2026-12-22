@@ -719,6 +719,24 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       allow write: if rvGerente(rid);
     }
 
+    // ===== Shotgun: fotos do TeamViewer do cliente (teamviewer.js) =====
+    // teamviewer/{id da proposta, ou do card no cadastro direto} e as imagens em /fotos. Podem mostrar ID e senha de acesso remoto:
+    // só ADM, TASK, o vendedor da proposta e quem é da mesma revenda. No cadastro direto, o gerente da revenda do card só lê.
+    function tvProp(k) { return /databases/$(database)/documents/propostas/$(k); }
+    function tvEdita(k) { return adm() || admPerfil() || task()
+      || (ativo() && exists(tvProp(k)) && (get(tvProp(k)).data.owner == request.auth.uid || pgMesmaRev(get(tvProp(k)).data.owner))); }
+    function tvGerente(k) { return rvSouGerente() && exists(/databases/$(database)/documents/tasks/$(k))
+      && get(/databases/$(database)/documents/tasks/$(k)).data.get('revenda', '') == rvEu().get('revenda', ''); }
+    match /teamviewer/{k} {
+      allow read: if tvEdita(k) || tvGerente(k);
+      allow write: if tvEdita(k);
+      match /fotos/{aid} {
+        allow read: if tvEdita(k) || tvGerente(k);
+        allow create, update: if tvEdita(k) && request.resource.data.b64 is string && request.resource.data.b64.size() <= 900000;
+        allow delete: if tvEdita(k);
+      }
+    }
+
     // Diretoria (1.12.21, perfil 'dir' em Administração › Usuários): lê tudo o que a Argo lê e não grava nada.
     // Só leitura: estes blocos não liberam gravação. Sem ser ADM nem dona dos registros dos outros, a Diretoria só grava o que
     // qualquer usuário ativo grava em nome próprio (presença, log, tema), e o app recusa o resto antes de chegar aqui.

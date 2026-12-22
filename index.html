@@ -889,13 +889,6 @@ button.mdfotobt{background:var(--field);color:var(--fg);font:inherit;font-size:1
 .mdfotopede button{padding:4px 10px;font-size:12px}
 .mdfotook{display:flex;gap:10px;align-items:center;margin-top:8px}.mdfotook>div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px}.mdfotook b{font-weight:600}.mdfotook small{color:var(--muted)}
 .mdfoto{width:64px;height:64px;padding:0;border-radius:var(--raio-sm,8px);overflow:hidden;border:1px solid var(--line);background:var(--surface-2,var(--line));cursor:zoom-in;flex:none}.mdfoto img{width:100%;height:100%;object-fit:cover;display:block}.mdfoto img:not([src]){visibility:hidden}.mdfoto.erro{cursor:default}
-/* TeamViewer: fotos por computador (Módulos do TASK, grupo Do cliente) */
-.tvadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px}.tvadd .mdfotobt{min-height:40px;padding:6px 16px;font-size:13px;flex-direction:row;margin:0;width:auto}.tvadd small{flex-basis:100%;color:var(--muted);font-size:12.5px;line-height:1.45}
-.tvl{list-style:none;margin:0;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}.tvl:empty{display:none}.tvl+.hint{padding:12px;margin:0}
-.tvit{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--field);min-width:0}
-.tvmini{flex:none;width:112px;height:112px;min-height:0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);cursor:zoom-in}.tvmini img{width:100%;height:100%;object-fit:contain;display:block}.tvmini img:not([src]){visibility:hidden}
-.tvcp{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;font-size:13px}.tvcp label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:600}.tvcp input,.tvcp select{width:100%;box-sizing:border-box;min-width:0}.tvcp small{color:var(--muted);font-size:12px}
-.tvbt{display:flex;flex-wrap:wrap;gap:8px}.tvbt button{min-height:36px;padding:4px 12px;font-size:12.5px}.tvbt button[hidden]{display:none}.tvbt .tvdel{color:var(--danger)}
 .mdfotook .mdfotobt{min-height:26px;padding:2px 10px;margin-top:2px}
 .mdfotover{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px}
 .mdfotover img{max-width:100%;max-height:calc(100% - 56px);object-fit:contain;border-radius:var(--raio-sm,8px)}
@@ -3921,6 +3914,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="ditado.js"></script>
 <script src="anexos-cliente.js"></script>
 <script src="pista.js"></script>
+<script src="teamviewer.js"></script>
 <script src="pretask.js"></script>
 <script src="cidade-uf.js"></script>
 <script src="vias.js"></script>

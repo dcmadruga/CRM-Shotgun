@@ -164,6 +164,9 @@
     const tids = new Set([pid]);
     try { (await F.getDocs(F.query(F.collection(db, 'tasks'), F.where('propostaId', '==', pid)))).forEach(d => tids.add(d.id)); } catch (e) {}
     try { (await F.getDocs(F.query(F.collection(db, 'tasks'), F.where('propostaVinc', '==', pid)))).forEach(d => { if (!tids.has(d.id)) F.updateDoc(d.ref, { propostaVinc: F.deleteField() }).catch(() => {}); }); } catch (e) {}
+    for (const tid of tids) { // fotos do TeamViewer
+      const fotos = await lista('teamviewer', tid, 'fotos'); await Promise.all(fotos.map(x => del('teamviewer', tid, 'fotos', x.id))); await del('teamviewer', tid);
+    }
     for (const tid of tids) {
       for (const a of await lista('tasks', tid, 'anexos')) {
         const partes = await lista('tasks', tid, 'anexos', a.id, 'partes');

@@ -1056,7 +1056,7 @@
   const opcional = (pr, ms, padrao) => prazo(Promise.resolve(pr), ms, '').catch(() => padrao);
   async function montarPre(ctx) {
     const d = dlg(); C = { ...ctx, anx: {}, filAtiva: 0 };
-    d.querySelector('#ptTit').textContent = 'Pré TASK';
+    d.querySelector('#ptTit').textContent = 'Pré TASK'; if (window.sgTeamViewer) window.sgTeamViewer.noTopo(d.querySelector('#ptFechar'), '');
     d.querySelector('#ptBody').innerHTML = '<p class="hint">Carregando…</p>'; msg('');
     d.querySelector('#ptSalvar').textContent = ctx.origem === 'proposta' ? 'Salvar e enviar ao TASK' : 'Salvar final';
     if (!d.open) d.showModal();
@@ -1286,6 +1286,9 @@
         ${injeta(painelStatus(), dentroDe('status', ps))}${painelBase(dentroDe('base', ps))}${painelE2c()}${painelProposta()}${painelE2()}${painelContrato()}${painelAnexos()}${ps.map((s, i) => setorSec(ps, i) === 'proprio' ? painelParam(s, i) : '').join('')}
       </div></div>`;
     const corpo = document.getElementById('ptCorpo');
+    // Fotos do TeamViewer (teamviewer.js): as mesmas do card do TASK. No cadastro direto, só ADM e TASK lançam; a Diretoria só vê
+    if (window.sgTeamViewer) window.sgTeamViewer.noTopo(document.getElementById('ptFechar'), C.pid || C.tid || '', () => { if (!C) return null; const so = window.argoFbSoLeitura || {};
+      return { F: C.F, db: C.db, perfil: C.perfil, chave: C.pid || C.tid, nome: (C.pre && C.pre.nome) || (C.p && C.p.cliente) || '', filiais: ((C.pre && C.pre.filiais) || []).map(f => f && f.cod).filter(Boolean), pode: !so.on && !(so.tk && C.direto) }; });
     if (aguardaAceite()) corpo.insertAdjacentHTML('afterbegin', `<p class="ptaceite" role="note">${LOCK}<span><b>Contrato aguardando aceite.</b> Você já pode adiantar os dados deste Pré TASK e usar <b>Salvar parcial</b>. O salvar final libera quando o contrato for aceito.</span></p>`);
     // Salvar parcial também no fim de cada tela de Validação
     corpo.querySelectorAll(':scope > [data-ptp]').forEach(pn => { const id = pn.dataset.ptp; if (id !== 'status' && id !== 'base' && !(/^e2c\d+$/.test(id) && C.e2) && !(id === 'e2' && C.direto) && !/^p\d+$/.test(id)) return; pn.insertAdjacentHTML('beforeend', '<div class="ptpfoot"><span class="hint" role="status"></span><button type="button" data-ptparc="1">Salvar parcial</button></div>'); });
