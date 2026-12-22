@@ -205,6 +205,7 @@ function iniciar() {
   tasksOk = false; aprovadas = null; modsOk = false;
   inicioAdm();
   ouvirTasks(); ouvirAprovadas();
+  if (!leitura && window.sgTeamViewer) window.sgTeamViewer.ouvirTodos(F, db); // número de fotos em cada card
   if (unsubMod) unsubMod();
   ouvirMods(); ouvirCfg4();
   unsubM = F.onSnapshot(F.collection(db, 'taskTemplates'), qs => {
@@ -517,6 +518,7 @@ function cartao(t) {
     ${baseFaixa(t)}
     ${setoresCard(t)}
     ${pr.total ? `<div class="tkprogtxt">Checklists antigos: ${pr.feitos} de ${pr.total} itens (${pct}%)</div>` : ''}
+    ${window.sgTeamViewer && !t.removido ? window.sgTeamViewer.botaoHtml(chaveTv(t), 'Fotos do TeamViewer', 'data-tk="tv"') : ''}
     <div class="tkacts"><button type="button" data-tk="dados"${pronto(t) ? ' title="Pré TASK completo: todos os obrigatórios lançados"' : ''}>${pronto(t) ? 'DADOS' : 'Pré TASK'}</button><button type="button" class="primary" data-tk="mods">Módulos</button>${pr.total ? '<button type="button" data-tk="check">Checklists antigos</button>' : ''}</div>
   </article>`;
 }
@@ -719,6 +721,8 @@ function acharIdAcesso(txt) {
   linhas.forEach((l, i) => { const re = /\d[\d .]{6,16}\d/g; let m; while ((m = re.exec(l))) { const d = m[0].replace(/\D/g, ''); if (d.length >= 9 && d.length <= 10) cands.push({ d, peso: (/\bid\b|seu id|your id|endere/i.test(l + ' ' + (linhas[i - 1] || '')) ? 2 : 1) + (/ /.test(m[0]) ? 1 : 0) }); } });
   cands.sort((a, b) => b.peso - a.peso); return cands[0] ? fmtIdAcesso(cands[0].d) : '';
 }
+// O mesmo leitor para as fotos do TeamViewer (teamviewer.js)
+window.sgLerIdAcesso = async du => { const T = await carregarOcr(), r = await T.recognize(du, 'eng'); return acharIdAcesso(r && r.data && r.data.text); };
 async function lerIdDaFoto(id, mid, pid, du, tipo) {
   const k = id + '|' + mid + '|' + pid; lendoId[k] = true; const re = () => { if ($('tkMods') && $('tkMods').dataset.id === id && $('tkMods').dataset.mid === mid) formMods(id, mid); }; re();
   try {
@@ -1204,6 +1208,13 @@ async function mostrarCli(t, cli) {
   const box = $('mdCliAnx'); if (!box) return;
   box.innerHTML = window.SgAnexos.html(itens, { filiais: fils }); window.SgAnexos.ligar(box, F, db, itens, dmsg);
 }
+// Fotos do TeamViewer (teamviewer.js): botão no card e no topo dos Módulos, as mesmas fotos do Pré TASK
+const chaveTv = t => t.propostaId || t.id;
+const ctxTv = t => ({ F, db, perfil, chave: chaveTv(t), nome: nomeCard(t).nome, pode: podeCriar && !soConsulta(), filiais: ((t.central && t.central.filiais) || []).map(f => rotFil(t, f).cod).filter(Boolean),
+  // fotos já anexadas nos processos de TeamViewer / AnyDesk: só consulta
+  procs: (MODS.secoes || []).flatMap(m => (m.processos || []).map(p => ({ m, p, s: acessoTipo(p) ? procDe(t, m.id, p.id) : null }))).filter(x => x.s && x.s.foto && x.s.foto.aid)
+    .map(({ m, p, s }) => ({ aid: s.foto.aid, titulo: p.t, sub: [m.titulo, s.foto.por, fmtQ(s.foto.em)].filter(Boolean).join(' · '), id: (s.acesso && s.acesso.id) || '', carregar: () => fotoDe(t.id, s.foto.aid) })) });
+const abrirTv = id => { const t = tasks.find(x => x.id === id); if (t && window.sgTeamViewer) window.sgTeamViewer.abrir(ctxTv(t)); };
 function formMods(id, mid) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   // Sem os módulos publicados (nem do servidor, nem a cópia do aparelho): não mostra os processos de fábrica no lugar deles
@@ -1325,6 +1336,9 @@ const dlg = () => $('tkDlg');
 function abrirDlg(modo, titulo, html) {
   const d = dlg(); d.dataset.modo = modo; d.classList.remove('largo'); d.classList.toggle('cheia', modo === 'mods'); $('tkDlgTit').textContent = titulo; $('tkDlgBody').innerHTML = html; $('tkDlgMsg').textContent = '';
   if (!d.open) d.showModal();
+  // botão TeamViewer no topo, só na tela Módulos
+  const tv = modo === 'mods' && $('tkMods') ? $('tkMods').dataset.id : '', t = tv && tasks.find(x => x.id === tv);
+  if (window.sgTeamViewer) window.sgTeamViewer.noTopo($('tkDlgFechar'), t ? chaveTv(t) : '', t ? () => { const a = tasks.find(x => x.id === tv); return a ? ctxTv(a) : null; } : null);
 }
 const dmsg = t => { $('tkDlgMsg').textContent = t || ''; };
 let armado = null;
@@ -2136,6 +2150,7 @@ function ligar() {
     if (b.dataset.tk === 'finalizar' || b.dataset.tk === 'reabrir') { const d = b.closest('details'); if (d) d.open = false; return marcarFinalizado(id, b.dataset.tk === 'finalizar'); }
     // 1.12.13.006: logo do card ampliado (só abre a imagem; não dispara outra ação do card)
     if (b.dataset.tk === 'logo') { e.preventDefault(); e.stopPropagation(); const t = tasks.find(x => x.id === id); return t && t.logo && verImagem(t.logo, nomeCard(t).nome, b); }
+    if (b.dataset.tk === 'tv') return abrirTv(id);
     if (b.dataset.tk === 'publicar') return formPublicar(id);
     if (b.dataset.tk === 'pdf') return verProposta(b.dataset.pid, b);
     if (b.dataset.tk === 'e2') return verDados(b.dataset.pid);
