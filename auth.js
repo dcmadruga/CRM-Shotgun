@@ -633,7 +633,8 @@ async function iniciar() {
         <span class="rvprevbt"><label class="btn up">${meu ? 'Trocar' : 'Carregar'}<input type="file" ${attr}="${up}" accept="${acc}" hidden></label>${meu ? `<button type="button" ${attr}="${del}" aria-label="Remover logo para ${nome}">Remover</button>` : ''}</span></figure>`; };
     return `<div class="rvlogo${b.semLogo ? ' off' : ''}"><div class="rvprevs">${slot('transp', 'logoRevTransp', 'upt', 'delt')}${slot('claro', 'logoRevClaro', 'upc', 'delc')}${slot('escuro', 'logoRev', 'up', 'del')}</div>
     <div><b>Logo da revenda</b> <span class="hint">O cabeçalho do PDF da proposta é claro e usa primeiro o de fundo transparente, depois o de fundo branco. As telas escuras usam o de fundo escuro. Se faltar um, vale outro.</span>
-    <label class="chk rvsemlogo"><input type="checkbox" ${attr}="off"${b.semLogo ? ' checked' : ''}> Não vincular logo da revenda nas propostas</label>${b.semLogo ? '<span class="hint">Os PDFs desta revenda saem só com o logo principal.</span>' : ''}</div></div>`;
+    <label class="chk rvsemlogo"><input type="checkbox" ${attr}="off"${b.semLogo ? ' checked' : ''}> Não vincular logo da revenda nas propostas</label>${b.semLogo ? '<span class="hint">Os PDFs desta revenda saem só com o logo principal.</span>' : ''}
+    <button type="button" class="rvprevia" data-rprevia="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.1 12.3a1 1 0 0 1 0-.7 10.8 10.8 0 0 1 19.8 0 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-19.8 0"/><circle cx="12" cy="12" r="3"/></svg>Visualizar prévia</button></div></div>`;
   };
   // Templates de proposta da revenda: base.templates (lista própria). Sem a lista, a equipe usa os templates gerais.
   const blocoTplRev = (b, attr, semRefs) => `<div class="rvtpl"><b>Templates de proposta</b><span class="hint">${Array.isArray(b.templates) ? `${b.templates.length} template(s) próprio(s) da revenda: ${esc(b.templates.map(t => t.nome).join(', ') || 'nenhum')}` : 'usa os templates gerais'}</span><button type="button" ${attr}="tpl">Editar templates</button></div>
@@ -3984,7 +3985,11 @@ async function iniciar() {
     } catch (err) { rvErroSalvar = true; rStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); desenharRevendas(); }
   }
   $('revBody').addEventListener('click', async e => {
-    const b = e.target.closest('button[data-ra],button[data-rlogo],button[data-rtpl],button[data-rrefa],button[data-rrefdel]'), card = e.target.closest('[data-rid]'); if (!b || !card) return;
+    const b = e.target.closest('button[data-ra],button[data-rlogo],button[data-rtpl],button[data-rrefa],button[data-rrefdel],button[data-rprevia]'), card = e.target.closest('[data-rid]'); if (!b || !card) return;
+    if (b.dataset.rprevia) { // mostra o logo em todos os lugares onde ele aparece (logo-previa.js)
+      const r = revendas.find(x => x.id === card.dataset.rid), cfg = {}; if (!r || !window.sgLogoPrevia) return;
+      aplicarLogoRev(cfg, r.base || {}); window.sgLogoPrevia({ nome: r.nome, base: r.base || {}, cfg, marca: logoRevEf(r.base) }); return;
+    }
     if (!fb.admin && b.dataset.ra && b.dataset.ra !== 'salvar') return; // gerente: excluir, gerentes, usuários e parâmetros gerais ficam com o ADM
     if (b.dataset.rrefa || b.dataset.rrefdel !== undefined) {
       const r = revendas.find(x => x.id === card.dataset.rid); if (!r) return;

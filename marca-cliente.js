@@ -74,11 +74,15 @@
   // gravado quando a proposta é salva). O id é o começo do endereço depois do # (aprovar, contrato, complementar)
   const revenda = async () => {
     const C = window.FIREBASE_CONFIG || {}, id = (decodeURIComponent(location.hash.slice(1)).split(/[\/?&]/)[0] || '').trim();
-    if (!C.apiKey || !C.projectId || !/^[A-Za-z0-9]{15,40}$/.test(id)) return;
+    const previa = window.sgMarcaPrevia; // prévia no cadastro da revenda (logo-previa.js): o logo vem pronto, sem proposta
+    if (!previa && (!C.apiKey || !C.projectId || !/^[A-Za-z0-9]{15,40}$/.test(id))) return;
     try {
-      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/propostas/${id}/arquivo/marca?key=${C.apiKey}`);
-      if (!r.ok) return;
-      const f = (await r.json()).fields || {}, logo = f.logo && f.logo.stringValue || '';
+      let logo = previa ? previa.logo || '' : '';
+      if (!previa) {
+        const r = await fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/propostas/${id}/arquivo/marca?key=${C.apiKey}`);
+        if (!r.ok) return;
+        const f = (await r.json()).fields || {}; logo = f.logo && f.logo.stringValue || '';
+      }
       if (!/^data:image\/(png|jpeg|webp);base64,/.test(logo)) return;
       // 1.13.4: o fundo branco era fixo e apagava logos claros feitos para fundo escuro (ex.: letras brancas com detalhe laranja,
       // sobrava só o detalhe). Agora o logo fica direto no cabeçalho escuro, como no PDF; a caixa branca só entra quando o desenho é
