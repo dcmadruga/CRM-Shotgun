@@ -1270,7 +1270,7 @@ async function iniciar() {
         .sort((a, b) => (b.criado?.seconds || 9e9) - (a.criado?.seconds || 9e9));
       props = window.sgViaUnica ? window.sgViaUnica(propsTodas) : propsTodas; // vias iguais aprovadas viram um card só (vias.js)
       completarUf(qs.docs); completarFantasia(qs.docs);
-      desenharPropostas();
+      desenharPropostas(); gravarFimTask();
       ouvirComp();
     }, e => pMsg('Não foi possível carregar as propostas (' + (e.code || 'erro') + ').'));
   }
@@ -1496,6 +1496,26 @@ async function iniciar() {
     card.querySelectorAll('[data-passo]').forEach(el => { el.hidden = +el.dataset.passo !== i; });
     card.querySelectorAll('.jst').forEach(b => b.setAttribute('aria-current', +b.dataset.i === i ? 'step' : 'false'));
   }
+  /* Finalizado no TASK: sai da coluna No TASK do quadro (continua na Lista e em Contratos). Quem lê o TASK usa o card; o vendedor não lê
+     tasks e usa propostas/{id}.taskFim, que o app do ADM mantém igual ao card (grava só quando muda).
+     Contrato do sistema antigo (legado) nunca vai para o TASK: também fica fora da coluna. */
+  const fimTask = p => { const r = window.TK_finalizado ? window.TK_finalizado(p) : null; return r === null ? !!p.taskFim : r; };
+  const fimGravando = new Set();
+  function gravarFimTask() {
+    if (!fb.admin || fb.dir || !window.TK_finalizado) return;
+    props.forEach(p => {
+      if (!p.ctAceitoEm || p.legado) return;
+      const r = window.TK_finalizado(p, true), k = p.id + ':' + r; if (r === null || r === !!p.taskFim || fimGravando.has(k)) return;
+      fimGravando.add(k);
+      F.updateDoc(F.doc(db, 'propostas', p.id), { taskFim: r }).catch(e => console.warn('finalizado no TASK', p.id, e.code || e)).finally(() => setTimeout(() => fimGravando.delete(k), 60000));
+    });
+  }
+  let fimVisto = '';
+  window.addEventListener('tk-tasks', () => {
+    if (!perfil) return;
+    const v = propsQuadro().filter(fimTask).map(p => p.id).join(); if (v !== fimVisto) { fimVisto = v; desenharPropostas(); }
+    gravarFimTask();
+  });
   /* Quadro por etapa */
   let modoQuadro = true, foco = null;
   try { modoQuadro = localStorage.getItem('argo-pmodo') !== 'lista'; } catch (_) {}
@@ -1520,11 +1540,13 @@ async function iniciar() {
   const pMais = (n, tot) => n < tot ? `<p class="pmais">Mostrando ${n} de ${tot}. Role para ver mais.</p>` : '';
   function desenharQuadro(vis) {
     const rol = [...$('pBoard').querySelectorAll('.pcol')].map(c => { const l = c.querySelector('.plista'); return l ? l.scrollTop : 0; });
-    pCols = COLS.map((t, ci) => vis.filter(p => passoAtual(p) === ci));
+    const foraTask = p => p.legado || fimTask(p), fora = vis.filter(p => passoAtual(p) === 4 && foraTask(p)), ants = fora.filter(p => p.legado).length, fins = fora.length - ants;
+    const notaFora = [fins ? `${fins} finalizado${fins === 1 ? '' : 's'} no TASK` : '', ants ? `${ants} do sistema antigo` : ''].filter(Boolean).join(' e ');
+    pCols = COLS.map((t, ci) => vis.filter(p => passoAtual(p) === ci && !(ci === 4 && foraTask(p))));
     $('pBoard').innerHTML = COLS.map((t, ci) => {
       const cs = pCols[ci], fi = foco ? cs.findIndex(p => p.id === foco) + 1 : 0; // card selecionado sempre montado
       const n = Math.min(cs.length, Math.max(P_LOTE, pQtd[ci] || 0, fi));
-      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.length ? `<div class="plista">${cs.slice(0, n).map(p => miniHtml(p, ci)).join('')}${pMais(n, cs.length)}</div>` : `<span class="vazio">${$('pPer').value ? 'Nenhuma neste período' : 'Nenhuma'}</span>`}</div>`;
+      return `<div class="pcol"><h4>${t}<span>${cs.length}</span></h4>${cs.length ? `<div class="plista">${cs.slice(0, n).map(p => miniHtml(p, ci)).join('')}${pMais(n, cs.length)}</div>` : `<span class="vazio">${$('pPer').value ? 'Nenhuma neste período' : 'Nenhuma'}</span>`}${ci === 4 && notaFora ? `<p class="pmais">Fora do quadro: ${notaFora}. Veja na Lista.</p>` : ''}</div>`;
     }).join('');
     $('pBoard').querySelectorAll('.pcol').forEach((c, ci) => {
       const l = c.querySelector('.plista'); if (!l) return;
