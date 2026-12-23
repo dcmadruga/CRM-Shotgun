@@ -251,6 +251,7 @@
     $('logPainelEventos').hidden = qual !== 'eventos'; $('logPainelInc').hidden = qual !== 'inc';
     if ($('logPainelVer')) $('logPainelVer').hidden = qual !== 'ver';
     if ($('logPainelOn')) $('logPainelOn').hidden = qual !== 'online';
+    if ($('logPainelMail')) $('logPainelMail').hidden = qual !== 'mail';
     window.dispatchEvent(new CustomEvent('sg-log-aba', { detail: qual })); // Manutenção do app: cada aba carrega só quando aparece
   }
   $('logAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) aba(b.dataset.aba); });

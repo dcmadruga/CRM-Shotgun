@@ -569,6 +569,10 @@ button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--purple);t
 .logpill.on-ausente,.logpill.on-nunca{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
 .logkpi.onk b{color:var(--ok-text)}.logkpi.fundok b{color:var(--warn-text)}
 @media (max-width:760px){#logPainelOn .logresumo{grid-template-columns:repeat(2,minmax(0,1fr))}.onrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"q s" "a h"}.onquem{grid-area:q}.onsit{grid-area:s;text-align:right}.onap{grid-area:a;color:var(--muted);font-size:12.5px}.onac{display:none}.onrow .loghora{grid-area:h;text-align:right}.logabas{overflow-x:auto;flex-wrap:nowrap}.logabas button{white-space:nowrap}}
+/* Manutenção do app: E-mails (só ADM) */
+.mailcard{max-width:560px}.mailcard label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.mailcard input,.mailcard select{min-height:44px;font-weight:400}
+.mailcard a{color:var(--accent-text)}.mailcard summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:13.5px;color:var(--accent-text)}
+.mailsrv{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px}
 /* Manutenção do app: Versões do app (só ADM) e as telas de versão mínima / Forçar atualização (todos) */
 .vercards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin:0 0 16px}
 .vercard{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
@@ -3704,7 +3708,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewArgo" hidden></main>
 <main id="viewLog" hidden>
   <section class="sec admin"><h2>Manutenção do app <span>só o administrador vê esta tela</span></h2><div class="body">
-    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Manutenção do app"><button type="button" role="tab" data-aba="online" aria-selected="true">Quem está online <span id="onBadge" class="onbadge" hidden></span></button><button type="button" role="tab" data-aba="ver" aria-selected="false">Versões do app <span id="verBadge" class="incbadge" hidden></span></button><button type="button" role="tab" data-aba="eventos" aria-selected="false">Log de eventos</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
+    <div class="fintabs logabas" id="logAbas" role="tablist" aria-label="Manutenção do app"><button type="button" role="tab" data-aba="online" aria-selected="true">Quem está online <span id="onBadge" class="onbadge" hidden></span></button><button type="button" role="tab" data-aba="ver" aria-selected="false">Versões do app <span id="verBadge" class="incbadge" hidden></span></button><button type="button" role="tab" data-aba="eventos" aria-selected="false">Log de eventos</button><button type="button" role="tab" data-aba="mail" aria-selected="false">E-mails</button><button type="button" role="tab" data-aba="inc" aria-selected="false">Inconsistências <span id="incBadge" class="incbadge" hidden></span></button></div>
     <div id="logPainelOn">
     <p class="hint logintro">Quem está usando o app agora, em que tela e há quanto tempo. Atualiza sozinho enquanto esta aba está aberta.</p>
     <div id="onResumo" class="logresumo" aria-live="polite"></div>
@@ -3746,6 +3750,20 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <p id="verMsg" class="hint logmsg" role="status" aria-live="polite"></p>
     <div class="logtopo"><span id="verCount" class="hint"></span></div>
     <div id="verLista" class="loglista"></div>
+    </div>
+    <div id="logPainelMail" hidden>
+    <p class="hint logintro">O e-mail que envia os avisos do Shotgun. Hoje sai um aviso: base liberada no TASK, para o vendedor do cliente e o gerente da revenda.</p>
+    <form id="mailForm" class="vercard mailcard" autocomplete="off">
+      <h3>E-mail de envio</h3>
+      <p id="mailSit" class="vertxt" role="status"></p>
+      <label>E-mail que envia<input id="mailUser" type="email" autocomplete="off" required placeholder="avisos@suaempresa.com.br"></label>
+      <label>Senha de app<input id="mailSenha" type="password" autocomplete="new-password" placeholder="16 letras geradas pelo Google"></label>
+      <p class="hint">No Gmail, use uma senha de app, não a senha normal da conta. Crie em <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> (a conta precisa ter a verificação em duas etapas). A senha fica cifrada no servidor e não aparece mais aqui.</p>
+      <label>Nome de quem envia<input id="mailNome" maxlength="60" placeholder="Shotgun"></label>
+      <details><summary>Não é Gmail? Mude o servidor</summary><div class="mailsrv"><label>Servidor SMTP<input id="mailHost" placeholder="smtp.gmail.com" autocapitalize="none" spellcheck="false"></label><label>Porta<select id="mailPort"><option value="465">465</option><option value="587">587</option></select></label></div></details>
+      <div class="verbtns"><button type="submit" class="primary" id="mailSalvar">Enviar teste e salvar</button><button type="button" class="lnk" id="mailDesligar" hidden>Desligar os e-mails</button></div>
+      <p id="mailMsg" class="hint logmsg" role="status" aria-live="polite"></p>
+    </form>
     </div>
     <div id="logPainelEventos" hidden>
     <p class="hint logintro">O que os usuários gravaram e o que aconteceu com o app em cada aparelho: erros, quedas de sessão, atualizações e fechamentos inesperados. Fica guardado por 90 dias.</p>
@@ -3951,6 +3969,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="log-adm.js"></script>
 <script src="inconsistencias.js"></script>
 <script src="versoes-adm.js"></script>
+<script src="emails-adm.js"></script>
 <script src="online-adm.js"></script>
 <script>
 const $ = id => document.getElementById(id);

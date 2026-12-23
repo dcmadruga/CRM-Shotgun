@@ -431,3 +431,53 @@ exports.senhaTemporaria = onCall(OPC_COMO, async req => {
   await logComo(uid, admNome, `Definiu senha temporária para ${alvoNome}`, { alvo: alvoId, alvoNome, alvoEmail: alvo.email || '' });
   return { ok: true, nome: alvoNome };
 });
+
+/* ---------- E-mails do Shotgun e aviso de base liberada ---------- */
+// O ADM informa, em Administração › Manutenção do app › E-mails, o e-mail que envia os avisos e a senha de app dele. A senha fica cifrada
+// no cofre (nfseCofre/_email, que ninguém lê pelo app), com a mesma chave mestra das notas fiscais. Passo a passo: docs/emails-avisos.md
+const { avisarBase, montarEmail, lerConfig, temPapel, ativo: pessoaAtiva, idOk: idValido } = require('./email/aviso');
+const OPC_MAIL = { region: 'us-central1', secrets: [CHAVE], memory: '256MiB', timeoutSeconds: 60, maxInstances: 3 };
+const cofreEmail = () => db.doc('nfseCofre/_email');
+async function configEmail() { const s = await cofreEmail().get(); return s.exists && s.data().cfg ? { ...decifrar(s.data().cfg, CHAVE.value()), por: s.data().por || '', em: s.data().em || 0 } : null; }
+function carteiro(c) {
+  const tr = require('nodemailer').createTransport({ host: c.host, port: c.port, secure: c.port === 465, requireTLS: c.port !== 465, auth: { user: c.user, pass: c.senha }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 25000 });
+  return ({ to, assunto, html, text }) => tr.sendMail({ from: { name: c.nome, address: c.user }, to: { name: '', address: to }, subject: assunto, html, text });
+}
+const erroEmail = e => e && e.code === 'EAUTH' ? 'O servidor recusou o e-mail ou a senha. No Gmail, use uma senha de app, não a senha normal.'
+  : e && ['ESOCKET', 'ECONNECTION', 'ETIMEDOUT', 'EDNS', 'ENOTFOUND'].includes(e.code) ? 'Não consegui conectar no servidor de e-mail. Confira o servidor e a porta.' : 'O servidor de e-mail recusou o envio.';
+async function euDe(req) {
+  if (!req.auth) throw erro('unauthenticated', 'Entre no Shotgun para continuar.');
+  const s = await db.doc('usuarios/' + req.auth.uid).get(), eu = s.exists ? s.data() : null;
+  if (!pessoaAtiva(eu)) throw erro('permission-denied', 'Usuário sem acesso.');
+  return eu;
+}
+
+// acao: 'ver' (sem a senha), 'salvar' (envia um teste para quem está salvando e só guarda se ele sair) ou 'desligar'
+exports.emailConfig = onCall(OPC_MAIL, async req => {
+  const eu = await euDe(req), d = req.data || {};
+  if ((req.auth.token || {}).comoAdm || !temPapel(eu, 'adm')) throw erro('permission-denied', 'Só o administrador configura os e-mails.');
+  const resumo = c => c ? { ligado: true, host: c.host, port: c.port, user: c.user, nome: c.nome, por: c.por, em: c.em } : { ligado: false };
+  if (d.acao === 'ver') return resumo(await configEmail());
+  if (d.acao === 'desligar') { await cofreEmail().delete(); return { ligado: false }; }
+  if (d.acao !== 'salvar') throw erro('invalid-argument', 'Ação desconhecida.');
+  const { cfg, falta } = lerConfig(d, await configEmail());
+  if (falta) throw erro('invalid-argument', falta);
+  const para = String((req.auth.token || {}).email || eu.email || ''), em = Date.now(), por = String(eu.nome || eu.email || '').slice(0, 120);
+  const m = montarEmail({ para: String(eu.nome || '').split(' ')[0], cliente: 'Posto Exemplo (teste)', cidade: 'Cuiabá - MT', link: '', por, vendedor: por, quando: new Date(em) });
+  try { await carteiro(cfg)({ to: para, ...m, assunto: 'Teste do Shotgun: ' + m.assunto }); }
+  catch (e) { console.warn('emailConfig', e && e.code, e && e.responseCode); throw erro('failed-precondition', erroEmail(e) + ' Nada foi salvo.'); }
+  await cofreEmail().set({ cfg: cifrar(cfg, CHAVE.value()), por, em });
+  return { ...resumo({ ...cfg, por, em }), teste: para };
+});
+
+// Chamado pelo TASK logo depois de salvar a base como liberada (task.js, salvarMods)
+exports.avisarBase = onCall(OPC_MAIL, async req => {
+  const eu = await euDe(req), d = req.data || {};
+  if (!temPapel(eu, 'adm') && !temPapel(eu, 'task')) throw erro('permission-denied', 'Só quem trabalha no TASK avisa a base liberada.');
+  if (!idValido(d.id)) throw erro('invalid-argument', 'Card não informado.');
+  let enviar = null, falhaCfg = false;
+  try { const c = await configEmail(); if (c) enviar = carteiro(c); } catch (e) { falhaCfg = true; console.error('avisarBase config', e && e.message); }
+  const r = await avisarBase({ db, FieldValue, enviar, uid: req.auth.uid, eu, dados: d });
+  if (r.erro) throw erro(r.erro, 'Card não encontrado.');
+  return falhaCfg && r.email === 'sem-config' ? { ...r, email: 'erro' } : r;
+});

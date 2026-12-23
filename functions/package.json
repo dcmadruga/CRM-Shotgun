@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "teste": "node teste/nfse.teste.js && node teste/despesas.teste.js && node teste/como.teste.js",
+    "teste": "node teste/nfse.teste.js && node teste/despesas.teste.js && node teste/como.teste.js && node teste/email.teste.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "firebase-admin": "^14.5.1",
     "firebase-functions": "^7.4.0",
     "node-forge": "^1.4.4",
+    "nodemailer": "^11.1.0",
     "xml-crypto": "^6.4.0"
   }
 }

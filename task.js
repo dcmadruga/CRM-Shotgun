@@ -1302,6 +1302,32 @@ async function doPreTask(t, m, dados, box) {
     const lab = el.closest('.ptf') || el.parentElement; if (lab && !lab.querySelector('.mdpre')) { const n = document.createElement('small'); n.className = 'ptauto mdpre'; n.textContent = '✓ Veio do Pré TASK. Confira e toque em Salvar dados.'; lab.appendChild(n); }
   });
 }
+// Base liberada: o servidor avisa o vendedor do cliente e os gerentes da revenda dele, no sino e por e-mail (functions/email/aviso.js)
+let fnsTk = null;
+async function chamarServidor(nome, dados) {
+  if (window.sgTaskServidor) return window.sgTaskServidor(nome, dados); // testes e capturas
+  if (!fnsTk) fnsTk = (async () => {
+    const b = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    const [{ getApp }, Fx] = await Promise.all([import(b + 'firebase-app.js'), import(b + 'firebase-functions.js')]);
+    return { Fx, f: Fx.getFunctions(getApp(), 'us-central1') };
+  })().catch(e => { fnsTk = null; throw e; });
+  const { Fx, f } = await fnsTk;
+  return (await Fx.httpsCallable(f, nome, { timeout: 60000 })(dados)).data;
+}
+async function avisarBaseLiberada(t, link) {
+  const nome = t.apelido || t.razao || 'cliente', p = propostaDe(t);
+  let txt;
+  try {
+    const r = await chamarServidor('avisarBase', { id: t.id, link, proposta: p ? p.id : '' });
+    if (r.repetido) return;
+    const quem = (r.avisados || []).map(a => `${a.nome} (${a.papel})`).join(', '), sem = (r.avisados || []).filter(a => !a.email).map(a => a.nome).join(', ');
+    txt = !quem ? (r.motivo === 'sem-proposta' ? 'Ninguém foi avisado da base liberada: este card não tem proposta, então não tem vendedor.' : 'Ninguém foi avisado da base liberada: o vendedor está sem acesso ativo e a revenda está sem gerente.')
+      : r.email === 'ok' ? `Base liberada: aviso no sino e e-mail enviados para ${quem}.`
+      : r.email === 'sem-config' ? `Base liberada: aviso no sino para ${quem}. O e-mail não saiu porque o ADM ainda não configurou o envio.`
+      : `Base liberada: aviso no sino para ${quem}. O e-mail não saiu para ${sem}.`;
+  } catch (e) { console.warn('aviso de base liberada', e); txt = 'A base foi salva, mas o aviso ao vendedor e ao gerente não saiu (' + (e.code || e.message || 'erro') + ').'; }
+  const d = $('tkMods'); if ($('tkDlg').open && d && d.dataset.id === t.id) dmsg(txt); else msg(nome + ': ' + txt);
+}
 async function salvarMods(id, fn, mid, nota, extra) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   const mods = JSON.parse(JSON.stringify(t.mods || {}));
@@ -1311,6 +1337,9 @@ async function salvarMods(id, fn, mid, nota, extra) {
   // Módulos que esta alteração libera: registra no diário deles e avisa o setor no sino
   const depois = { ...t, mods }, novos = topos().filter(m => !antes.has(m.id) && liberacao(depois, m).ok);
   novos.forEach(m => anotar(mods, m.id, 'Módulo liberado. ' + liberacao(depois, m).txt + '.'));
+  // Base que passou a liberada nesta gravação, ou base já liberada que ganhou outro link: avisa vendedor e gerente depois de gravar
+  const linkAntes = (linkBaseDe(t) || {}).url || '', linkNovo = (linkBaseDe(depois) || {}).url || '';
+  const avisaBase = !!baseLib(depois) && (!baseLib(t) || (!!linkNovo && linkNovo !== linkAntes));
   // 1.13.6: o status do TASK acompanha os setores. Card finalizado na mão antes da 1.13.6 só muda se um processo mudar
   const sts = x => JSON.stringify(topos().flatMap(filhosDe).map(m => (m.processos || []).map(p => (procDe(x, m.id, p.id) || {}).st || '')));
   const stAntes = statusDe(t), stNovo = statusCalc(depois), up = {};
@@ -1325,6 +1354,7 @@ async function salvarMods(id, fn, mid, nota, extra) {
     if (up.status && stNovo !== stAntes && stNovo === 'fin') avisarVendedor(t, 'TASK finalizado', 'Todos os setores concluíram a implantação.');
     if (up.status && stNovo !== stAntes) msg(`Status do TASK${t.apelido || t.razao ? ' ' + (t.apelido || t.razao) : ''}: ${STATUS[stNovo]}.`);
     novos.forEach(m => avisarLiberado(depois, m, liberacao(depois, m).txt));
+    if (avisaBase) avisarBaseLiberada(t, linkNovo);
     formMods(id, mid); if (novos.length) setTimeout(() => { const ant = $('tkDlgMsg').textContent; dmsg((ant ? ant + ' ' : '') + 'Liberado para: ' + novos.map(m => m.titulo).join(', ') + '. O setor foi avisado no sino.'); }, 60);
     return true;
   }
