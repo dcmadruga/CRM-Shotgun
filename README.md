@@ -17,6 +17,14 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 - Os postos novos também viram aviso no sino (`notificacoes.js`): um por dia e por Estado, dos últimos 7 dias, só nos Estados de atuação da revenda da pessoa (`revendas/{id}.estados`, a mesma regra dos filtros do CRM). O ADM não recebe esses avisos; sem Estado na revenda não há aviso. Tocar abre Radar de Clientes > Postos novos ANP filtrada no Estado.
 
+## Mapa de clientes e postos
+
+- Radar de Clientes > Mapa (`mapa-clientes.js`): clientes (`redesArgo` + contratos do CRM), postos novos (`anp/novos.json`), em construção (`radar_empreendimentos`, categoria `novo`) e, com um Estado aberto, os outros postos da ANP (`anp/uf/UF.json`). O mesmo CNPJ aparece uma vez só, nessa ordem de prioridade. Quem não é ADM vê só os Estados de atuação da revenda.
+- Posição: coordenada da ANP pelo CNPJ; sem ela, o centro da cidade (`lib/cidades-geo.json`, ponto vazado). Sem cidade reconhecida, entra na lista "fora do mapa".
+- Clientes Argo e em construção são lidos do Firestore uma vez por dia em cada aparelho (`localStorage` `sgMapa:*`, apagado ao sair). O botão Atualizar lê de novo.
+- `lib/mapa-brasil.json` (divisas dos Estados, simplificadas) vem de codeforamerica/click_that_hood, e `lib/cidades-geo.json`, de kelvins/municipios-brasileiros (dados do IBGE). As grafias da ANP que diferem das do IBGE estão como nomes extras.
+- Segue a permissão de Radar de Clientes > Postos em Perfis de acesso; o botão Adicionar ao roteiro depende da permissão do Roteiro.
+
 ## Identidade visual
 
 - `tema.css` concentra os design tokens (cores, Montserrat, espaçamentos, raios, sombras e tempos de animação) e a camada visual compartilhada: cabeçalho, menu lateral recolhível no computador, login, tela de carregamento, botões e cards. Telas novas devem usar as variáveis de lá (`--bg`, `--surface`, `--fg`, `--muted`, `--line`, `--accent`, `--accent-fg`, `--accent-text`, `--danger`, `--ok-text`...) em vez de cores fixas.

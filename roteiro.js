@@ -198,12 +198,24 @@
   }
 
   /* ---------- Editor ---------- */
-  function novo() {
+  function novo(p) {
     const bases = window.sgCfgKm ? (window.sgCfgKm().bases || []) : [];
     R = { id: '', owner: (admin || gerente) && fUser && fUser !== '*' ? fUser : perfil.uid, data: amanha(), saida: '08:00', partida: { txt: bases[0] || '', lat: null, lng: null }, voltar: true, durVisita: 30, paradas: [], km: 0, min: 0 };
     R.vendedor = R.owner === perfil.uid ? (perfil.nome || '') : nomeDe(R.owner);
-    somenteLer = false; sujo = false; rotaInfo = null; sug = null; abrirEditor();
+    somenteLer = false; sujo = false; rotaInfo = null; sug = null;
+    if (p && p.uf) { R.paradas.push(paradaDoMapa(p)); sujo = true; }
+    abrirEditor();
   }
+  // Mapa do Radar de Clientes (mapa-clientes.js): põe o posto no roteiro que está sendo montado ou começa um novo
+  window.sgRoteiroAdicionar = p => {
+    if (!perfil || !$('viewRot')) return;
+    const montando = tela === 'editor' && R && !somenteLer;
+    if (!montando) novo(p); else if (R.paradas.length >= MAX_VIAGEM) { $('tabRot').click(); msg(`Uma viagem tem no máximo ${MAX_VIAGEM} paradas.`); return; }
+    else if (p.cnpj ? naRota(p.cnpj) < 0 : !R.paradas.some(x => !x.cnpj && x.nome === p.nome && x.cidade === p.cidade)) { R.paradas.push(paradaDoMapa(p)); mudou(); autoOrdenar(); }
+    else { $('tabRot').click(); msg('Este posto já está no roteiro.'); return; }
+    $('tabRot').click(); msg(`${p.nome} entrou no roteiro. Falta salvar.`);
+  };
+  const paradaDoMapa = p => ({ cnpj: p.cnpj || '', nome: p.nome || '', cidade: p.cidade || '', uf: p.uf || '', bandeira: p.bandeira || '', porte: '', lat: p.lat, lng: p.lng, dur: R.durVisita, fixo: '', leadId: sits.get(p.cnpj)?.leadId || '', demoId: '', ...(p.semLocal ? { semLocal: true } : {}) });
   function abrir(id) {
     const r = lista.find(x => x.id === id); if (!r) return;
     R = JSON.parse(JSON.stringify({ id: r.id, owner: r.owner, vendedor: r.vendedor, revenda: r.revenda || '', criadoPor: r.criadoPor || '', data: r.data, saida: r.saida || '08:00', partida: r.partida || { txt: '' }, voltar: r.voltar !== false, durVisita: r.durVisita || 30, paradas: r.paradas || [], km: r.km || 0, min: r.min || 0, status: r.status || '', kmLancado: !!r.kmLancado, ...(r.viagem ? { viagem: r.viagem } : {}), autoOrdem: r.autoOrdem !== false }));
@@ -1049,7 +1061,7 @@
   /* ---------- Eventos ---------- */
   function ligar() {
     ligado = true;
-    $('rtNovo').addEventListener('click', novo);
+    $('rtNovo').addEventListener('click', () => novo());
     $('rtUsuario').addEventListener('change', e => { fUser = e.target.value; desenharLista(); });
     const area = $('rtArea');
     area.addEventListener('click', e => {

@@ -25,7 +25,7 @@
     { id: 'tabCrm', nome: 'CRM', obs: 'inclui Nova proposta e Propostas', usa: 'vgfd', junto: ['tabProp', 'tabList'] },
     { id: 'tabTask', nome: 'TASK', obs: 'gerente: só consulta, clientes da revenda', usa: 'tgd' },
     { id: 'tabDesp', nome: 'Despesas', usa: 'vgtfd' },
-    { id: 'tabTele', nome: 'Radar de Clientes › Postos', obs: 'abas Postos novos ANP e Em construção', usa: 'vgfd' },
+    { id: 'tabTele', nome: 'Radar de Clientes › Postos', obs: 'abas Postos novos ANP, Em construção e Mapa', usa: 'vgfd', junto: ['tabMapa'] },
     { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgfd', junto: ['tabLeadP'] },
     { id: 'tabCt', nome: 'Contratos', usa: 'vgfd' },
     { id: 'tabLib', nome: 'Liberações', usa: 'vgfd' },
@@ -35,7 +35,7 @@
     { id: 'tabRev', nome: 'Administração › Revendas', usa: 'g' },
     { id: 'tabCfg', nome: 'Administração › Parâmetros Proposta', usa: 'g' }
   ];
-  const VIEW = { tabEquipe: 'viewEquipe', tabHoje: 'viewHoje', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabCrm: 'viewCrm', tabProp: 'viewProp', tabList: 'viewList', tabTask: 'viewTask', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabLeadP: 'viewLeadP', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabRev: 'viewRev', tabCfg: 'viewCfg' };
+  const VIEW = { tabEquipe: 'viewEquipe', tabHoje: 'viewHoje', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabMapa: 'viewMapa', tabCrm: 'viewCrm', tabProp: 'viewProp', tabList: 'viewList', tabTask: 'viewTask', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabLeadP: 'viewLeadP', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabRev: 'viewRev', tabCfg: 'viewCfg' };
   const CASA = [['vendedor', 'Vendedor', 'v'], ['gerente', 'Gerente de revenda', 'g'], ['task', 'TASK', 't'], ['fin', 'Financeiro Argo', 'f'], ['dir', 'Diretoria', 'd']];
   const LETRA = Object.fromEntries(CASA.map(([k, , l]) => [k, l])), NOME_CASA = Object.fromEntries(CASA.map(([k, n]) => [k, n]));
   // TASK sem o menu TASK fica sem tela: essa célula não desliga
