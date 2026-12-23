@@ -174,6 +174,9 @@ const leads = () => docs.filter(d => d.tipo === 'lead' && meu(d));
 const notasCli = () => docs.filter(d => d.tipo === 'cliente');
 // Proposta aprovada e contrato aceito valem mais que qualquer marcação de perdida (antiga ou feita por engano)
 const etapaProp = p => p.ctAceitoEm ? 'contrato' : p.status === 'aprovada' ? 'aprovada' : p.crmPerdida ? 'perdido' : p.pendenteEnvio === true ? 'salva' : 'enviada';
+// Aprovada pelo botão Enviar proposta + Contrato (envioDireto): quem liberou foi o vendedor, e o cliente ainda não aprovou nem aceitou
+const semOkCliente = p => etapaProp(p) === 'aprovada' && !!p.envioDireto && !p.aprovadoNome;
+const txtSemOk = p => p.ctEm ? 'Enviada com o contrato, aguardando aceite' : 'Liberada pelo vendedor, contrato a enviar';
 // Proposta que nasceu do lead (pelo vínculo gravado, pelo CNPJ ou pelo nome)
 function propDoLead(l) {
   const k = chave(l.cnpj, l.empresa);
@@ -315,6 +318,7 @@ function cardFunil(c, h) {
         ${c.tipo === 'lead' && c.prox ? `<small class="crmprox">Próximo contato: ${fmtD(c.prox)}</small>` : ''}
         ${c.tipo === 'lead' && window.agendaProxima && window.agendaProxima(c.ref) ? `<small class="crmdemo">Demonstração: ${esc(window.agendaFmt(window.agendaProxima(c.ref)))}</small>` : ''}
         ${c.tipo === 'prop' && c.etapa === 'perdido' && c.ref.crmMotivo ? `<small class="crmprox">${esc(c.ref.crmMotivo)}</small>` : ''}
+        ${c.tipo === 'prop' && semOkCliente(c.ref) ? `<small class="crmpend">${txtSemOk(c.ref)}</small>` : ''}
         ${verEquipe() && c.dono && (admin || c.ref.owner !== perfil.uid) ? `<small class="crmdono" title="${esc(c.dono)}">${esc(c.dono)}</small>` : ''}
       </button>`;
 }
@@ -731,7 +735,7 @@ function formProp(p) {
       <p><b>Proposta nº ${esc(p.numero)}</b> · ${esc(ETAPAS.find(e => e.id === et).nome)}</p>
       <p><small>${esc([fmtCnpj(p.cnpj), p.cidade, p.contato].filter(Boolean).join(' · '))}</small></p>
       <p><small>Licenças ${brl(p.totLic)} · Mensalidade ${brl(p.totMen)}/mês${p.vendedor ? ' · ' + esc(p.vendedor) : ''}</small></p>
-      ${perdida ? `<p class="crmaviso">Marcada como perdida${p.crmMotivo ? ': ' + esc(p.crmMotivo) : ''}.</p>` : aceito ? `<p class="hint">${et === 'contrato' ? 'Contrato aceito: este cliente já é da casa' : 'Proposta aprovada pelo cliente'} e não pode ser marcada como perdida.</p>` : '<p class="hint">As etapas da proposta mudam sozinhas quando o cliente aprova e quando aceita o contrato.</p>'}
+      ${perdida ? `<p class="crmaviso">Marcada como perdida${p.crmMotivo ? ': ' + esc(p.crmMotivo) : ''}.</p>` : aceito ? `<p class="hint">${et === 'contrato' ? 'Contrato aceito: este cliente já é da casa' : semOkCliente(p) ? `${txtSemOk(p)}. ${esc(p.envioDiretoPor || p.vendedor || 'O vendedor')} liberou a proposta sem a aprovação do cliente pelo link. Ela já conta como aprovada` : 'Proposta aprovada pelo cliente'} e não pode ser marcada como perdida.</p>` : '<p class="hint">As etapas da proposta mudam sozinhas quando o cliente aprova e quando aceita o contrato.</p>'}
     </div>
     ${perdida || aceito ? '' : `<label>Motivo da perda<select id="crmPMot"><option value="">Escolha…</option>${MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select></label>`}
     <div class="tools crmacts">
