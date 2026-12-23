@@ -727,6 +727,9 @@ async function iniciar() {
     if (tab === 'tabProp') $('tabCrm').setAttribute('aria-selected', 'true');
     // O Painel de Leads é a aba Leads do Painel Financeiro: enquanto ele estiver aberto, o Painel Financeiro continua marcado no menu
     if (tab === 'tabLeadP') $('tabFin').setAttribute('aria-selected', 'true');
+    // Radar de Clientes reúne Telemetria e Roteiro: marca o menu e mostra as abas (radar-clientes.js)
+    $('tabRadar').setAttribute('aria-selected', String(tab === 'tabTele' || tab === 'tabRot'));
+    if (window.sgRadarClientes) window.sgRadarClientes.sync();
   }
   Object.keys(EXTRA).forEach(t => $(t).addEventListener('click', () => abrirAba(t)));
   ['tabProp', 'tabCfg'].forEach(t => $(t).addEventListener('click', () => abrirAba(t)));
@@ -3904,7 +3907,7 @@ async function iniciar() {
           ${outros.length ? `<select data-ra="add" aria-label="Adicionar usuário à revenda"><option value="">+ Adicionar usuário…</option>${outros.map(u => `<option value="${esc(u.uid)}">${esc(u.nome)}${u.revenda ? ' · sai de ' + esc((revendas.find(x => x.id === u.revenda) || {}).nome || 'outra revenda') : ''}</option>`).join('')}</select>` : ''}</div>
         <div class="rvbloco"><span class="ulabt">Estados de atuação <small class="uufn">${es.length ? es.length + (es.length === 1 ? ' estado' : ' estados') : 'nenhum marcado'}</small></span>
           <div class="uufs ufband">${UFS.map(uf => `<label class="uuf" title="${UF_NOMES[uf]}"><input type="checkbox" data-ruf="${uf}"${es.includes(uf) ? ' checked' : ''}><span><img src="icons/uf/${uf.toLowerCase()}.png" alt="" loading="lazy">${uf}</span></label>`).join('')}</div>
-          <p class="rvaviso">Valem para todos os usuários desta revenda: TASK, Telemetria, ANP, avisos do sino e mensagens ao cliente.</p></div>
+          <p class="rvaviso">Valem para todos os usuários desta revenda: TASK, Radar de Clientes, ANP, avisos do sino e mensagens ao cliente.</p></div>
         ${blocoBaseRev(r)}
         <p class="rvaviso">Notas fiscais: cada vendedor desta revenda emite do próprio CNPJ, com o próprio certificado. O cadastro fiscal de cada um fica na aba Notas fiscais.</p>
         ${rodapeRev(r.id)}

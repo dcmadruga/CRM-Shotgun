@@ -1044,7 +1044,7 @@
   }
   function concluir() { R.status = 'concluido'; salvarDia({ status: 'concluido', concluido: F.serverTimestamp() }); msg('Roteiro concluído.'); desenhar(); }
 
-  function desenhar() { if (!perfil || !$('rtArea')) return; if (tela === 'dia' && R) desenharDia(); else if (tela === 'editor' && R) desenharEditor(); else desenharLista(); }
+  function desenhar() { if (!perfil || !$('rtArea')) return; document.body.classList.toggle('rt-aberto', !!R && tela !== 'lista'); if (tela === 'dia' && R) desenharDia(); else if (tela === 'editor' && R) desenharEditor(); else desenharLista(); }
 
   /* ---------- Eventos ---------- */
   function ligar() {

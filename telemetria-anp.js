@@ -77,7 +77,7 @@
     const corte = per === 'mes' ? hoje.slice(0, 8) + '01' : per === 'tudo' ? '' : menos(hoje, Number(per) - 1);
     const perRot = per === 'mes' ? 'Este mês' : per === 'tudo' ? 'Todos os postos novos' : `Últimos ${per} dias`;
     const perTxt = per === 'mes' ? 'neste mês' : per === 'tudo' ? '' : `nos últimos ${per} dias`;
-    if (titulo) titulo.textContent = 'Telemetria ANP · ' + (per === 'tudo' ? 'Todos os postos novos' : 'Postos novos ' + perTxt);
+    if (titulo) titulo.textContent = per === 'tudo' ? 'Todos os postos novos' : 'Postos novos ' + perTxt;
     const janela = novos.filter(x => { const d = entrada(x); return d >= corte && d <= hoje; }).filter(x => uf ? x.uf === uf : !meus || meus.includes(x.uf));
     // Cidade e Bandeira: só as opções que têm posto novo no Estado escolhido (com a quantidade)
     const opcoes = (sel, lista, chave, rot, todos) => {
@@ -173,15 +173,18 @@
   limpar.addEventListener('click', () => { if (selPer) selPer.value = PADRAO; selCid.value = ''; selBand.value = ''; busca.value = ''; aberto = ''; desenhar(); });
   let t; busca.addEventListener('input', () => { clearTimeout(t); t = setTimeout(desenhar, 200); });
 
-  // Abas da Telemetria: Postos em construção | Telemetria ANP
+  // Abas do Radar de Clientes desta tela: Postos novos (anp) | Em construção (obras). A aba Roteiro fica em radar-clientes.js
   const abas = [...document.querySelectorAll('#teleAbas [data-tele]')];
+  let aberta = 'anp';
   function mostrar(qual) {
-    abas.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tele === qual)));
+    aberta = qual;
     document.querySelectorAll('[data-telepainel]').forEach(p => { p.hidden = p.dataset.telepainel !== qual; });
     try { localStorage.setItem('teleAba', qual); } catch { }
+    if (window.sgRadarClientes) window.sgRadarClientes.sync();
     if (qual === 'anp' && !$('viewTele').hidden) desenhar();
   }
-  abas.forEach(b => b.addEventListener('click', () => mostrar(b.dataset.tele)));
+  window.sgTeleAba = () => aberta;
+  abas.forEach(b => b.addEventListener('click', () => { if ($('viewTele').hidden && tab) tab.click(); mostrar(b.dataset.tele); }));
   let ini = 'anp'; try { ini = localStorage.getItem('teleAba') || 'anp'; } catch { }
   // Desenha quando a aba Telemetria é aberta (o dia pode ter virado com o app aberto)
   // Ao entrar na Telemetria o período volta sempre para 15 dias (não lembra a última escolha)

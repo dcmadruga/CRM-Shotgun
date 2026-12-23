@@ -21,11 +21,11 @@
   const MENUS = [
     { id: 'tabHoje', nome: 'Hoje', usa: 'vgfd' },
     { id: 'tabAgenda', nome: 'Agenda', usa: 'vgfd' },
-    { id: 'tabRot', nome: 'Roteiro', usa: 'vgfd' },
+    { id: 'tabRot', nome: 'Radar de Clientes › Roteiro', usa: 'vgfd' },
     { id: 'tabCrm', nome: 'CRM', obs: 'inclui Nova proposta e Propostas', usa: 'vgfd', junto: ['tabProp', 'tabList'] },
     { id: 'tabTask', nome: 'TASK', obs: 'gerente: só consulta, clientes da revenda', usa: 'tgd' },
     { id: 'tabDesp', nome: 'Despesas', usa: 'vgtfd' },
-    { id: 'tabTele', nome: 'Telemetria', usa: 'vgfd' },
+    { id: 'tabTele', nome: 'Radar de Clientes › Postos', obs: 'abas Postos novos e Em construção', usa: 'vgfd' },
     { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgfd', junto: ['tabLeadP'] },
     { id: 'tabCt', nome: 'Contratos', usa: 'vgfd' },
     { id: 'tabLib', nome: 'Liberações', usa: 'vgfd' },
@@ -80,6 +80,7 @@
   function aplicar() {
     const ocultos = ocultosDaPessoa(), ids = [];
     ocultos.forEach(id => { ids.push(id); const m = MENUS.find(x => x.id === id); if (m && m.junto) ids.push(...m.junto); });
+    if (ids.includes('tabRot') && ids.includes('tabTele')) ids.push('tabRadar'); // sem nenhuma aba, o menu Radar de Clientes some
     let css = ids.map(id => `#${id}${VIEW[id] ? ',#' + VIEW[id] : ''}`).join(',');
     css = css ? css + '{display:none!important}' : '';
     // Administração sem nenhuma subaba visível: some também
@@ -88,6 +89,7 @@
     st.textContent = css;
     const adm = $('tabParam'); if (adm) { const algum = subs.some(id => { const b = $(id); return b && getComputedStyle(b).display !== 'none'; }); adm.classList.toggle('sgacoff', !algum); }
     window.sgAcessoOculto = id => !!id && ids.includes(id);
+    if (window.sgRadarClientes) window.sgRadarClientes.sync();
     faixaVendo();
     // Se a tela aberta ficou escondida, vai para o primeiro menu que sobrou
     if (ids.some(id => { const b = $(id); return b && b.getAttribute('aria-selected') === 'true'; })) irParaPrimeiro();
@@ -221,7 +223,7 @@
       }
     });
   }
-  // Texto curto para o log: "Vendedor: sem Telemetria; Júnior: sem Painel, Contratos"
+  // Texto curto para o log: "Vendedor: sem Repasse; Júnior: sem Painel, Contratos"
   function resumo(c) {
     return colunas(normal(c)).filter(x => x.ocultos.length).map(x => `${x.nome}: sem ${x.ocultos.map(id => (MENUS.find(m => m.id === id) || {}).nome || id).join(', ')}`).join('; ') || 'tudo como o padrão';
   }

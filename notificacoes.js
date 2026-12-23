@@ -30,7 +30,7 @@
 
   // Setores = módulos principais do TASK (mesma lista da tela Usuários)
   const setoresTop = () => ((MODS || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai);
-  const nomeSetor = id => id === 'todos' ? 'Todos' : id === 'agenda' ? 'Agenda' : id === 'anp' ? 'Telemetria ANP' : id === 'pessoal' ? 'Para você' : id === 'usuarios' ? 'Usuários' : id === 'propostas' ? 'Propostas' : id === 'metas' ? 'Metas' : (setoresTop().find(m => m.id === id) || {}).titulo || id;
+  const nomeSetor = id => id === 'todos' ? 'Todos' : id === 'agenda' ? 'Agenda' : id === 'anp' ? 'Postos novos' : id === 'pessoal' ? 'Para você' : id === 'usuarios' ? 'Usuários' : id === 'propostas' ? 'Propostas' : id === 'metas' ? 'Metas' : (setoresTop().find(m => m.id === id) || {}).titulo || id;
   const meusSetores = () => (perfil && Array.isArray(perfil.setores)) ? perfil.setores : [];
   // Quem pode ver (o Firestore aplica a mesma regra no servidor)
   // ADM não recebe avisos da Telemetria (postos novos da ANP) no sino
@@ -107,7 +107,7 @@
     $('sgnLerTodas').hidden = !nao;
     const ss = meusSetores().map(nomeSetor);
     const ufs = anpUfs();
-    $('sgnEscopo').textContent = (admin ? 'Administrador: você vê as notificações de todos os setores, menos os avisos da Telemetria.' : ss.length ? 'Seu setor: ' + ss.join(', ') + '.' : 'Avisos gerais e os enviados para você.')
+    $('sgnEscopo').textContent = (admin ? 'Administrador: você vê as notificações de todos os setores, menos os avisos de postos novos na ANP.' : ss.length ? 'Seu setor: ' + ss.join(', ') + '.' : 'Avisos gerais e os enviados para você.')
       + (anpLiberado() ? ufs.length ? ' Postos novos da ANP em ' + ufs.join(', ') + '.' : ' Os postos novos da ANP chegam quando a sua revenda tiver Estados de atuação.' : '');
     $('sgnLista').innerHTML = ns.length ? ns.map(n => `<div class="sgnit${lida(n) ? '' : ' nova'}${n.aba || n.prop || n.abrir || n.anp ? ' link' : ''}" data-nid="${esc(n.id)}" role="button" tabindex="0">
         <span class="sgnponto" aria-hidden="true"></span>
