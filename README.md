@@ -37,7 +37,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 ## Propostas
 
 - No CRM, abaixo do funil (`auth.js`). Filtros: busca, Quadro/Lista, Usuário (só ADM e gerente) e Estado (`window.sgPropFiltro`, em `crm.js`, a mesma lógica dos filtros do CRM, com escolha própria), situação e período (data de criação). Os contadores do topo seguem os filtros de usuário e estado.
-- A coluna No TASK do quadro esconde os clientes com o card Finalizado no TASK (`fimTask` em `auth.js`, `window.TK_finalizado` em `task.js`); eles continuam na Lista e em Contratos. O vendedor não lê `tasks`: para ele vale `propostas/{id}.taskFim`, que o app do ADM grava quando o card muda. Contrato do sistema antigo não gera card: vale o card do mesmo CNPJ, e sem card continua na coluna.
+- A coluna No TASK do quadro esconde os clientes com o card Finalizado no TASK (`fimTask` em `auth.js`, `window.TK_finalizado` em `task.js`); eles continuam na Lista e em Contratos. O vendedor não lê `tasks`: para ele vale `propostas/{id}.taskFim`, que o app do ADM grava quando o card muda. Contrato do sistema antigo (`legado`) nunca vai para o TASK e também fica fora da coluna.
 
 ## Forma de pagamento
 

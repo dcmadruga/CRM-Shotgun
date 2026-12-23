@@ -610,12 +610,11 @@ const statusTxt = t => { const st = statusDe(t); return !parado(t) && !pronto(t)
 // 1.13.7: resumo para o CRM (lead): status e situação de cada setor
 window.TK_resumo = t => { if (!t) return null; t = tasks.find(x => x.id === t.id) || t; return { status: statusTxt(t), k: !parado(t) && !pronto(t) ? 'prep' : statusDe(t), setores: topos().map(m => ({ t: m.titulo, ...estadoMod(t, m) })) }; };
 // Quadro de Propostas (auth.js): o card desta proposta está finalizado no TASK? true, false ou null (não dá para saber por aqui).
-// Contrato do sistema antigo não gera card: vale o card do mesmo CNPJ. certo = só responde com os módulos do servidor (para gravar na proposta)
+// certo = só responde com os módulos do servidor (para gravar na proposta)
 window.TK_finalizado = (p, certo) => {
   if (!tasksOk || (certo && !modsOk)) return null;
-  const ids = [p.id, ...(p._viasIds || [])], cn = p.legado ? dig(p.cnpj) : '';
-  let ts = tasks.filter(t => ids.includes(t.id) || ids.includes(t.propostaId) || ids.includes(t.propostaVinc));
-  if (!ts.length && cn.length === 14) ts = tasks.filter(t => dig(t.cnpj) === cn);
+  const ids = [p.id, ...(p._viasIds || [])];
+  const ts = tasks.filter(t => ids.includes(t.id) || ids.includes(t.propostaId) || ids.includes(t.propostaVinc));
   if (!ts.length) return leitura ? null : false;
   return ts.every(t => modsOk ? statusDe(t) === 'fin' : !t.suspenso && (finMan(t) || t.status === 'fin'));
 };
