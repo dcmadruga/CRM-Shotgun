@@ -57,6 +57,11 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Aviso no sino ao enviar o cupom (setor `fin`; o ADM vê todos os avisos).
 - Prévia sem Firebase: `window.sgLibDemo({ lista, perfil, admin, fin, gerente, sel, canc })`.
 
+## Aviso de base liberada
+
+- No TASK, quando a Implantação salva a base como liberada (campo Base liberada em Sim, "Liberar a base" finalizado ou "Criar a base" com o link), o vendedor do cliente e os gerentes da revenda dele recebem aviso no sino e e-mail com o link. Trocar o link de uma base já liberada avisa de novo. Salvar só uma observação não avisa.
+- `task.js` (`salvarMods`) detecta a mudança e chama a função `avisarBase` (`functions/email/aviso.js`), que grava as notificações, envia os e-mails e marca `tasks/{id}.baseAviso`. O e-mail de envio é configurado pelo ADM em Administração › Manutenção do app › E-mails (`emails-adm.js`, função `emailConfig`); veja `docs/emails-avisos.md`.
+
 ## Repasse e meta nacional
 
 - Menu Repasse, em `repasse.js` (fases 2, 3 e 5 do projeto "Gestão financeira das revendas"). ADM e Financeiro Argo veem todas as revendas; o gerente da revenda vê só a dele. Abas:
