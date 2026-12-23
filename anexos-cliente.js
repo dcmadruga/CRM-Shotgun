@@ -33,6 +33,9 @@
   const kb = n => { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
   const ehImg = a => /^image\//.test(a.tipo || '') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(a.orig || a.nome || '');
   const ehPdf = a => /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.orig || a.nome || '');
+  // Arquivo sem extensão (o cartão de contribuinte da SEFAZ costuma vir assim), página salva ou texto: o tipo só se sabe pelo
+  // conteúdo. Mostra Visualizar e, ao ler o arquivo para a miniatura, tira o botão se não for algo que a tela consiga abrir
+  const talvez = a => !ehImg(a) && !ehPdf(a) && (/^text\/(html|plain)/i.test(a.tipo || '') || /\.(html?|mht|mhtml|txt)$/i.test(a.orig || a.nome || '') || !/\.[a-z][a-z0-9]{1,5}$/i.test(a.orig || a.nome || ''));
 
   // Monta a lista a partir do que já foi lido. ops:
   //   an: anexos [{ id, R, ...dados do anexo }]  valores: valores do Pré TASK (C.v / etapa4.valores)
@@ -58,12 +61,12 @@
   }
 
   function itemHtml(a) {
-    const mini = ehImg(a) || ehPdf(a), cert = a.cat === 'cert';
-    const ico = `<svg viewBox="0 0 24 24" aria-hidden="true">${cert ? SVG.cadeado : ehPdf(a) ? SVG.doc : SVG.clipe}</svg>`, ver = mini && !cert;
+    const auto = talvez(a), mini = ehImg(a) || ehPdf(a) || auto, cert = a.cat === 'cert';
+    const ico = `<svg viewBox="0 0 24 24" aria-hidden="true">${cert ? SVG.cadeado : ehPdf(a) || auto ? SVG.doc : SVG.clipe}</svg>`, ver = mini && !cert;
     const meta = [a.origem, String(a.campo || '').replace(/^aceite:\s*/i, '').replace(/^foto do processo:\s*[^›]*›\s*/i, 'Processo: '), kb(a.tamanho)].filter(Boolean);
     const quando = tsMs(a.em) ? new Date(tsMs(a.em)).toLocaleDateString('pt-BR') : '';
     return `<li class="sganx-it" data-sgafil="${esc(a.fil)}">
-      <button type="button" class="sganx-mini" ${ver ? 'data-sgavis="1"' : 'disabled'} data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}" title="${ver ? 'Visualizar' : cert ? 'Certificado digital: use Baixar' : 'Use Baixar para abrir'}">${ver ? `<img alt="" data-sgamini="${ehPdf(a) ? 'pdf' : 'img'}" hidden>` : ''}<span>${ico}</span></button>
+      <button type="button" class="sganx-mini" ${ver ? 'data-sgavis="1"' : 'disabled'} data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}" title="${ver ? 'Visualizar' : cert ? 'Certificado digital: use Baixar' : 'Use Baixar para abrir'}">${ver ? `<img alt="" data-sgamini="${auto ? 'auto' : ehPdf(a) ? 'pdf' : 'img'}" hidden>` : ''}<span>${ico}</span></button>
       <div class="sganx-tx"><b title="${esc(a.nome)}">${esc(a.nome)}</b><small>${esc(meta.join(' · '))}${quando ? ' · ' + esc(quando) : ''}</small>
         ${cert && a.senha ? senhaHtml(a.senha) : ''}<div class="sganx-bt">${a.fil ? `<em class="sganx-fil">${esc(a.fil)}</em>` : ''}${cert && a.senha ? '<button type="button" data-sgacp="1" title="Copiar a senha do certificado">Copiar senha</button>' : ''}${!ver ? '' : `<button type="button" data-sgavis="1" data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}">Visualizar</button>`}<button type="button" data-sgabx="1" data-sgaid="${esc(a.id)}" data-sgar="${esc(a.R.join('/'))}" data-nome="${esc(a.nome)}">⬇ Baixar</button></div></div></li>`;
   }
@@ -83,12 +86,38 @@
     return `<div class="sganx">${pend}${chips}${grupos || '<p class="sganx-vazio">Nenhum arquivo do cliente ainda.</p>'}</div>`;
   }
 
+  // Tipo pelo conteúdo (sefaz.js): PDF, imagem, página salva (text/html) ou texto; '' se não reconhecer
+  async function tipoReal(u8, nome) {
+    if (!window.SefazIE) return '';
+    const t = await window.SefazIE.tipoPeloConteudo(new File([u8], nome || 'arquivo'));
+    return t !== 'texto' ? t : /<(!doctype html|html|body|table|div)\b/i.test(new TextDecoder('latin1').decode(u8)) && !/^mime-version:/im.test(new TextDecoder('latin1').decode(u8.slice(0, 2048))) ? 'text/html' : 'text/plain';
+  }
+  const ehTexto = tipo => /^text\/(html|plain)/i.test(tipo || '');
+  // Página salva ou texto num quadro isolado: o arquivo vem do cliente, então não roda scripts, não busca nada na internet e não tem links
+  async function quadro(b) {
+    const q = document.createElement('iframe'); q.setAttribute('sandbox', ''); q.setAttribute('referrerpolicy', 'no-referrer'); q.title = 'Conteúdo do arquivo';
+    const u8 = new Uint8Array(await b.arrayBuffer()); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { t = new TextDecoder('windows-1252').decode(u8); }
+    let corpo;
+    if (/^text\/html/i.test(b.type)) {
+      const d = new DOMParser().parseFromString(t, 'text/html');
+      d.querySelectorAll('script,noscript,meta,base,link,iframe,frame,object,embed').forEach(x => x.remove());
+      d.querySelectorAll('[href]').forEach(x => x.removeAttribute('href')); d.querySelectorAll('[*|href]').forEach(x => x.removeAttributeNS('http://www.w3.org/1999/xlink', 'href'));
+      d.querySelectorAll('[src],[srcset],[background],[poster]').forEach(x => { ['srcset', 'background', 'poster'].forEach(k => x.removeAttribute(k)); if (!/^data:image\//i.test(x.getAttribute('src') || '')) x.removeAttribute('src'); });
+      corpo = d.head.innerHTML + d.body.outerHTML;
+    } else {
+      if (/^mime-version:/im.test(t.slice(0, 2048)) && window.SefazIE) t = await window.SefazIE.textoDeArquivo(new File([b], 'pagina')); // página salva em .mht
+      corpo = `<pre style="margin:16px;font:14px/1.5 sans-serif;white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</pre>`;
+    }
+    q.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>html{background:#fff;color:#111;font-family:sans-serif}</style>${corpo}`;
+    return q;
+  }
+
   async function blob(F, db, R, aid) {
     const meta = (await F.getDoc(F.doc(db, ...R, 'anexos', aid))).data() || {};
     const ps = await F.getDocs(F.collection(db, ...R, 'anexos', aid, 'partes'));
     const b64 = ps.docs.sort((x, y) => x.id.localeCompare(y.id)).map(x => x.data().d).join('').replace(/\s/g, '');
     const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    let tipo = meta.tipo || ''; if (!/\//.test(tipo) || /octet/.test(tipo)) { const n = meta.orig || meta.nome || ''; tipo = /\.pdf$/i.test(n) ? 'application/pdf' : /\.jpe?g$/i.test(n) ? 'image/jpeg' : /\.png$/i.test(n) ? 'image/png' : tipo || 'application/octet-stream'; }
+    let tipo = meta.tipo || ''; if (!/\//.test(tipo) || /octet/.test(tipo)) { const n = meta.orig || meta.nome || ''; tipo = /\.pdf$/i.test(n) ? 'application/pdf' : /\.jpe?g$/i.test(n) ? 'image/jpeg' : /\.png$/i.test(n) ? 'image/png' : await tipoReal(u8, n) || tipo || 'application/octet-stream'; }
     return { blob: new Blob([u8], { type: tipo }), meta };
   }
   const CACHE = new Map(); // id → Promise<{ blob, meta }>
@@ -104,7 +133,10 @@
       const bt = im.closest('[data-sgaid]'), R = bt.dataset.sgar.split('/'), a = porId.get(bt.dataset.sgar + '/' + bt.dataset.sgaid) || {};
       if ((a.tamanho || 0) > 4 * 1024 * 1024) return;
       pegar(F, db, R, bt.dataset.sgaid).then(async ({ blob: b }) => {
-        const src = im.dataset.sgamini === 'pdf' ? (await (await carregaCS()).miniatura(new File([b], 'a.pdf', { type: 'application/pdf' }), 160)).url : URL.createObjectURL(b);
+        const auto = im.dataset.sgamini === 'auto';
+        if (auto && ehTexto(b.type)) { const q = await quadro(b), s = im.nextElementSibling; q.tabIndex = -1; q.setAttribute('aria-hidden', 'true'); im.replaceWith(q); if (s) s.hidden = true; return; }
+        if (auto && !/^image\/|pdf/.test(b.type)) { const v = bt.closest('.sganx-it').querySelector('.sganx-bt [data-sgavis]'); if (v) v.remove(); bt.disabled = true; bt.title = 'Use Baixar para abrir'; return; }
+        const src = (auto ? /pdf/.test(b.type) : im.dataset.sgamini === 'pdf') ? (await (await carregaCS()).miniatura(new File([b], 'a.pdf', { type: 'application/pdf' }), 160)).url : URL.createObjectURL(b);
         im.onload = () => { im.hidden = false; const s = im.nextElementSibling; if (s) s.hidden = true; }; im.src = src;
       }).catch(() => {});
     });
@@ -138,7 +170,7 @@
 .sganx-mini{flex:none;width:64px;height:64px;padding:0;min-height:0;border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden;cursor:zoom-in;font-size:24px}
 .sganx-mini svg{width:26px;height:26px;fill:none;stroke:var(--accent-text);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sganx-mini:disabled{cursor:default;opacity:1;background:var(--chip-bg)}
-.sganx-mini img{width:100%;height:100%;object-fit:contain}.sganx-mini img[hidden],.sganx-mini span[hidden]{display:none}
+.sganx-mini img{width:100%;height:100%;object-fit:contain}.sganx-mini iframe{width:640px;height:640px;border:0;transform:scale(.1);transform-origin:0 0;pointer-events:none;place-self:start}.sganx-mini img[hidden],.sganx-mini span[hidden]{display:none}
 .sganx-tx{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .sganx-tx b{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sganx-tx small{color:var(--muted);font-size:12px;line-height:1.35}
@@ -152,5 +184,5 @@
 `;
   function estilos() { if (document.getElementById('sganxCss')) return; const s = document.createElement('style'); s.id = 'sganxCss'; s.textContent = css; document.head.appendChild(s); }
 
-  window.SgAnexos = { montar, listar, html, ligar, estilos, categoria };
+  window.SgAnexos = { montar, listar, html, ligar, estilos, categoria, ehTexto, quadro };
 })();
