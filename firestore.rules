@@ -30,6 +30,13 @@ service cloud.firestore {
         || request.resource.data.get('appV', 0) >= get(/databases/$(database)/documents/publico/app).data.get('minV', 0);
     }
 
+    // Pré TASK antes do aceite: vale depois que o Pré-Contrato chegou e o contrato foi gerado (mesma condição de libE4, em auth.js).
+    // Até o aceite as regras só aceitam o Salvar parcial; o salvar final continua exigindo ctAceitoEm.
+    function ptAdianta(id) {
+      let p = get(/databases/$(database)/documents/propostas/$(id)).data;
+      return p.get('status', '') == 'aprovada' && p.get('e2Em', null) != null && p.get('ctEm', null) != null;
+    }
+
     // Parametros da equipe: usuarios liberados leem, so o administrador grava
     match /config/{doc} {
       allow read: if ativo() && (perfil().papel != 'task' || doc in ['etapa4', 'modulos']);
@@ -153,11 +160,14 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         allow create, update: if aprovada();
         allow delete: if adm();
       }
-      // Etapa 4: dados de referencia da implantacao, preenchidos pelo vendedor depois do contrato aceito
+      // Etapa 4: dados de referencia da implantacao, preenchidos pelo vendedor (salvar final só depois do contrato aceito)
       match /etapa4/{doc} {
         allow read: if dono();
         allow write: if (adm() || (ativo() && get(/databases/$(database)/documents/propostas/$(id)).data.owner == request.auth.uid))
           && get(/databases/$(database)/documents/propostas/$(id)).data.get('ctAceitoEm', null) != null;
+        // Contrato aguardando aceite (1.12.14.006): adianta os dados só com o Salvar parcial
+        allow create, update: if (adm() || (ativo() && get(/databases/$(database)/documents/propostas/$(id)).data.owner == request.auth.uid))
+          && ptAdianta(id) && request.resource.data.get('parcial', false) == true;
         allow delete: if adm();
       }
       // Dúvidas enviadas pelo cliente na página da proposta
@@ -347,7 +357,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     }
 
     // ===== Shotgun: quem é da mesma revenda (vendedor ou gerente) preenche o Pré TASK das propostas dos colegas =====
-    // Lê o Pré-Contrato, os anexos e o Pré TASK; grava o Pré TASK (depois do contrato aceito, como o vendedor) e marca o passo 4 na proposta.
+    // Lê o Pré-Contrato, os anexos e o Pré TASK; grava o Pré TASK (como o vendedor: salvar final só com o contrato aceito, parcial desde o contrato gerado) e marca o passo 4 na proposta.
     function pgMesmaRev(uid) { return rvAtivo() && rvEu().get('revenda', '') != '' && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('revenda', '') == rvEu().get('revenda', ''); }
     function pgEquipe(id) { return pgMesmaRev(get(/databases/$(database)/documents/propostas/$(id)).data.owner); }
     match /propostas/{id} {
@@ -357,6 +367,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       match /etapa4/{doc} {
         allow read: if pgEquipe(id);
         allow write: if pgEquipe(id) && get(/databases/$(database)/documents/propostas/$(id)).data.get('ctAceitoEm', null) != null;
+        allow create, update: if pgEquipe(id) && ptAdianta(id) && request.resource.data.get('parcial', false) == true;
       }
       match /etapa2/{doc} {
         allow read: if pgEquipe(id);
