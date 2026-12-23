@@ -80,12 +80,14 @@
   const nomeRev = rid => revs[rid]?.nome || reps[rid]?.revNome || 'Revenda';
 
   // Clientes novos e saídas de um trimestre (só ADM e Financeiro Argo, que leem todas as liberações)
+  // mensalidade do Sistema Argo (entra no trimestral): pela classificação do catálogo, ou pelo nome nas liberações antigas
+  const sistema = x => x.classe ? ['posto', 'loja', 'light'].includes(x.classe) : !!x.pedeCupom;
   function movimentoTri(rid, t) {
     const ini = triIni(t), fim = triFim(t), pct = nr(reps[rid]?.pctNovo);
     const dentro = d => d && d >= ini && d < fim && d >= CORTE;
-    const novos = libs.filter(x => x.revenda === rid && x.st === 'ok' && x.pedeCupom && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em)))
+    const novos = libs.filter(x => x.revenda === rid && x.st === 'ok' && sistema(x) && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em)))
       .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), acrescimo: r2(nr(x.valor) * pct / 100), em: dt(x.conferencia.em).toISOString() }));
-    const saidas = libs.filter(x => x.revenda === rid && x.st === 'can' && x.pedeCupom && x.conferencia && dentro(dt(x.cancel?.em)))
+    const saidas = libs.filter(x => x.revenda === rid && x.st === 'can' && sistema(x) && x.conferencia && dentro(dt(x.cancel?.em)))
       .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), desconto: r2(nr(x.valor) * pct / 100), motivo: x.cancel?.motivo || '' }));
     const delta = r2(novos.reduce((a, x) => a + x.acrescimo, 0) - saidas.reduce((a, x) => a + x.desconto, 0));
     return { novos, saidas, delta, pct };
@@ -111,20 +113,25 @@
   //   loja de posto ou de conveniência: mensalidade ≥ R$ 600 = 0,5, abaixo = 0,25.
   //   loja diversa = 0,1 abaixo de R$ 599 (acima, 0,25); empresa diversa e holding: acima de R$ 599 = 0,25, abaixo = 0,1.
   // Os demais produtos vêm da tabela de produtos.
+  // x.classe (de/para do catálogo, gravado na liberação): 'nao' não pontua; 'p:<produto>' usa essa linha da tabela;
+  // posto / loja / light seguem as faixas do Sistema Argo. Sem classe (liberações antigas), vale o nome (pedeCupom).
   function pontosDe(x, tab) {
-    const pi = x.pi;
-    if (!x.pedeCupom || !pi) return { venda: pontosTabela(x, tab), impl: 0, regra: '' };
+    const pi = x.pi || {}, cl = String(x.classe || '');
+    if (cl === 'nao') return { venda: 0, impl: 0, regra: 'Não pontua' };
+    if (cl.startsWith('p:')) { const t = (tab || []).find(r => norm(r.desc) === norm(cl.slice(2))); return { venda: t ? r3(nr(t.pts) * (t.porQtd ? Math.max(1, Math.round(nr(x.qty) || 1)) : 1)) : 0, impl: 0, regra: cl.slice(2) }; }
+    const sist = ['posto', 'loja', 'light'].includes(cl) || (!cl && x.pedeCupom);
+    if (!sist) return { venda: pontosTabela(x, tab), impl: 0, regra: '' };
     const R = regras(), q = Math.max(1, Math.round(nr(x.qty) || 1)), men = nr(pi.menUnit), lic = nr(pi.licUnit), tc = pi.tipoCli || '';
     let p, regra, impl = 0;
     // venda direta da Argo (sem revenda: diretoria, Argo): o sistema vale 0,5, metade para a venda e metade para quem implanta
     if (direta(x)) return { venda: r3(R.pDiretaVenda * q), impl: r3(R.pDiretaImpl * q), regra: 'Venda direta da Argo' };
     if (tc === 'Loja diversa') { p = men < R.divLim ? R.pLojaDiv : R.pEmpAcima; regra = 'Loja diversa'; }
     else if (tc === 'Empresa diversa' || tc === 'Holding') { p = men >= R.divLim ? R.pEmpAcima : R.pEmpAbaixo; regra = tc; }
-    else if (/loja/i.test(x.desc) || tc === 'Loja de conveniência') { p = men >= R.lojaLim ? R.pLojaAcima : R.pLojaAbaixo; regra = 'Loja'; }
+    else if (cl === 'loja' || (!cl && /loja/i.test(x.desc)) || tc === 'Loja de conveniência') { p = men >= R.lojaLim ? R.pLojaAcima : R.pLojaAbaixo; regra = 'Loja'; }
     else {
       if (lic >= R.lic1) { p = R.pLic1; regra = 'Posto, licença de ' + brl(R.lic1); }
       else if (lic >= R.lic2) { p = R.pLic2; regra = 'Posto, licença de ' + brl(R.lic2); }
-      else if (pi.light) { p = R.pLight; regra = 'Posto Argo Light'; }
+      else if (cl === 'light' || pi.light) { p = R.pLight; regra = 'Posto Argo Light'; }
       else if (men >= R.menPadrao) { p = R.pPadrao; regra = 'Posto, mensalidade no padrão'; }
       else { p = R.pAbaixo; regra = 'Posto, mensalidade abaixo do padrão'; }
       if (pi.licArgo) { impl = Math.min(p, R.pImpl); p = p - impl; regra += ', implantação faturada pela Argo'; }
@@ -138,6 +145,8 @@
   // Venda direta da Argo: vendedor sem revenda ou marcado pelo ADM na Tabela de pontuação (ex.: Rodrigo Policastro, Alerio)
   const diretos = () => Array.isArray(param?.diretos) ? param.diretos : [];
   const direta = x => !x.revenda || diretos().includes(x.vendedor);
+  // nomes da Tabela de pontuação, para o de/para do catálogo (Parâmetros) e da tela Liberações
+  window.sgMetaProdutos = () => tabela().map(t => String(t.desc || '').trim()).filter(Boolean);
   const tabela = () => Array.isArray(param?.itens) ? param.itens : ITENS_PADRAO;
   const metaPadrao = () => nr(param?.meta) || META_PADRAO;
   const PART = { _impl: 'Implantação Remota', _argo: 'Venda direta da Argo' };
@@ -502,6 +511,7 @@
     parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; param = null; ultMeta = '';
     carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes';
     ligar(); mostrarAba(); if (!$('viewRep').hidden) carregar();
+    if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) param = s.data(); }).catch(() => {});
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; carregado = carregando = false; });
   document.addEventListener('click', e => { if (e.target.closest('#tabRep')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });

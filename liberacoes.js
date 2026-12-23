@@ -43,7 +43,22 @@
   const argo = () => admin || fin;
 
   /* ---------- Regras de cada item ---------- */
-  const pedeCupomDesc = d => /sistema\s+argo/i.test(String(d || ''));
+  // Mensalidade do Sistema Argo pelo nome (reserva para o item sem de/para no catálogo): "Sistema Argo", "Sistema de Gestão Argo", "Sistema Gestão"
+  const SIST_RE = /sistema\s+(de\s+)?(gest[aã]o\s+)?argo|sistema\s+(de\s+)?gest[aã]o/i;
+  const pedeCupomDesc = d => SIST_RE.test(String(d || ''));
+  // De/para do catálogo (Administração > Parâmetros Proposta, campo "Na meta e no repasse"): o item da proposta traz r.meta.
+  // Sem ele, procura o produto de mesmo nome no catálogo geral; sem produto, vale o nome e o item fica "a conferir".
+  // classe: posto / loja / light (Sistema Argo: pede cupom, entra no trimestral, pontua pelas faixas), 'p:<produto>' ou 'nao'
+  const CLASSES = [['posto', 'Sistema Argo: Posto'], ['loja', 'Sistema Argo: Loja'], ['light', 'Sistema Argo: Argo Light'], ['nao', 'Não pontua']];
+  const ehSistema = c => ['posto', 'loja', 'light'].includes(c);
+  const classePeloNome = d => pedeCupomDesc(d) ? (/light/i.test(d) ? 'light' : /loja/i.test(d) ? 'loja' : 'posto') : '';
+  function classificar(r) {
+    if (r && r.meta) return { classe: r.meta, classeOrigem: 'catalogo', aConferir: false };
+    const cat = (window.CFG && Array.isArray(CFG.catMen) ? CFG.catMen : []).find(c => c && norm(c.desc).trim() === norm(r.desc).trim());
+    if (cat) return { classe: cat.meta || classePeloNome(r.desc), classeOrigem: 'catalogo', aConferir: false };
+    return { classe: classePeloNome(r.desc), classeOrigem: 'nome', aConferir: true };
+  }
+  const classeTxt = c => c && c.startsWith('p:') ? c.slice(2) : (CLASSES.find(x => x[0] === c) || [, 'Pelo nome (tabela de pontos)'])[1];
   const diasDesde = d => d ? Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5)) : 0;
   // Liberado depois da data de corte: cliente novo no fechamento trimestral seguinte (jan-mar → abr, abr-jun → jul...)
   function trimestral(d) {
@@ -88,7 +103,7 @@
       <div class="lbd">${esc(x.desc || '')}${nr(x.qty) > 1 ? ' · ' + nr(x.qty) + ' un.' : ''}</div>
       <div class="lbv">${brl(x.valor)}<small>/mês</small></div>
       <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
-      ${x.st === 'conf' ? selo(x.entrega?.cupom) : ''}
+      ${x.st === 'conf' ? selo(x.entrega?.cupom) : ''}${argo() && x.aConferir && !x.carteira && x.st !== 'can' ? '<span class="lbselo aten" title="O item não foi achado no catálogo: confira como ele conta na meta e no repasse">Classificação a conferir</span>' : ''}
       <div class="lba">${acao}</div>
     </article>`;
   }
@@ -97,6 +112,7 @@
     const h = (Array.isArray(x.hist) ? x.hist : []).slice().reverse();
     const c = x.entrega?.cupom;
     const extra = [];
+    if (argo() && !x.carteira) extra.push(`<label class="lbcl">Na meta e no repasse <select data-lbcl="1" aria-label="Classificação do item">${[['', 'Pelo nome (tabela de pontos)'], ...CLASSES, ...(window.sgMetaProdutos ? window.sgMetaProdutos() : []).map(n => ['p:' + n, n])].map(([v, n]) => `<option value="${esc(v)}"${v === (x.classe || '') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`);
     if (argo() && x.st === 'ag') extra.push('<button type="button" data-lb="carteira" title="Cliente que já estava ativo antes do corte: fica dentro do valor fixo do repasse">Já é carteira</button>');
     if (argo() && x.st === 'conf') extra.push('<button type="button" data-lb="devolver">Devolver para a revenda</button>');
     if (argo() && x.st !== 'can') extra.push('<button type="button" class="danger" data-lb="cancelar">Cancelar</button>');
@@ -198,7 +214,7 @@
         (F.getDocsFromServer || F.getDocs)(F.collection(db, 'liberacoes')),
         F.getDocs(F.query(F.collection(db, 'propostas'), F.where('ctAceitoEm', '>=', new Date(2000, 0, 1)))),
         F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas'))]);
-      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id)), semPi = new Set(ls.docs.filter(d => !d.data().pi).map(d => d.id)), completar = [];
+      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id)), semPi = new Set(ls.docs.filter(d => !d.data().pi).map(d => d.id)), semCl = new Map(ls.docs.filter(d => !d.data().classeOrigem).map(d => [d.id, d.data()])), completar = [];
       us.forEach(d => { U[d.id] = { nome: d.data().nome || d.data().email || '', revenda: d.data().revenda || '' }; });
       rs.forEach(d => { R[d.id] = d.data().nome || ''; });
       const novos = [], quem = perfil.nome || perfil.email || 'Financeiro';
@@ -208,13 +224,18 @@
         men.forEach((r, i) => {
           if (!r || r.oculto || !String(r.desc || '').trim()) return;
           const id = `${d.id}_${i}`;
-          if (tem.has(id)) { if (semPi.has(id)) completar.push([id, infoPontos(p, r)]); return; }
+          if (tem.has(id)) {
+            const o = {}; if (semPi.has(id)) o.pi = infoPontos(p, r);
+            const velho = semCl.get(id); if (velho && !velho.carteira) { const c = classificar(r); Object.assign(o, c, { pedeCupom: ehSistema(c.classe) }); }
+            if (Object.keys(o).length) completar.push([id, o]); return;
+          }
+          const cl = classificar(r);
           const u = U[p.owner] || {}, rev = u.revenda || '', leg = !!p.legado, agora = new Date();
           novos.push([id, {
             proposta: d.id, numero: String(p.numero || ''), cliente: p.cliente || '', fantasia: p.fantasia || '', cnpj: dig(p.cnpj), cidade: p.cidade || '', uf: p.uf || '',
             revenda: rev, revNome: R[rev] || '', vendedor: p.owner || '', vendNome: u.nome || p.vendedor || '',
             item: i, desc: String(r.desc).trim(), qty: nr(r.qty) || 1, price: nr(r.price), valor: Math.round(totalItem(r) * 100) / 100,
-            pedeCupom: pedeCupomDesc(r.desc), pi: infoPontos(p, r), legado: leg, carteira: leg, st: leg ? 'ok' : 'ag', aceiteEm: p.ctAceitoEm || null,
+            ...cl, pedeCupom: ehSistema(cl.classe), pi: infoPontos(p, r), legado: leg, carteira: leg, st: leg ? 'ok' : 'ag', aceiteEm: p.ctAceitoEm || null,
             ...(leg ? { conferencia: { em: agora, por: 'Shotgun' } } : {}),
             criado: F.serverTimestamp(), criadoPor: quem,
             hist: [{ em: agora, por: '', txt: leg ? 'Contrato do sistema antigo: entra como carteira (dentro do valor fixo).' : 'Criada a partir do contrato aceito.' }]
@@ -224,8 +245,8 @@
       for (let i = 0; i < novos.length; i += 400) {
         const b = F.writeBatch(db); novos.slice(i, i + 400).forEach(([id, o]) => b.set(F.doc(db, 'liberacoes', id), o)); await b.commit();
       }
-      for (let i = 0; i < completar.length; i += 400) { // liberações antigas: grava os dados da meta (sem mudar mais nada)
-        const b = F.writeBatch(db); completar.slice(i, i + 400).forEach(([id, pi]) => b.update(F.doc(db, 'liberacoes', id), { pi })); await b.commit();
+      for (let i = 0; i < completar.length; i += 400) { // liberações antigas: grava os dados da meta e a classificação (sem mudar mais nada)
+        const b = F.writeBatch(db); completar.slice(i, i + 400).forEach(([id, o]) => b.update(F.doc(db, 'liberacoes', id), o)); await b.commit();
       }
       msg = novos.length ? `${novos.length} liberaç${novos.length === 1 ? 'ão criada' : 'ões criadas'} a partir dos contratos aceitos.` : avisar ? 'Todos os contratos aceitos já têm liberação.' : '';
     } catch (e) { msg = 'Não foi possível criar as liberações (' + (e.code || e.message) + ').'; }
@@ -336,6 +357,12 @@
       if (c) { sel = sel === c.dataset.id ? '' : c.dataset.id; desenhar(); if (sel && matchMedia('(max-width: 720px)').matches) setTimeout(() => $('lbDet').scrollIntoView({ block: 'start', behavior: 'smooth' })); }
     };
     $('lbCols').addEventListener('click', clique); $('lbDet').addEventListener('click', clique);
+    $('lbDet').addEventListener('change', async e => {
+      if (!e.target.matches('[data-lbcl]')) return; const x = lista.find(l => l.id === sel); if (!x) return;
+      const c = e.target.value;
+      try { await mudar(x, { classe: c, classeOrigem: 'manual', aConferir: false, pedeCupom: ehSistema(c) }, 'Classificação na meta e no repasse: ' + classeTxt(c) + '.'); }
+      catch (err) { msg = 'Não foi possível salvar (' + (err.code || err.message) + ').'; desenhar(); }
+    });
     $('lbCols').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.lbcard')) e.target.click(); });
   }
   window.addEventListener('shotgun-crm', e => {
