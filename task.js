@@ -694,6 +694,13 @@ const exigeLink = (m, p) => !!m && !!p && /criar\s+(a\s+)?base/i.test(p.t || '')
 const campoLinkBase = () => { const mid = modDoLink(), m = (MODS.secoes || []).find(x => x.id === mid); const c = m && ((m.campos || []).find(x => /link/i.test(x.label || '') && /base/i.test(x.label || '')) || (m.campos || []).find(x => x.k === 'linkBase')); const lib = m && ((m.campos || []).find(x => x.tipo === 'simnao' && /base/i.test(x.label || '') && /liberad/i.test(x.label || '')) || (m.campos || []).find(x => x.k === 'baseLiberada')); return { mid, k: c ? c.k : 'linkBase', lib: lib ? lib.k : 'baseLiberada' }; };
 const urlOk = v => { if (/\s/.test(v)) return false; try { const u = new URL(v); return /^https?:$/.test(u.protocol) && (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname) || u.hostname === 'localhost'); } catch (e) { return false; } };
 const comHttp = v => { v = String(v || '').trim(); return v && !/^[a-z][a-z0-9+.-]*:/i.test(v) ? 'https://' + v : v; };
+// 1.12.23.005 (pedido do Diego): salvar os Dados do setor com um link válido marca Base liberada = Sim.
+// Só respeita o Não de quem marcou agora, ou o Não que já estava gravado quando o link não mudou nesta gravação
+function liberaPeloLink(t, mid, v) {
+  const cl = campoLinkBase(), url = comHttp(v[cl.k]), ant = (((t || {}).mods || {})[mid] || {}).dados || {}, x = String(v[cl.lib] || '');
+  if (mid !== cl.mid || !url || !urlOk(url) || /^s/i.test(x)) return false;
+  return !x || (/^n/i.test(String(ant[cl.lib] || '')) && url !== comHttp(ant[cl.k]));
+}
 let pedeLink = null; // { id, mid, pid, todos? } enquanto o usuário informa o link para finalizar
 // "Finalizar todos": marca Finalizado os processos do módulo que ainda não estão. "Criar a base" leva o link junto (url).
 // top: id do tópico para finalizar só os processos dele (undefined = o módulo inteiro; '' = os sem tópico, "Geral")
@@ -2421,8 +2428,9 @@ function ligar() {
       const t = tasks.find(x => x.id === id), vis = camposModVis(t || {}, m), ocultos = (m.campos || []).filter(c => c.show !== false && !vis.includes(c));
       const r = window.PtCampos.lerCampos(root, vis, '', {});
       if (r.falta) { dmsg('Preencha os campos obrigatórios.'); sgFalta(r.falta); return; }
+      const libSim = liberaPeloLink(t, mid, r.valores); if (libSim) r.valores[campoLinkBase().lib] = 'Sim';
       // Campos que repetem o Pré TASK não estão na tela: o que já estava gravado neles continua (não é apagado)
-      return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; const fica = Object.fromEntries(Object.entries(x.dados || {}).filter(([k]) => ocultos.some(c => k === c.k || k.startsWith(c.k + '__')))); x.dados = { ...fica, ...r.valores }; x.dadosPor = perfil.nome || perfil.email; x.dadosEm = Date.now(); }, mid, 'salvou os dados do módulo.').then(ok => { if (ok) dmsg('Dados salvos.'); });
+      return salvarMods(id, mods => { const x = mods[mid] = mods[mid] || {}; const fica = Object.fromEntries(Object.entries(x.dados || {}).filter(([k]) => ocultos.some(c => k === c.k || k.startsWith(c.k + '__')))); x.dados = { ...fica, ...r.valores }; x.dadosPor = perfil.nome || perfil.email; x.dadosEm = Date.now(); }, mid, 'salvou os dados do módulo.' + (libSim ? ' Base liberada marcada como Sim pelo link da base.' : '')).then(ok => { if (ok) dmsg(libSim ? 'Dados salvos. Base liberada marcada como Sim.' : 'Dados salvos.'); });
     }
     const cl = e.target.closest('[data-link]');
     if (cl) { try { await navigator.clipboard.writeText(cl.dataset.link); } catch (er) { const ta = document.createElement('textarea'); ta.value = cl.dataset.link; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } cl.textContent = 'Link copiado ✓'; setTimeout(() => { cl.textContent = 'Copiar link'; }, 1800); return; }

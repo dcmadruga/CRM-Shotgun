@@ -60,6 +60,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 ## Aviso de base liberada
 
 - No TASK, quando a Implantação salva a base como liberada (campo Base liberada em Sim, "Liberar a base" finalizado ou "Criar a base" com o link), o vendedor do cliente e os gerentes da revenda dele recebem aviso no sino e e-mail com o link. Trocar o link de uma base já liberada avisa de novo. Salvar só uma observação não avisa.
+- Salvar os Dados do setor com um link válido marca Base liberada = Sim (`liberaPeloLink`), a não ser que a pessoa marque Não na mesma gravação.
 - `task.js` (`salvarMods`) detecta a mudança e chama a função `avisarBase` (`functions/email/aviso.js`), que grava as notificações, envia os e-mails e marca `tasks/{id}.baseAviso`. O e-mail de envio é configurado pelo ADM em Administração › Manutenção do app › E-mails (`emails-adm.js`, função `emailConfig`); veja `docs/emails-avisos.md`.
 
 ## Repasse e meta nacional
