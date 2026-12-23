@@ -618,6 +618,27 @@ window.TK_finalizado = (p, certo) => {
   if (!ts.length) return leitura ? null : false;
   return ts.every(t => modsOk ? statusDe(t) === 'fin' : !t.suspenso && (finMan(t) || t.status === 'fin'));
 };
+// Liberações (liberacoes.js): quando a implantação desta proposta começou no TASK, em ms. 0 = ainda não começou; null = não dá para saber por aqui.
+// Começou = algum processo com andamento (o card saiu de Aguardando início). Sem card ligado à proposta (via repetida), vale o card do mesmo CNPJ
+// que começou depois do aceite. certo = só responde com os módulos do servidor (para gravar).
+const inicioDoCard = t => {
+  const st = modsOk ? (t.suspenso ? statusAuto(t) : statusDe(t)) : t.status || (t.finalizado ? 'fin' : 'fut');
+  if (!['and', 'fin'].includes(st)) return 0;
+  const ms = []; // o processo guarda só a última mudança; o diário guarda a virada do status
+  Object.values(t.mods || {}).forEach(m => {
+    Object.values((m && m.proc) || {}).forEach(s => { if (s && s.st && s.st !== 'ni') ms.push(s.desde || s.em); });
+    ((m && m.hist) || []).forEach(h => { if (String(h.txt || '').startsWith(`Status do TASK: ${STATUS.fut} →`)) ms.push(h.em); });
+  });
+  const ok = ms.filter(n => n > 0);
+  return ok.length ? Math.min(...ok) : msTs(t.finalizadoEm) || msTs(t.criado) || Date.now();
+};
+window.TK_inicio = (pid, cnpj, aceiteMs, certo) => {
+  if (!tasksOk || (certo && !modsOk)) return null;
+  const meus = tasks.filter(t => [t.id, t.propostaId, t.propostaVinc].includes(pid)), c = dig(cnpj);
+  const ini = (meus.length ? meus.map(inicioDoCard) : c.length === 14 ? tasks.filter(t => dig(t.cnpj) === c).map(inicioDoCard).filter(n => n >= (aceiteMs || 0)) : []).filter(Boolean);
+  if (ini.length) return Math.min(...ini);
+  return leitura && !meus.length ? null : 0;
+};
 // 1.13.10: starts marcados, para a Agenda (só cards em aberto, com data do start)
 window.TK_starts = () => tasks.filter(t => t.start && !parado(t)).map(t => ({ id: t.id, nome: t.apelido || t.razao || 'Cliente', cidade: [t.cidade, t.uf].filter(Boolean).join(' - '), data: t.start, modalidade: t.modalidade || '', owner: vendUid(t), base: !!baseLib(t) }));
 window.TK_abrirCard = id => { const t = tasks.find(x => x.id === id); const tab = $('tabTask') || document.getElementById('tabTask'); if (tab) tab.click(); if (!t) return; minhas = false; aba = 'todos'; if ($('tkBusca')) $('tkBusca').value = t.apelido || t.razao || ''; desenhar(); setTimeout(() => formMods(id, (topos().find(m => temStart(m)) || {}).id), 60); };
