@@ -39,7 +39,7 @@
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false;
   let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
-  let fRev = '', fVend = '', fBusca = '', verCanc = false, verPre = false, sel = '', demo = false;
+  let fRev = '', fVend = '', fBusca = '', verCanc = false, verPre = false, verNP = false, sel = '', demo = false;
   const argo = () => admin || fin;
 
   /* ---------- Regras de cada item ---------- */
@@ -72,6 +72,14 @@
   const emEspera = x => x.st === 'ag' && !x.entrega && !inicioDe(x);
   const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda));
   const desde = x => dt(x.st === 'ag' ? new Date(Math.max(msD(x.aceiteEm), inicioDe(x)) || msD(x.criado)) : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
+
+  // Conta no repasse (Sistema Argo) ou soma pontos na meta. O resto (ex.: TEF, sem linha na Tabela de pontuação) fica fora do quadro,
+  // em "Ver o que não pontua". Sem a tabela carregada (repasse.js), mostra tudo.
+  const conta = x => {
+    if (x.classe === 'nao') return false;
+    if (ehSistema(x.classe) || (!x.classe && x.pedeCupom)) return true;
+    return window.sgRepasse?.pontua ? window.sgRepasse.pontua(x) : true;
+  };
 
   /* ---------- Desenho ---------- */
   const filtradas = () => {
@@ -128,8 +136,9 @@
   }
   function desenhar() {
     const v = $('viewLib'); if (!v || v.hidden && !demo) return;
-    const L = filtradas();
-    $('lbSub').textContent = argo() ? 'Do contrato aceito até a entrega conferida. A cobrança dos clientes segue no sistema da Argo.' : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
+    const T = filtradas(), fora = T.filter(x => !conta(x)), L = verNP ? fora : T.filter(conta);
+    const np = $('lbNP'); np.hidden = !fora.length && !verNP; np.lastChild.textContent = ` Ver o que não pontua (${fora.length})`;
+    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta. Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
     $('lbMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('lbCols').innerHTML = '<p class="lbvazio">Carregando as liberações…</p>'; $('lbDet').innerHTML = ''; return; }
     if (verCanc) {
@@ -350,6 +359,7 @@
     $('lbVend').addEventListener('change', e => { fVend = e.target.value; desenhar(); });
     let tm = null; $('lbBusca').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => { fBusca = e.target.value; desenhar(); }, 200); });
     $('lbCanc').addEventListener('change', e => { verCanc = e.target.checked; desenhar(); });
+    $('lbNP').firstChild.addEventListener('change', e => { verNP = e.target.checked; desenhar(); });
     $('lbGerar').addEventListener('click', () => gerar(true));
     const clique = e => {
       const b = e.target.closest('[data-lb]'), c = e.target.closest('[data-id]');
@@ -370,9 +380,11 @@
     const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    parar(); lista = []; carregado = carregando = false; fRev = fVend = fBusca = sel = msg = falha = ''; verCanc = verPre = false; demo = false;
+    parar(); lista = []; carregado = carregando = false; fRev = fVend = fBusca = sel = msg = falha = ''; verCanc = verPre = verNP = false; demo = false; const nc = $('lbNP')?.firstChild; if (nc) nc.checked = false;
     ligar(); ouvirAg(); if (!$('viewLib').hidden) carregar();
   });
+  // a Tabela de pontuação chegou ou mudou: refaz o quadro (o que pontua)
+  window.addEventListener('sg-pontuacao', () => { if (carregado) desenhar(); });
   window.addEventListener('argo-sair', () => { parar(); if (unsubAg) unsubAg(); unsubAg = null; agAdm = []; F = db = perfil = null; lista = []; carregado = carregando = false; sel = ''; });
   document.addEventListener('click', e => { if (e.target.closest('#tabLib')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
   window.sgLibDemo = (o = {}) => {
