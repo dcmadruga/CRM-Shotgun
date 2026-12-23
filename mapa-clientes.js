@@ -171,7 +171,7 @@
         <p id="mpAviso" class="mpaviso" role="status" hidden></p></section>
       <div class="mplado">
         <section class="fincard"><div class="mpcab"><h3 id="mpTit"></h3><button type="button" class="linkbtn" id="mpAtual">Atualizar</button></div>
-          <label class="mpcampo">Estado<select id="mpUf"></select></label>
+          <label class="mpcampo">Estado<select id="mpUf" aria-label="Estado"></select></label>
           <div class="mpfil" id="mpFil" hidden><label class="mpcampo">Cidade<select id="mpCid"></select></label><label class="mpcampo">Bandeira<select id="mpBand"></select></label></div>
           <div id="mpCam"></div>
           <p class="hint mpleg"><i aria-hidden="true"></i>Ponto vazado: local aproximado, no centro da cidade.</p>
@@ -179,7 +179,7 @@
         <section class="fincard" id="mpRank"></section>
       </div></div>`;
     $('mpUf').addEventListener('change', e => abrirUf(e.target.value));
-    $('mpVoltar').addEventListener('click', () => { abrirUf(''); $('mpUf').focus({ preventScroll: true }); });
+    $('mpVoltar').addEventListener('click', () => { abrirUf(''); ($('mpUf')._sgBand?.querySelector('button') || $('mpUf')).focus({ preventScroll: true }); });
     $('mpCid').addEventListener('change', e => { cid = e.target.value; pintar(true); });
     $('mpBand').addEventListener('change', e => { band = e.target.value; pintar(true); });
     $('mpCam').addEventListener('change', e => { const k = e.target.dataset.cam; if (!k) return; ligada[k] = e.target.checked; if (k === 'anp' && ligada.anp) garantirAnp(); pintar(); });
@@ -301,11 +301,18 @@
     if (enq) { if ((cid || band) && pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 13, animate: false }); else enquadrar(); }
   }
 
+  const bandUf = u => window.sgBandeirasHtml ? window.sgBandeirasHtml([u]) || '<span class="sgbands"></span>' : '<span class="sgbands"></span>';
   function painel(c, f, fora) {
     const vis = ufs();
     $('mpTit').textContent = uf ? NOMES[uf] : 'Mostrar no mapa';
     $('mpVoltar').hidden = !uf; $('mpFil').hidden = !uf;
-    $('mpUf').innerHTML = `<option value="">${meus ? 'Todos os meus Estados' : 'Brasil inteiro'}</option>` + vis.map(u => `<option value="${u}"${u === uf ? ' selected' : ''}>${NOMES[u]}</option>`).join('');
+    // Lista com a bandeira de cada Estado (sel-bandeiras.js). Só remonta quando muda, para não perder o foco com a lista aberta
+    const selUf = $('mpUf'), marcaUf = uf + '|' + vis;
+    if (selUf.dataset.m !== marcaUf) {
+      selUf.dataset.m = marcaUf;
+      selUf.innerHTML = `<option value="">${meus ? 'Todos os meus Estados' : 'Brasil inteiro'}</option>` + vis.map(u => `<option value="${u}" data-ufs="${u}"${u === uf ? ' selected' : ''}>${NOMES[u]}</option>`).join('');
+      if (window.sgSelBandeiras) { window.sgSelBandeiras(selUf); selUf._sgBand.querySelector('button').setAttribute('aria-label', 'Estado: ' + selUf.selectedOptions[0].textContent); }
+    }
     if (uf) {
       const doUf = Object.values(c).flat().filter(p => p.uf === uf), cs = new Map(), bs = new Set();
       doUf.forEach(p => { if (p.cidade && !cs.has(chave(p.cidade))) cs.set(chave(p.cidade), p.cidade); const b = bandTxt(p.band); if (b) bs.add(b); });
@@ -329,7 +336,7 @@
     const top = [...cont].sort((a, b) => b[1] - a[1]).slice(0, 8), mx = top.length ? top[0][1] : 1;
     $('mpRank').hidden = !top.length;
     $('mpRank').innerHTML = `<h3>Clientes por ${uf ? 'cidade' : 'Estado'}</h3>` + top.map(([k, n]) => uf ? `<div class="mprk cid"><span>${esc(k)}</span><b>${nf(n)}</b></div>`
-      : `<button type="button" class="mprk" data-uf="${esc(k)}" aria-label="${esc(NOMES[k] || k)}: ${nf(n)} clientes. Abrir no mapa"><span>${esc(k)}</span><i style="width:${Math.max(3, n / mx * 100)}%"></i><b>${nf(n)}</b></button>`).join('');
+      : `<button type="button" class="mprk" data-uf="${esc(k)}" aria-label="${esc(NOMES[k] || k)}: ${nf(n)} clientes. Abrir no mapa">${bandUf(k)}<span>${esc(k)}</span><i style="width:${Math.max(3, n / mx * 100)}%"></i><b>${nf(n)}</b></button>`).join('');
   }
 
   /* ---------- Entrada, saída e tema ---------- */
