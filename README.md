@@ -101,7 +101,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 
 ### Fotos do TeamViewer
 
-- `teamviewer.js` (`window.sgTeamViewer`): botão TeamViewer no topo do Pré TASK, no card do TASK e no topo dos Módulos. Uma foto por computador do cliente, as mesmas nos três lugares. O ID é lido da foto no navegador (`window.sgLerIdAcesso`, em `task.js`).
+- `teamviewer.js` (`window.sgTeamViewer`): botão TeamViewer no topo do Pré TASK, no card do TASK e no topo dos Módulos. Uma foto por computador do cliente, as mesmas nos três lugares. O ID é lido da foto no navegador (`window.sgLerIdAcesso`, em `task.js`). O campo Computador é obrigatório: a janela não fecha com foto recém-lançada sem ele; foto antiga sem nome só fica marcada.
 - Dados: `teamviewer/{chave}` (`fotos.{aid}` = `local`, `id`, `fil`, `por`, `uid`, `em`) e a imagem em `teamviewer/{chave}/fotos/{aid}`. Chave = id da proposta ou, no cadastro direto, id do card. Coleção própria porque o vendedor não lê `tasks`.
 - Lançam e veem: ADM, TASK, o vendedor da proposta e quem é da mesma revenda. No cadastro direto, o gerente da revenda só vê. A Diretoria só vê. Não entra em Anexos nem na mensagem do Publicar.
 
