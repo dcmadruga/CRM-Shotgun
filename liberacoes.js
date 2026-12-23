@@ -3,6 +3,10 @@
 // continua no sistema financeiro da Argo: o quadro termina na conferência da entrega.
 //
 // Colunas: Aguardando entrega (st 'ag') → A conferir ('conf') → Liberado ('ok'). Cancelado ('can') fica fora do quadro.
+//   - O item só entra em Aguardando entrega depois que a implantação começa no TASK (o card sai de Aguardando início). Antes disso
+//     fica fora da coluna e da soma, no rodapé dela ("aguardando início no TASK"). O st continua 'ag': quem decide é emEspera().
+//     Quem lê o TASK (ADM, gerente) usa o card (window.TK_inicio); Financeiro e vendedor usam o campo taskIni, que o app do ADM
+//     grava (gravarInicio), com qualquer tela aberta. Item devolvido (já teve entrega) não volta para a espera.
 //   - Item da mensalidade do Sistema Argo (Posto ou Loja), pedeCupom: a revenda prova a entrega com a foto do primeiro cupom
 //     (NFC-e) emitido no Sistema Argo. O app lê o QR Code (o mesmo leitor da tela Despesas, window.sgQrNfce) e confere o CNPJ
 //     do emitente com o do contrato. Os demais itens têm só "Confirmar entrega".
@@ -35,7 +39,7 @@
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false;
   let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
-  let fRev = '', fVend = '', fBusca = '', verCanc = false, sel = '', demo = false;
+  let fRev = '', fVend = '', fBusca = '', verCanc = false, verPre = false, sel = '', demo = false;
   const argo = () => admin || fin;
 
   /* ---------- Regras de cada item ---------- */
@@ -47,8 +51,12 @@
     const m = Math.floor(d.getMonth() / 3) * 3 + 3, a = d.getFullYear() + (m > 11 ? 1 : 0);
     return `${MES[m % 12]}/${a}`;
   }
-  const podeEntregar = x => x.st === 'ag' && (argo() || (gerente && x.revenda === perfil?.revenda));
-  const desde = x => dt(x.st === 'ag' ? x.aceiteEm : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
+  const msD = ts => { const d = dt(ts); return d ? d.getTime() : 0; };
+  // Início da implantação no TASK, em ms (0 = não começou)
+  const inicioDe = x => { const v = window.TK_inicio ? window.TK_inicio(x.proposta, x.cnpj, msD(x.aceiteEm)) : null; return v === null ? msD(x.taskIni) : v; };
+  const emEspera = x => x.st === 'ag' && !x.entrega && !inicioDe(x);
+  const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda));
+  const desde = x => dt(x.st === 'ag' ? new Date(Math.max(msD(x.aceiteEm), inicioDe(x)) || msD(x.criado)) : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
 
   /* ---------- Desenho ---------- */
   const filtradas = () => {
@@ -65,7 +73,8 @@
   function card(x) {
     const d = desde(x), dias = diasDesde(d), parado = x.st !== 'ok' && dias >= PARADO;
     let acao = '';
-    if (x.st === 'ag') {
+    if (emEspera(x)) acao = '<span class="lbesp">Aguardando início no TASK</span>';
+    else if (x.st === 'ag') {
       if (podeEntregar(x)) acao = x.pedeCupom ? `<button type="button" class="primary" data-lb="cupom">${IC.cam} Enviar cupom</button>` : `<button type="button" data-lb="entregar">${IC.ok} Confirmar entrega</button>`;
       else acao = `<span class="lbesp">${x.pedeCupom ? 'Aguardando o cupom da revenda' : 'Aguardando a entrega'}</span>`;
     } else if (x.st === 'conf') {
@@ -75,7 +84,7 @@
       acao = `<span class="lbokl">${IC.ok} ${x.carteira ? 'Carteira (dentro do valor fixo)' : 'Liberado' + (tri && x.pedeCupom ? ' · cliente novo no trimestral de ' + tri : '')}</span>`;
     } else acao = `<span class="lbesp">Cancelado${x.cancel?.motivo ? ': ' + esc(x.cancel.motivo) : ''}</span>`;
     return `<article class="lbcard${x.id === sel ? ' sel' : ''}" data-id="${esc(x.id)}" tabindex="0">
-      <div class="lbt"><b>${esc(x.fantasia || x.cliente || '(sem nome)')}</b>${x.st !== 'ok' && x.st !== 'can' ? `<span class="lbdias${parado ? ' parado' : ''}" title="Dias nesta coluna">${dias} d</span>` : ''}</div>
+      <div class="lbt"><b>${esc(x.fantasia || x.cliente || '(sem nome)')}</b>${x.st !== 'ok' && x.st !== 'can' ? `<span class="lbdias${parado ? ' parado' : ''}" title="${emEspera(x) ? 'Dias desde o aceite' : 'Dias nesta coluna'}">${dias} d</span>` : ''}</div>
       <div class="lbd">${esc(x.desc || '')}${nr(x.qty) > 1 ? ' · ' + nr(x.qty) + ' un.' : ''}</div>
       <div class="lbv">${brl(x.valor)}<small>/mês</small></div>
       <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
@@ -110,11 +119,16 @@
     if (verCanc) {
       $('lbCols').innerHTML = L.length ? `<div class="lbcol lbcanc"><div class="lbch"><b>Cancelados</b><span>${L.length}</span></div>${L.map(card).join('')}</div>` : '<p class="lbvazio">Nenhuma liberação cancelada.</p>';
     } else $('lbCols').innerHTML = COLS.map(([k, n]) => {
-      const ls = L.filter(x => x.st === k).sort((a, b) => k === 'ok' ? (desde(b) || 0) - (desde(a) || 0) : (desde(a) || 0) - (desde(b) || 0));
+      const ls = L.filter(x => x.st === k && !emEspera(x)).sort((a, b) => k === 'ok' ? (desde(b) || 0) - (desde(a) || 0) : (desde(a) || 0) - (desde(b) || 0));
       const vis = k === 'ok' ? ls.slice(0, 60) : ls;
-      return `<section class="lbcol c-${k}" aria-label="${n}"><div class="lbch"><b>${n}</b><span>${ls.length}</span></div><p class="lbsum">${brl(ls.reduce((a, x) => a + nr(x.valor), 0))}/mês</p>${vis.map(card).join('') || '<p class="lbsum">Nada aqui.</p>'}${ls.length > vis.length ? `<p class="lbsum">Mostrando os ${vis.length} mais recentes de ${ls.length}.</p>` : ''}</section>`;
+      return `<section class="lbcol c-${k}" aria-label="${n}"><div class="lbch"><b>${n}</b><span>${ls.length}</span></div><p class="lbsum">${brl(ls.reduce((a, x) => a + nr(x.valor), 0))}/mês</p>${vis.map(card).join('') || '<p class="lbsum">Nada aqui.</p>'}${ls.length > vis.length ? `<p class="lbsum">Mostrando os ${vis.length} mais recentes de ${ls.length}.</p>` : ''}${k === 'ag' ? espera(L) : ''}</section>`;
     }).join('');
     $('lbDet').innerHTML = detalhe(lista.find(x => x.id === sel));
+  }
+  // Rodapé da coluna Aguardando entrega: contratos aceitos cuja implantação ainda não começou no TASK
+  function espera(L) {
+    const ls = L.filter(emEspera).sort((a, b) => (desde(a) || 0) - (desde(b) || 0)); if (!ls.length) return '';
+    return `<div class="lbpre"><button type="button" data-lb="verpre" aria-expanded="${verPre}"><span>${ls.length} ${ls.length === 1 ? 'item aguardando' : 'itens aguardando'} início no TASK<small>${brl(ls.reduce((a, x) => a + nr(x.valor), 0))}/mês, fora desta coluna</small></span><b>${verPre ? 'Ocultar' : 'Ver'}</b></button>${verPre ? ls.map(card).join('') : ''}</div>`;
   }
   function montarFiltros() {
     const revs = new Map(), vends = new Map();
@@ -138,6 +152,29 @@
     else unsubs.push(F.onSnapshot(F.query(col, F.where('vendedor', '==', perfil.uid)), snap, erro));
     carregando = false;
   }
+
+  /* ---------- Início no TASK gravado na liberação (só o app do ADM, com qualquer tela aberta) ---------- */
+  let agAdm = [], unsubAg = null, espVista = '';
+  const iniGravando = new Set();
+  function ouvirAg() {
+    if (unsubAg) unsubAg(); unsubAg = null; agAdm = [];
+    if (!admin || document.body.classList.contains('is-dir')) return;
+    unsubAg = F.onSnapshot(F.query(F.collection(db, 'liberacoes'), F.where('st', '==', 'ag')), s => { agAdm = s.docs.map(d => ({ id: d.id, ...d.data() })); gravarInicio(); }, e => console.warn('liberações: início no TASK', e.code || e));
+  }
+  function gravarInicio() {
+    if (!unsubAg || !window.TK_inicio) return;
+    agAdm.forEach(x => {
+      const v = window.TK_inicio(x.proposta, x.cnpj, msD(x.aceiteEm), true), k = x.id + ':' + !!v;
+      if (v === null || !!v === !!msD(x.taskIni) || iniGravando.has(k)) return;
+      iniGravando.add(k);
+      F.updateDoc(F.doc(db, 'liberacoes', x.id), { taskIni: v ? new Date(v) : null }).catch(e => console.warn('liberações: início no TASK', x.id, e.code || e)).finally(() => setTimeout(() => iniGravando.delete(k), 60000));
+    });
+  }
+  window.addEventListener('tk-tasks', () => {
+    if (!perfil || demo) return;
+    const v = lista.filter(emEspera).map(x => x.id).join(); if (v !== espVista) { espVista = v; desenhar(); }
+    gravarInicio();
+  });
 
   /* ---------- Criar as liberações que faltam (ADM e Financeiro Argo) ----------
      Uma por item de mensalidade (dados.men) de cada contrato aceito, com id fixo: nunca duplica. */
@@ -204,6 +241,7 @@
   }
   async function acao(a, x, bt) {
     if (a === 'fechar') { sel = ''; desenhar(); return; }
+    if (a === 'verpre') { verPre = !verPre; desenhar(); $('lbCols').querySelector('[data-lb="verpre"]')?.focus(); return; }
     if (!x) return;
     try {
       if (a === 'entregar') { bt.disabled = true; await mudar(x, { st: 'conf', entrega: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega confirmada.'); return; }
@@ -305,13 +343,13 @@
     const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    parar(); lista = []; carregado = carregando = false; fRev = fVend = fBusca = sel = msg = falha = ''; verCanc = false; demo = false;
-    ligar(); if (!$('viewLib').hidden) carregar();
+    parar(); lista = []; carregado = carregando = false; fRev = fVend = fBusca = sel = msg = falha = ''; verCanc = verPre = false; demo = false;
+    ligar(); ouvirAg(); if (!$('viewLib').hidden) carregar();
   });
-  window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; lista = []; carregado = carregando = false; sel = ''; });
+  window.addEventListener('argo-sair', () => { parar(); if (unsubAg) unsubAg(); unsubAg = null; agAdm = []; F = db = perfil = null; lista = []; carregado = carregando = false; sel = ''; });
   document.addEventListener('click', e => { if (e.target.closest('#tabLib')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
   window.sgLibDemo = (o = {}) => {
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
-    lista = (o.lista || []).map(x => ({ ...x })); carregado = true; sel = o.sel || ''; verCanc = !!o.canc; montarFiltros(); desenhar();
+    lista = (o.lista || []).map(x => ({ ...x })); carregado = true; sel = o.sel || ''; verCanc = !!o.canc; verPre = !!o.pre; montarFiltros(); desenhar();
   };
 })();
