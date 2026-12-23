@@ -469,7 +469,7 @@
     const pend = new Set(), pronto = k => { pend.delete(k); if (!pend.size) { carregado = true; publicarMeta(); } desenhar(); };
     const ouvir = (k, q, fn) => { pend.add(k); unsubs.push(F.onSnapshot(q, s => { fn(s); pronto(k); }, e => { if (k === 'param') return pronto(k); erro(e); })); };
     const porId = (alvo, s) => { Object.keys(alvo).forEach(k => delete alvo[k]); s.docs.forEach(d => { alvo[d.id] = { id: d.id, ...d.data() }; }); };
-    ouvir('param', F.doc(db, 'argoParam', 'pontuacao'), s => { param = s.exists() ? s.data() : null; });
+    ouvir('param', F.doc(db, 'argoParam', 'pontuacao'), s => { param = s.exists() ? s.data() : null; window.dispatchEvent(new Event('sg-pontuacao')); });
     ouvir('metas', F.collection(db, 'argoMetas'), s => porId(metas, s));
     if (argo()) {
       ouvir('revs', F.collection(db, 'revendas'), s => { revs = {}; s.docs.forEach(d => { if (!d.data().excluida) revs[d.id] = { nome: d.data().nome || '', gerentes: Array.isArray(d.data().gerentes) ? d.data().gerentes : [d.data().gerente].filter(Boolean) }; }); });
@@ -511,13 +511,15 @@
     parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; param = null; ultMeta = '';
     carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes';
     ligar(); mostrarAba(); if (!$('viewRep').hidden) carregar();
-    if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) param = s.data(); }).catch(() => {});
+    if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) { param = s.data(); window.dispatchEvent(new Event('sg-pontuacao')); } }).catch(() => {});
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; carregado = carregando = false; });
   document.addEventListener('click', e => { if (e.target.closest('#tabRep')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
   // Quando o Financeiro confere um cupom, a meta do mês se atualiza sozinha (a lista de liberações chega pelo onSnapshot)
   setInterval(() => { if (carregado && argo() && !demo) publicarMeta(); }, 60000);
-  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe }; // usado pelo Financeiro da revenda
+  // pontua: o item soma pontos na meta (Liberações esconde o que não pontua e não entra no repasse)
+  const pontua = x => { const p = pontosDe(x, tabela()); return p.venda + p.impl > 0; };
+  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua }; // usado pelo Financeiro da revenda e por Liberações
   window.sgRepDemo = (o = {}) => {
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
     revs = o.revs || {}; libs = o.libs || []; param = o.param || null;
