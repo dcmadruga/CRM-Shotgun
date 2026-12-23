@@ -1,7 +1,7 @@
 // Conferência (só leitura) dos empreendimentos do Radar gravados com código de cidade provisório ("x-nome-da-cidade"),
 // usado até 23/12/2026 quando o site do IBGE não respondia. Conta quantos são, quantos têm a cidade certa na lista do
 // projeto e quantos têm outro registro da mesma empresa na mesma cidade. Não grava nada e só mostra números (o log é público).
-// Uso: Actions > Radar de novos postos > Run workflow > "Só conferir os códigos de cidade".
+// Uso: Actions > Radar de novos postos > Run workflow > "Códigos de cidade provisórios" > conferir.
 import { firestore } from './firestore.mjs';
 import { municipiosUF, UFS } from './municipios.mjs';
 import { slug } from './classificar.mjs';

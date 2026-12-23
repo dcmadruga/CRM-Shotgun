@@ -17,10 +17,11 @@ on:
         description: 'Modo de teste (não grava no Firestore)'
         type: boolean
         default: false
-      conferir:
-        description: 'Só conferir os códigos de cidade (não pesquisa nem grava)'
-        type: boolean
-        default: false
+      cidades:
+        description: 'Códigos de cidade provisórios (em vez de pesquisar)'
+        type: choice
+        options: ['não', 'conferir', 'plano da correção', 'corrigir']
+        default: 'não'
   push:
     paths:
       - 'scripts/radar/**'
@@ -30,8 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  # teste de código e conferência não gravam: não entram na fila da pesquisa de verdade
-  group: ${{ github.event_name == 'push' && 'radar-teste' || inputs.conferir == true && 'radar-conferir' || 'radar-postos' }}
+  # teste de código, conferência e plano não gravam: não entram na fila da pesquisa de verdade
+  group: ${{ github.event_name == 'push' && 'radar-teste' || (inputs.cidades == 'conferir' || inputs.cidades == 'plano da correção') && 'radar-conferir' || 'radar-postos' }}
   cancel-in-progress: false
 
 jobs:
@@ -52,12 +53,15 @@ jobs:
       - name: Leitor de PDF
         run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
       - name: Conferir os códigos de cidade
-        if: inputs.conferir == true
+        if: inputs.cidades && inputs.cidades != 'não'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/radar/conferir-cidades.mjs
+          CORRIGIR_APLICAR: ${{ inputs.cidades == 'corrigir' }}
+        run: |
+          if [ "${{ inputs.cidades }}" != "conferir" ]; then node scripts/radar/corrigir-cidades.mjs; fi
+          node scripts/radar/conferir-cidades.mjs
       - name: Rodar o Radar
-        if: inputs.conferir != true
+        if: ${{ !inputs.cidades || inputs.cidades == 'não' }}
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           RADAR_TESTE: ${{ github.event_name == 'push' || inputs.teste == true }}
