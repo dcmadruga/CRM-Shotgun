@@ -514,6 +514,16 @@ window.crmSituacoes = () => {
   props.forEach(p => { const et = etapaProp(p); por(p.cnpj, et === 'contrato' ? 'cliente' : et === 'perdido' ? 'perdido' : 'lead', nomeEt(et), p.leadId); });
   return out;
 };
+// Clientes (contrato aceito) que a pessoa vê, para o Mapa do Radar de Clientes: o CNPJ do contrato e, na Central, os das filiais
+window.crmClientes = () => {
+  const out = new Map();
+  props.filter(p => etapaProp(p) === 'contrato' && !p.removido && !p.excluida).forEach(p => {
+    const uf = ufDe(p), cidade = String(p.cidade || '').replace(/\s*[-\/,]\s*[A-Za-z]{2}\s*$/, '');
+    const l = window.sgArgo && window.sgArgo.cnpjsDoContrato ? window.sgArgo.cnpjsDoContrato(p) : [dig(p.cnpj)];
+    l.forEach(c => { if (c.length === 14 && !out.has(c)) out.set(c, { cnpj: c, nome: p.fantasia || p.cliente || '', cidade, uf, leadId: p.leadId || '' }); });
+  });
+  return [...out.values()];
+};
 window.crmFecharDlg = () => { if (dlg() && dlg().open) dlg().close(); };
 window.crmMicBtn = () => micBtn();
 window.crmDitar = btn => ditar(btn);

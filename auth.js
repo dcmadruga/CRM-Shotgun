@@ -718,7 +718,7 @@ async function iniciar() {
   };
 
   /* ---------- Abas ---------- */
-  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabAcessos: 'viewAcessos', tabEquipe: 'viewEquipe', tabRev: 'viewRev', tabArgo: 'viewArgo', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
+  const EXTRA = { tabLog: 'viewLog', tabHoje: 'viewHoje', tabTask: 'viewTask', tabUsers: 'viewUsers', tabAcessos: 'viewAcessos', tabEquipe: 'viewEquipe', tabRev: 'viewRev', tabArgo: 'viewArgo', tabDel: 'viewDel', tabList: 'viewList', tabCrm: 'viewCrm', tabAgenda: 'viewAgenda', tabRot: 'viewRot', tabMapa: 'viewMapa', tabDesp: 'viewDesp', tabTele: 'viewTele', tabFin: 'viewFin', tabCt: 'viewCt', tabLib: 'viewLib', tabRep: 'viewRep', tabFR: 'viewFR', tabNf: 'viewNf', tabLeadP: 'viewLeadP', tabE2: 'viewE2', tabE3: 'viewE3', tabE4: 'viewE4', tabMod: 'viewMod' };
   function abrirAba(tab) {
     Object.entries(EXTRA).forEach(([t, v]) => { const on = t === tab; $(v).hidden = !on; $(t).setAttribute('aria-selected', String(on)); });
     document.body.classList.toggle('semBarra', !!EXTRA[tab]);
@@ -727,8 +727,8 @@ async function iniciar() {
     if (tab === 'tabProp') $('tabCrm').setAttribute('aria-selected', 'true');
     // O Painel de Leads é a aba Leads do Painel Financeiro: enquanto ele estiver aberto, o Painel Financeiro continua marcado no menu
     if (tab === 'tabLeadP') $('tabFin').setAttribute('aria-selected', 'true');
-    // Radar de Clientes reúne Telemetria e Roteiro: marca o menu e mostra as abas (radar-clientes.js)
-    $('tabRadar').setAttribute('aria-selected', String(tab === 'tabTele' || tab === 'tabRot'));
+    // Radar de Clientes reúne Telemetria, Roteiro e Mapa: marca o menu e mostra as abas (radar-clientes.js)
+    $('tabRadar').setAttribute('aria-selected', String(tab === 'tabTele' || tab === 'tabRot' || tab === 'tabMapa'));
     if (window.sgRadarClientes) window.sgRadarClientes.sync();
   }
   Object.keys(EXTRA).forEach(t => $(t).addEventListener('click', () => abrirAba(t)));
