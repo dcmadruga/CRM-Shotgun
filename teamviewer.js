@@ -5,6 +5,7 @@
 //     fotos: { [aid]: { local, id, fil, por, uid, em } }   cada foto grava só a chave dela: duas pessoas podem lançar juntas
 //   teamviewer/{chave}/fotos/{aid}   { b64, em, por }       a imagem (JPEG)
 // Quem vê e lança: ADM, TASK, o vendedor da proposta e quem é da mesma revenda. No cadastro direto, o gerente da revenda só vê.
+// Computador é obrigatório (1.12.23.006): a janela não fecha com foto recém-lançada sem ele. Foto antiga sem nome fica marcada, sem travar.
 // A Diretoria só vê. A foto pode mostrar a senha: não entra em Anexos nem na mensagem do Publicar.
 (function () {
   'use strict';
@@ -56,9 +57,10 @@
     d = document.createElement('dialog'); d.id = 'tvDlg'; d.className = 'tkdlg cheia tvdlg'; d.setAttribute('aria-labelledby', 'tvTit');
     d.innerHTML = '<div class="tkdlghead"><h3 id="tvTit"></h3><button type="button" id="tvFechar" aria-label="Fechar">✕</button></div><p id="tvMsg" class="hint" role="status"></p><div id="tvBody"></div>';
     document.body.appendChild(d);
-    d.querySelector('#tvFechar').addEventListener('click', () => d.close());
+    d.querySelector('#tvFechar').addEventListener('click', () => { if (!faltaNome()) d.close(); });
     d.addEventListener('close', () => { C = null; armado = null; d.querySelector('.tvver')?.remove(); });
-    d.addEventListener('cancel', e => { const v = d.querySelector('.tvver'); if (v) { e.preventDefault(); v.remove(); } }); // Esc fecha primeiro a foto ampliada
+    d.addEventListener('cancel', e => { const v = d.querySelector('.tvver'); if (v) { e.preventDefault(); v.remove(); } else if (faltaNome()) e.preventDefault(); }); // Esc fecha primeiro a foto ampliada
+    d.addEventListener('input', e => { if (e.target.matches('[data-tvc="local"]')) marcar(e.target); });
     d.addEventListener('change', e => {
       if (e.target.matches('[data-tvin]')) { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) enviar(fs); }
       else if (e.target.matches('[data-tvc]')) mudar(e.target);
@@ -71,20 +73,30 @@
     }, true);
     return d;
   }
+  // Computador em branco: campo em vermelho com o aviso embaixo
+  function marcar(el) { const f = !el.value.trim(), av = el.parentElement.querySelector('.tvfalta'); el.classList.toggle('falta', f); el.setAttribute('aria-invalid', String(f)); if (av) av.hidden = !f; }
+  // Foto lançada agora e ainda sem o computador: segura o fechar e leva até o campo
+  function faltaNome() {
+    if (!C || !C.pode || !C.novas) return false;
+    const L = [...document.querySelectorAll('#tvDlg [data-tvl] .tvit')].filter(li => C.novas.has(li.dataset.aid)).map(li => li.querySelector('[data-tvc="local"]')).filter(el => el && !el.value.trim());
+    if (!L.length) return false;
+    msg(L.length > 1 ? `Informe o computador das ${L.length} fotos lançadas (ou exclua a foto) para fechar.` : 'Informe o computador da foto lançada (ou exclua a foto) para fechar.');
+    L[0].focus(); L[0].scrollIntoView({ block: 'center' }); return true;
+  }
   const mini = (aid, leg) => `<button type="button" class="tvmini" data-tvver="${esc(aid)}" aria-label="Ampliar a foto: ${esc(leg)}"><img data-tvimg="${esc(aid)}" alt=""></button>`;
   const rodape = x => [x.por, quando(x.em)].filter(Boolean).join(' · ');
   function cartao(x) {
     const ed = C.pode, fs = [...new Set((C.filiais || []).concat(x.fil || []).filter(Boolean))];
     const fil = fs.length > 1 ? (ed ? `<label>Filial<select data-tvc="fil"><option value="">Escolha</option>${fs.map(c => `<option${c === x.fil ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : x.fil ? `<span>${esc(x.fil)}</span>` : '') : '';
     return `<li class="tvit" data-aid="${esc(x.aid)}">${mini(x.aid, x.local || rodape(x))}<div class="tvcp">
-      ${ed ? `<label>Computador<input data-tvc="local" value="${esc(x.local || '')}" maxlength="60" autocomplete="off" placeholder="Ex.: Caixa 1, Servidor"></label>` : `<b>${esc(x.local || 'Computador não informado')}</b>`}${fil}
+      ${ed ? `<label><span>Computador <b class="tvobr" aria-hidden="true">*</b></span><input data-tvc="local" value="${esc(x.local || '')}" maxlength="60" autocomplete="off" required aria-invalid="${!x.local}"${x.local ? '' : ' class="falta"'} placeholder="Ex.: FX - PDV/Servidor - Posto/Rede"><em class="tvfalta"${x.local ? ' hidden' : ''}>Obrigatório: informe o computador.</em></label>` : `<b>${esc(x.local || 'Computador não informado')}</b>`}${fil}
       ${ed ? `<label>ID TeamViewer<input data-tvc="id" value="${esc(x.id || '')}" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1 234 567 890"></label>` : x.id ? `<span class="tvid">${esc(x.id)}</span>` : ''}
       <small data-tvinfo>${esc(rodape(x))}</small>
       <div class="tvbt"><button type="button" data-tvcopiar${x.id ? '' : ' hidden'}>Copiar ID</button>${ed ? '<button type="button" class="tvdel" data-tvdel>Excluir</button>' : ''}</div></div></li>`;
   }
   // ctx: { F, db, perfil, chave, nome, filiais: [códigos], pode, procs: [{ aid, titulo, sub, id, carregar }] }
   function abrir(ctx) {
-    const d = dlg(); C = ctx; msg('');
+    const d = dlg(); C = ctx; C.novas = new Set(); msg('');
     d.querySelector('#tvTit').textContent = 'TeamViewer · ' + (ctx.nome || 'Cliente');
     const bt = (rot, extra, prim) => `<label class="tvenv${prim ? ' primary' : ''}">${CAM}<span>${rot}</span><input type="file" accept="image/*" ${extra} data-tvin></label>`, P = ctx.procs || [];
     d.querySelector('#tvBody').innerHTML = `${ctx.pode ? `<div class="ptsec"><h5>Lançar fotos</h5><div class="tvadd">${bt('Enviar fotos', 'multiple', true)}${bt('Tirar foto', 'capture="environment"')}<button type="button" class="tvenv" data-tvcolar>${COLAR}<span>Colar print</span></button>
@@ -102,7 +114,7 @@
     L.forEach(x => {
       const li = ul.querySelector(`[data-aid="${CSS.escape(x.aid)}"]`); if (!li) { ul.insertAdjacentHTML('beforeend', cartao(x)); return; }
       if (!C.pode) { li.outerHTML = cartao(x); return; }
-      li.querySelectorAll('[data-tvc]').forEach(el => { const v = x[el.dataset.tvc] || ''; if (el !== document.activeElement && !el.classList.contains('erro') && el.value !== v) el.value = v; });
+      li.querySelectorAll('[data-tvc]').forEach(el => { const v = x[el.dataset.tvc] || ''; if (el !== document.activeElement && !el.classList.contains('erro') && el.value !== v) el.value = v; if (el.dataset.tvc === 'local') marcar(el); });
       li.querySelector('[data-tvcopiar]').hidden = !x.id;
     });
     document.querySelector('#tvDlg [data-tvvazio]').hidden = !!L.length; carregarImgs();
@@ -147,7 +159,7 @@
       try {
         await c.F.setDoc(ref, { b64, em, por }); imagens.set(aid, 'data:image/jpeg;base64,' + b64);
         try { await grava(c, aid, { local: '', id: '', fil: '', por, uid: (c.perfil && c.perfil.uid) || '', em }); } catch (e) { c.F.deleteDoc(ref).catch(() => {}); throw e; }
-        novas.push(aid);
+        novas.push(aid); c.novas.add(aid);
       } catch (e) { falhas.push((file.name || 'foto') + ' (' + (e.code || e.message || 'erro') + ')'); }
     }
     const aqui = () => C && C.chave === c.chave, q = novas.length;
@@ -168,6 +180,7 @@
   const fmtId = d => d.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   async function mudar(el) {
     const c = C, aid = el.closest('.tvit').dataset.aid, k = el.dataset.tvc; if (!c || !c.pode) return; let v = el.value.trim(); el.classList.remove('erro');
+    if (k === 'local') { marcar(el); if (!v) { msg('O campo Computador é obrigatório. Ainda não foi salvo.'); return; } }
     if (k === 'id') { const d = v.replace(/\D/g, ''); if (v && (d.length < 9 || d.length > 10)) { el.classList.add('erro'); msg('O ID do TeamViewer tem 9 ou 10 números. Ainda não foi salvo.'); return; } v = fmtId(d); el.value = v; }
     try { await grava(c, aid, { [k]: v }); msg('Salvo.'); } catch (e) { msg('Não foi possível salvar (' + (e.code || 'erro') + ').'); }
   }
@@ -206,7 +219,7 @@
 .tvl{list-style:none;margin:0;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}.tvl:empty{display:none}.tvvazio{padding:12px;margin:0}
 .tvit{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--field);min-width:0}
 .tvmini{flex:none;width:112px;height:112px;min-height:0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);cursor:zoom-in}.tvmini img{width:100%;height:100%;object-fit:contain;display:block}.tvmini img:not([src]){visibility:hidden}.tvmini.erro{border-color:var(--danger)}
-.tvcp{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;font-size:13px}.tvcp label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:600}.tvcp :is(input,select){width:100%;box-sizing:border-box;min-width:0}.tvcp input.erro{border-color:var(--danger)}.tvcp small{color:var(--muted);font-size:12px}.tvid{font-size:14px;letter-spacing:.04em}
+.tvcp{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;font-size:13px}.tvcp label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:600}.tvcp :is(input,select){width:100%;box-sizing:border-box;min-width:0}@media(max-width:600px){.tvit{flex-direction:column}.tvcp{width:100%}.tvcp input::placeholder{font-size:13px;letter-spacing:0;font-weight:500}.tvcp input[data-tvc="local"]{padding-left:8px;padding-right:8px}}.tvobr,.tvfalta{color:var(--danger)}.tvfalta{font-style:normal;font-size:12px;font-weight:500}.tvfalta[hidden]{display:none}.tvcp input:is(.erro,.falta){border-color:var(--danger)}.tvcp small{color:var(--muted);font-size:12px}.tvid{font-size:14px;letter-spacing:.04em}
 .tvbt{display:flex;flex-wrap:wrap;gap:8px}.tvbt button{min-height:36px;padding:4px 12px;font-size:12.5px}.tvbt button[hidden]{display:none}.tvbt .tvdel{color:var(--danger)}
 @media (max-width:480px){.tvtopo{padding:6px 12px}.tvmini{width:84px;height:84px}}`;
   function estilos() { if (document.getElementById('tvCss')) return; const s = document.createElement('style'); s.id = 'tvCss'; s.textContent = css; document.head.appendChild(s); }
