@@ -1,7 +1,8 @@
 // Robô do Radar de Novos Postos (MT, RS, SC, PR, SP, SE, PA, TO, RO, GO e MS). Roda no GitHub Actions (.github/workflows/radar-postos.yml).
 // 1) decide se é hora de pesquisar (frequência e "Pesquisar agora" ficam em radar_config/geral);
 // 2) coleta as fontes integradas; 3) separa e classifica os avisos; 4) cruza com a ANP;
-// 5) deduplica e grava empreendimentos, processos, documentos, histórico, alertas e a execução.
+// 5) deduplica e grava empreendimentos, processos, documentos, histórico e alertas assim que cada fonte termina
+//    (se a rodada for interrompida, o que já foi lido está salvo); no fim grava a execução.
 // Sem o segredo FIREBASE_SERVICE_ACCOUNT (ou com RADAR_TESTE=true) roda em modo de teste: coleta e classifica
 // de verdade, mas não grava nada no Firestore; o resultado vai para radar-saida/ (artefato da execução).
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -33,6 +34,10 @@ const log = (...a) => console.log(...a);
 const teste = process.env.RADAR_TESTE === 'true';
 const db = teste ? null : firestore();
 const gatilhoBase = process.env.RADAR_GATILHO || 'agendado';
+const HORA = 36e5, FOLGA = 10 * 6e4;
+const ESPERA_ERRO = 6 * HORA; // fonte com erro: tenta de novo depois de 6 h (as que estão em dia não são repetidas)
+const DIAS_FALHA = 3; // a execução só fica vermelha no GitHub quando uma fonte passa disto sem uma coleta boa
+const TEMPO_RODADA = 65 * 6e4; // depois disto não começa outra fonte (o GitHub corta a rodada em 90 min)
 // Fontes de diário oficial integradas, por Estado. RADAR_FONTES (ex.: "famurs,doe-rs") limita a rodada.
 const FONTES = [{ mod: iomat, uf: 'MT' }, { mod: famurs, uf: 'RS' }, { mod: doers, uf: 'RS' }, { mod: querido, uf: 'RS' }, { mod: poa, uf: 'RS' }, { mod: sinfat, uf: 'SC' }, { mod: domsc, uf: 'SC' }, { mod: querido.paraUF('SC', 'SC'), uf: 'SC' },
   { mod: dioepr, uf: 'PR' }, { mod: querido.paraUF('PR', 'PR'), uf: 'PR' },
@@ -56,20 +61,31 @@ const NOMES_CAT = { novo: 'Novo posto de combustível', ampliacao: 'Ampliação 
 
 // ---------- 1) é hora de pesquisar? ----------
 let config = {}, fontesDb = {}, gatilho = gatilhoBase, pedidoPor = '';
+let RODADA = FONTES; // fontes desta rodada
+const ms = d => d ? new Date(d).getTime() : 0;
+let freqH = 24;
+// quando a fonte deve ser lida de novo: a frequência do app depois de uma coleta boa, ESPERA_ERRO depois de um erro
+const proximaVez = f => Math.max(f?.ultimaOk ? ms(f.ultimaOk) + freqH * HORA : 0, f?.ultimoErro ? ms(f.ultimaColeta) + ESPERA_ERRO : 0);
 if (db) {
   config = (await db.get('radar_config/geral')) || {};
   const ped = config.pedido && !config.pedido.atendido;
-  const freqH = Number(config.frequenciaHoras) || 24;
-  // Atalho (1 leitura): a última rodada anota em radar_config/geral quando todas as fontes deram certo. Se ainda não
-  // é hora e nenhuma fonte nova entrou no código, sai sem ler radar_fontes (o robô confere a cada 15 minutos).
+  freqH = Number(config.frequenciaHoras) || 24;
+  const cedo = t => t - Date.now() > FOLGA;
+  const nada = t => { log(`Todas as fontes em dia. Próxima pesquisa em ${((t - Date.now()) / HORA).toFixed(1)} h (frequência: ${freqH} h). Nada a fazer agora.`); process.exit(0); };
+  // Atalho (1 leitura): a última rodada anota em radar_config/geral quando é a próxima vez. Se ainda não é hora e
+  // nenhuma fonte nova entrou no código, sai sem ler radar_fontes (o robô confere a cada 15 minutos).
   const resumo = config.rodada;
-  if (!ped && gatilhoBase === 'agendado' && resumo?.okMin && FONTES.every(f => (resumo.fontes || []).includes(f.mod.info.id))
-    && Date.now() - new Date(resumo.okMin).getTime() < freqH * 36e5 - 10 * 6e4) { log(`Última pesquisa completa há ${((Date.now() - new Date(resumo.okMin).getTime()) / 36e5).toFixed(1)} h (frequência: ${freqH} h). Nada a fazer agora.`); process.exit(0); }
+  if (!ped && gatilhoBase === 'agendado' && resumo?.proxima && resumo.freqH === freqH && FONTES.every(f => (resumo.fontes || []).includes(f.mod.info.id)) && cedo(ms(resumo.proxima))) nada(ms(resumo.proxima));
   for (const f of await db.lista('radar_fontes')) fontesDb[f.id] = f;
-  // a fonte mais atrasada manda: uma fonte nova (sem coleta) faz a rodada acontecer já
-  const ultimaOk = Math.min(...FONTES.map(f => fontesDb[f.mod.info.id]?.ultimaOk ? new Date(fontesDb[f.mod.info.id].ultimaOk).getTime() : 0));
   if (ped) { gatilho = 'manual'; pedidoPor = config.pedido.por || ''; }
-  else if (gatilhoBase === 'agendado' && Date.now() - ultimaOk < freqH * 36e5 - 10 * 6e4) { log(`Última pesquisa completa há ${((Date.now() - ultimaOk) / 36e5).toFixed(1)} h (frequência: ${freqH} h). Nada a fazer agora.`); process.exit(0); }
+  else if (gatilhoBase === 'agendado') {
+    // só as fontes que estão na hora; uma fonte nova (sem coleta) entra já
+    RODADA = FONTES.filter(f => !cedo(proximaVez(fontesDb[f.mod.info.id])));
+    if (!RODADA.length) nada(Math.min(...FONTES.map(f => proximaVez(fontesDb[f.mod.info.id]))));
+  }
+  // o Querido Diário fica por último (é o mais lento) e começa pelo Estado mais atrasado
+  const eQuerido = f => f.mod.info.id.startsWith('querido-');
+  RODADA = [...RODADA.filter(f => !eQuerido(f)), ...RODADA.filter(eQuerido).sort((x, y) => ms(fontesDb[x.mod.info.id]?.ultimaOk) - ms(fontesDb[y.mod.info.id]?.ultimaOk))];
 } else {
   if (!teste && gatilhoBase === 'agendado') { log('Sem o segredo FIREBASE_SERVICE_ACCOUNT o Radar não roda pelo agendamento. Configure a chave (docs/radar.md) ou rode manualmente em modo de teste.'); process.exit(0); }
   log(teste ? 'Modo de teste (RADAR_TESTE=true): nada será gravado.' : 'Sem FIREBASE_SERVICE_ACCOUNT: modo de teste, nada será gravado.');
@@ -78,19 +94,120 @@ if (db) {
 // ---------- 2) coleta ----------
 const ate = dia(inicio);
 const periodo = id => process.env.RADAR_DESDE || (fontesDb[id]?.cursor ? somaDias(fontesDb[id].cursor, -5) : somaDias(ate, -(Number(process.env.RADAR_DIAS) || 365)));
-const de = FONTES.map(f => periodo(f.mod.info.id)).sort()[0] || ate;
-log(`Gatilho: ${gatilho} · fontes: ${FONTES.map(f => `${f.mod.info.id} (${periodo(f.mod.info.id)} a ${ate})`).join(', ')}`);
+const de = RODADA.map(f => periodo(f.mod.info.id)).sort()[0] || ate;
+log(`Gatilho: ${gatilho} · fontes: ${RODADA.map(f => `${f.mod.info.id} (${periodo(f.mod.info.id)} a ${ate})`).join(', ')}`);
 
-const UFS_ATIVAS = [...new Set(FONTES.map(f => f.uf))];
+const UFS_ATIVAS = [...new Set(RODADA.map(f => f.uf))];
 const mun = {}, anp = {};
 for (const uf of UFS_ATIVAS) {
-  [mun[uf], anp[uf]] = await Promise.all([municipiosUF(uf), anpFonte.carregarANP(uf)]);
+  [mun[uf], anp[uf]] = [municipiosUF(uf), await anpFonte.carregarANP(uf)];
   log(`Municípios de ${uf}: ${mun[uf].lista.length} · postos de ${uf} na base da ANP: ${anp[uf].total}`);
 }
 
-const porFonte = {}, avisos = [], amostras = {};
-for (const { mod, uf } of FONTES) {
-  const id = mod.info.id, deF = periodo(id);
+// ---------- 3) empreendimentos já conhecidos ----------
+const existentes = db ? await db.lista('radar_empreendimentos') : [];
+const semUf = existentes.filter(e => !e.uf).map(e => e.id);
+const idsAntes = new Set(existentes.map(e => e.id));
+const emps = new Map(existentes.map(e => [e.id, e]));
+const porNomeMun = new Map(existentes.filter(e => e.razao).map(e => [slug(e.razao) + '|' + (e.ibge || ''), e.id]));
+const novosDocs = [], historico = [], alertas = [], processos = new Map();
+const recente = somaDias(ate, -10);
+const auto = () => inicio.getTime().toString(36) + Math.random().toString(36).slice(2, 8);
+let totalUnicos = 0, gravados = 0;
+
+// cruza com a ANP, junta aos empreendimentos e processos e grava o que uma fonte trouxe
+async function processar(avisos) {
+  // a mesma página aparece em várias buscas
+  const unicos = [...new Map(avisos.map(a => [a.docId, a])).values()];
+  // documentos já gravados: confere só os avisos desta fonte (antes lia a coleção radar_documentos inteira todo dia)
+  const docsExist = new Set(db && unicos.length ? [...await db.existem(unicos.map(a => `radar_documentos/${a.docId}`))].map(c => c.split('/').pop()) : []);
+  const nDocs = novosDocs.length, nHist = historico.length, nAlertas = alertas.length;
+  for (const a of unicos.sort((x, y) => String(x.dataPublicacao).localeCompare(String(y.dataPublicacao)))) {
+    const campoFonte = {};
+    // ANP: confirma o CNPJ, ou acha pelo nome + município (marcado como não confirmado)
+    const A = anp[a.uf], M = mun[a.uf];
+    let ap = a.cnpj ? A.cnpj(a.cnpj) : null;
+    if (!a.cnpj && a.razao && a.municipio) { const m = A.nome(a.razao, a.municipio); if (m) { a.cnpj = m.cnpj; campoFonte.cnpj = 'anp_nome'; ap = m; } }
+    let eid = a.cnpj || porNomeMun.get(slug(a.razao) + '|' + (a.ibge || ''));
+    if (!eid) eid = a.razao ? `n-${slug(a.razao)}-${a.ibge || a.uf.toLowerCase()}` : `d-${a.docId}`;
+    if (a.razao) porNomeMun.set(slug(a.razao) + '|' + (a.ibge || ''), eid);
+    const novoEmp = !emps.has(eid);
+    const e = emps.get(eid) || { id: eid, uf: a.uf, identificado: inicio, eventos: [], docs: [], processos: [] };
+    if (!e.uf) e.uf = a.uf;
+    const docNovo = !docsExist.has(a.docId);
+
+    // campos: o que já existe só é trocado por um valor vindo de documento (nunca apagado)
+    for (const k of ['razao', 'fantasia', 'municipio', 'ibge', 'endereco', 'telefone', 'email']) if (a[k] && !e[k]) e[k] = a[k];
+    if (a.cnpj && !e.cnpj) { e.cnpj = a.cnpj; if (campoFonte.cnpj) e.campoFonte = { ...(e.campoFonte || {}), cnpj: campoFonte.cnpj }; }
+    if (ap) { e.anp = { bandeira: ap.b || '', autorizacao: ap.a || '', vinculada: ap.dv || '' }; if (!e.razao) { e.razao = ap.r; e.campoFonte = { ...(e.campoFonte || {}), razao: 'anp' }; } }
+    if (a.coord && (!e.lat || e.coordFonte === 'municipio')) { [e.lat, e.lng] = a.coord; e.coordFonte = 'documento'; }
+    if (ap?.la && ap?.lo && (!e.lat || e.coordFonte === 'municipio')) { e.lat = ap.la; e.lng = ap.lo; e.coordFonte = 'anp'; }
+    if (!e.lat && a.ibge) { const m = M.lista.find(x => x.ibge === a.ibge); if (m?.centro) { [e.lat, e.lng] = m.centro; e.coordFonte = 'municipio'; } }
+
+    const antes = { situacao: e.situacao, categoria: e.categoria };
+    if (!e.eventos.includes(a.evento)) e.eventos.push(a.evento);
+    if (!e.docs.some(d => d.id === a.docId)) e.docs.push({ id: a.docId, fonte: a.fonte, url: a.url, data: a.dataPublicacao, evento: a.evento });
+    e.docs = e.docs.sort((x, y) => String(y.data).localeCompare(String(x.data))).slice(0, 30);
+    if (!e.ultimaData || a.dataPublicacao >= e.ultimaData) { e.ultimaData = a.dataPublicacao; e.ultimoEvento = a.evento; e.situacao = a.situacao; }
+    if (!e.primeiraData || a.dataPublicacao < e.primeiraData) e.primeiraData = a.dataPublicacao;
+    let cat = a.categoria;
+    if (cat === 'novo' && e.anp && a.tipoDoc === 'requerimento') {
+      if (a.evento === 'req_lo') cat = 'outro';
+      else { cat = 'ampliacao'; e.categoriaMotivo = 'O CNPJ já é posto autorizado na ANP: pedido de LP/LI tratado como ampliação ou reforma.'; }
+    }
+    if (!e.categoria || PRIOR_CAT.indexOf(cat) < PRIOR_CAT.indexOf(e.categoria)) e.categoria = cat;
+    if (!e.confianca || PRIOR_CONF.indexOf(a.confianca) < PRIOR_CONF.indexOf(e.confianca)) e.confianca = a.confianca;
+    if (campoFonte.cnpj && e.confianca === 'confirmado' && !a.processo) e.confianca = 'possivel';
+    e.pendentes = ['razao', 'cnpj', 'municipio', 'endereco'].filter(k => !e[k]);
+
+    // processo: pelo número (órgão + número) ou, sem número, pelo evento na data
+    const pid = a.processo ? `${a.esfera === 'municipal' ? 'mun-' + (a.ibge || a.uf.toLowerCase()) : a.uf === 'MT' ? 'sema' : 'est-' + a.uf.toLowerCase()}-${a.processo.replace(/\D+/g, '-')}` : `${eid}-${a.evento}-${a.dataPublicacao}`;
+    const p = processos.get(pid) || { id: pid, eid, uf: a.uf, numero: a.processo || '', orgao: a.orgao || '', esfera: a.esfera || '', eventos: [], docs: [], licencas: [], dataAbertura: '' };
+    if (!p.eventos.some(x => x.evento === a.evento && x.data === a.dataPublicacao)) p.eventos.push({ evento: a.evento, data: a.dataPublicacao, doc: a.docId });
+    if (!p.docs.includes(a.docId)) p.docs.push(a.docId);
+    (a.licencas || []).forEach(l => { if (!p.licencas.some(x => x.numero === l.numero)) p.licencas.push(l); });
+    if (!p.ultimaData || a.dataPublicacao >= p.ultimaData) { p.evento = a.evento; p.situacao = a.situacao; p.ultimaData = a.dataPublicacao; }
+    p.dataPublicacao = p.dataPublicacao && p.dataPublicacao < a.dataPublicacao ? p.dataPublicacao : a.dataPublicacao;
+    processos.set(pid, p);
+    const resumo = { numero: p.numero, orgao: p.orgao, evento: a.evento, data: a.dataPublicacao, id: pid, ...(p.licencas.length ? { licencas: p.licencas.slice(0, 4).map(l => ({ tipo: l.sigla || l.tipo, numero: l.numero })) } : {}) };
+    e.processos = [resumo, ...e.processos.filter(x => x.id !== pid)].slice(0, 15);
+
+    e.atualizado = inicio;
+    emps.set(eid, e);
+
+    if (docNovo) {
+      docsExist.add(a.docId);
+      novosDocs.push({ id: a.docId, eid, pid, uf: a.uf, fonte: a.fonte, fonteNome: a.fonteNome, url: a.url, pdf: a.pdf, local: a.local, titulo: `${NOMES_EVENTO[a.evento] || 'Aviso'} · ${a.razao || 'empresa não identificada'}`, dataPublicacao: a.dataPublicacao, coletado: inicio, tipoDoc: a.tipoDoc, evento: a.evento, categoria: a.categoria, confianca: a.confianca, municipio: a.municipio || '', razao: a.razao || '', cnpj: a.cnpj || '', processo: a.processo || '', orgao: a.orgao || '', atividade: a.atividade || '', trecho: a.trecho });
+      historico.push({ eid, pid, uf: a.uf, tipo: novoEmp ? 'identificado' : 'novo_documento', descricao: `${novoEmp ? 'Identificado' : 'Novo documento'}: ${NOMES_EVENTO[a.evento] || a.evento} (${a.fonteNome}, ${a.dataPublicacao.split('-').reverse().join('/')})`, de: antes.situacao || '', para: e.situacao || '', doc: a.docId, por: 'robô', em: inicio });
+      // 1.12.96: a primeira coleta de uma fonte nova (sem ultimaOk) não gera alertas: seria uma enxurrada de coisas já antigas
+      const relevante = !!(fontesDb[a.fonte]?.ultimaOk || !db) && ((novoEmp && ['novo', 'ampliacao', 'tanques', 'reforma'].includes(e.categoria)) || (!novoEmp && RELEVANTES.test(a.evento)));
+      if (relevante && a.dataPublicacao >= recente) {
+        const tit = (novoEmp && e.categoria === 'novo' ? 'NOVO POSTO IDENTIFICADO EM ' : 'MOVIMENTAÇÃO DE POSTO EM ') + NOME_UF[a.uf];
+        alertas.push({ eid, uf: a.uf, doc: a.docId, titulo: tit, criado: inicio, lidoPor: [], canal: 'app',
+          texto: [`Empresa: ${e.razao || 'pendente de confirmação'}`, `CNPJ: ${e.cnpj ? e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') + (e.campoFonte?.cnpj ? ' (pela base da ANP, não confirmado)' : '') : 'pendente de confirmação'}`, `Município: ${e.municipio ? e.municipio + ' – ' + a.uf : 'pendente de confirmação'}`, `Processo: ${a.processo || 'pendente de confirmação'}`, `Atividade: ${NOMES_CAT[e.categoria] || ''}`, `Licença: ${NOMES_EVENTO[a.evento] || ''}`, `Fonte: ${a.fonteNome}, ${a.local}`, `Data da identificação: ${inicio.toLocaleString('pt-BR', { timeZone: a.uf === 'MT' ? 'America/Cuiaba' : 'America/Sao_Paulo' })}`, `Documento: ${a.url}`].join('\n') });
+      }
+    }
+  }
+  totalUnicos += unicos.length;
+  const docs = novosDocs.slice(nDocs), itens = [];
+  if (!db) return { novos: docs.length, itens };
+  const campos = e => { const { revisao, leadId, id, ...resto } = e; return resto; }; // revisão e lead são do app: o robô não mexe
+  for (const id of new Set(docs.map(d => d.eid))) itens.push({ caminho: `radar_empreendimentos/${id}`, dados: campos(emps.get(id)), mesclar: true });
+  for (const p of processos.values()) if (p.docs.some(d => docs.some(n => n.id === d))) itens.push({ caminho: `radar_processos/${p.id}`, dados: p, mesclar: true });
+  for (const h of historico.slice(nHist)) itens.push({ caminho: `radar_historico/${auto()}`, dados: h });
+  for (const a of alertas.slice(nAlertas)) itens.push({ caminho: `radar_alertas/${auto()}`, dados: a });
+  // os documentos vão por último: são eles que marcam o aviso como já visto
+  for (const d of docs) itens.push({ caminho: `radar_documentos/${d.id}`, dados: d });
+  return { novos: docs.length, itens };
+}
+
+// ---------- 4) coleta e gravação, uma fonte por vez ----------
+const porFonte = {}, amostras = {};
+for (const { mod, uf } of RODADA) {
+  const id = mod.info.id, deF = periodo(id), avisos = [];
+  if (db && Date.now() - inicio > TEMPO_RODADA) { // não mexe em radar_fontes: entra logo na próxima checagem
+    porFonte[id] = { ok: false, adiada: true, uf, erro: 'sem tempo nesta rodada, fica para a próxima', de: deF }; log(`${mod.info.nome}: sem tempo nesta rodada, fica para a próxima`); continue;
+  }
   try {
     let n = 0, consultas = 0, lidos = 0;
     if (id === 'iomat' || id === 'doe-go') { // diário por páginas (mesmo sistema de busca): avisos separados por "Protocolo"
@@ -127,118 +244,38 @@ for (const { mod, uf } of FONTES) {
     porFonte[id] = { ok: true, uf, consultas, lidos, docs: n, de: deF };
     log(`${mod.info.nome}: ${consultas} consultas, ${lidos} páginas/matérias lidas, ${n} documentos de posto`);
   } catch (e) { porFonte[id] = { ok: false, uf, erro: e.message, de: deF }; console.error(e); }
+  // fora do try: erro do Firestore derruba a rodada (o que já foi gravado fica)
+  const f = porFonte[id], ant = fontesDb[id] || {};
+  const { novos, itens } = await processar(f.ok ? avisos : []);
+  if (f.ok) f.novos = novos;
+  if (!db) continue;
+  // a situação da fonte só é gravada depois dos avisos dela: se cair no meio, o período é lido de novo
+  if (itens.length) await db.gravar(itens);
+  await db.gravar([{ caminho: `radar_fontes/${id}`, mesclar: true, dados: { ...mod.info, uf, situacao: f.ok ? 'integrada' : (ant.situacao || 'nao_integrada'), ultimaColeta: inicio, ...(f.ok ? { ultimaOk: inicio, cursor: ate, ultimoErro: '', comErroDesde: null } : { ultimoErro: f.erro, comErroDesde: ant.comErroDesde || inicio }) } }]);
+  gravados += itens.length + 1;
 }
 for (const uf of UFS_ATIVAS) porFonte['anp-' + uf] = { ok: true, uf, docs: 0, postos: anp[uf].total };
 
-// ---------- 3) deduplicação dos avisos (a mesma página aparece em várias buscas) ----------
-const unicos = [...new Map(avisos.map(a => [a.docId, a])).values()];
-
-// ---------- 4) empreendimentos ----------
-const existentes = db ? await db.lista('radar_empreendimentos') : [];
-// documentos já gravados: confere só os avisos desta rodada (antes lia a coleção radar_documentos inteira todo dia)
-const docsExist = new Set(db ? [...await db.existem(unicos.map(a => `radar_documentos/${a.docId}`))].map(c => c.split('/').pop()) : []);
-const emps = new Map(existentes.map(e => [e.id, e]));
-const porNomeMun = new Map(existentes.filter(e => e.razao).map(e => [slug(e.razao) + '|' + (e.ibge || ''), e.id]));
-const novosDocs = [], historico = [], alertas = [], processos = new Map();
-const recente = somaDias(ate, -10);
-
-for (const a of unicos.sort((x, y) => String(x.dataPublicacao).localeCompare(String(y.dataPublicacao)))) {
-  const campoFonte = {};
-  // ANP: confirma o CNPJ, ou acha pelo nome + município (marcado como não confirmado)
-  const A = anp[a.uf], M = mun[a.uf];
-  let ap = a.cnpj ? A.cnpj(a.cnpj) : null;
-  if (!a.cnpj && a.razao && a.municipio) { const m = A.nome(a.razao, a.municipio); if (m) { a.cnpj = m.cnpj; campoFonte.cnpj = 'anp_nome'; ap = m; } }
-  let eid = a.cnpj || porNomeMun.get(slug(a.razao) + '|' + (a.ibge || ''));
-  if (!eid) eid = a.razao ? `n-${slug(a.razao)}-${a.ibge || a.uf.toLowerCase()}` : `d-${a.docId}`;
-  if (a.razao) porNomeMun.set(slug(a.razao) + '|' + (a.ibge || ''), eid);
-  const novoEmp = !emps.has(eid);
-  const e = emps.get(eid) || { id: eid, uf: a.uf, identificado: inicio, eventos: [], docs: [], processos: [] };
-  if (!e.uf) e.uf = a.uf;
-  const docNovo = !docsExist.has(a.docId);
-
-  // campos: o que já existe só é trocado por um valor vindo de documento (nunca apagado)
-  for (const k of ['razao', 'fantasia', 'municipio', 'ibge', 'endereco', 'telefone', 'email']) if (a[k] && !e[k]) e[k] = a[k];
-  if (a.cnpj && !e.cnpj) { e.cnpj = a.cnpj; if (campoFonte.cnpj) e.campoFonte = { ...(e.campoFonte || {}), cnpj: campoFonte.cnpj }; }
-  if (ap) { e.anp = { bandeira: ap.b || '', autorizacao: ap.a || '', vinculada: ap.dv || '' }; if (!e.razao) { e.razao = ap.r; e.campoFonte = { ...(e.campoFonte || {}), razao: 'anp' }; } }
-  if (a.coord && (!e.lat || e.coordFonte === 'municipio')) { [e.lat, e.lng] = a.coord; e.coordFonte = 'documento'; }
-  if (ap?.la && ap?.lo && (!e.lat || e.coordFonte === 'municipio')) { e.lat = ap.la; e.lng = ap.lo; e.coordFonte = 'anp'; }
-  if (!e.lat && a.ibge) { const m = M.lista.find(x => x.ibge === a.ibge); if (m?.centro) { [e.lat, e.lng] = m.centro; e.coordFonte = 'municipio'; } }
-
-  const antes = { situacao: e.situacao, categoria: e.categoria };
-  if (!e.eventos.includes(a.evento)) e.eventos.push(a.evento);
-  if (!e.docs.some(d => d.id === a.docId)) e.docs.push({ id: a.docId, fonte: a.fonte, url: a.url, data: a.dataPublicacao, evento: a.evento });
-  e.docs = e.docs.sort((x, y) => String(y.data).localeCompare(String(x.data))).slice(0, 30);
-  if (!e.ultimaData || a.dataPublicacao >= e.ultimaData) { e.ultimaData = a.dataPublicacao; e.ultimoEvento = a.evento; e.situacao = a.situacao; }
-  if (!e.primeiraData || a.dataPublicacao < e.primeiraData) e.primeiraData = a.dataPublicacao;
-  let cat = a.categoria;
-  if (cat === 'novo' && e.anp && a.tipoDoc === 'requerimento') {
-    if (a.evento === 'req_lo') cat = 'outro';
-    else { cat = 'ampliacao'; e.categoriaMotivo = 'O CNPJ já é posto autorizado na ANP: pedido de LP/LI tratado como ampliação ou reforma.'; }
-  }
-  if (!e.categoria || PRIOR_CAT.indexOf(cat) < PRIOR_CAT.indexOf(e.categoria)) e.categoria = cat;
-  if (!e.confianca || PRIOR_CONF.indexOf(a.confianca) < PRIOR_CONF.indexOf(e.confianca)) e.confianca = a.confianca;
-  if (campoFonte.cnpj && e.confianca === 'confirmado' && !a.processo) e.confianca = 'possivel';
-  e.pendentes = ['razao', 'cnpj', 'municipio', 'endereco'].filter(k => !e[k]);
-
-  // processo: pelo número (órgão + número) ou, sem número, pelo evento na data
-  const pid = a.processo ? `${a.esfera === 'municipal' ? 'mun-' + (a.ibge || a.uf.toLowerCase()) : a.uf === 'MT' ? 'sema' : 'est-' + a.uf.toLowerCase()}-${a.processo.replace(/\D+/g, '-')}` : `${eid}-${a.evento}-${a.dataPublicacao}`;
-  const p = processos.get(pid) || { id: pid, eid, uf: a.uf, numero: a.processo || '', orgao: a.orgao || '', esfera: a.esfera || '', eventos: [], docs: [], licencas: [], dataAbertura: '' };
-  if (!p.eventos.some(x => x.evento === a.evento && x.data === a.dataPublicacao)) p.eventos.push({ evento: a.evento, data: a.dataPublicacao, doc: a.docId });
-  if (!p.docs.includes(a.docId)) p.docs.push(a.docId);
-  (a.licencas || []).forEach(l => { if (!p.licencas.some(x => x.numero === l.numero)) p.licencas.push(l); });
-  p.evento = a.evento; p.situacao = a.situacao; p.dataPublicacao = p.dataPublicacao && p.dataPublicacao < a.dataPublicacao ? p.dataPublicacao : a.dataPublicacao; p.ultimaData = a.dataPublicacao;
-  processos.set(pid, p);
-  const resumo = { numero: p.numero, orgao: p.orgao, evento: a.evento, data: a.dataPublicacao, id: pid, ...(p.licencas.length ? { licencas: p.licencas.slice(0, 4).map(l => ({ tipo: l.sigla || l.tipo, numero: l.numero })) } : {}) };
-  e.processos = [resumo, ...e.processos.filter(x => x.id !== pid)].slice(0, 15);
-
-  e.atualizado = inicio;
-  emps.set(eid, e);
-
-  if (docNovo) {
-    docsExist.add(a.docId);
-    novosDocs.push({ id: a.docId, eid, pid, uf: a.uf, fonte: a.fonte, fonteNome: a.fonteNome, url: a.url, pdf: a.pdf, local: a.local, titulo: `${NOMES_EVENTO[a.evento] || 'Aviso'} · ${a.razao || 'empresa não identificada'}`, dataPublicacao: a.dataPublicacao, coletado: inicio, tipoDoc: a.tipoDoc, evento: a.evento, categoria: a.categoria, confianca: a.confianca, municipio: a.municipio || '', razao: a.razao || '', cnpj: a.cnpj || '', processo: a.processo || '', orgao: a.orgao || '', atividade: a.atividade || '', trecho: a.trecho });
-    historico.push({ eid, pid, uf: a.uf, tipo: novoEmp ? 'identificado' : 'novo_documento', descricao: `${novoEmp ? 'Identificado' : 'Novo documento'}: ${NOMES_EVENTO[a.evento] || a.evento} (${a.fonteNome}, ${a.dataPublicacao.split('-').reverse().join('/')})`, de: antes.situacao || '', para: e.situacao || '', doc: a.docId, por: 'robô', em: inicio });
-    // 1.12.96: a primeira coleta de uma fonte nova (sem ultimaOk) não gera alertas: seria uma enxurrada de coisas já antigas
-    const relevante = !!(fontesDb[a.fonte]?.ultimaOk || !db) && ((novoEmp && ['novo', 'ampliacao', 'tanques', 'reforma'].includes(e.categoria)) || (!novoEmp && RELEVANTES.test(a.evento)));
-    if (relevante && a.dataPublicacao >= recente) {
-      const tit = (novoEmp && e.categoria === 'novo' ? 'NOVO POSTO IDENTIFICADO EM ' : 'MOVIMENTAÇÃO DE POSTO EM ') + NOME_UF[a.uf];
-      alertas.push({ eid, uf: a.uf, doc: a.docId, titulo: tit, criado: inicio, lidoPor: [], canal: 'app',
-        texto: [`Empresa: ${e.razao || 'pendente de confirmação'}`, `CNPJ: ${e.cnpj ? e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') + (e.campoFonte?.cnpj ? ' (pela base da ANP, não confirmado)' : '') : 'pendente de confirmação'}`, `Município: ${e.municipio ? e.municipio + ' – ' + a.uf : 'pendente de confirmação'}`, `Processo: ${a.processo || 'pendente de confirmação'}`, `Atividade: ${NOMES_CAT[e.categoria] || ''}`, `Licença: ${NOMES_EVENTO[a.evento] || ''}`, `Fonte: ${a.fonteNome}, ${a.local}`, `Data da identificação: ${inicio.toLocaleString('pt-BR', { timeZone: a.uf === 'MT' ? 'America/Cuiaba' : 'America/Sao_Paulo' })}`, `Documento: ${a.url}`].join('\n') });
-    }
-  }
-}
-
 const tocados = [...new Set(novosDocs.map(d => d.eid))];
 const okGeral = Object.values(porFonte).every(f => f.ok);
-const exec = { inicio, fim: new Date(), status: okGeral ? 'ok' : 'erro', gatilho, pedidoPor, periodo: { de, ate }, porFonte, documentos: unicos.length, novos: tocados.filter(id => !existentes.some(e => e.id === id)).length, atualizados: tocados.filter(id => existentes.some(e => e.id === id)).length, novosDocumentos: novosDocs.length, alertas: alertas.length, teste: !db };
+const exec = { inicio, fim: new Date(), status: okGeral ? 'ok' : 'erro', gatilho, pedidoPor, periodo: { de, ate }, porFonte, documentos: totalUnicos, novos: tocados.filter(id => !idsAntes.has(id)).length, atualizados: tocados.filter(id => idsAntes.has(id)).length, novosDocumentos: novosDocs.length, alertas: alertas.length, teste: !db };
 exec.duracaoSeg = Math.round((exec.fim - inicio) / 1000);
-for (const id of Object.keys(porFonte)) if (porFonte[id].ok && porFonte[id].docs !== undefined) porFonte[id].novos = novosDocs.filter(d => d.fonte === id).length;
-log(`Resultado: ${unicos.length} avisos únicos · ${emps.size} empreendimentos · ${exec.novos} novos · ${exec.atualizados} atualizados · ${novosDocs.length} documentos novos · ${alertas.length} alertas`);
+log(`Resultado: ${totalUnicos} avisos únicos · ${emps.size} empreendimentos · ${exec.novos} novos · ${exec.atualizados} atualizados · ${novosDocs.length} documentos novos · ${alertas.length} alertas`);
 
-// ---------- 5) gravação ----------
+// ---------- 5) fechamento ----------
+// situação de cada fonte depois desta rodada (as que não entraram ficam como estavam)
+const depois = id => { const f = porFonte[id], ant = fontesDb[id] || {}; return !f || f.adiada ? ant : f.ok ? { ultimaOk: inicio } : { ...ant, ultimaColeta: inicio, ultimoErro: f.erro, comErroDesde: ant.comErroDesde || inicio }; };
 if (db) {
   const itens = [];
-  const campos = e => { const { revisao, leadId, id, ...resto } = e; return resto; }; // revisão e lead são do app: o robô não mexe
-  for (const id of tocados) itens.push({ caminho: `radar_empreendimentos/${id}`, dados: campos(emps.get(id)), mesclar: true });
   // registros antigos sem Estado são de MT: grava o campo, porque o app agora busca os empreendimentos por Estado
-  for (const e of existentes) if (!e.uf && !tocados.includes(e.id)) itens.push({ caminho: `radar_empreendimentos/${e.id}`, dados: { uf: 'MT' }, mesclar: true });
-  for (const p of processos.values()) if (p.docs.some(d => novosDocs.some(n => n.id === d))) itens.push({ caminho: `radar_processos/${p.id}`, dados: p, mesclar: true });
-  for (const d of novosDocs) itens.push({ caminho: `radar_documentos/${d.id}`, dados: d });
-  const auto = () => inicio.getTime().toString(36) + Math.random().toString(36).slice(2, 8);
-  for (const h of historico) itens.push({ caminho: `radar_historico/${auto()}`, dados: h });
-  for (const a of alertas) itens.push({ caminho: `radar_alertas/${auto()}`, dados: a });
-  for (const { mod, uf } of FONTES) {
-    const id = mod.info.id, f = porFonte[id];
-    itens.push({ caminho: `radar_fontes/${id}`, mesclar: true, dados: { ...mod.info, uf, situacao: f.ok ? 'integrada' : (fontesDb[id]?.situacao || 'nao_integrada'), ultimaColeta: inicio, ...(f.ok ? { ultimaOk: inicio, cursor: ate, ultimoErro: '' } : { ultimoErro: f.erro }) } });
-  }
-  itens.push({ caminho: 'radar_fontes/anp', mesclar: true, dados: { ...anpFonte.info, ufs: UFS_ATIVAS, situacao: 'integrada', ultimaColeta: inicio, ultimaOk: inicio, ultimoErro: '' } });
+  for (const id of semUf) if (!tocados.includes(id)) itens.push({ caminho: `radar_empreendimentos/${id}`, dados: { uf: 'MT' }, mesclar: true });
+  itens.push({ caminho: 'radar_fontes/anp', mesclar: true, dados: { ...anpFonte.info, ufs: [...new Set(FONTES.map(f => f.uf))], situacao: 'integrada', ultimaColeta: inicio, ultimaOk: inicio, ultimoErro: '' } });
   itens.push({ caminho: `radar_execucoes/${auto()}`, dados: exec });
-  // resumo para o atalho do início: a fonte mais atrasada (falha mantém o ultimaOk anterior) e as fontes conferidas
-  const okDe = id => porFonte[id]?.ok ? inicio : (fontesDb[id]?.ultimaOk ? new Date(fontesDb[id].ultimaOk) : new Date(0));
-  const rodada = { okMin: new Date(Math.min(...FONTES.map(f => okDe(f.mod.info.id).getTime()))), fontes: FONTES.map(f => f.mod.info.id), em: inicio };
+  // resumo para o atalho do início: quando a primeira fonte volta a ficar na hora
+  const rodada = { proxima: new Date(Math.min(...FONTES.map(f => proximaVez(depois(f.mod.info.id))))), freqH, fontes: FONTES.map(f => f.mod.info.id), em: inicio };
   itens.push({ caminho: 'radar_config/geral', mesclar: true, dados: { rodada, ...(gatilho === 'manual' ? { pedido: { ...config.pedido, atendido: true, atendidoEm: inicio } } : {}) } });
   await db.gravar(itens);
-  log(`Gravados ${itens.length} registros no Firestore.`);
+  log(`Gravados ${gravados + itens.length} registros no Firestore.`);
 } else {
   const saida = new URL('../../radar-saida/', import.meta.url);
   await mkdir(saida, { recursive: true });
@@ -259,4 +296,10 @@ if (db) {
   log(`\nNovos/ampliações/tanques (${linhas.length}):`);
   for (const e of linhas) log(`  ${e.uf} · ${e.ultimaData} · ${NOMES_CAT[e.categoria]} · ${NOMES_EVENTO[e.ultimoEvento]} · ${e.razao || '?'} · ${e.cnpj || 'sem CNPJ'} · ${e.municipio || '?'} · ${e.confianca}${e.anp ? ' · já na ANP' : ''}`);
 }
-if (!okGeral) process.exitCode = 1;
+// Erro de fonte é aviso (aparece no app, em Fontes). A execução só falha quando uma fonte passa de DIAS_FALHA sem coleta boa.
+for (const [id, f] of Object.entries(porFonte)) if (!f.ok) log(`::warning::${id}: ${f.erro}`);
+if (db) {
+  const atrasadas = FONTES.map(f => ({ id: f.mod.info.id, d: depois(f.mod.info.id) })).filter(({ d }) => d.ultimoErro && Date.now() - ms(d.ultimaOk || d.comErroDesde || inicio) > DIAS_FALHA * 24 * HORA);
+  for (const { id, d } of atrasadas) log(`::error::${id}: sem coleta boa ${d.ultimaOk ? 'desde ' + dia(d.ultimaOk) : 'até hoje'} (${d.ultimoErro})`);
+  if (atrasadas.length) process.exitCode = 1;
+}
