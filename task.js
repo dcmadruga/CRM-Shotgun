@@ -472,9 +472,10 @@ function menuCard(t) {
   const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', podeAjustarPosto() && !t.removido ? '<button type="button" data-tk="datas">Alterar datas e modalidade</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
   return `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações">${ICO.mais}</summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small>${itens}</div></details>`;
 }
+// 1.12.23.004 (pedido do Diego): a faixa fica entre Fotos do TeamViewer e DADOS / Módulos, e o card ganha moldura verde (.baseok)
 function baseFaixa(t) {
   const b = baseLib(t); if (!b) return ''; const lk = linkBaseDe(t), url = lk ? comHttp(lk.url) : '', ok = url && /^https?:\/\//i.test(url);
-  return `<div class="tkc-base">${ICO.ok}<span><b>Base liberada</b> <small>${b.em ? esc(fmtDC(new Date(b.em).toISOString().slice(0, 10))) : ''}${b.por ? ' · ' + esc(primeiroNome(b.por)) : ''}</small></span>${lk ? `${ok ? `<a class="tkc-ib" href="${esc(url)}" target="_blank" rel="noopener" title="${esc('Abrir o link da base: ' + lk.url)}" aria-label="Abrir o link da base">${ICO.abrir}</a>` : ''}<button type="button" class="tkc-ib" data-tk="linkbase" title="Copiar link da base" aria-label="Copiar link da base">${ICO.copiar}</button>` : '<small class="tkc-sem">sem link</small>'}</div>`;
+  return `<div class="tkc-base">${ICO.ok}<span><b>Base Liberada</b> <small>${b.em ? esc(fmtDC(new Date(b.em).toISOString().slice(0, 10))) : ''}${b.por ? ' · ' + esc(primeiroNome(b.por)) : ''}</small></span>${lk ? `${ok ? `<a class="tkc-ib" href="${esc(url)}" target="_blank" rel="noopener" title="${esc('Abrir o link da base: ' + lk.url)}" aria-label="Abrir o link da base">${ICO.abrir}</a>` : ''}<button type="button" class="tkc-ib" data-tk="linkbase" title="Copiar link da base" aria-label="Copiar link da base">${ICO.copiar}</button>` : '<small class="tkc-sem">sem link</small>'}</div>`;
 }
 // 26.12.05: régua de setores em cortina. Fechada: só o resumo e a barra. Aberta: todos os setores,
 // do mais concluído para o menos concluído. Guarda quais cards estão abertos para não fechar a cada atualização.
@@ -510,15 +511,15 @@ function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0, nc = nomeCard(t), prep = !parado(t) && !pronto(t);
   const meta = [t.dataBase ? `Base <b>${esc(fmtDC(t.dataBase))}</b>` : '', t.start ? `Start <b>${esc(fmtDC(t.start))}</b>` : '', t.modalidade ? esc(t.modalidade) : ''].filter(Boolean).join(' · ');
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
-  return `<article class="tkcard tkc2" data-id="${esc(t.id)}">
+  return `<article class="tkcard tkc2${baseLib(t) ? ' baseok' : ''}" data-id="${esc(t.id)}">
     <div class="tkc-top">${t.logo ? `<button type="button" class="tkc-av tkc-avbt" data-tk="logo" title="Ver o logo ampliado" aria-label="${esc('Ver o logo de ' + nc.nome + ' ampliado')}"><img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}"></button>` : `<div class="tkc-av"><span>${esc(ini)}</span></div>`}<div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}${seloArgo(t)}</div>${menuCard(t)}</div>
     <div class="tkc-st"><span class="tkst ${prep ? 'prep' : st}"${finMan(t) && st === 'fin' ? ` title="${esc('Finalizado pelo ADM' + (t.finManual.por ? ' ' + t.finManual.por : '') + ' em ' + new Date(t.finManual.em).toLocaleDateString('pt-BR'))}"` : ''}>${prep ? 'Em preparação' : STATUS[st]}</span>${finMan(t) && st === 'fin' ? `<span class="tkc-meta">pelo ADM${t.finManual.por ? ' · ' + esc(primeiroNome(t.finManual.por)) : ''}</span>` : ''}${datasCard(t, meta)}${pronto(t) && !t.removido ? pubBtn(t) : ''}</div>
     ${setorFiltro() ? blocoSetor(t, setorFiltro()) : ''}
     ${prep ? faseHtml(t).replace(/<span class="tkfase prep"[^>]*>Em preparação<\/span>/, '') + etapas(t) : ''}
-    ${baseFaixa(t)}
     ${setoresCard(t)}
     ${pr.total ? `<div class="tkprogtxt">Checklists antigos: ${pr.feitos} de ${pr.total} itens (${pct}%)</div>` : ''}
     ${window.sgTeamViewer && !t.removido ? window.sgTeamViewer.botaoHtml(chaveTv(t), 'Fotos do TeamViewer', 'data-tk="tv"') : ''}
+    ${baseFaixa(t)}
     <div class="tkacts"><button type="button" data-tk="dados"${pronto(t) ? ' title="Pré TASK completo: todos os obrigatórios lançados"' : ''}>${pronto(t) ? 'DADOS' : 'Pré TASK'}</button><button type="button" class="primary" data-tk="mods">Módulos</button>${pr.total ? '<button type="button" data-tk="check">Checklists antigos</button>' : ''}</div>
   </article>`;
 }
