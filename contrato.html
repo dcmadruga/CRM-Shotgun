@@ -166,7 +166,6 @@ button.lnk:hover{text-decoration:underline}
 .cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}
 .cam video{transform:scaleX(-1)}
 .cam .oval{position:absolute;left:16%;right:16%;top:8%;bottom:8%;border-radius:50%;border:3px dashed rgba(255,255,255,.7);box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none;transition:border-color var(--mov)}
-.cam.piscar .oval{border:3px solid var(--accent)}
 .cam.pronto .oval{border:3px solid #22C55E}
 .cam .vazio{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:13px;padding:20px}
 .guia{min-height:22px;font-size:14px;font-weight:600;margin:0}
@@ -425,7 +424,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
     <!-- 4. Selfie -->
     <section class="painel" data-p="4" aria-labelledby="t4" hidden>
       <h2 id="t4"><span data-i="cam"></span>Selfie</h2>
-      <p class="sub" id="sfSub">Tire uma foto do rosto para confirmar que é você quem está aceitando.</p>
+      <p class="sub" id="sfSub">Enquadre o rosto no oval para confirmar que é você quem está aceitando. A foto é tirada sozinha.</p>
       <div class="selfie">
         <div class="dbar" id="sfBar"><span data-i="qr"></span>Abra no celular ou escaneie o QR Code</div>
         <div class="sfcorpo">
@@ -444,7 +443,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
           </div>
         </div>
       </div>
-      <div class="porque"><b>Por que preciso de uma selfie?</b>A foto confirma quem está aceitando e dá mais segurança jurídica ao contrato. A conferência do rosto (um rosto só, de frente e piscando) é feita no seu próprio aparelho. A foto fica guardada junto com o registro do aceite.</div>
+      <div class="porque"><b>Por que preciso de uma selfie?</b>A foto confirma quem está aceitando e dá mais segurança jurídica ao contrato. A conferência do rosto (um rosto só e de frente) é feita no seu próprio aparelho. A foto fica guardada junto com o registro do aceite.</div>
       <p class="msg" id="m4" role="status"></p>
       <div class="acoes"><button type="button" class="b" data-volta><span data-i="esq"></span>Voltar</button><div class="dir"><button type="button" class="b pri" data-prox>Próximo<span data-i="dir"></span></button></div></div>
     </section>
@@ -493,7 +492,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
   <div class="card" id="modoSelfie" hidden>
     <section class="painel">
       <h2><span data-i="cam"></span>Selfie para o contrato</h2>
-      <p class="sub" id="msSub">Tire uma foto do rosto. Ela vai direto para a tela do computador.</p>
+      <p class="sub" id="msSub">Enquadre o rosto no oval. A foto é tirada sozinha e vai direto para a tela do computador.</p>
       <div id="msCam" style="display:flex;flex-direction:column;align-items:center;gap:12px"></div>
       <div id="msOk" hidden class="fim" style="padding:24px 0 8px"><div class="selo"><span data-i="ok"></span></div><h2>Selfie enviada</h2><p>Pode voltar ao computador para terminar o aceite.</p><button type="button" class="b" id="msFechar" style="width:min(420px,100%)"><span data-i="x"></span>Fechar</button></div>
       <p class="msg" id="msMsg" role="status"></p>
@@ -666,33 +665,31 @@ async function baixarAnexo(aid, meta){
 function montarSelfie(box, aoTirar){
   box.innerHTML=`<div class="cam" data-c><video playsinline muted autoplay hidden></video><div class="oval" hidden></div><div class="vazio">A câmera abre aqui.</div></div>
     <p class="guia" aria-live="polite"></p>
-    <div class="sfbts"><button type="button" class="b pri" data-abrir>${ic('cam')}Abrir câmera</button><button type="button" class="b pri" data-tirar hidden disabled>${ic('cam')}Tirar foto</button><button type="button" class="b" data-arq hidden>${ic('up')}Enviar uma foto</button></div>
+    <div class="sfbts"><button type="button" class="b pri" data-abrir>${ic('cam')}Abrir câmera</button><button type="button" class="b" data-arq hidden>${ic('up')}Enviar uma foto</button></div>
     <p class="msg" data-m></p>`;
   const q=s=>box.querySelector(s), cam=q('[data-c]'), vid=q('video'), guia=q('.guia'), m=q('[data-m]');
   let stream=null, vigia=null, vez=0;
-  const g=(t,fase)=>{ guia.textContent=t||''; cam.classList.toggle('piscar',fase==='piscar'); cam.classList.toggle('pronto',fase==='pronto') };
+  const g=(t,fase)=>{ guia.textContent=t||''; cam.classList.toggle('pronto',fase==='pronto') };
   const parar=()=>{ vez++; if(vigia) vigia.parar(); vigia=null; if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null };
   async function abrir(){
     parar(); const v=vez; m.textContent=''; q('[data-abrir]').hidden=true; q('[data-arq]').hidden=true; g('Abrindo a câmera…');
     try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false}) }
     catch(e){ if(v!==vez) return; g(''); q('[data-abrir]').hidden=false; q('[data-abrir]').innerHTML=ic('refaz')+'Tentar de novo'; q('[data-arq]').hidden=false; m.textContent='Não foi possível abrir a câmera. Libere a câmera no navegador ou envie uma foto do rosto.'; return }
     if(v!==vez){ stream.getTracks().forEach(t=>t.stop()); return }
-    vid.srcObject=stream; vid.hidden=false; q('.oval').hidden=false; q('.vazio').hidden=true; q('[data-tirar]').hidden=false; q('[data-tirar]').disabled=true;
+    vid.srcObject=stream; vid.hidden=false; q('.oval').hidden=false; q('.vazio').hidden=true;
     g('Preparando a verificação do rosto…');
-    try{ const r=await import('./rosto.js'); const vg=await r.vigiar(vid,e=>{ g(e.txt,e.fase); q('[data-tirar]').disabled=!e.pronto }); if(v!==vez) vg.parar(); else vigia=vg }
+    try{ const r=await import('./rosto.js'); const vg=await r.vigiar(vid,e=>g(e.txt,e.fase),tirar); if(v!==vez) vg.parar(); else vigia=vg }
     catch(e){ if(v!==vez) return; console.error(e); g(''); m.textContent='Não foi possível carregar a verificação do rosto. Confira a internet e tente de novo.'; q('[data-abrir]').hidden=false; q('[data-abrir]').innerHTML=ic('refaz')+'Tentar de novo' }
   }
   function quadrado(src,w,h,espelhar){ const lado=Math.min(w,h), c=document.createElement('canvas'); c.width=c.height=480; const x=c.getContext('2d'); if(espelhar){ x.translate(480,0); x.scale(-1,1) } x.drawImage(src,(w-lado)/2,(h-lado)/2,lado,lado,0,0,480,480); return new Promise(r=>c.toBlob(r,'image/jpeg',0.85)) }
   q('[data-abrir]').addEventListener('click',abrir);
-  q('[data-tirar]').addEventListener('click',async()=>{
-    if(!vigia||!vigia.agora()){ m.textContent='Mantenha o rosto no oval, de frente e com os olhos abertos.'; return }
-    const blob=await quadrado(vid,vid.videoWidth,vid.videoHeight,true); parar(); aoTirar({blob, vivo:true});
-  });
+  // Chamada pelo rosto.js quando o rosto está enquadrado e parado: copia o quadro na hora
+  async function tirar(){ const v=vez, blob=await quadrado(vid,vid.videoWidth,vid.videoHeight,true); if(v!==vez) return; parar(); aoTirar({blob, camera:true}) }
   q('[data-arq]').addEventListener('click',()=>{ const inp=$('arqSelfie'); inp.value=''; inp.onchange=async()=>{
     const f=inp.files[0]; if(!f) return; m.textContent='Conferindo a foto…'; m.classList.add('neutro');
     try{ const url=URL.createObjectURL(f), img=await carregarImg(url); const r=await (await import('./rosto.js')).conferirFoto(img);
       if(!r.ok){ m.classList.remove('neutro'); m.textContent=r.txt; return }
-      const blob=await quadrado(img,img.naturalWidth,img.naturalHeight,false); URL.revokeObjectURL(url); m.textContent=''; m.classList.remove('neutro'); aoTirar({blob, vivo:false});
+      const blob=await quadrado(img,img.naturalWidth,img.naturalHeight,false); URL.revokeObjectURL(url); m.textContent=''; m.classList.remove('neutro'); aoTirar({blob, camera:false});
     }catch(e){ m.classList.remove('neutro'); m.textContent='Não foi possível conferir essa foto. Tente outra.' } }; inp.click() });
   return { abrir, parar };
 }
@@ -703,9 +700,9 @@ async function iniciarModoSelfie(){
   $('sub').textContent=`Proposta nº ${P.numero} · ${P.cliente}`;
   if(P.ctAceitoEm&&!P.ctRefazer){ $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Este contrato já foi aceito. Não é preciso enviar a selfie.'; return }
   try{ const ja=await F.getDoc(F.doc(anexos(),modoSelfie)); if(ja.exists()){ $('msCam').hidden=true; $('msOk').hidden=false; return } }catch(e){}
-  const enviar=async({blob,vivo})=>{
+  const enviar=async({blob,camera})=>{
     $('msCam').hidden=true; $('msMsg').classList.add('neutro'); $('msMsg').textContent='Enviando a selfie…';
-    try{ await subirAnexo(blob, 'Aceite_Selfie'+(vivo?'_prova-de-vida':'')+'.jpg', 'Aceite: Selfie', modoSelfie); $('msMsg').textContent=''; $('msOk').hidden=false }
+    try{ await subirAnexo(blob, 'Aceite_Selfie'+(camera?'_camera':'')+'.jpg', 'Aceite: Selfie', modoSelfie); $('msMsg').textContent=''; $('msOk').hidden=false }
     catch(e){ $('msMsg').classList.remove('neutro'); $('msMsg').textContent='Não foi possível enviar ('+(e.code||'erro')+'). Toque em Abrir câmera e tente de novo.'; $('msCam').hidden=false; montarSelfie($('msCam'),enviar) }
   };
   montarSelfie($('msCam'),enviar).abrir();
@@ -1020,11 +1017,11 @@ let camLocal=null;
 function pararSelfieLocal(){ if(camLocal){ camLocal.parar(); camLocal=null } }
 function mostrarSelfie(){
   const s=A.selfie; $('sfQr').hidden=true; $('sfCam').hidden=true; $('sfFeita').hidden=false;
-  $('sfImg').src=s.url; $('sfSt').innerHTML=ic('check')+(s.vivo?'Selfie confirmada (prova de vida)':'Selfie recebida');
+  $('sfImg').src=s.url; $('sfSt').innerHTML=ic('check')+(s.camera?'Selfie tirada':'Selfie recebida');
   $('sfBar').innerHTML=ic('check')+'Selfie pronta'; $('m4').textContent=''; desenharPassos();
 }
-async function selfieTirada({blob,vivo}, aid){
-  A.selfie={ blob, vivo, url:URL.createObjectURL(blob), aid:aid||'' }; pararSelfieLocal(); mostrarSelfie();
+async function selfieTirada({blob,camera}, aid){
+  A.selfie={ blob, camera, url:URL.createObjectURL(blob), aid:aid||'' }; pararSelfieLocal(); mostrarSelfie();
 }
 function usarCameraAqui(){
   $('sfQr').hidden=true; $('sfFeita').hidden=true; $('sfCam').hidden=false; $('sfBar').innerHTML=ic('cam')+'Câmera deste aparelho';
@@ -1035,7 +1032,7 @@ function usarCameraAqui(){
 }
 function entrarSelfie(){
   if(A.selfie){ mostrarSelfie(); return }
-  if(ehCelular()){ $('sfSub').textContent='Tire uma foto do rosto para confirmar que é você quem está aceitando.'; usarCameraAqui(); return }
+  if(ehCelular()){ $('sfSub').textContent='Enquadre o rosto no oval para confirmar que é você quem está aceitando. A foto é tirada sozinha.'; usarCameraAqui(); return }
   $('sfSub').textContent='Está no computador? Escaneie o QR Code com o celular e tire a selfie por lá. Se o computador tiver câmera, pode usar ela também.';
   $('sfCam').hidden=true; $('sfFeita').hidden=true; $('sfQr').hidden=false; $('sfBar').innerHTML=ic('qr')+'Abra no celular ou escaneie o QR Code';
   if(!A.selfieAid) A.selfieAid=F.doc(anexos()).id;
@@ -1046,7 +1043,7 @@ function entrarSelfie(){
     A.unsub=F.onSnapshot(F.doc(anexos(),A.selfieAid), async s=>{
       if(!s.exists()||A.selfie) return;
       $('sfAguarda').innerHTML='<span class="spin"></span>Selfie chegando…';
-      for(let t=0;t<5;t++){ try{ const {blob}=await baixarAnexo(A.selfieAid, s.data()); A.unsub&&A.unsub(); A.unsub=null; await selfieTirada({blob, vivo:/prova-de-vida/.test(s.data().nome||'')}, A.selfieAid); return }catch(e){ await sleep(800) } }
+      for(let t=0;t<5;t++){ try{ const {blob}=await baixarAnexo(A.selfieAid, s.data()); A.unsub&&A.unsub(); A.unsub=null; await selfieTirada({blob, camera:/_camera/.test(s.data().nome||'')}, A.selfieAid); return }catch(e){ await sleep(800) } }
       $('sfAguarda').textContent='Não foi possível receber a selfie. Tente de novo pelo celular.';
     }, ()=>{ $('sfAguarda').textContent='Não conseguimos acompanhar o celular por aqui. Use a câmera deste computador.'; A.unsub=null });
   }
@@ -1073,7 +1070,7 @@ function desenharTermo(){
     'COMPROVAÇÕES',
     'Documento: '+docResumo(),
     'Contrato social: '+csResumo(),
-    'Selfie: '+(A.selfie?(A.selfie.vivo?'tirada com prova de vida':'enviada'):'pendente'),'',
+    'Selfie: '+(A.selfie?(A.selfie.camera?'tirada na hora pela câmera':'enviada'):'pendente'),'',
     'DECLARAÇÃO',
     ($('aTxt').textContent||'').trim(),
     'Declaro que as informações fornecidas são verdadeiras e que tenho poderes para aceitar este contrato em nome da CONTRATANTE. Este aceite eletrônico tem a mesma validade da assinatura no papel (MP 2.200-2/2001, art. 10, § 2º).'
@@ -1114,7 +1111,7 @@ $('btnAceitar').addEventListener('click',async()=>{
     if(digital()) lista.push({x:d.pdf, campo:`Aceite: ${NOMES[tipoDoc()]}`, nome:`${base}_${tipoDoc().toUpperCase()}${d.pdf.blob.type==='application/pdf'?'.pdf':'.jpg'}`});
     else { lista.push({x:d.frente, campo:`Aceite: ${NOMES[d.qual]} (frente)`, nome:`${base}_${d.qual.toUpperCase()}-frente.jpg`}); lista.push({x:d.verso, campo:`Aceite: ${NOMES[d.qual]} (verso)`, nome:`${base}_${d.qual.toUpperCase()}-verso.jpg`}) }
     if(A.cs.novo) lista.push({x:A.cs.novo, campo:'Contrato social', nome:A.cs.novo.nome, cs:true});
-    const sf=A.selfie; if(!sf.aid) lista.push({x:sf, campo:'Aceite: Selfie', nome:`${base}_Selfie${sf.vivo?'_prova-de-vida':''}.jpg`, selfie:true});
+    const sf=A.selfie; if(!sf.aid) lista.push({x:sf, campo:'Aceite: Selfie', nome:`${base}_Selfie${sf.camera?'_camera':''}.jpg`, selfie:true});
     const docs=[]; let csReg=A.cs.existente?{origem:'pre-contrato', aid:A.cs.existente.id||'', nome:A.cs.existente.nome||''}:{origem:A.cs.precisa?'pendente':'nao-enviado'};
     let k=0;
     for(const it of lista){ k++; m.textContent=`Enviando arquivo ${k} de ${lista.length}…`;
@@ -1129,7 +1126,7 @@ $('btnAceitar').addEventListener('click',async()=>{
     const reg={ v:2, proposta:id, numero:P.numero, contrato:D.titulo||'', contratoSha256:A.ctHash,
       contratante:{ nome:P.cliente||'', doc:fmtCnpj(P.cnpj) }, representante:i, assinatura:$('aAssin').value.replace(/\s+/g,' ').trim(),
       declaracao:($('aTxt').textContent||'').trim(), documento:{ tipo:NOMES[tipoDoc()], digital:digital(), tipoAuto:!!d.auto, arquivos:docs },
-      contratoSocial:csReg, selfie:{ aid:sf.aid, sha256:sf.sha, provaDeVida:!!sf.vivo },
+      contratoSocial:csReg, selfie:{ aid:sf.aid, sha256:sf.sha, provaDeVida:false, camera:!!sf.camera },
       ip:A.ip||'', local:A.local||'', geo:A.geo?{lat:+A.geo.lat.toFixed(6), lng:+A.geo.lng.toFixed(6), prec:Math.round(A.geo.prec)}:null,
       emCliente:agora.toISOString(), fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'', navegador:navigator.userAgent.slice(0,300) };
     reg.hash=await sha256(JSON.stringify(reg));
@@ -1277,7 +1274,7 @@ function certificado(r, selfie, assin){
   lin('Documento',r.documento.tipo+(r.documento.digital?' (arquivo digital)':' (foto frente e verso)'));
   (r.documento.arquivos||[]).forEach(a=>lin('  '+a.campo.replace(/^Aceite: /,''),'SHA-256 '+a.sha256));
   lin('Contrato social',{ 'pre-contrato':'recebido no Pré-Contrato', aceite:'enviado no aceite · SHA-256 '+(r.contratoSocial.sha256||''), pendente:'pendente', 'nao-enviado':'não enviado' }[r.contratoSocial.origem]||'-');
-  lin('Selfie',(r.selfie.provaDeVida?'com prova de vida (piscar), conferida no aparelho':'foto enviada, conferida no aparelho')+' · SHA-256 '+r.selfie.sha256);
+  lin('Selfie',(r.selfie.provaDeVida?'com prova de vida (piscar), conferida no aparelho':r.selfie.camera?'tirada na hora pela câmera, conferida no aparelho':'foto enviada, conferida no aparelho')+' · SHA-256 '+r.selfie.sha256);
   } // PROVISÓRIO aceite simples
   sec('Declaração'); font('normal',9); const dl=doc.splitTextToSize(safe(r.declaracao),LW); doc.text(dl,M,y); y+=dl.length*4.4+4;
   if(y>230){ doc.addPage(); y=20 }

@@ -208,7 +208,7 @@ window.contratoPdf = function ({ titulo, texto, numero, aceite, marca }) { // lo
     else {
       const cs = r.contratoSocial || {}, csT = { 'pre-contrato': 'recebido no Pré-Contrato', aceite: 'enviado no aceite', pendente: 'pendente', 'nao-enviado': 'não enviado' }[cs.origem] || '-';
       campos([['Documento', (r.documento?.tipo || 'documento') + (r.documento?.digital ? ' (arquivo digital)' : ' (foto frente e verso)') + ' · conferido'], ['Contrato social', csT],
-        ['Selfie', (r.selfie?.provaDeVida ? 'com prova de vida (piscar)' : 'foto') + ' · conferida no aparelho'], ['Assinatura escrita', r.assinatura || '-']]);
+        ['Selfie', (r.selfie?.provaDeVida ? 'com prova de vida (piscar)' : r.selfie?.camera ? 'tirada na hora pela câmera' : 'foto') + ' · conferida no aparelho'], ['Assinatura escrita', r.assinatura || '-']]);
     }
     sec('Dados técnicos');
     const ua = String(r.navegador || ''), apar = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
