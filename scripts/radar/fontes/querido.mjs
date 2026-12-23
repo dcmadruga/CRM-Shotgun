@@ -11,18 +11,33 @@ export const TERMOS = ['"posto de combustíveis"', '"posto de combustível"', '"
 // trecho que fala de licenciamento (o resto, como compras de combustível, fica de fora)
 const SINAL = /licen[cç]a|licenciamento|ambiental|meio\s+ambiente|requer|\bL[PIO]C?\b|alvar[aá]/i;
 
-async function json(u) {
+// Tetos para um dia ruim da API não segurar a rodada: por consulta, por Estado e somando todos os Estados.
+const ESPERA_MAX = 45000, TENTATIVAS = 3, TEMPO_ESTADO = 10 * 6e4, TEMPO_TOTAL = 30 * 6e4, FALHAS_SEGUIDAS = 2;
+let gasto = 0, falhas = 0; // da rodada inteira (a mesma API atende todos os Estados)
+
+async function json(u, fim) {
   let erro;
   // a API às vezes devolve 5xx (520/502/504) quando a consulta pesa: espera mais a cada tentativa
-  for (let t = 1; t <= 6; t++) {
-    try { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(90000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-    catch (e) { erro = e; if (t < 6) await espera(t * 10000); }
+  for (let t = 1; t <= TENTATIVAS; t++) {
+    const resta = fim - Date.now();
+    if (resta <= 0) throw new Error('Querido Diário: lento demais, passou do tempo reservado nesta rodada' + (erro ? ` (${erro.message})` : ''));
+    try { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(Math.min(ESPERA_MAX, resta)) }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+    catch (e) { erro = e; if (t < TENTATIVAS) await espera(t * 5000); }
   }
   throw new Error(`Querido Diário: ${erro.message} (${u.slice(0, 160)})`);
 }
 
 // ctx.mun: municípios do Estado (para filtrar a pesquisa pelos códigos IBGE)
 export async function coletar(de, ate, log = console.log, ctx = {}) {
+  if (falhas >= FALHAS_SEGUIDAS) throw new Error(`Querido Diário: fora do ar nesta rodada (falhou em ${falhas} Estados seguidos)`);
+  if (gasto >= TEMPO_TOTAL) throw new Error('Querido Diário: tempo da rodada esgotado em outros Estados');
+  const t0 = Date.now();
+  try { const r = await pesquisar(de, ate, log, ctx, t0 + Math.min(TEMPO_ESTADO, TEMPO_TOTAL - gasto)); falhas = 0; return r; }
+  catch (e) { falhas++; throw e; }
+  finally { gasto += Date.now() - t0; }
+}
+
+async function pesquisar(de, ate, log, ctx, fim) {
   const codigos = (ctx.mun?.lista || []).map(m => m.ibge).filter(c => /^\d{7}$/.test(c));
   if (!codigos.length) throw new Error('Querido Diário: lista de municípios sem código IBGE');
   // lotes menores deixam cada consulta mais leve (lotes de 100 cidades davam erro 520 na API)
@@ -34,7 +49,7 @@ export async function coletar(de, ate, log = console.log, ctx = {}) {
       for (let off = 0; off < 500; off += 50) {
         const q = new URLSearchParams({ querystring: termo, published_since: de, published_until: ate, excerpt_size: '1500', number_of_excerpts: '10', size: '50', offset: String(off), sort_by: 'descending_date' });
         for (const c of lote) q.append('territory_ids', c);
-        const d = await json(`${API}gazettes?${q}`); consultas++;
+        const d = await json(`${API}gazettes?${q}`, fim); consultas++;
         const gs = d.gazettes || []; if (!off) total += d.total_gazettes || 0;
         for (const g of gs) {
           cidades.add(g.territory_name);

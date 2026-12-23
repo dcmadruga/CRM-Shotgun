@@ -1,7 +1,8 @@
 name: Radar de novos postos (MT, RS, SC, PR, SP, SE, PA, TO, RO, GO e MS)
 
-# Robô do Radar de Novos Postos – MT (aba Telemetria). Confere a cada 15 minutos; só pesquisa quando passou o
-# tempo configurado no app (padrão: 24 h) ou quando um administrador usa "Pesquisar agora".
+# Robô do Radar de Novos Postos – MT (aba Telemetria). Confere a cada 15 minutos; só pesquisa as fontes em que
+# passou o tempo configurado no app (padrão: 24 h; 6 h depois de um erro) ou quando um administrador usa "Pesquisar agora".
+# Fonte com erro vira aviso na execução; a execução só falha quando uma fonte passa de 3 dias sem coleta boa.
 # Grava no Firestore com o segredo FIREBASE_SERVICE_ACCOUNT. Sem ele, ou num push de código, roda em modo de
 # teste: pesquisa e classifica de verdade, não grava nada e deixa o resultado como artefato da execução.
 on:
@@ -16,6 +17,10 @@ on:
         description: 'Modo de teste (não grava no Firestore)'
         type: boolean
         default: false
+      conferir:
+        description: 'Só conferir os códigos de cidade (não pesquisa nem grava)'
+        type: boolean
+        default: false
   push:
     paths:
       - 'scripts/radar/**'
@@ -25,7 +30,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: radar-postos
+  # teste de código e conferência não gravam: não entram na fila da pesquisa de verdade
+  group: ${{ github.event_name == 'push' && 'radar-teste' || inputs.conferir == true && 'radar-conferir' || 'radar-postos' }}
   cancel-in-progress: false
 
 jobs:
@@ -45,7 +51,13 @@ jobs:
       # pdftotext lê as páginas do Diário Oficial de MS (instala só se a máquina não tiver)
       - name: Leitor de PDF
         run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+      - name: Conferir os códigos de cidade
+        if: inputs.conferir == true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/radar/conferir-cidades.mjs
       - name: Rodar o Radar
+        if: inputs.conferir != true
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           RADAR_TESTE: ${{ github.event_name == 'push' || inputs.teste == true }}

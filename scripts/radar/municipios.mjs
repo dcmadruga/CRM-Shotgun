@@ -1,39 +1,19 @@
 // Municípios de um Estado (IBGE) com o centro aproximado de cada um, para reconhecer a cidade no texto e
-// pôr no mapa quem não tem coordenada exata. Estados atendidos: MT e RS.
-const UA = { 'user-agent': 'shotgun-radar/1.0' };
+// pôr no mapa quem não tem coordenada exata. A lista fica no projeto (municipios-ibge.json: código, nome, latitude,
+// longitude), porque o site do IBGE recusa alguns servidores do GitHub e sem os códigos o Querido Diário não funciona.
+import { readFileSync } from 'node:fs';
+const LISTA = JSON.parse(readFileSync(new URL('./municipios-ibge.json', import.meta.url), 'utf8'));
 export const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const chaveMun = s => semAcento(s).replace(/[’'`´]/g, '').replace(/\bnossa\s+s(ra)?\.?\s/g, 'nossa senhora ').replace(/\bsto\.?\s/g, 'santo ').replace(/\bsta\.?\s/g, 'santa ').replace(/\bs\.\s?(?=jose|felix|pedro)/g, 'sao ').replace(/\bd\s?oeste\b/g, 'doeste').replace(/[^a-z0-9]+/g, ' ').trim();
 
 export const UFS = { MT: { cod: 51, nome: 'mato grosso', min: 140 }, RS: { cod: 43, nome: 'rio grande do sul', min: 490 }, SC: { cod: 42, nome: 'santa catarina', min: 290 }, PR: { cod: 41, nome: 'parana', min: 390 }, SP: { cod: 35, nome: 'sao paulo', min: 640 },
   SE: { cod: 28, nome: 'sergipe', min: 70 }, PA: { cod: 15, nome: 'para', min: 138 }, TO: { cod: 17, nome: 'tocantins', min: 132 }, RO: { cod: 11, nome: 'rondonia', min: 49 }, GO: { cod: 52, nome: 'goias', min: 240 },
   MS: { cod: 50, nome: 'mato grosso do sul', min: 78 } };
-export const municipiosMT = listaPronta => municipiosUF('MT', listaPronta);
-
-export async function municipiosUF(uf, listaPronta) {
+export function municipiosUF(uf) {
   const U = UFS[uf]; if (!U) throw new Error('Estado não atendido: ' + uf);
   const sigla = uf.toLowerCase();
-  let lista = listaPronta;
-  if (!lista) {
-    try { lista = await (await fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${U.cod}/municipios`, { headers: UA, signal: AbortSignal.timeout(30000) })).json(); }
-    catch (e) { // sem o IBGE: usa os nomes do próprio app (sem código IBGE nem centro)
-      console.warn('IBGE indisponível, usando lib/municipios.js:', e.message);
-      const { readFileSync } = await import('node:fs'); const w = {};
-      new Function('window', readFileSync(new URL('../../lib/municipios.js', import.meta.url), 'utf8'))(w);
-      lista = w.MUNICIPIOS[uf].split('|').map(nome => ({ id: 'x-' + chaveMun(nome).replace(/ /g, '-'), nome }));
-      listaPronta = lista;
-    }
-  }
-  const centro = {};
-  if (!listaPronta) try {
-    const geo = await (await fetch(`https://servicodados.ibge.gov.br/api/v3/malhas/estados/${U.cod}?intrarregiao=municipio&formato=application/vnd.geo%2Bjson&qualidade=minima`, { headers: UA })).json();
-    for (const f of geo.features || []) {
-      const pts = []; const junta = c => typeof c[0] === 'number' ? pts.push(c) : c.forEach(junta); junta(f.geometry.coordinates);
-      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-      centro[String(f.properties.codarea)] = [+((Math.min(...ys) + Math.max(...ys)) / 2).toFixed(4), +((Math.min(...xs) + Math.max(...xs)) / 2).toFixed(4)];
-    }
-  } catch (e) { console.warn('IBGE: malha indisponível, mapa sem centro dos municípios:', e.message); }
-  const mun = lista.map(m => ({ ibge: String(m.id), nome: m.nome, chave: chaveMun(m.nome), centro: centro[String(m.id)] || null }));
-  if (mun.length < U.min) throw new Error(`IBGE devolveu só ${mun.length} municípios de ${uf}`);
+  const mun = (LISTA[uf] || []).map(([ibge, nome, lat, lng]) => ({ ibge, nome, chave: chaveMun(nome), centro: [lat, lng] }));
+  if (mun.length < U.min) throw new Error(`municipios-ibge.json tem só ${mun.length} municípios de ${uf}`);
   // nomes mais longos primeiro: "Nova Mutum" antes de "Mutum", "São José do Rio Claro" antes de "Rio Claro"
   const ordenados = [...mun].sort((a, b) => b.chave.length - a.chave.length);
   return {
