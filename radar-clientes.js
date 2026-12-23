@@ -1,8 +1,8 @@
 // Radar de Clientes: menu que reúne a busca de postos e a rota de visitas em três abas.
-//   Postos novos (telemetria-anp.js) e Em construção (telemetria.js + radar.js) ficam em viewTele; Roteiro (roteiro.js), em viewRot.
+//   Postos novos ANP (telemetria-anp.js) e Em construção (telemetria.js + radar.js) ficam em viewTele; Roteiro (roteiro.js), em viewRot.
 // tabTele e tabRot continuam existindo, escondidos no menu: são eles que abrem as telas (auth.js › abrirAba), então os atalhos do sino
 // e da Busca por CNPJ e as permissões de Perfis de acesso (acessos.js) seguem valendo para cada tela.
-// Tocar no menu abre a última tela usada neste aparelho (rcTela); na primeira vez, Postos novos.
+// Tocar no menu abre a última tela usada neste aparelho (rcTela); na primeira vez, Postos novos ANP.
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);

@@ -25,7 +25,7 @@
     { id: 'tabCrm', nome: 'CRM', obs: 'inclui Nova proposta e Propostas', usa: 'vgfd', junto: ['tabProp', 'tabList'] },
     { id: 'tabTask', nome: 'TASK', obs: 'gerente: só consulta, clientes da revenda', usa: 'tgd' },
     { id: 'tabDesp', nome: 'Despesas', usa: 'vgtfd' },
-    { id: 'tabTele', nome: 'Radar de Clientes › Postos', obs: 'abas Postos novos e Em construção', usa: 'vgfd' },
+    { id: 'tabTele', nome: 'Radar de Clientes › Postos', obs: 'abas Postos novos ANP e Em construção', usa: 'vgfd' },
     { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgfd', junto: ['tabLeadP'] },
     { id: 'tabCt', nome: 'Contratos', usa: 'vgfd' },
     { id: 'tabLib', nome: 'Liberações', usa: 'vgfd' },

@@ -173,7 +173,7 @@
   limpar.addEventListener('click', () => { if (selPer) selPer.value = PADRAO; selCid.value = ''; selBand.value = ''; busca.value = ''; aberto = ''; desenhar(); });
   let t; busca.addEventListener('input', () => { clearTimeout(t); t = setTimeout(desenhar, 200); });
 
-  // Abas do Radar de Clientes desta tela: Postos novos (anp) | Em construção (obras). A aba Roteiro fica em radar-clientes.js
+  // Abas do Radar de Clientes desta tela: Postos novos ANP (anp) | Em construção (obras). A aba Roteiro fica em radar-clientes.js
   const abas = [...document.querySelectorAll('#teleAbas [data-tele]')];
   let aberta = 'anp';
   function mostrar(qual) {

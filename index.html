@@ -1815,6 +1815,7 @@ button.finkpi{font:inherit;color:var(--fg);text-align:left;cursor:pointer}button
 @media (max-width:640px){.rctopo .teleabas{width:100%}.rctopo .teleabas button{flex:1 1 auto;padding:0 10px;min-height:44px;font-size:13px}
   /* montando ou fazendo um roteiro no celular: só as abas, para sobrar tela */
   body.rt-aberto .rctopo.rot h2,body.rt-aberto .rctopo.rot p{display:none}}
+@media (max-width:380px){.rctopo .teleabas{gap:2px}.rctopo .teleabas button{padding:0 6px}}
 .teleabas{display:flex;gap:4px;padding:4px;margin-bottom:12px;background:var(--surface);border:1px solid var(--line);border-radius:999px;width:max-content;max-width:100%;overflow-x:auto}
 .teleabas button{font:600 13.5px/1 var(--body);min-height:40px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
 .teleabas button[aria-selected="true"]{background:var(--sg-ink);color:#fff}
@@ -3158,11 +3159,11 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   </div></section>
 </main>
 
-<!-- Radar de Clientes (radar-clientes.js): título e abas das telas viewTele (Postos novos, Em construção) e viewRot (Roteiro) -->
+<!-- Radar de Clientes (radar-clientes.js): título e abas das telas viewTele (Postos novos ANP, Em construção) e viewRot (Roteiro) -->
 <div id="rcTopo" class="rctopo" hidden>
   <h2>Radar de Clientes</h2><p>Encontre postos para visitar e monte a rota do dia.</p>
   <div id="teleAbas" class="teleabas" role="tablist" aria-label="Radar de Clientes">
-    <button type="button" role="tab" data-tele="anp" aria-selected="false">Postos novos</button>
+    <button type="button" role="tab" data-tele="anp" aria-selected="false">Postos novos ANP</button>
     <button type="button" role="tab" data-tele="obras" aria-selected="false">Em construção</button>
     <button type="button" role="tab" id="rcRot" aria-selected="false">Roteiro</button>
   </div>
