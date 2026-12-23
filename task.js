@@ -2139,16 +2139,19 @@ async function verArquivo(titulo, rotulo, carregar, op = {}) { // op.direto: já
   if (A.rotulo) $('tkSgaRot').textContent = A.rotulo;
   const { blob, nome } = A, url = URL.createObjectURL(blob);
   const ehImg = /^image\//.test(blob.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(nome), ehPdf = /pdf/i.test(blob.type) || /\.pdf$/i.test(nome);
+  const ehTxt = !ehImg && !ehPdf && !!window.SgAnexos && window.SgAnexos.ehTexto(blob.type); // página salva ou texto (ex.: cartão de contribuinte da SEFAZ)
   const bt = $('tkSgaBt'), ver = $('tkSgaVer'); bt.textContent = '⬇ Baixar ' + nome; bt.disabled = false;
   bt.addEventListener('click', () => { const l = document.createElement('a'); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); });
   const mini = src => `<button type="button" class="tksgami" title="Visualizar"><img src="${src}" alt="${esc(A.rotulo || titulo)}"></button>`;
   if (ehImg) prev.innerHTML = mini(url);
   else if (ehPdf) { try { const mi = await (await carregaCS()).miniatura(new File([blob], nome, { type: 'application/pdf' }), 640); prev.innerHTML = mini(mi.url) + `<small>PDF · ${mi.paginas} página${mi.paginas > 1 ? 's' : ''}</small>`; } catch (e) { prev.innerHTML = '<span class="tksgaico">📄 PDF</span>'; } }
+  else if (ehTxt) prev.innerHTML = '<span class="tksgaico">📄 Página salva</span>';
   else { prev.innerHTML = `<span class="tksgaico">📎 ${esc((String(nome).match(/\.(\w+)$/) || [, 'arquivo'])[1].toUpperCase())}</span>`; ver.hidden = true; return; }
   // Visualizar: o documento inteiro na própria tela (todas as páginas do PDF, ou a imagem grande)
   const visualizar = async () => {
     ver.disabled = true; const box = document.createElement('div'); box.className = 'tksgaver'; prev.replaceWith(box); box.id = 'tkSgaPrev';
     if (ehImg) { box.innerHTML = `<img src="${url}" alt="">`; ver.hidden = true; return; }
+    if (ehTxt) { try { box.replaceChildren(await window.SgAnexos.quadro(blob)); ver.hidden = true; } catch (e) { box.innerHTML = '<span class="hint">Não deu para mostrar na tela. Use o botão Baixar.</span>'; } return; }
     box.innerHTML = '<span class="hint">Abrindo o documento…</span>';
     try { const larg = Math.min(1400, Math.round((box.clientWidth || 600) * (window.devicePixelRatio || 1))); let primeiro = true;
       await (await carregaCS()).paginas(new File([blob], nome, { type: 'application/pdf' }), larg, (src, i, n) => { if (primeiro) { box.innerHTML = ''; primeiro = false; } const im = document.createElement('img'); im.src = src; im.alt = 'Página ' + i + ' de ' + n; box.appendChild(im); });
