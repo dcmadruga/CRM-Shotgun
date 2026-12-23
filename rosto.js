@@ -1,6 +1,6 @@
 // Verificação do rosto na selfie do cadastro (MediaPipe Face Landmarker, roda no aparelho, nada sai do navegador).
-// Só libera a foto com exatamente um rosto de verdade: centralizado no oval, de frente e piscando os olhos (prova de vida:
-// foto impressa ou na tela de outro celular não pisca). Bibliotecas e modelo ficam em lib/mediapipe (sem custo, sem CDN).
+// A foto é tirada sozinha com exatamente um rosto centralizado no oval, de frente, de olhos abertos e parado. Não há prova de
+// vida (a piscada saiu a pedido em 1.12.23.001): uma foto de outra foto pode passar. Bibliotecas e modelo ficam em lib/mediapipe (sem custo, sem CDN).
 const BASE = new URL('lib/mediapipe/', import.meta.url).href;
 let carga = null;
 
@@ -40,38 +40,37 @@ function ler(res, w, h, arquivo) {
   return { ...base, ok: true, cod: 'ok', txt: '' };
 }
 
-// Acompanha a câmera. onEstado({ fase, txt, pronto }) a cada mudança. fase: 'ajuste' | 'piscar' | 'pronto'.
-// Devolve { parar, agora } — agora() diz se o quadro atual ainda está bom para tirar a foto.
-export async function vigiar(video, onEstado) {
+// Acompanha a câmera e tira a foto sozinho. onEstado({ fase, txt }) a cada mudança; fase: 'ajuste' | 'pronto'.
+// onFoto() é chamado uma única vez, no quadro bom: rosto enquadrado, de frente, olhos abertos e parado por SEGURA ms.
+// Quem chama copia o quadro do vídeo ali mesmo. Devolve { parar }.
+const SEGURA = 600, MINIMO = 1200; // MINIMO: tempo para a pessoa se ajeitar e a câmera acertar a luz antes da foto
+export async function vigiar(video, onEstado, onFoto) {
   const fl = await carregar();
-  let vivo = true, ultimo = -1, piscou = false, abertos = false, fechou = false, semRosto = 0, est = null, atual = null, lo = 1;
-  // Piscar = olhos passam de abertos para fechados e voltam. 'lo' é o nível de olhos abertos da pessoa (sorriso e olhos puxados
-  // já dão uns 0,3), então o fechado é medido em relação a ele.
-  const fechado = () => Math.max(0.45, lo + 0.25);
+  let vivo = true, ultimo = -1, inicio = 0, est = null, lo = 1, bom = null;
+  // 'lo' é o nível de olhos abertos da pessoa (sorriso e olhos puxados já dão uns 0,3): o fechado é medido em relação a ele
+  const fechado = () => Math.min(0.65, Math.max(0.45, lo + 0.25));
   const avisa = e => { if (!est || est.fase !== e.fase || est.txt !== e.txt) { est = e; onEstado(e); } };
   const passo = () => {
     if (!vivo) return;
     const t = performance.now();
     if (video.readyState >= 2 && video.videoWidth && t - ultimo > 66) {
-      ultimo = t;
+      ultimo = t; if (!inicio) inicio = t;
       let r; try { r = ler(fl.detectForVideo(video, t), video.videoWidth, video.videoHeight, false); } catch (e) { r = { ok: false, cod: 'sem', txt: 'Posicione o rosto dentro do oval.' }; }
-      atual = r;
-      // Sumiu o rosto (ou entrou outra pessoa) por mais de 1 s: pede para piscar de novo
-      if (r.cod === 'sem' || r.cod === 'varios') { if (++semRosto > 15) { piscou = abertos = fechou = false; lo = 1; } } else semRosto = 0;
-      if (r.olhos !== undefined && r.cod !== 'varios') {
-        lo = Math.min(lo + 0.002, r.olhos);
-        if (r.olhos < Math.min(0.45, lo + 0.12)) { if (fechou && abertos) piscou = true; abertos = true; fechou = false; }
-        else if (r.olhos > fechado() && abertos) fechou = true;
+      if (r.cod === 'sem' || r.cod === 'varios') lo = 1; else lo = Math.min(lo + 0.002, r.olhos);
+      if (!r.ok) { bom = null; avisa({ fase: 'ajuste', txt: r.txt }); }
+      else if (r.olhos > fechado()) { bom = null; avisa({ fase: 'ajuste', txt: 'Mantenha os olhos abertos.' }); }
+      else {
+        // Mexeu o rosto: recomeça a contagem, para a foto não sair tremida
+        if (!bom || Math.hypot(r.cx - bom.cx, r.cy - bom.cy) > 0.03 || Math.abs(r.alt - bom.alt) > 0.04) bom = { t, n: 0, cx: r.cx, cy: r.cy, alt: r.alt };
+        bom.n++;
+        avisa({ fase: 'pronto', txt: 'Isso! Fique parado…' });
+        if (bom.n >= 3 && t - bom.t >= SEGURA && t - inicio >= MINIMO) { vivo = false; onFoto(); return; }
       }
-      if (!r.ok) avisa({ fase: 'ajuste', txt: r.txt, pronto: false });
-      else if (!piscou) avisa({ fase: 'piscar', txt: 'Agora pisque os olhos devagar.', pronto: false });
-      else if (r.olhos > fechado()) avisa({ fase: 'piscar', txt: 'Mantenha os olhos abertos.', pronto: false });
-      else avisa({ fase: 'pronto', txt: 'Rosto confirmado. Toque em Tirar foto.', pronto: true });
     }
     requestAnimationFrame(passo);
   };
   requestAnimationFrame(passo);
-  return { parar: () => { vivo = false; }, agora: () => !!(piscou && atual && atual.ok && atual.olhos <= fechado()) };
+  return { parar: () => { vivo = false; } };
 }
 
 // Confere uma foto enviada (sem câmera): um rosto só, inteiro, grande o bastante e de frente. Devolve { ok, txt }.

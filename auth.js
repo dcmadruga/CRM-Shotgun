@@ -353,21 +353,21 @@ async function iniciar() {
   const foneOk = v => { const d = foneDig(v); return (d.length === 10 || d.length === 11) && +d.slice(0, 2) >= 11 && (d.length === 10 || d[2] === '9'); };
   $('cadFone').addEventListener('input', e => { const el = e.target, f = foneFmt(el.value); if (el.value !== f) el.value = f; });
   let fotoOk = null, fotoStream = null, fotoDado = '', fotoVerif = null, cadCtx = null, vigia = null, camVez = 0;
-  // Verificação do rosto (rosto.js): só libera "Tirar foto" com um rosto de verdade, centralizado e piscando
+  // Verificação do rosto (rosto.js): tira a foto sozinho com um rosto só, centralizado, de frente e parado
   const rosto = () => import('./rosto.js');
-  const guia = (t, fase) => { $('fotoGuia').textContent = t || ''; const a = $('fotoArea'); a.classList.toggle('is-piscar', fase === 'piscar'); a.classList.toggle('is-pronto', fase === 'pronto'); };
+  const guia = (t, fase) => { $('fotoGuia').textContent = t || ''; const a = $('fotoArea'); a.classList.toggle('is-pronto', fase === 'pronto'); };
   const pararCam = () => { camVez++; if (vigia) vigia.parar(); vigia = null; if (fotoStream) fotoStream.getTracks().forEach(t => t.stop()); fotoStream = null; };
-  function modoFoto(tirada) { $('fotoVideo').hidden = tirada; $('fotoPrev').hidden = !tirada; $('btnFotoTirar').hidden = tirada; $('btnFotoRefazer').hidden = !tirada; if (tirada) guia(''); }
+  function modoFoto(tirada) { $('fotoVideo').hidden = tirada; $('fotoPrev').hidden = !tirada; $('btnFotoRefazer').hidden = !tirada; if (tirada) guia(''); }
   async function ligarCam() {
     pararCam(); const vez = camVez;
-    modoFoto(false); fotoDado = ''; fotoVerif = null; fmsg(''); $('btnFotoTirar').disabled = true; $('fotoArqBox').hidden = true;
+    modoFoto(false); fotoDado = ''; fotoVerif = null; fmsg(''); $('fotoArqBox').hidden = true;
     guia('Abrindo a câmera…');
     try { fotoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } }, audio: false }); }
-    catch (e) { if (vez !== camVez) return; guia(''); $('fotoArqBox').hidden = false; $('btnFotoTirar').hidden = true; fmsg('Não foi possível abrir a câmera. Libere a câmera no navegador ou use "Enviar uma foto".'); return; }
+    catch (e) { if (vez !== camVez) return; guia(''); $('fotoArqBox').hidden = false; fmsg('Não foi possível abrir a câmera. Libere a câmera no navegador ou use "Enviar uma foto".'); return; }
     if (vez !== camVez) { fotoStream.getTracks().forEach(t => t.stop()); return; }
     $('fotoVideo').srcObject = fotoStream; guia('Preparando a verificação do rosto…');
     try {
-      const v = await (await rosto()).vigiar($('fotoVideo'), e => { guia(e.txt, e.fase); $('btnFotoTirar').disabled = !e.pronto; });
+      const v = await (await rosto()).vigiar($('fotoVideo'), e => guia(e.txt, e.fase), tirarFoto);
       if (vez !== camVez) v.parar(); else vigia = v;
     } catch (e) { if (vez !== camVez) return; console.error(e); guia(''); fmsg('Não foi possível carregar a verificação do rosto. Confira a internet e toque em "Tentar de novo".'); $('btnFotoRefazer').hidden = false; $('btnFotoRefazer').textContent = 'Tentar de novo'; }
   }
@@ -394,12 +394,12 @@ async function iniciar() {
     setTimeout(() => { if (!$('cadNome').value) $('cadNome').focus(); }, 50);
     return new Promise(res => { fotoOk = res; });
   }
-  $('btnFotoTirar').addEventListener('click', () => {
-    const v = $('fotoVideo'); if (!v.videoWidth || !vigia) return;
-    if (!vigia.agora()) { fmsg('Mantenha o rosto no oval, de frente e com os olhos abertos.'); return; }
-    fotoDado = reduzir(v, v.videoWidth, v.videoHeight, true); fotoVerif = { origem: 'camera', rosto: true, vivacidade: true };
-    $('fotoPrev').src = fotoDado; pararCam(); modoFoto(true); fmsg('');
-  });
+  // Chamada pelo rosto.js quando o rosto está enquadrado e parado
+  function tirarFoto() {
+    const v = $('fotoVideo');
+    fotoDado = reduzir(v, v.videoWidth, v.videoHeight, true); fotoVerif = { origem: 'camera', rosto: true, vivacidade: false };
+    $('fotoPrev').src = fotoDado; pararCam(); modoFoto(true); guia('Foto tirada. Se não gostou, tire outra.'); fmsg('');
+  }
   $('btnFotoRefazer').addEventListener('click', () => { $('btnFotoRefazer').textContent = 'Tirar outra'; ligarCam(); });
   // Sem câmera: a foto enviada também precisa ter um rosto só, inteiro e de frente (só aparece quando a câmera não abre)
   $('fotoArq').addEventListener('change', e => {
