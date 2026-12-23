@@ -1568,7 +1568,7 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 /* 1.12.21.007: na lista Venda direta da Argo (Repasse › Meta nacional › Tabela de pontuação) o nome com a revenda não cabia na coluna e o quadradinho de marcar sumia */
 #viewRep .lbchk input,#viewFR .lbchk input{flex:none}.rpregras .lbchk{white-space:normal;min-width:0}
 .frcols{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.frcols{grid-template-columns:minmax(0,1fr)}}
-.lbselo.neutro{background:var(--chip-bg);color:var(--chip-fg)}
+.lbselo.neutro{background:var(--chip-bg);color:var(--chip-fg)}.lbcl{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}.lbcl select{min-height:44px;max-width:260px}.lbcard .lbselo+.lbselo{margin-left:6px}
 #viewRep .cttab,#viewFR .cttab{display:block;border-radius:var(--raio)}#viewRep .finhead>div,#viewFR .finhead>div{min-width:0;max-width:100%}#viewRep .finfil,#viewFR .finfil{max-width:100%;min-width:0}
 .rppts .rpcampo input{max-width:160px;text-align:right}.rpregras{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 16px}.rpregras .rpcampo{font-weight:500}#tipoCliBox .impseg{flex-wrap:wrap;border-radius:var(--raio)}.rplst li .lbx{min-width:36px;min-height:36px}
 /* Contratos (contratos.js): usa o cabeçalho e os indicadores do Painel Financeiro */
@@ -4150,6 +4150,12 @@ function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
 // 1.12.75: setas para mudar a ordem dos itens (licenças, mensalidades e catálogos). A ordem é a do PDF, da aprovação e do contrato
 const ITEM_SETA = d => `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="${d<0?'M2 8l4-4 4 4':'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 window.sgTravaValores = () => { const on=valTravado(), mudou=document.body.classList.contains('valtrava')!==on; document.body.classList.toggle('valtrava', on); if(mudou){ ['lic','men'].forEach(k=>{ try{ renderItems(k) }catch(e){} }); try{ totals() }catch(e){} } };
+// 1.12.23: de/para do catálogo com a meta nacional e o repasse (campo meta de cada mensalidade do catálogo; copiado com o item para a proposta).
+// '' = pelo nome (automático), posto / loja / light = mensalidade do Sistema Argo (pede cupom, entra no trimestral, pontua pelas faixas),
+// 'p:<produto>' = linha da Tabela de pontuação (Repasse > Meta nacional), 'nao' = não pontua.
+const META_TIPOS=[['','Automático, pelo nome'],['posto','Sistema Argo: Posto'],['loja','Sistema Argo: Loja'],['light','Sistema Argo: Argo Light'],['nao','Não pontua']];
+function metaOpcoes(cur){ cur=cur||''; const ps=(window.sgMetaProdutos?window.sgMetaProdutos():[]); const prods=ps.concat(cur.startsWith('p:')&&!ps.includes(cur.slice(2))?[cur.slice(2)]:[]);
+  return META_TIPOS.map(([v,n])=>`<option value="${v}"${v===cur?' selected':''}>${esc(n)}</option>`).join('')+(prods.length?`<optgroup label="Tabela de pontuação">${prods.map(n=>`<option value="p:${esc(n)}"${'p:'+n===cur?' selected':''}>${esc(n)}</option>`).join('')}</optgroup>`:'') }
 function renderItems(key){
   // 1.12.13.011: licença fora do contrato é sempre da revenda (proposta antiga ou item do catálogo com "Não constar em contrato")
   if(key==='lic') (S.lic||[]).forEach(r=>{ if(r && r.semContrato && !r.cobRev) r.cobRev=true });
@@ -4168,6 +4174,7 @@ function renderItems(key){
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
         ${(key==='lic'||key==='catLic')?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
         ${key==='lic'?'':`<label class="chk" title="Aparece na proposta, mas não entra no contrato (nem na lista de itens nem no total)"><input type="checkbox" data-f="semContrato" id="${key}-c-${i}" ${r.semContrato?'checked':''}>Não constar em contrato</label>`}
+        ${key==='catMen'?`<label class="chk metasel" title="Como o item conta na meta nacional e no repasse da revenda. Vai junto com o item para a proposta, mesmo que o nome mude.">Na meta e no repasse <select data-f="meta" id="${key}-mt-${i}" aria-label="Como ${esc(r.desc||'este item')} conta na meta e no repasse">${metaOpcoes(r.meta)}</select></label>`:''}
         ${L.cfg?`<label class="chk"><input type="checkbox" data-f="padrao" id="${key}-x-${i}" ${r.padrao?'checked':''}>Padrão</label>`:''}
         <span class="iord" role="group" aria-label="Ordem"><button type="button" data-mv="-1" aria-label="Subir item"${i===0?' disabled':''}>${ITEM_SETA(-1)}</button><button type="button" data-mv="1" aria-label="Descer item"${i===L.get().length-1?' disabled':''}>${ITEM_SETA(1)}</button></span>
         <button type="button" class="del" data-del="${i}" aria-label="Remover item">×</button>
