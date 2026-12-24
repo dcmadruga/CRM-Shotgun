@@ -1,12 +1,11 @@
 // Radar de Clientes › Mapa: o Brasil com os clientes (Argo e Shotgun) e os postos para prospectar, um ponto por CNPJ.
 //   Brasil inteiro: divisas dos Estados e os pontos; tocar num Estado (ou escolher na lista) aproxima.
-//   Estado aberto: mapa livre (zoom, ruas de perto), filtros de cidade e bandeira, camada "Outros postos da ANP" e a ficha do ponto,
-//   com Adicionar ao roteiro (window.sgRoteiroAdicionar, roteiro.js) e Ver lead.
-// Camadas, em ordem de prioridade (o mesmo CNPJ aparece uma vez só):
+//   Estado aberto: mapa livre (zoom, ruas de perto), filtros de cidade e bandeira e a ficha do ponto, com Adicionar ao roteiro
+//   (window.sgRoteiroAdicionar, roteiro.js) e Ver lead.
+// Camadas, em ordem de prioridade (o mesmo CNPJ é desenhado uma vez só):
 //   cli   clientes: redesArgo (base do financeiro, só unidades ativas) + contratos aceitos do CRM que a pessoa vê (window.crmClientes)
-//   novo  postos novos: anp/novos.json (60 dias)
+//   anp   postos da ANP: a lista atual inteira, de anp/uf/UF.json (46 mil no país). O número ao lado conta todos, clientes incluídos
 //   obra  em construção: radar_empreendimentos com categoria "novo", ainda sem autorização da ANP
-//   anp   outros postos da ANP: anp/uf/UF.json, só com um Estado aberto (são 46 mil no país)
 // Posição: coordenada da ANP pelo CNPJ (ou o local confirmado no "Cheguei" do Roteiro, com o Estado aberto); sem ela, o centro da
 //   cidade (lib/cidades-geo.json), espalhado alguns metros e desenhado vazado. Sem cidade reconhecida, fica fora do mapa e é contado.
 // Quem não é administrador vê só os Estados de atuação da revenda (perfil.estados), como nas outras abas do Radar.
@@ -26,17 +25,16 @@
   const UFS = Object.keys(NOMES);
   const CAM = {
     cli: { nome: 'Clientes', sub: 'Argo e Shotgun', ficha: 'Cliente', cor: '--ok-text' },
-    novo: { nome: 'Postos novos ANP', sub: 'últimos 60 dias', ficha: 'Posto novo', cor: '--accent-text' },
-    obra: { nome: 'Em construção', sub: 'local quase sempre aproximado', ficha: 'Em construção', cor: '--warn-text' },
-    anp: { nome: 'Outros postos da ANP', sub: '', ficha: 'Posto da ANP', cor: '--muted' }
+    anp: { nome: 'Postos da ANP', sub: 'lista atual completa', ficha: 'Posto da ANP', cor: '--accent-text' },
+    obra: { nome: 'Em construção', sub: 'local quase sempre aproximado', ficha: 'Em construção', cor: '--warn-text' }
   };
   const ZOOM_RUA = 9; // daqui para cima aparece o mapa de ruas
 
   let F = null, db = null, perfil = null;
   let meus = null;                                  // null = todos os Estados
   let geo = null, cidades = null;                   // divisas e centros das cidades
-  let dados = { cli: null, novo: null, obra: null, anp: null }, erro = {}, crm = [];
-  let uf = '', cid = '', band = '', ligada = { cli: true, novo: true, obra: true, anp: false };
+  let dados = { cli: null, anp: null, obra: null }, erro = {}, crm = [];
+  let uf = '', cid = '', band = '', ligada = { cli: true, anp: true, obra: true };
   let mapa = null, tela = null, camUf = null, camPts = null, rot = null, ctlZoom = null, vez = 0, ger = 0, montado = false, lendo = null;
 
   const aberta = () => !vista.hidden;
@@ -86,14 +84,6 @@
     if (!falhou) guardar('cli', l); // sem a base da ANP as posições saíram aproximadas: tenta de novo na próxima vez
     return l;
   }
-  async function lerNovos() {
-    const j = await json('anp/novos.json');
-    return (j.postos || []).filter(x => !meus || meus.includes(x.uf)).map(x => {
-      const p = { cnpj: x.c, nome: tit(x.r), cidade: tit(x.m), uf: x.uf, band: x.b || '', desde: [x.v || '', x.at || ''].sort().pop() };
-      if (noBrasil(x.la, x.lo)) { p.lat = x.la; p.lng = x.lo; } else noCentro(p);
-      return p;
-    });
-  }
   async function lerObras() {
     const g = guardado('obra'); if (g) return g;
     const col = F.collection(db, 'radar_empreendimentos'), novo = F.where('categoria', '==', 'novo');
@@ -109,9 +99,9 @@
       });
     guardar('obra', l); return l;
   }
-  async function lerAnp(u) {
-    const l = (await window.anpUf(u)).map(x => { const p = { cnpj: x[0], nome: tit(x[1]), cidade: tit(x[2]), uf: u, band: x[3] || '' }; if (noBrasil(x[4], x[5])) { p.lat = x[4]; p.lng = x[5]; } else noCentro(p); return p; });
-    return { uf: u, l };
+  async function lerAnp() {
+    const ls = await Promise.all(ufs().map(async u => (await window.anpUf(u)).map(x => { const p = { cnpj: x[0], nome: tit(x[1]), cidade: tit(x[2]), uf: u, band: x[3] || '' }; if (noBrasil(x[4], x[5])) { p.lat = x[4]; p.lng = x[5]; } else noCentro(p); return p; })));
+    return ls.flat();
   }
   // Contratos do Shotgun que a pessoa vê e que ainda não estão na base Argo
   async function lerCrm() {
@@ -144,7 +134,7 @@
       } catch (e) { if (ainda()) { aviso('Não consegui carregar o mapa do Brasil (sem internet?).'); lendo = null; } return; }
       if (!ainda()) return;
       desenharUfs();
-      await Promise.all([dados.cli ? 0 : um('cli', lerClientes), dados.novo ? 0 : um('novo', lerNovos), dados.obra ? 0 : um('obra', lerObras), lerCrm()]);
+      await Promise.all([dados.cli ? 0 : um('cli', lerClientes), dados.anp ? 0 : um('anp', lerAnp), dados.obra ? 0 : um('obra', lerObras), lerCrm()]);
       if (ainda()) { lendo = null; pintar(); }
     })();
     return lendo;
@@ -155,8 +145,7 @@
     const vistos = new Set(), out = {};
     const junta = l => (l || []).filter(p => { if (!p.cnpj) return true; if (vistos.has(p.cnpj)) return false; vistos.add(p.cnpj); return true; });
     out.cli = junta([...(dados.cli || []), ...crm]);
-    out.novo = junta(dados.novo); out.obra = junta(dados.obra);
-    out.anp = uf && dados.anp && dados.anp.uf === uf ? junta(dados.anp.l) : [];
+    out.anp = junta(dados.anp); out.obra = junta(dados.obra);
     Object.keys(out).forEach(k => { out[k].forEach(p => { const c = p.cnpj && confirmados.get(p.cnpj); if (c) { p.lat = c.lat; p.lng = c.lng; p.aprox = false; } }); });
     return out;
   }
@@ -182,9 +171,9 @@
     $('mpVoltar').addEventListener('click', () => { abrirUf(''); ($('mpUf')._sgBand?.querySelector('button') || $('mpUf')).focus({ preventScroll: true }); });
     $('mpCid').addEventListener('change', e => { cid = e.target.value; pintar(true); });
     $('mpBand').addEventListener('change', e => { band = e.target.value; pintar(true); });
-    $('mpCam').addEventListener('change', e => { const k = e.target.dataset.cam; if (!k) return; ligada[k] = e.target.checked; if (k === 'anp' && ligada.anp) garantirAnp(); pintar(); });
+    $('mpCam').addEventListener('change', e => { const k = e.target.dataset.cam; if (!k) return; ligada[k] = e.target.checked; pintar(); });
     $('mpRank').addEventListener('click', e => { const b = e.target.closest('[data-uf]'); if (b) abrirUf(b.dataset.uf); });
-    $('mpAtual').addEventListener('click', () => { if (lendo) return; esquecer(); dados.cli = dados.obra = dados.novo = null; ufConf.clear(); pintar(); carregar(); });
+    $('mpAtual').addEventListener('click', () => { if (lendo) return; esquecer(); dados.cli = dados.anp = dados.obra = null; ufConf.clear(); pintar(); carregar(); });
   }
   const aviso = t => { const a = $('mpAviso'); if (a) { a.textContent = t || ''; a.hidden = !t; } };
 
@@ -254,17 +243,12 @@
     mapa.fitBounds(b, { padding: on ? [16, 16] : [6, 6], animate: false });
     estiloUfs(); rotulos();
   }
-  function garantirAnp() {
-    if (!uf || (dados.anp && dados.anp.uf === uf)) return;
-    const u = uf; delete erro.anp;
-    lerAnp(u).then(r => { if (uf === u) { dados.anp = r; pintar(); } }).catch(() => { if (uf === u) { erro.anp = 'não carregou'; pintar(); } });
-  }
   function abrirUf(u) {
     if (u && !ufs().includes(u)) return;
-    uf = u; cid = band = ''; dados.anp = null; ligada.anp = false;
+    uf = u; cid = band = '';
     if (mapa) mapa.closePopup();
     enquadrar(); pintar();
-    if (u) { garantirAnp(); lerConfirmados(u).then(() => { if (uf === u) pintar(); }); }
+    if (u) lerConfirmados(u).then(() => { if (uf === u) pintar(); });
   }
 
   function ficha(p, k) {
@@ -272,7 +256,7 @@
     const chips = [`<span class="mpc-${k}">${CAM[k].ficha}</span>`, k !== 'cli' && s ? `<span class="s-${s.sit}">${esc(s.etapa)}</span>` : k !== 'cli' ? '<span class="s-nunca">Nunca contatado</span>' : '', p.band ? `<span>${esc(bandTxt(p.band))}</span>` : ''].filter(Boolean).join('');
     const br = p.desde ? p.desde.split('-').reverse().join('/') : '';
     return `<div class="rtpop"><b>${esc(p.nome || '(sem nome)')}</b><small>${esc([p.cidade, p.uf].filter(Boolean).join(' - '))}${p.rede ? ' · ' + esc(p.rede) : ''}</small><span class="rtchips">${chips}</span>
-      ${br ? `<small>${k === 'novo' ? 'Na ANP desde' : 'Última publicação em'} ${br}</small>` : ''}${p.aprox ? '<small>Local aproximado: centro da cidade.</small>' : ''}
+      ${br ? `<small>Última publicação em ${br}</small>` : ''}${p.aprox ? '<small>Local aproximado: centro da cidade.</small>' : ''}
       ${window.sgRoteiroAdicionar && !oculto('tabRot') ? '<button type="button" class="primary" data-rota>Adicionar ao roteiro</button>' : ''}${leadId && window.crmAbrirLead && !oculto('tabCrm') ? `<button type="button" class="ghost" data-lead="${esc(leadId)}">Ver lead</button>` : ''}</div>`;
   }
   let sitsC = null; const sits = () => sitsC || (sitsC = window.crmSituacoes());
@@ -286,14 +270,19 @@
     const L = window.L, r = uf ? 5.5 : innerWidth < 720 ? 1.8 : 2.6, borda = cor('--surface');
     const id = ++vez; camPts.clearLayers();
     const pts = [];
-    // de baixo para cima: os clientes e as oportunidades ficam por cima dos outros postos
-    ['anp', 'cli', 'obra', 'novo'].forEach(k => {
-      if (!ligada[k] || (k === 'anp' && !uf)) return;
+    // de baixo para cima: os clientes ficam por cima de tudo
+    ['anp', 'obra', 'cli'].forEach(k => {
+      if (!ligada[k]) return;
       const x = cor(CAM[k].cor);
-      f[k].forEach(p => {
+      let l = f[k];
+      if (k === 'anp' && !uf) { // no Brasil inteiro, postos que cairiam no mesmo ponto da tela são desenhados uma vez só (sem isso, 46 mil círculos travam o celular)
+        const cel = new Set();
+        l = [...l.filter(p => !p.aprox), ...l.filter(p => p.aprox)].filter(p => { if (p.lat == null) return false; const q = mapa.latLngToLayerPoint([p.lat, p.lng]), c = Math.round(q.x / 1.5) + ',' + Math.round(q.y / 1.5); if (cel.has(c)) return false; cel.add(c); return true; });
+      }
+      l.forEach(p => {
         if (p.lat == null || id !== vez) return;
-        const m = L.circleMarker([p.lat, p.lng], p.aprox ? { renderer: tela, interactive: !!uf, radius: r, color: x, weight: uf ? 2 : 1.2, fillColor: borda, fillOpacity: uf ? .85 : 0 }
-          : { renderer: tela, interactive: !!uf, radius: k === 'anp' ? r - 1 : r, color: borda, weight: uf ? 1 : .5, fillColor: x, fillOpacity: k === 'anp' ? .7 : .95 });
+        const m = L.circleMarker([p.lat, p.lng], p.aprox ? { renderer: tela, interactive: !!uf, radius: k === 'anp' && !uf ? r - 1 : r, color: x, weight: uf ? 2 : k === 'anp' ? .8 : 1.2, fillColor: borda, fillOpacity: uf ? .85 : 0 }
+          : { renderer: tela, interactive: !!uf, radius: k === 'anp' ? r - 1 : r, color: borda, weight: uf ? 1 : .5, fillColor: x, fillOpacity: k === 'anp' && uf ? .7 : .95 });
         m.sgP = p; if (uf) m.bindPopup(() => ficha(p, k), { minWidth: 220, maxWidth: 260, autoPanPaddingTopLeft: [10, 68], autoPanPaddingBottomRight: [10, 10] });
         camPts.addLayer(m); pts.push([p.lat, p.lng]);
       });
@@ -322,13 +311,12 @@
     }
     const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cam : '';
     $('mpCam').innerHTML = Object.entries(CAM).map(([k, m]) => {
-      const off = k === 'anp' && !uf, falta = k === 'anp' ? uf && !(dados.anp && dados.anp.uf === uf) : !dados[k];
-      const n = erro[k] ? `<em>${esc(erro[k])}</em>` : off ? '' : falta ? '<em>carregando…</em>' : `<b>${nf(f[k].length - fora[k].length)}</b>`;
-      const sub = k === 'anp' ? (uf ? '' : 'abra um Estado para ver') : m.sub;
-      return `<label class="mpcam${off ? ' off' : ''}"><input type="checkbox" data-cam="${k}"${ligada[k] && !off ? ' checked' : ''}${off ? ' disabled' : ''}><i class="mpc-${k}" aria-hidden="true"></i><span>${m.nome}${sub ? `<small>${sub}</small>` : ''}</span>${n}</label>`;
+      const falta = !dados[k];
+      const n = erro[k] ? `<em>${esc(erro[k])}</em>` : falta ? '<em>carregando…</em>' : `<b>${nf(k === 'anp' ? dados.anp.filter(passa).length : f[k].length - fora[k].length)}</b>`;
+      return `<label class="mpcam"><input type="checkbox" data-cam="${k}"${ligada[k] ? ' checked' : ''}><i class="mpc-${k}" aria-hidden="true"></i><span>${m.nome}<small>${m.sub}</small></span>${n}</label>`;
     }).join('');
     if (foco) $('mpCam').querySelector(`[data-cam="${foco}"]`)?.focus({ preventScroll: true });
-    const sem = ['cli', 'novo', 'obra', ...(uf && ligada.anp ? ['anp'] : [])].flatMap(k => fora[k].map(p => ({ ...p, k })));
+    const sem = ['cli', 'obra', 'anp'].flatMap(k => fora[k].map(p => ({ ...p, k })));
     const abertoDet = $('mpFora').querySelector('details')?.open;
     $('mpFora').innerHTML = sem.length ? `<details class="mpfora"${abertoDet ? ' open' : ''}><summary>${nf(sem.length)} fora do mapa, sem cidade reconhecida</summary><ul>${sem.slice(0, 100).map(p => `<li><b>${esc(p.nome || '(sem nome)')}</b><small>${esc([CAM[p.k].ficha, p.cidade, p.uf].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>${sem.length > 100 ? `<p class="hint">e mais ${nf(sem.length - 100)}</p>` : ''}</details>` : '';
     // Clientes por Estado (Brasil) ou por cidade (Estado aberto)
@@ -346,12 +334,12 @@
     if (meus && !meus.length) { aviso('Nenhum Estado de atuação na sua revenda. Peça ao administrador para marcar os Estados em Administração › Revendas.'); }
     else if (meus && meus.length === 1 && !uf) uf = meus[0];
     pintar(); criarMapa();
-    Promise.resolve(carregar()).then(() => { if (uf) { garantirAnp(); lerConfirmados(uf).then(() => pintar()); } });
+    Promise.resolve(carregar()).then(() => { if (uf) lerConfirmados(uf).then(() => pintar()); });
   }
   function limpar() {
     ger++;
-    dados = { cli: null, novo: null, obra: null, anp: null }; erro = {}; crm = []; lendo = null; sitsC = null; confirmados.clear(); ufConf.clear(); uf = cid = band = '';
-    ligada = { cli: true, novo: true, obra: true, anp: false };
+    dados = { cli: null, anp: null, obra: null }; erro = {}; crm = []; lendo = null; sitsC = null; confirmados.clear(); ufConf.clear(); uf = cid = band = '';
+    ligada = { cli: true, anp: true, obra: true };
     if (mapa) { mapa.remove(); mapa = null; } montado = false; corpo.innerHTML = '';
   }
   window.addEventListener('shotgun-crm', e => {
@@ -367,5 +355,5 @@
   new MutationObserver(() => { if (aberta()) abrir(); }).observe(vista, { attributes: true, attributeFilter: ['hidden'] });
   new MutationObserver(() => { if (mapa && aberta()) { estiloUfs(); pintar(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   let tr = null, larg = 0;
-  window.addEventListener('resize', () => { if (!mapa || !aberta() || innerWidth === larg) return; larg = innerWidth; clearTimeout(tr); tr = setTimeout(() => { mapa.invalidateSize(); if (!uf) enquadrar(); }, 200); });
+  window.addEventListener('resize', () => { if (!mapa || !aberta() || innerWidth === larg) return; larg = innerWidth; clearTimeout(tr); tr = setTimeout(() => { mapa.invalidateSize(); if (!uf) { enquadrar(); pintar(); } }, 200); });
 })();
