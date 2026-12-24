@@ -73,11 +73,14 @@
   const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda));
   const desde = x => dt(x.st === 'ag' ? new Date(Math.max(msD(x.aceiteEm), inicioDe(x)) || msD(x.criado)) : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
 
-  // Conta no repasse (Sistema Argo) ou soma pontos na meta. O resto (ex.: TEF, sem linha na Tabela de pontuação) fica fora do quadro,
+  // Conta no repasse (Sistema Argo novo) ou soma pontos na meta. O resto (ex.: TEF, sem linha na Tabela de pontuação) fica fora do quadro,
   // em "Ver o que não pontua". Sem a tabela carregada (repasse.js), mostra tudo.
+  // Carteira e legado ficam dentro do valor fixo: não somam na meta nem no repasse. Só o Sistema Argo cancelado conta (desconta no trimestral).
   const conta = x => {
     if (x.classe === 'nao') return false;
-    if (ehSistema(x.classe) || (!x.classe && x.pedeCupom)) return true;
+    const sist = ehSistema(x.classe) || (!x.classe && x.pedeCupom);
+    if (x.carteira || x.legado) return x.st === 'can' && sist;
+    if (sist) return true;
     return window.sgRepasse?.pontua ? window.sgRepasse.pontua(x) : true;
   };
 
@@ -138,7 +141,7 @@
     const v = $('viewLib'); if (!v || v.hidden && !demo) return;
     const T = filtradas(), fora = T.filter(x => !conta(x)), L = verNP ? fora : T.filter(conta);
     const np = $('lbNP'); np.hidden = !fora.length && !verNP; np.lastChild.textContent = ` Ver o que não pontua (${fora.length})`;
-    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta. Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
+    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta, inclusive a carteira (dentro do valor fixo). Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
     $('lbMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('lbCols').innerHTML = '<p class="lbvazio">Carregando as liberações…</p>'; $('lbDet').innerHTML = ''; return; }
     if (verCanc) {
