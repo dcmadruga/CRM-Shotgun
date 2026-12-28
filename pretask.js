@@ -1373,14 +1373,19 @@
   // Quem pode está em modalidade.js; grava na hora, sem passar pelo salvar do Pré TASK
   const SM = window.sgModalidade;
   const ctxModal = () => ({ F: C.F, db: C.db, perfil: C.perfil, p: C.direto ? null : C.p, t: C.task || null, daRevenda: !!C.daRevenda });
+  // ADM: o botão aparece também com o Pré TASK aberto para edição e ainda sem card, porque ali a escolha só vai para a
+  // proposta (e para os pontos) no salvar final. Cadastro direto não tem proposta: segue pelo salvar.
+  const admModal = () => !soLeitura() && !C.direto && temPapel(C.perfil, 'adm');
   const podeSoModal = () => {
     if (!SM || !C || !C.p || C.novo) return false;
-    if (!soLeitura()) { const st = setoresTrava(), im = modsTop().find(m => /implant/.test(normT(m.titulo))); if (!st || st.includes(im ? im.id : 'impl')) return false; }
+    if (!soLeitura() && !admModal()) { const st = setoresTrava(), im = modsTop().find(m => /implant/.test(normT(m.titulo))); if (!st || st.includes(im ? im.id : 'impl')) return false; }
     return SM.pode(C.perfil, ctxModal());
   };
   function abrirModal() {
     if (!podeSoModal()) return;
-    SM.abrir({ ...ctxModal(), antes: { mod: C.pre.modalidade || '', quem: C.pre.implQuem || '' }, aoSalvar: n => {
+    const tela = { mod: C.pre.modalidade || '', quem: C.pre.implQuem || '' };
+    // Em edição, a tela pode ter escolha ainda não salva: a janela abre com ela, mas compara com o que está gravado
+    SM.abrir({ ...ctxModal(), ...(admModal() ? { ini: tela } : { antes: tela }), aoSalvar: n => {
       if (!C) return; C.pre.modalidade = n.mod; C.pre.implQuem = n.quem;
       const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
       [['modalidade', n.mod], ['implQuem', n.quem]].forEach(([k, v]) => corpo.querySelectorAll(`[data-hk="${k}"] button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))));
@@ -1496,7 +1501,7 @@
     return painel('status', 'Status e datas', 'o status do TASK muda sozinho conforme os setores trabalham', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
       <div class="full ptlin1"><div class="ptf"><span>Status do TASK</span><div class="ptro">${esc(stTxt)}<small>automático: muda sozinho conforme os setores trabalham</small></div></div>
         <div class="ptf"><span>Modalidade de Implantação <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}
-          ${podeSoModal() ? '<button type="button" class="ptmodal" data-ptmodal>Alterar modalidade</button>' : ''}</div>
+          ${podeSoModal() ? '<button type="button" class="ptmodal" data-ptmodal>Alterar modalidade</button>' + (admModal() ? '<small class="ptauto">Grava na hora na proposta e nos pontos, sem salvar o Pré TASK.</small>' : '') : ''}</div>
         ${C.direto ? '' : `<div class="ptf" data-implquem${P.modalidade === 'Remoto' ? '' : ' hidden'}><span>Quem faz a implantação remota</span>${seg('implQuem', [['Argo', 'Remoto Argo'], ['Revenda', 'Remoto Revenda']], P.implQuem || '')}</div><small class="ptauto full" data-modnota></small>`}</div>
       <div class="full ptlin"><label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label>
         <label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}" title="${esc(notaBase())}"><small class="ptauto" data-notabase>${esc(notaBase())}</small></label></div>
