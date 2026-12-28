@@ -4,7 +4,7 @@
 //
 // Mundo Argo (ADM e Financeiro Argo, papel 'fin'):
 //   argoRepasse/{rid}       lê: Argo e o gerente da revenda. Cria e apaga: ADM. Atualiza: ADM; o Financeiro só os eventos
-//                           (correção e trimestral), nunca o valor fixo nem o percentual.
+//                           (correção e aumento mensal), nunca o valor fixo nem o percentual.
 //   argoTrimestres/{id}     lê: Argo; o gerente, só os aprovados da revenda dele (a consulta filtra revenda e st == 'aprovado').
 //                           Grava: Argo.
 //   argoFechamentos/{id}    lê: Argo e o gerente da revenda. Cria e apaga: Argo. Atualiza: Argo; o gerente só

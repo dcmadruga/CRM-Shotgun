@@ -5,7 +5,7 @@
 //   - Faturamento direto: as licenças "Cobrado por: Revenda" (lic[].cobRev) dos contratos aceitos da equipe, que a revenda
 //     cobra direto do cliente final. Quadro A faturar → Faturado (com a competência e o número da nota).
 //   - Comissões: quanto cada vendedor ganha no mês, pelo plano da equipe:
-//       clientes novos: % do acréscimo que cada cliente novo trouxe ao repasse da Argo (fechamento trimestral aprovado),
+//       clientes novos: % do acréscimo que cada cliente novo trouxe ao repasse da Argo (aumento mensal aprovado),
 //         durante N meses a partir de quando passou a valer (0 = enquanto durar);
 //       faturamento direto: % do que a revenda faturou no mês;
 //       meta nacional: o que o gerente repartiu na aba Comissão por meta;
@@ -54,7 +54,7 @@
   function calcular(c) {
     const pg = pags[c] || {}, L = {};
     const lin = uid => L[uid] = L[uid] || { uid, nome: nomeVend(uid), novo: 0, fat: 0, meta: 0, ajuste: 0, itens: [] };
-    // clientes novos do repasse (trimestrais aprovados pela Argo)
+    // clientes novos do repasse (aumentos mensais aprovados pela Argo)
     tris.forEach(t => (t.novos || []).forEach(x => {
       if (!x.vendedor || !t.aPartir || c < t.aPartir) return;
       const r = regra(x.vendedor); if (!(nr(r.pctNovo) > 0)) return;
