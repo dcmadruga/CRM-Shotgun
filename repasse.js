@@ -52,7 +52,7 @@
   const ST_FECH = { conferencia: ['aten', 'Com a revenda para o de acordo'], contestado: ['erro', 'Contestado pela revenda'], aprovado: ['ok', 'De acordo: aguardando a NFS-e'], nf: ['ok', 'NFS-e recebida: a pagar'], pago: ['ok', 'Pago'] };
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false, demo = false;
-  let revs = {}, reps = {}, tris = {}, fechs = {}, metas = {}, param = null, libs = [];
+  let revs = {}, reps = {}, tris = {}, fechs = {}, metas = {}, param = null, libs = [], users = {};
   let unsubs = [], carregado = false, carregando = false, falha = '', msg = '';
   let aba = 'mes', comp = compDe(new Date()), tri = triAdd(triDe(new Date()), -1), compMeta = compDe(new Date()), aberto = '', editPts = false;
   const argo = () => admin || fin;
@@ -316,7 +316,18 @@
     ['menPadrao', 'Mensalidade padrão do posto (R$)'], ['pPadrao', 'Posto isento, mensalidade no padrão'], ['pAbaixo', 'Posto, mensalidade abaixo do padrão'], ['pLight', 'Posto Argo Light abaixo do padrão'],
     ['pImpl', 'Remoto Argo: sai da venda e vai para a Implantação Remota'], ['pDiretaVenda', 'Venda direta da Argo: pontos da venda'], ['pDiretaImpl', 'Venda direta da Argo: pontos de quem implanta'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
     ['divLim', 'Lojas e empresas diversas: corte (R$)'], ['pLojaDiv', 'Loja diversa abaixo do corte'], ['pEmpAcima', 'Empresa diversa, holding ou loja diversa acima do corte'], ['pEmpAbaixo', 'Empresa diversa ou holding abaixo do corte']];
-  const vendedoresLibs = () => { const m = new Map(); libs.forEach(x => { if (x.vendedor) m.set(x.vendedor, (x.vendNome || 'Vendedor') + (x.revNome ? ' (' + x.revNome + ')' : '')); }); return [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')); };
+  // Lista "Venda direta da Argo" (1.12.28.003, pedido do Diego): todos os usuários ativos com perfil Vendedor ou gerentes de revenda,
+  // para dar para marcar antes da primeira venda; mais quem vendeu (liberações) e quem já está marcado, mesmo inativo ou sem esse perfil
+  const papeisDe = u => Array.isArray(u.papeis) && u.papeis.length ? u.papeis : [['adm', 'task', 'fin', 'dir'].includes(u.papel) ? u.papel : 'vendedor'];
+  function candidatosDiretos() {
+    const gerentes = new Set(Object.values(revs).flatMap(r => r.gerentes || [])), m = new Map();
+    const rotulo = (nome, rid, obs) => nome + (rid ? (revs[rid]?.nome ? ' (' + revs[rid].nome + ')' : '') : ' (sem revenda: já conta como direta)') + (obs ? ' · ' + obs : '');
+    const deUser = (uid, obs) => { const u = users[uid]; return rotulo(u.nome || u.email || 'Sem nome', u.revenda || '', obs || (u.ativo === true && !u.excluido ? '' : 'inativo')); };
+    Object.entries(users).forEach(([uid, u]) => { if (u.ativo === true && !u.excluido && (papeisDe(u).includes('vendedor') || gerentes.has(uid))) m.set(uid, deUser(uid)); });
+    libs.forEach(x => { if (!x.vendedor || m.has(x.vendedor)) return; const u = users[x.vendedor]; if (u && (u.ativo !== true || u.excluido)) return; m.set(x.vendedor, u ? deUser(x.vendedor) : (x.vendNome || 'Vendedor') + (x.revNome ? ' (' + x.revNome + ')' : '')); });
+    diretos().forEach(uid => { if (m.has(uid)) return; const l = libs.find(x => x.vendedor === uid); m.set(uid, users[uid] ? deUser(uid) : (l?.vendNome || 'Usuário removido') + (l?.revNome ? ' (' + l.revNome + ')' : '')); });
+    return [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  }
   function telaPontos() {
     const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(d => d && !/sistema\s+argo/i.test(d)) : [];
     const ex = tabela(), todos = [...ex.map(x => x.desc), ...cat.filter(d => !ex.some(x => norm(x.desc) === norm(d)))];
@@ -325,7 +336,7 @@
       <h4 class="rph">Mensalidade do Sistema Argo, por CNPJ (vale a maior faixa)</h4>
       <div class="rpregras">${REGRAS_UI.map(([k, rot]) => `<label class="rpcampo">${esc(rot)}<input type="number" min="0" step="any" data-rg="${k}" value="${esc(regras()[k])}"></label>`).join('')}</div>
       <h4 class="rph">Venda direta da Argo</h4><p class="lbdp">Marque quem vende pela diretoria ou pela Argo. As vendas dessas pessoas (e de quem não tem revenda) contam como venda direta, mesmo que estejam ligadas a uma revenda.</p>
-      <div class="rpregras">${vendedoresLibs().map(([u, n]) => `<label class="lbchk"><input type="checkbox" data-dir="${esc(u)}"${diretos().includes(u) ? ' checked' : ''}> ${esc(n)}</label>`).join('') || '<p class="lbdp">Nenhum vendedor nas liberações ainda.</p>'}</div>
+      <div class="rpregras">${candidatosDiretos().map(([u, n]) => `<label class="lbchk"><input type="checkbox" data-dir="${esc(u)}"${diretos().includes(u) ? ' checked' : ''}> ${esc(n)}</label>`).join('') || '<p class="lbdp">Nenhum vendedor cadastrado ainda.</p>'}</div>
       <h4 class="rph">Outros produtos</h4><p class="lbdp">Vale a linha cujo nome aparece na descrição do item do contrato (a mais longa ganha). A mensalidade do Sistema Argo segue as faixas acima.</p>
       <div class="cttab"><table><thead><tr><th>Produto (como está no catálogo)</th><th class="r">Pontos</th><th>Vezes a quantidade</th></tr></thead><tbody id="rpPtsRows">${todos.map(d => { const x = ex.find(e => norm(e.desc) === norm(d)) || {}; return `<tr><td><input type="text" data-pt="desc" value="${esc(d)}" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" value="${esc(x.pts ?? '')}" placeholder="0" aria-label="Pontos de ${esc(d)}" class="rpnum"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"${x.porQtd ? ' checked' : ''}> por unidade</label></td></tr>`; }).join('')}</tbody></table></div>
       <div class="lbdacts"><button type="button" data-rp="maisPts">+ Produto</button><button type="button" class="primary" data-rp="salvarPts">Salvar tabela</button></div></div>`;
@@ -473,7 +484,7 @@
     if (carregado || carregando || !F || !perfil || demo) return;
     carregando = true; parar(); falha = '';
     const pend = new Set(), pronto = k => { pend.delete(k); if (!pend.size) { carregado = true; publicarMeta(); } desenhar(); };
-    const ouvir = (k, q, fn) => { pend.add(k); unsubs.push(F.onSnapshot(q, s => { fn(s); pronto(k); }, e => { if (k === 'param') return pronto(k); erro(e); })); };
+    const ouvir = (k, q, fn) => { pend.add(k); unsubs.push(F.onSnapshot(q, s => { fn(s); pronto(k); }, e => { if (k === 'param' || k === 'users') return pronto(k); erro(e); })); };
     const porId = (alvo, s) => { Object.keys(alvo).forEach(k => delete alvo[k]); s.docs.forEach(d => { alvo[d.id] = { id: d.id, ...d.data() }; }); };
     ouvir('param', F.doc(db, 'argoParam', 'pontuacao'), s => { param = s.exists() ? s.data() : null; window.dispatchEvent(new Event('sg-pontuacao')); });
     ouvir('metas', F.collection(db, 'argoMetas'), s => porId(metas, s));
@@ -483,6 +494,7 @@
       ouvir('tris', F.collection(db, 'argoTrimestres'), s => porId(tris, s));
       ouvir('fechs', F.collection(db, 'argoFechamentos'), s => porId(fechs, s));
       ouvir('libs', F.collection(db, 'liberacoes'), s => { libs = s.docs.map(d => ({ id: d.id, ...d.data() })); });
+      ouvir('users', F.collection(db, 'usuarios'), s => { users = {}; s.docs.forEach(d => { users[d.id] = d.data(); }); }); // só para a lista Venda direta da Argo
     } else {
       const rid = minhaRev();
       revs = { [rid]: { nome: '' } }; F.getDoc(F.doc(db, 'revendas', rid)).then(s => { if (s.exists()) revs[rid].nome = s.data().nome || ''; desenhar(); }).catch(() => {});
@@ -514,7 +526,7 @@
     const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; param = null; ultMeta = '';
+    parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; users = {}; param = null; ultMeta = '';
     carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes';
     ligar(); mostrarAba(); if (!$('viewRep').hidden) carregar();
     if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) { param = s.data(); window.dispatchEvent(new Event('sg-pontuacao')); } }).catch(() => {});
@@ -528,7 +540,7 @@
   window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua }; // usado pelo Financeiro da revenda e por Liberações
   window.sgRepDemo = (o = {}) => {
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
-    revs = o.revs || {}; libs = o.libs || []; param = o.param || null;
+    revs = o.revs || {}; libs = o.libs || []; users = o.users || {}; param = o.param || null;
     [[reps, o.reps], [tris, o.tris], [fechs, o.fechs], [metas, o.metas]].forEach(([a, b]) => { Object.keys(a).forEach(k => delete a[k]); Object.assign(a, b || {}); });
     aba = o.aba || 'mes'; if (o.comp) comp = o.comp; if (o.tri) tri = o.tri; if (o.compMeta) compMeta = o.compMeta; aberto = o.aberto || ''; editPts = !!o.editPts;
     carregado = true; mostrarAba(); desenhar();
