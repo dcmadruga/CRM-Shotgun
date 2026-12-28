@@ -106,14 +106,14 @@
 #mdlDlg{width:min(480px,calc(100vw - 24px));padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg)}#mdlDlg::backdrop{background:rgba(0,0,0,.55)}#mdlDlg h3{margin:0 0 4px;font-size:17px}#mdlDlg .mdlsub{margin:0 0 16px;font-size:13px;color:var(--muted)}#mdlDlg .mdlb{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}#mdlDlg .mdlmsg{margin:12px 0 0;font-size:13px;color:var(--danger)}#mdlDlg .mdlmsg:empty{display:none}#mdlDlg .mdlult{display:block;margin-top:12px;font-size:12px;color:var(--muted)}`;
     document.head.appendChild(s);
   }
-  // Janela única (card do TASK e Pré TASK só leitura). x = { F, db, perfil, p, t, daRevenda, aoSalvar(novo) }
+  // Janela única (card do TASK e Pré TASK). x = { F, db, perfil, p, t, daRevenda, ini (escolha mostrada ao abrir), aoSalvar(novo) }
   function abrir(x) {
     if (!pode(x.perfil, x)) return;
     estilos();
     let d = document.getElementById('mdlDlg'); if (!d) { d = document.createElement('dialog'); d.id = 'mdlDlg'; d.setAttribute('aria-labelledby', 'mdlTit'); document.body.appendChild(d); }
     const { p, t } = x, antes = x.antes || (t ? { mod: t.modalidade || '', quem: t.modQuem || (p ? atual(p).quem : '') } : atual(p)), aj = (p && p.implAj) || (t && t.modAj);
     if (antes.mod !== 'Remoto') antes.quem = '';
-    d.innerHTML = `<h3 id="mdlTit">Modalidade de Implantação</h3><p class="mdlsub">${esc((t && (t.apelido || t.razao)) || (p && p.cliente) || '')}</p>${camposHtml(antes, !!p)}
+    d.innerHTML = `<h3 id="mdlTit">Modalidade de Implantação</h3><p class="mdlsub">${esc((t && (t.apelido || t.razao)) || (p && p.cliente) || '')}</p>${camposHtml(x.ini || antes, !!p)}
       ${aj && aj.por ? `<small class="mdlult">Última alteração: ${esc(aj.por)}${ms(aj.em) ? ' em ' + new Date(ms(aj.em)).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}${aj.antes ? ' (era ' + esc(aj.antes) + ')' : ''}</small>` : ''}
       <p class="mdlmsg" role="alert"></p><div class="mdlb"><button type="button" data-mdb="x">Cancelar</button><button type="button" class="primary" data-mdb="ok">Salvar modalidade</button></div>`;
     const box = d.querySelector('[data-mdlc]'), aviso = s => { d.querySelector('.mdlmsg').textContent = s || ''; };
