@@ -6,7 +6,7 @@
    - propostas/{id}.implAj = { mod, quem, antes, por, uid, em }: a última alteração. Vale sobre a modalidade escolhida na proposta,
      que fica como o cliente aceitou (os valores não mudam aqui).
    - tasks/{id}: modalidade, modQuem e modAj { antes, por, uid, em }, gravados junto com a proposta.
-   - A liberação do item (liberacoes.js) segue o implAj até ser conferida; depois disso os pontos não mudam mais. */
+   - A liberação do item (liberacoes.js) segue o implAj até o ADM fechar a meta do mês em que foi conferida. */
 (function () {
   'use strict';
   const MODS = ['Presencial', 'Remoto'], QUEM = ['Argo', 'Revenda'];

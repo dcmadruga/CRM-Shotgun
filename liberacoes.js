@@ -226,22 +226,36 @@
     return { tipoCli: String(p.tipoCli || d.tipoCli || ''), licUnit: Math.round(licTot / q * 100) / 100, licArgo: !!(lic && licTot > 0 && !lic.cobRev),
       menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')), implQuem: implQuem(d, p) };
   }
-  // Item ainda não conferido acompanha a modalidade; conferido (ou cancelado) fica com os pontos de quando foi liberado
+  // O item acompanha a modalidade até o ADM fechar a meta do mês em que foi conferido (argoMetas/{AAAA-MM}.st 'fechada').
+  // Cancelado, carteira e legado não mudam. fechados = Set com os meses fechados
+  const mesDe = v => { const d = v && (v.toDate ? v.toDate() : v.seconds ? new Date(v.seconds * 1000) : new Date(v)); return d && !isNaN(d) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : ''; };
+  const lerFechados = async () => new Set((await (F.getDocsFromServer || F.getDocs)(F.collection(db, 'argoMetas'))).docs.filter(d => d.data().st === 'fechada').map(d => d.id));
   const QUEM_TXT = { Argo: 'Remoto Argo', Revenda: 'Remoto Revenda', nao: 'Presencial', '?': 'Remoto' };
-  function modalNova(x, p) {
-    if (!p || !p.implAj || !x || !x.pi || !x.pi.implQuem || x.carteira || x.legado || !['ag', 'conf'].includes(x.st)) return null;
+  function modalNova(x, p, fechados) {
+    if (!p || !p.implAj || !x || !x.pi || !x.pi.implQuem || x.carteira || x.legado || !['ag', 'conf', 'ok'].includes(x.st)) return null;
+    if (x.st === 'ok') { const m = mesDe(x.conferencia && x.conferencia.em); if (!m || !fechados || fechados.has(m)) return null; }
     const q = implQuem(p.dados || {}, p); if (q === x.pi.implQuem) return null;
     return { campos: { pi: { ...x.pi, implQuem: q } }, txt: `Modalidade da implantação alterada: ${QUEM_TXT[x.pi.implQuem] || x.pi.implQuem} → ${QUEM_TXT[q]}.` };
   }
+  // Repasse › Meta: acerta os pontos com as modalidades alteradas, ao abrir e antes de fechar o mês. Devolve { id: pi } do que mudou
+  window.sgLibModalidade = async () => {
+    if (!argo() || demo || !F || document.body.classList.contains('is-dir')) return {};
+    const doServidor = F.getDocsFromServer || F.getDocs, muda = {};
+    const [ps, ls, fechados] = await Promise.all([doServidor(F.query(F.collection(db, 'propostas'), F.where('implAj.em', '>=', new Date(2000, 0, 1)))), doServidor(F.collection(db, 'liberacoes')), lerFechados()]);
+    const P = new Map(ps.docs.map(d => [d.id, d.data()])), L = [];
+    ls.docs.forEach(d => { const x = d.data(), mn = modalNova(x, P.get(x.proposta), fechados); if (mn) { muda[d.id] = mn.campos.pi; L.push([d.id, mn]); } });
+    for (let i = 0; i < L.length; i += 400) { const b = F.writeBatch(db); L.slice(i, i + 400).forEach(([id, mn]) => b.update(F.doc(db, 'liberacoes', id), { ...mn.campos, hist: F.arrayUnion(evento(mn.txt)) })); await b.commit(); }
+    return muda;
+  };
   async function gerar(avisar) {
     if (!argo() || gerando || demo) return;
     gerando = true; if (avisar) { msg = 'Procurando contratos aceitos sem liberação…'; desenhar(); }
     try {
       // O que já existe vem do servidor (não do cache do aparelho): assim nenhuma liberação é gravada de novo por cima
-      const [ls, ps, us, rs] = await Promise.all([
+      const [ls, ps, us, rs, fechados] = await Promise.all([
         (F.getDocsFromServer || F.getDocs)(F.collection(db, 'liberacoes')),
         F.getDocs(F.query(F.collection(db, 'propostas'), F.where('ctAceitoEm', '>=', new Date(2000, 0, 1)))),
-        F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas'))]);
+        F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas')), lerFechados()]);
       const U = {}, R = {}, tem = new Map(ls.docs.map(d => [d.id, d.data()])), semPi = new Set(ls.docs.filter(d => !d.data().pi || !d.data().pi.implQuem).map(d => d.id)), semCl = new Map(ls.docs.filter(d => !d.data().classeOrigem).map(d => [d.id, d.data()])), completar = [];
       us.forEach(d => { U[d.id] = { nome: d.data().nome || d.data().email || '', revenda: d.data().revenda || '' }; });
       rs.forEach(d => { R[d.id] = d.data().nome || ''; });
@@ -254,7 +268,7 @@
           const id = `${d.id}_${i}`;
           if (tem.has(id)) {
             const o = {}; if (semPi.has(id)) o.pi = infoPontos(p, r);
-            else { const mn = modalNova(tem.get(id), p); if (mn) Object.assign(o, mn.campos, { hist: F.arrayUnion(evento(mn.txt)) }); }
+            else { const mn = modalNova(tem.get(id), p, fechados); if (mn) Object.assign(o, mn.campos, { hist: F.arrayUnion(evento(mn.txt)) }); }
             const velho = semCl.get(id); if (velho && !velho.carteira) { const c = classificar(r); Object.assign(o, c, { pedeCupom: ehSistema(c.classe) }); }
             if (Object.keys(o).length) completar.push([id, o]); return;
           }
@@ -297,7 +311,7 @@
       if (a === 'entregar') { bt.disabled = true; await mudar(x, { st: 'conf', entrega: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega confirmada.'); return; }
       if (a === 'cupom') { escolherFoto(x); return; }
       if (a === 'conferir') { bt.disabled = true;
-        // A modalidade pode ter mudado com a tela aberta: confere antes de fixar os pontos
+        // A modalidade pode ter mudado com a tela aberta: confere antes de liberar
         let mn = null; if (!demo && x.proposta) { const s = await F.getDoc(F.doc(db, 'propostas', x.proposta)); mn = s.exists() ? modalNova(x, s.data()) : null; if (mn) await mudar(x, mn.campos, mn.txt); }
         const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no fechamento trimestral de ${tri}.` : '')); return; }
       if (a === 'carteira') { await mudar(x, { st: 'ok', carteira: true, conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Marcada como carteira (já estava ativo antes do corte, dentro do valor fixo).'); return; }
