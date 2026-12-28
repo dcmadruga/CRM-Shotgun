@@ -209,13 +209,20 @@
   const totalItem = r => { try { if (typeof rowTotal === 'function') return rowTotal(r); } catch (e) {} return r.isento ? 0 : nr(r.qty || 1) * nr(r.price); };
   // Dados que a meta nacional usa para pontuar o item (repasse.js, pontosDe): tipo de cliente, licença do Sistema Argo
   // (valor por unidade e se a Argo fatura a implantação) e a mensalidade por unidade.
+  // Quem faz a implantação (proposta, bloco Implantação): 'Argo' (Remoto Argo), 'Revenda' (Remoto Revenda), 'nao' (Presencial
+  // ou Só combustível: nada para a Implantação Remota) ou '?' (Remota sem a escolha: propostas antigas, vale a licença faturada pela Argo)
+  function implQuem(d) {
+    const it = d.central && d.central.impRes && Array.isArray(d.central.impRes.itens) ? d.central.impRes.itens : [];
+    const remota = d.implantacao === 'Remota' || (it.length > 0 && it.every(x => x && x.mod === 'Remota'));
+    return !remota ? 'nao' : ['Argo', 'Revenda'].includes(d.impQuem) ? d.impQuem : '?';
+  }
   function infoPontos(p, r) {
     const d = p.dados || {}, loja = /loja/i.test(String(r.desc || ''));
     const lics = (d.lic || []).filter(l => l && !l.oculto && /licen[çc]a\s+(e\s+implanta[çc][ãa]o\s+)?(do\s+)?sistema\s+argo/i.test(String(l.desc || '')));
     const lic = lics.find(l => /loja/i.test(String(l.desc || '')) === loja) || lics[0];
     const q = nr(lic && lic.qty) || 1, licTot = lic ? totalItem(lic) : 0;
     return { tipoCli: String(p.tipoCli || d.tipoCli || ''), licUnit: Math.round(licTot / q * 100) / 100, licArgo: !!(lic && licTot > 0 && !lic.cobRev),
-      menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')) };
+      menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')), implQuem: implQuem(d) };
   }
   async function gerar(avisar) {
     if (!argo() || gerando || demo) return;
@@ -226,7 +233,7 @@
         (F.getDocsFromServer || F.getDocs)(F.collection(db, 'liberacoes')),
         F.getDocs(F.query(F.collection(db, 'propostas'), F.where('ctAceitoEm', '>=', new Date(2000, 0, 1)))),
         F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas'))]);
-      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id)), semPi = new Set(ls.docs.filter(d => !d.data().pi).map(d => d.id)), semCl = new Map(ls.docs.filter(d => !d.data().classeOrigem).map(d => [d.id, d.data()])), completar = [];
+      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id)), semPi = new Set(ls.docs.filter(d => !d.data().pi || !d.data().pi.implQuem).map(d => d.id)), semCl = new Map(ls.docs.filter(d => !d.data().classeOrigem).map(d => [d.id, d.data()])), completar = [];
       us.forEach(d => { U[d.id] = { nome: d.data().nome || d.data().email || '', revenda: d.data().revenda || '' }; });
       rs.forEach(d => { R[d.id] = d.data().nome || ''; });
       const novos = [], quem = perfil.nome || perfil.email || 'Financeiro';

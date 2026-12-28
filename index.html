@@ -2982,6 +2982,8 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   <section class="sec"><h2>Implantação <span>valor aproximado</span></h2><div class="body">
     <div id="impCen" hidden></div>
     <div class="impmod" id="impModGeral"><span>Modalidade da implantação</span><div class="impseg" role="group" aria-label="Modalidade da implantação"><button type="button" data-imp="Presencial" aria-pressed="true">Presencial</button><button type="button" data-imp="Remota" aria-pressed="false">Remota</button><button type="button" data-imp="Combustível" aria-pressed="false">Só combustível</button></div></div>
+    <div class="impmod" id="impQuemBox" hidden><span>Quem faz a implantação remota</span><div class="impseg" role="group" aria-label="Quem faz a implantação remota"><button type="button" data-impquem="Argo" aria-pressed="false">Remoto Argo</button><button type="button" data-impquem="Revenda" aria-pressed="false">Remoto Revenda</button></div></div>
+    <p class="hint" id="impQuemMsg" hidden></p>
     <p class="hint imprem" id="impRemMsg" hidden><b>Implantação remota:</b> sem custo de deslocamento para o cliente. A proposta mostra a implantação como "Sem custo".</p>
     <p class="hint impcomb" id="impCombMsg" hidden><b>Só combustível:</b> o cliente paga apenas o combustível. A proposta mostra só a quilometragem (ida e volta), sem calcular valores.</p>
     <div id="impPres">
@@ -4280,7 +4282,7 @@ function renderBases(){
   $('base').innerHTML=b.map(x=>`<option${x===S.base?' selected':''}>${esc(x)}</option>`).join('');
   if(!S.base && b[0]){ S.base=b[0]; save() }
 }
-function totals(){
+function totals(){ try{ renderImpQuem() }catch(e){}
   ['lic','men'].forEach(key=>S[key].forEach((r,i)=>{
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
@@ -4373,8 +4375,13 @@ function parseRefs(v){
     return {nome:(m?m[1]:t.split(/ - |\./)[0]).trim(), postos:m?m[2]:'', regiao:'', contato:c?c[1].trim():'', fone:f?f[1]:''};
   });
 }
+// Implantação remota: quem implanta (Remoto Argo ou Remoto Revenda) decide os pontos da meta nacional (repasse.js, pontosDe)
+function renderImpQuem(){ const box=$('impQuemBox'); if(!box) return; const on=impGeral()==='Remota', q=['Argo','Revenda'].includes(S.impQuem)?S.impQuem:'';
+  box.hidden=!on; $('impQuemMsg').hidden=!on; box.querySelectorAll('[data-impquem]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.impquem===q)));
+  $('impQuemMsg').innerHTML=q==='Argo'?'<b>Remoto Argo:</b> a Implantação Remota da Argo faz a implantação e fica com 0,5 ponto do Sistema Argo na meta nacional. A revenda fica com o restante.':q==='Revenda'?'<b>Remoto Revenda:</b> a própria revenda faz a implantação e fica com todos os pontos do Sistema Argo na meta nacional.':'Escolha quem faz a implantação remota. Isso define quem fica com os pontos da implantação na meta nacional.' }
 function renderImp(){ const r=impRemota(), c=impComb(), m=r?'Remota':c?'Combustível':'Presencial'; document.querySelectorAll('[data-imp]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.imp===m))); $('impPres').hidden=r; $('impRemMsg').hidden=!r; $('impCombMsg').hidden=!c; $('deslLinha').hidden=c; icRender(); if(icOn()){ $('impPres').hidden=true; $('impRemMsg').hidden=true; $('impCombMsg').hidden=true } }
 document.querySelectorAll('[data-imp]').forEach(b=>b.addEventListener('click',()=>{ S.implantacao=b.dataset.imp; save(); renderImp(); totals() }));
+document.querySelectorAll('[data-impquem]').forEach(b=>b.addEventListener('click',()=>{ S.impQuem=b.dataset.impquem; save(); renderImpQuem() }));
 // Tipo de cliente: Posto, Central ou UN nova de Central (unidade nova de uma Central que já é cliente). Vai junto com a proposta salva.
 const TIPOS_CLI=['Posto','Central','UN nova de Central','Loja de conveniência','Loja diversa','Empresa diversa','Holding']; // os 4 últimos (1.12.21): contam pontos diferentes na meta nacional
 function renderTipoCli(){ const t=TIPOS_CLI.includes(S.tipoCli)?S.tipoCli:''; $('viewProp').classList.toggle('semtipo',!t); document.querySelectorAll('[data-tipocli]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tipocli===t))); if(t) $('tipoCliBox').classList.remove('falta') }
