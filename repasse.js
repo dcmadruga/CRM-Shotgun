@@ -108,7 +108,9 @@
   const regras = () => ({ ...REGRAS, ...(param?.regras || {}) });
   // Pontos de um item: { venda, impl, regra }. A mensalidade do Sistema Argo (Posto ou Loja) conta por CNPJ (× quantidade), pela faixa:
   //   posto: licença ≥ R$ 5 mil = 3; ≥ R$ 2 mil = 2; senão mensalidade no padrão = 1, abaixo = 0,75, Argo Light = 0,5.
-  //     Licença de implantação faturada pela Argo: a venda perde 0,5 e a Implantação Remota ganha 0,5.
+  //     Implantação Remota feita pela Argo (Remoto Argo, na proposta): a venda perde 0,5 e a Implantação Remota ganha 0,5.
+  //     Remoto Revenda, Presencial ou Só combustível: a venda fica com tudo. Remota sem a escolha (propostas antigas): vale a regra
+  //     anterior, pela licença de implantação faturada pela Argo (pi.licArgo).
   //   venda direta da Argo (sem revenda): 0,25 para a venda e 0,25 para a Implantação Remota.
   //   loja de posto ou de conveniência: mensalidade ≥ R$ 600 = 0,5, abaixo = 0,25.
   //   loja diversa = 0,1 abaixo de R$ 599 (acima, 0,25); empresa diversa e holding: acima de R$ 599 = 0,25, abaixo = 0,1.
@@ -134,7 +136,8 @@
       else if (cl === 'light' || pi.light) { p = R.pLight; regra = 'Posto Argo Light'; }
       else if (men >= R.menPadrao) { p = R.pPadrao; regra = 'Posto, mensalidade no padrão'; }
       else { p = R.pAbaixo; regra = 'Posto, mensalidade abaixo do padrão'; }
-      if (pi.licArgo) { impl = Math.min(p, R.pImpl); p = p - impl; regra += ', implantação faturada pela Argo'; }
+      const iq = pi.implQuem, argoImpl = iq ? iq === 'Argo' || (iq === '?' && pi.licArgo) : pi.licArgo;
+      if (argoImpl) { impl = Math.min(p, R.pImpl); p = p - impl; regra += iq === 'Argo' ? ', Remoto Argo' : ', implantação faturada pela Argo'; }
     }
     return { venda: r3(p * q), impl: r3(impl * q), regra };
   }
@@ -311,7 +314,7 @@
   }
   const REGRAS_UI = [['lic1', 'Licença maior (R$)'], ['pLic1', 'Posto com a licença maior: pontos'], ['lic2', 'Licença menor (R$)'], ['pLic2', 'Posto com a licença menor: pontos'],
     ['menPadrao', 'Mensalidade padrão do posto (R$)'], ['pPadrao', 'Posto isento, mensalidade no padrão'], ['pAbaixo', 'Posto, mensalidade abaixo do padrão'], ['pLight', 'Posto Argo Light abaixo do padrão'],
-    ['pImpl', 'Implantação faturada pela Argo: sai da venda e vai para a Implantação Remota'], ['pDiretaVenda', 'Venda direta da Argo: pontos da venda'], ['pDiretaImpl', 'Venda direta da Argo: pontos de quem implanta'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
+    ['pImpl', 'Remoto Argo: sai da venda e vai para a Implantação Remota'], ['pDiretaVenda', 'Venda direta da Argo: pontos da venda'], ['pDiretaImpl', 'Venda direta da Argo: pontos de quem implanta'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
     ['divLim', 'Lojas e empresas diversas: corte (R$)'], ['pLojaDiv', 'Loja diversa abaixo do corte'], ['pEmpAcima', 'Empresa diversa, holding ou loja diversa acima do corte'], ['pEmpAbaixo', 'Empresa diversa ou holding abaixo do corte']];
   const vendedoresLibs = () => { const m = new Map(); libs.forEach(x => { if (x.vendedor) m.set(x.vendedor, (x.vendNome || 'Vendedor') + (x.revNome ? ' (' + x.revNome + ')' : '')); }); return [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')); };
   function telaPontos() {
