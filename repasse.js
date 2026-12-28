@@ -5,9 +5,10 @@
 //   - Valor fixo: cada revenda tem um valor mensal na data de corte (dez/2026), digitado pelo ADM. Os clientes ativos até o corte
 //     ficam dentro dele ("carteira").
 //   - Correção anual: o ADM aplica o mesmo percentual do Reajuste anual de preços (Administração › Parâmetros) a todas as revendas.
-//   - Fechamento trimestral: os clientes novos (mensalidade do Sistema Argo, Posto ou Loja, com o cupom conferido pela Argo no
-//     trimestre) somam ao valor mensal o percentual da revenda sobre a mensalidade de cada um. Quem saiu (liberação cancelada
-//     depois de liberada) é descontado. Vale a partir do mês seguinte ao fim do trimestre (abril, julho, outubro, janeiro), sem retroativo.
+//   - Aumento mensal: os clientes novos (mensalidade do Sistema Argo, Posto ou Loja, com o cupom
+//     conferido pela Argo no mês) somam ao valor mensal o percentual da revenda sobre a mensalidade de cada um. Quem saiu (liberação
+//     cancelada depois de liberada) é descontado. Vale a partir do mês seguinte (cupom conferido em janeiro → fevereiro), sem retroativo.
+//     A aprovação fica em argoTrimestres (o nome da coleção ficou), com id {AAAA-MM}_{rid}.
 //   - Fechamento mensal: o Financeiro Argo fecha o mês com o valor em vigor (mais estornos ou ajustes), a revenda dá o de acordo
 //     ou contesta, emite a NFS-e com esse valor e informa o número; a Argo marca pago.
 //   - Meta nacional: uma só para o país, em pontos (hoje 35 por mês). Cada produto vale os pontos da tabela que o ADM configura.
@@ -16,7 +17,7 @@
 //     que decide, no Financeiro da revenda.
 // Quem vê o quê: ADM e Financeiro Argo, tudo (o ADM é quem muda valor fixo, percentual, correção, tabela de pontos e prêmio);
 //   gerente da revenda, só o da própria revenda (e a meta nacional).
-// Dados: argoRepasse/{rid}, argoTrimestres/{AAAA}-T{n}_{rid}, argoFechamentos/{AAAA-MM}_{rid}, argoMetas/{AAAA-MM},
+// Dados: argoRepasse/{rid}, argoTrimestres/{AAAA-MM}_{rid} (aumento mensal), argoFechamentos/{AAAA-MM}_{rid}, argoMetas/{AAAA-MM},
 //   argoParam/pontuacao. Regras: firestore.rules, bloco "Repasse" (explicado em docs/financeiro-firestore.rules).
 // Prévia sem Firebase: window.sgRepDemo({ ... }).
 (function () {
@@ -41,14 +42,13 @@
   const compIni = c => { const [a, m] = c.split('-').map(Number); return new Date(a, m - 1, 1); };
   const CORTE_COMP = '2026-12', CORTE = new Date(2027, 0, 1); // dezembro de 2026: o valor fixo; quem foi liberado até lá é carteira
   const META_PADRAO = 33, PREMIO_PADRAO = 22000; // janeiro/2027
-  // Trimestre: "2027-T1" (jan-mar) começa a valer em abril
-  const triDe = d => `${d.getFullYear()}-T${Math.floor(d.getMonth() / 3) + 1}`;
-  const triAdd = (t, n) => { const [a, q] = t.split('-T').map(Number), i = a * 4 + (q - 1) + n; return `${Math.floor(i / 4)}-T${i % 4 + 1}`; };
-  const triIni = t => { const [a, q] = t.split('-T').map(Number); return new Date(a, (q - 1) * 3, 1); };
-  const triFim = t => { const [a, q] = t.split('-T').map(Number); return new Date(a, q * 3, 1); };
-  const triAPartir = t => compDe(triFim(t));
-  const triTxt = t => { const [a, q] = t.split('-T'); return `${q}º trimestre de ${a}`; };
-  const triMeses = t => { const i = triIni(t).getMonth(); return `${MES[i]} a ${MES[i + 2]}`; };
+  // Período do aumento (o código ainda chama de "tri"): o mês, "2027-01", que começa a valer no mês seguinte ("2027-02")
+  const triDe = d => compDe(d);
+  const triAdd = (t, n) => compAdd(t, n);
+  const triIni = t => compIni(t);
+  const triFim = t => compIni(compAdd(t, 1));
+  const triAPartir = t => compAdd(t, 1);
+  const triTxt = t => { const s = String(t || ''); if (s.includes('-T')) { const [a, q] = s.split('-T'); return `${q}º trimestre de ${a}`; } const l = compLongo(s); return l.charAt(0).toUpperCase() + l.slice(1); };
   const ST_FECH = { conferencia: ['aten', 'Com a revenda para o de acordo'], contestado: ['erro', 'Contestado pela revenda'], aprovado: ['ok', 'De acordo: aguardando a NFS-e'], nf: ['ok', 'NFS-e recebida: a pagar'], pago: ['ok', 'Pago'] };
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false, demo = false;
@@ -62,7 +62,7 @@
   const evento = txt => ({ em: new Date(), por: quem(), txt });
 
   /* ---------- Cálculos ---------- */
-  // Valor mensal do repasse de uma revenda numa competência: valor fixo do corte + correções e trimestrais que já valiam
+  // Valor mensal do repasse de uma revenda numa competência: valor fixo do corte + correções e aumentos mensais que já valiam
   function eventosOrd(rep) {
     return (Array.isArray(rep?.eventos) ? rep.eventos : []).slice().sort((a, b) => String(a.aPartir).localeCompare(String(b.aPartir)) || (dt(a.em) || 0) - (dt(b.em) || 0));
   }
@@ -72,15 +72,15 @@
       const antes = v;
       if (e.tipo === 'correcao') v = r2(v * (1 + nr(e.pct) / 100));
       else if (e.tipo === 'tri') v = r2(v + nr(e.delta));
-      L.push({ ...e, txt: e.tipo === 'correcao' ? `Correção anual de ${pctTxt(e.pct)}` : `Fechamento trimestral: ${triTxt(e.tri || '')}`, valor: v, delta: r2(v - antes) });
+      L.push({ ...e, txt: e.tipo === 'correcao' ? `Correção anual de ${pctTxt(e.pct)}` : (String(e.tri || '').includes('-T') ? 'Fechamento trimestral: ' : 'Aumento de ') + (String(e.tri || '').includes('-T') ? triTxt(e.tri) : compLongo(e.tri || '')), valor: v, delta: r2(v - antes) });
     });
     return L;
   }
   function valorEm(rep, c) { let v = 0; linhaDoTempo(rep).forEach(e => { if (String(e.aPartir) <= c) v = e.valor; }); return c < CORTE_COMP ? 0 : v; }
   const nomeRev = rid => revs[rid]?.nome || reps[rid]?.revNome || 'Revenda';
 
-  // Clientes novos e saídas de um trimestre (só ADM e Financeiro Argo, que leem todas as liberações)
-  // mensalidade do Sistema Argo (entra no trimestral): pela classificação do catálogo, ou pelo nome nas liberações antigas
+  // Clientes novos e saídas de um mês (só ADM e Financeiro Argo, que leem todas as liberações)
+  // mensalidade do Sistema Argo (entra no aumento mensal): pela classificação do catálogo, ou pelo nome nas liberações antigas
   const sistema = x => x.classe ? ['posto', 'loja', 'light'].includes(x.classe) : !!x.pedeCupom;
   function movimentoTri(rid, t) {
     const ini = triIni(t), fim = triFim(t), pct = nr(reps[rid]?.pctNovo);
@@ -183,8 +183,8 @@
   const kpi = (rot, val, sub, hero) => `<div class="finkpi${hero ? ' hero' : ''}"><small>${esc(rot)}</small><b class="ctnum">${val}</b>${sub ? `<span class="rpksub">${sub}</span>` : ''}</div>`;
   function desenhar() {
     const v = $('viewRep'); if (!v || (v.hidden && !demo)) return;
-    $('rpSub').textContent = argo() ? 'O que a Argo paga a cada revenda: valor fixo, correção anual, fechamento trimestral e mensal, e a meta nacional.' : 'O repasse da Argo para a sua revenda e a meta nacional.';
-    const abas = [['mes', 'Fechamento do mês'], ['tri', 'Trimestral'], ['rep', argo() ? 'Valores fixos' : 'Meu repasse'], ['meta', 'Meta nacional']];
+    $('rpSub').textContent = argo() ? 'O que a Argo paga a cada revenda: valor fixo, correção anual, aumento mensal, fechamento do mês e a meta nacional.' : 'O repasse da Argo para a sua revenda e a meta nacional.';
+    const abas = [['mes', 'Fechamento do mês'], ['tri', 'Aumento mensal'], ['rep', argo() ? 'Valores fixos' : 'Meu repasse'], ['meta', 'Meta nacional']];
     $('rpAbas').innerHTML = abas.map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${aba === k}">${n}</button>`).join('');
     $('rpMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('rpBody').innerHTML = '<p class="lbvazio">Carregando…</p>'; return; }
@@ -202,6 +202,9 @@
     const soma = rows.reduce((a, x) => a + (x.f ? totalF(x.f) : x.v), 0);
     let h = `<div class="rpbar">${seta(-1, 'comp-')}<b class="rpper">${esc(compLongo(comp))}</b>${seta(1, 'comp+')}
       ${argo() && falta ? `<button type="button" class="primary" data-rp="fecharMes"${fim || comp <= compDe(new Date()) ? '' : ' disabled'}>Fechar o mês (${falta} revenda${falta === 1 ? '' : 's'})</button>` : ''}</div>`;
+    // o aumento do mês anterior entra no valor deste mês: avisa se ainda não foi aprovado
+    const ant = compAdd(comp, -1), semAum = argo() && ant >= triDe(CORTE) ? ridsArgo().filter(rid => reps[rid] && !tris[`${ant}_${rid}`] && (() => { const m = movimentoTri(rid, ant); return m.novos.length || m.saidas.length; })()) : [];
+    if (semAum.length) h += `<p class="lbmsg">Antes de fechar, aprove o aumento de ${esc(compLongo(ant))} na aba Aumento mensal (${semAum.map(nomeRev).map(esc).join(', ')}). Sem isso, o mês fecha com o valor antigo.</p>`;
     if (argo()) h += `<div class="finkpis rpkpis">${kpi('Repasse do mês', brl(soma), `${rows.length} revenda${rows.length === 1 ? '' : 's'}`, true)}${kpi('Com a revenda', String(rows.filter(x => x.f && ['conferencia', 'contestado'].includes(x.f.st)).length))}${kpi('Aguardando NFS-e', String(rows.filter(x => x.f?.st === 'aprovado').length))}${kpi('A pagar', String(rows.filter(x => x.f?.st === 'nf').length))}${kpi('Pago', String(rows.filter(x => x.f?.st === 'pago').length))}</div>`;
     if (!rows.length) return h + `<p class="lbvazio">${argo() ? 'Nenhuma revenda com valor de repasse neste mês. Cadastre o valor fixo em "Valores fixos".' : 'A Argo ainda não fechou o repasse deste mês.'}</p>`;
     if (argo()) h += `<div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Repasse</th><th class="r">Ajustes</th><th class="r">Total</th><th>Situação</th></tr></thead><tbody>${rows.map(({ rid, f, v }) => {
@@ -237,19 +240,19 @@
     </div>`;
   }
 
-  /* Trimestral */
+  /* Aumento mensal (clientes novos e saídas do mês) */
   function telaTri() {
     const fimOk = triFim(tri) <= new Date();
-    let h = `<div class="rpbar">${seta(-1, 'tri-')}<b class="rpper">${esc(triTxt(tri))} <small>(${esc(triMeses(tri))}, vale a partir de ${esc(compLongo(triAPartir(tri)))})</small></b>${seta(1, 'tri+')}</div>`;
-    if (tri < triDe(CORTE)) return h + '<p class="lbvazio">Antes da data de corte (dezembro de 2026) não há fechamento trimestral: os clientes ativos estão dentro do valor fixo.</p>';
+    let h = `<div class="rpbar">${seta(-1, 'tri-')}<b class="rpper">${esc(triTxt(tri))} <small>(cupons conferidos no mês, vale a partir de ${esc(compLongo(triAPartir(tri)))})</small></b>${seta(1, 'tri+')}</div>`;
+    if (tri < triDe(CORTE)) return h + '<p class="lbvazio">Antes da data de corte (dezembro de 2026) não há aumento: os clientes ativos estão dentro do valor fixo.</p>';
     if (!argo()) {
       const t = tris[`${tri}_${minhaRev()}`];
-      if (!t) return h + `<p class="lbvazio">${fimOk ? 'A Argo ainda não aprovou este fechamento trimestral.' : 'O trimestre ainda não terminou.'} Os clientes novos entram quando o cupom é conferido.</p>`;
+      if (!t) return h + `<p class="lbvazio">${fimOk ? 'A Argo ainda não aprovou o aumento deste mês.' : 'O mês ainda não terminou.'} Os clientes novos entram quando o cupom é conferido.</p>`;
       return h + cardTri(minhaRev(), t, true);
     }
     const rids = ridsArgo().filter(rid => reps[rid] || tris[`${tri}_${rid}`]);
     if (!rids.length) return h + '<p class="lbvazio">Cadastre o valor fixo e o percentual de cada revenda em "Valores fixos".</p>';
-    if (!fimOk) h += `<p class="lbmsg">O trimestre termina em ${esc(fmtD(new Date(triFim(tri) - 1)))}. Até lá é uma prévia: dá para aprovar depois do último dia.</p>`;
+    if (!fimOk) h += `<p class="lbmsg">O mês termina em ${esc(fmtD(new Date(triFim(tri) - 1)))}. Até lá é uma prévia: dá para aprovar depois do último dia.</p>`;
     return h + rids.map(rid => { const t = tris[`${tri}_${rid}`]; return cardTri(rid, t || { ...movimentoTri(rid, tri), ajustes: pendAj[`${tri}_${rid}`] || [], st: 'previa' }, !!t, fimOk); }).join('');
   }
   function cardTri(rid, t, gravado, fimOk) {
@@ -262,7 +265,7 @@
     const li = (x, k) => `<li><span><b>${esc(x.cliente)}</b> · ${esc(x.desc)}${x.vendNome ? ' · ' + esc(x.vendNome) : ''}${x.motivo ? ' · ' + esc(x.motivo) : ''}</span><span class="ctnum">${brl(x.valor)}/mês → ${k === 'n' ? '+' : '−'}${brl(k === 'n' ? x.acrescimo : x.desconto)}</span></li>`;
     return `<section class="lbdet rptri"><div class="lbdh"><div><h3>${esc(nomeRev(rid))}</h3><p>${gravado ? selo('ok', 'Aprovado' + (t.aprovado?.por ? ' por ' + t.aprovado.por : '')) : selo('aten', 'Prévia')} · ${pctTxt(t.pct)} da mensalidade de cada cliente novo</p></div>
       <div class="rptot"><small>Valor mensal</small><b class="ctnum">${brl(antes)} → ${brl(r2(antes + delta))}</b></div></div>
-      <h4 class="rph">Clientes novos (${novos.length})</h4>${novos.length ? `<ul class="rplst">${novos.map(x => li(x, 'n')).join('')}</ul>` : '<p class="lbdp">Nenhum cupom conferido neste trimestre.</p>'}
+      <h4 class="rph">Clientes novos (${novos.length})</h4>${novos.length ? `<ul class="rplst">${novos.map(x => li(x, 'n')).join('')}</ul>` : '<p class="lbdp">Nenhum cupom conferido neste mês.</p>'}
       ${saidas.length ? `<h4 class="rph">Saíram (${saidas.length})</h4><ul class="rplst">${saidas.map(x => li(x, 's')).join('')}</ul>` : ''}
       ${ajs.length ? `<h4 class="rph">Ajustes</h4><ul class="rplst">${ajs.map(a => `<li><span>${esc(a.desc)}</span><span class="ctnum">${brl(a.valor)}</span></li>`).join('')}</ul>` : ''}
       ${acts.length ? `<div class="lbdacts">${acts.join('')}${argo() && !gravado ? `<button type="button" data-rp="ajTri" data-rid="${esc(rid)}">Ajuste manual</button>` : ''}</div>` : ''}
@@ -372,13 +375,13 @@
     delete pendAj[id];
     msg = `${nomeRev(rid)}: ${delta >= 0 ? '+' : ''}${brl(delta)} no repasse a partir de ${compTxt(aPartir)}.`;
   }
-  const pendAj = {}; // ajustes manuais do trimestral, antes de aprovar
+  const pendAj = {}; // ajustes manuais do aumento mensal, antes de aprovar
   async function desfazerTri(rid) {
     const id = `${tri}_${rid}`, rep = reps[rid];
     const evs = (rep?.eventos || []).filter(e => e.ref !== id);
     await atualizar('argoRepasse', rid, { eventos: evs });
     if (demo) { delete tris[id]; desenhar(); } else await F.deleteDoc(F.doc(db, 'argoTrimestres', id));
-    msg = 'Aprovação desfeita: o trimestre voltou para a prévia.';
+    msg = 'Aprovação desfeita: o aumento do mês voltou para a prévia.';
   }
 
   /* Diálogos */
@@ -426,7 +429,7 @@
       case 'abrirNf': { const t = $('tabNf'); if (t) t.click(); return; }
       case 'aprovarTri': el.disabled = true; await aprovarTri(el.dataset.rid); break;
       case 'desfazerTri': if (!confirmar(el, 'Toque de novo para desfazer')) return; await desfazerTri(el.dataset.rid); break;
-      case 'ajTri': { const id = `${tri}_${el.dataset.rid}`; return formulario('Ajuste manual no trimestral', 'Some ou desconte um valor no repasse mensal (negativo desconta). Entra na aprovação.', [{ id: 'desc', rot: 'Descrição', obrig: true }, { id: 'valor', rot: 'Valor por mês (R$)', tipo: 'number', obrig: true }], 'Incluir',
+      case 'ajTri': { const id = `${tri}_${el.dataset.rid}`; return formulario('Ajuste manual no aumento do mês', 'Some ou desconte um valor no repasse mensal (negativo desconta). Entra na aprovação.', [{ id: 'desc', rot: 'Descrição', obrig: true }, { id: 'valor', rot: 'Valor por mês (R$)', tipo: 'number', obrig: true }], 'Incluir',
         async v => { (pendAj[id] = pendAj[id] || []).push({ desc: v.desc.slice(0, 200), valor: r2(nr(v.valor)) }); }); }
       case 'editarRep': { const r = reps[rid] || {}; return formulario(r.valorCorte !== undefined ? 'Valor fixo e percentual' : 'Cadastrar o repasse', esc(nomeRev(rid)), [{ id: 'valor', rot: 'Valor fixo mensal na data de corte, dez/2026 (R$)', tipo: 'number', val: r.valorCorte ?? '', obrig: true }, { id: 'pct', rot: 'Cada cliente novo soma (% da mensalidade do Sistema Argo)', tipo: 'number', val: r.pctNovo ?? '', obrig: true }], 'Salvar',
         v => salvar('argoRepasse', rid, { revenda: rid, revNome: nomeRev(rid), valorCorte: r2(nr(v.valor)), pctNovo: nr(v.pct), ...(reps[rid] ? {} : { eventos: [] }), hist: hist(`Valor fixo ${brl(nr(v.valor))}, ${pctTxt(nr(v.pct))} por cliente novo.`) })); }

@@ -11,7 +11,7 @@
 //     (NFC-e) emitido no Sistema Argo. O app lê o QR Code (o mesmo leitor da tela Despesas, window.sgQrNfce) e confere o CNPJ
 //     do emitente com o do contrato. Os demais itens têm só "Confirmar entrega".
 //   - O Financeiro Argo (papel 'fin') ou o ADM confere e libera. Liberado depois da data de corte (dez/2026) = cliente novo:
-//     entra no fechamento trimestral do repasse seguinte (abril, julho, outubro ou janeiro).
+//     entra no aumento do repasse a partir do mês seguinte.
 //   - Contratos do sistema antigo (legado) já nascem Liberados, como carteira (dentro do valor fixo do repasse).
 //     O Financeiro também pode marcar um contrato do Shotgun como carteira ("Já é carteira").
 // Quem vê o quê: ADM e Financeiro Argo, tudo (e são eles que criam as liberações que faltam, ao abrir a tela);
@@ -48,7 +48,7 @@
   const pedeCupomDesc = d => SIST_RE.test(String(d || ''));
   // De/para do catálogo (Administração > Parâmetros Proposta, campo "Na meta e no repasse"): o item da proposta traz r.meta.
   // Sem ele, procura o produto de mesmo nome no catálogo geral; sem produto, vale o nome e o item fica "a conferir".
-  // classe: posto / loja / light (Sistema Argo: pede cupom, entra no trimestral, pontua pelas faixas), 'p:<produto>' ou 'nao'
+  // classe: posto / loja / light (Sistema Argo: pede cupom, entra no aumento mensal, pontua pelas faixas), 'p:<produto>' ou 'nao'
   const CLASSES = [['posto', 'Sistema Argo: Posto'], ['loja', 'Sistema Argo: Loja'], ['light', 'Sistema Argo: Argo Light'], ['nao', 'Não pontua']];
   const ehSistema = c => ['posto', 'loja', 'light'].includes(c);
   const classePeloNome = d => pedeCupomDesc(d) ? (/light/i.test(d) ? 'light' : /loja/i.test(d) ? 'loja' : 'posto') : '';
@@ -60,10 +60,10 @@
   }
   const classeTxt = c => c && c.startsWith('p:') ? c.slice(2) : (CLASSES.find(x => x[0] === c) || [, 'Pelo nome (tabela de pontos)'])[1];
   const diasDesde = d => d ? Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5)) : 0;
-  // Liberado depois da data de corte: cliente novo no fechamento trimestral seguinte (jan-mar → abr, abr-jun → jul...)
+  // Liberado depois da data de corte: cliente novo no repasse a partir do mês seguinte (janeiro → fevereiro)
   function trimestral(d) {
     if (!d || d < CORTE) return '';
-    const m = Math.floor(d.getMonth() / 3) * 3 + 3, a = d.getFullYear() + (m > 11 ? 1 : 0);
+    const m = d.getMonth() + 1, a = d.getFullYear() + (m > 11 ? 1 : 0);
     return `${MES[m % 12]}/${a}`;
   }
   const msD = ts => { const d = dt(ts); return d ? d.getTime() : 0; };
@@ -75,7 +75,7 @@
 
   // Conta no repasse (Sistema Argo novo) ou soma pontos na meta. O resto (ex.: TEF, sem linha na Tabela de pontuação) fica fora do quadro,
   // em "Ver o que não pontua". Sem a tabela carregada (repasse.js), mostra tudo.
-  // Carteira e legado ficam dentro do valor fixo: não somam na meta nem no repasse. Só o Sistema Argo cancelado conta (desconta no trimestral).
+  // Carteira e legado ficam dentro do valor fixo: não somam na meta nem no repasse. Só o Sistema Argo cancelado conta (desconta no aumento mensal).
   const conta = x => {
     if (x.classe === 'nao') return false;
     const sist = ehSistema(x.classe) || (!x.classe && x.pedeCupom);
@@ -107,7 +107,7 @@
       acao = argo() ? `<button type="button" class="primary" data-lb="conferir">${IC.ok} Conferir</button>` : '<span class="lbesp">A Argo está conferindo</span>';
     } else if (x.st === 'ok') {
       const tri = trimestral(dt(x.conferencia?.em));
-      acao = `<span class="lbokl">${IC.ok} ${x.carteira ? 'Carteira (dentro do valor fixo)' : 'Liberado' + (tri && x.pedeCupom ? ' · cliente novo no trimestral de ' + tri : '')}</span>`;
+      acao = `<span class="lbokl">${IC.ok} ${x.carteira ? 'Carteira (dentro do valor fixo)' : 'Liberado' + (tri && x.pedeCupom ? ' · cliente novo no repasse a partir de ' + tri : '')}</span>`;
     } else acao = `<span class="lbesp">Cancelado${x.cancel?.motivo ? ': ' + esc(x.cancel.motivo) : ''}</span>`;
     return `<article class="lbcard${x.id === sel ? ' sel' : ''}" data-id="${esc(x.id)}" tabindex="0">
       <div class="lbt"><b>${esc(x.fantasia || x.cliente || '(sem nome)')}</b>${x.st !== 'ok' && x.st !== 'can' ? `<span class="lbdias${parado ? ' parado' : ''}" title="${emEspera(x) ? 'Dias desde o aceite' : 'Dias nesta coluna'}">${dias} d</span>` : ''}</div>
@@ -313,7 +313,7 @@
       if (a === 'conferir') { bt.disabled = true;
         // A modalidade pode ter mudado com a tela aberta: confere antes de liberar
         let mn = null; if (!demo && x.proposta) { const s = await F.getDoc(F.doc(db, 'propostas', x.proposta)); mn = s.exists() ? modalNova(x, s.data()) : null; if (mn) await mudar(x, mn.campos, mn.txt); }
-        const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no fechamento trimestral de ${tri}.` : '')); return; }
+        const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no repasse a partir de ${tri}.` : '')); return; }
       if (a === 'carteira') { await mudar(x, { st: 'ok', carteira: true, conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Marcada como carteira (já estava ativo antes do corte, dentro do valor fixo).'); return; }
       if (a === 'devolver' || a === 'cancelar') { pedirMotivo(x, a); return; }
       if (a === 'reabrir') { await mudar(x, { st: 'ag', cancel: null }, 'Reaberta.'); return; }

@@ -4155,7 +4155,7 @@ function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
 const ITEM_SETA = d => `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="${d<0?'M2 8l4-4 4 4':'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 window.sgTravaValores = () => { const on=valTravado(), mudou=document.body.classList.contains('valtrava')!==on; document.body.classList.toggle('valtrava', on); if(mudou){ ['lic','men'].forEach(k=>{ try{ renderItems(k) }catch(e){} }); try{ totals() }catch(e){} } };
 // 1.12.23: de/para do catálogo com a meta nacional e o repasse (campo meta de cada mensalidade do catálogo; copiado com o item para a proposta).
-// '' = pelo nome (automático), posto / loja / light = mensalidade do Sistema Argo (pede cupom, entra no trimestral, pontua pelas faixas),
+// '' = pelo nome (automático), posto / loja / light = mensalidade do Sistema Argo (pede cupom, entra no aumento mensal, pontua pelas faixas),
 // 'p:<produto>' = linha da Tabela de pontuação (Repasse > Meta nacional), 'nao' = não pontua.
 const META_TIPOS=[['','Automático, pelo nome'],['posto','Sistema Argo: Posto'],['loja','Sistema Argo: Loja'],['light','Sistema Argo: Argo Light'],['nao','Não pontua']];
 function metaOpcoes(cur){ cur=cur||''; const ps=(window.sgMetaProdutos?window.sgMetaProdutos():[]); const prods=ps.concat(cur.startsWith('p:')&&!ps.includes(cur.slice(2))?[cur.slice(2)]:[]);
