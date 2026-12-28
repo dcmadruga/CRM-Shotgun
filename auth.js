@@ -357,7 +357,7 @@ async function iniciar() {
   const rosto = () => import('./rosto.js');
   const guia = (t, fase) => { $('fotoGuia').textContent = t || ''; const a = $('fotoArea'); a.classList.toggle('is-pronto', fase === 'pronto'); };
   const pararCam = () => { camVez++; if (vigia) vigia.parar(); vigia = null; if (fotoStream) fotoStream.getTracks().forEach(t => t.stop()); fotoStream = null; };
-  function modoFoto(tirada) { $('fotoVideo').hidden = tirada; $('fotoPrev').hidden = !tirada; $('btnFotoRefazer').hidden = !tirada; if (tirada) guia(''); }
+  function modoFoto(tirada) { $('fotoVideo').hidden = tirada; $('fotoPrev').hidden = !tirada; $('btnFotoRefazer').hidden = !tirada; $('fotoArea').classList.remove('is-tirada'); if (tirada) { guia(''); $('fotoCx').querySelector('.anelNum')?.remove(); $('fotoOval').textContent = ''; } }
   async function ligarCam() {
     pararCam(); const vez = camVez;
     modoFoto(false); fotoDado = ''; fotoVerif = null; fmsg(''); $('fotoArqBox').hidden = true;
@@ -367,7 +367,7 @@ async function iniciar() {
     if (vez !== camVez) { fotoStream.getTracks().forEach(t => t.stop()); return; }
     $('fotoVideo').srcObject = fotoStream; guia('Preparando a verificação do rosto…');
     try {
-      const v = await (await rosto()).vigiar($('fotoVideo'), e => guia(e.txt, e.fase), tirarFoto);
+      const r = await rosto(), v = await r.vigiar($('fotoVideo'), e => guia(e.txt, e.fase), tirarFoto, r.anel($('fotoOval'), $('fotoCx')));
       if (vez !== camVez) v.parar(); else vigia = v;
     } catch (e) { if (vez !== camVez) return; console.error(e); guia(''); fmsg('Não foi possível carregar a verificação do rosto. Confira a internet e toque em "Tentar de novo".'); $('btnFotoRefazer').hidden = false; $('btnFotoRefazer').textContent = 'Tentar de novo'; }
   }
@@ -398,7 +398,7 @@ async function iniciar() {
   function tirarFoto() {
     const v = $('fotoVideo');
     fotoDado = reduzir(v, v.videoWidth, v.videoHeight, true); fotoVerif = { origem: 'camera', rosto: true, vivacidade: false };
-    $('fotoPrev').src = fotoDado; pararCam(); modoFoto(true); guia('Foto tirada. Se não gostou, tire outra.'); fmsg('');
+    $('fotoPrev').src = fotoDado; pararCam(); modoFoto(true); $('fotoArea').classList.add('is-tirada'); guia('Foto tirada. Se não gostou, tire outra.'); fmsg('');
   }
   $('btnFotoRefazer').addEventListener('click', () => { $('btnFotoRefazer').textContent = 'Tirar outra'; ligarCam(); });
   // Sem câmera: a foto enviada também precisa ter um rosto só, inteiro e de frente (só aparece quando a câmera não abre)
