@@ -211,7 +211,9 @@
   // (valor por unidade e se a Argo fatura a implantação) e a mensalidade por unidade.
   // Quem faz a implantação (proposta, bloco Implantação): 'Argo' (Remoto Argo), 'Revenda' (Remoto Revenda), 'nao' (Presencial
   // ou Só combustível: nada para a Implantação Remota) ou '?' (Remota sem a escolha: propostas antigas, vale a licença faturada pela Argo)
-  function implQuem(d) {
+  // Modalidade alterada depois no Pré TASK ou no TASK (propostas/{id}.implAj, modalidade.js) vale no lugar da escolha da proposta
+  function implQuem(d, p) {
+    if (p && p.implAj && p.implAj.mod) return p.implAj.mod !== 'Remoto' ? 'nao' : ['Argo', 'Revenda'].includes(p.implAj.quem) ? p.implAj.quem : '?';
     const it = d.central && d.central.impRes && Array.isArray(d.central.impRes.itens) ? d.central.impRes.itens : [];
     const remota = d.implantacao === 'Remota' || (it.length > 0 && it.every(x => x && x.mod === 'Remota'));
     return !remota ? 'nao' : ['Argo', 'Revenda'].includes(d.impQuem) ? d.impQuem : '?';
@@ -222,7 +224,14 @@
     const lic = lics.find(l => /loja/i.test(String(l.desc || '')) === loja) || lics[0];
     const q = nr(lic && lic.qty) || 1, licTot = lic ? totalItem(lic) : 0;
     return { tipoCli: String(p.tipoCli || d.tipoCli || ''), licUnit: Math.round(licTot / q * 100) / 100, licArgo: !!(lic && licTot > 0 && !lic.cobRev),
-      menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')), implQuem: implQuem(d) };
+      menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')), implQuem: implQuem(d, p) };
+  }
+  // Item ainda não conferido acompanha a modalidade; conferido (ou cancelado) fica com os pontos de quando foi liberado
+  const QUEM_TXT = { Argo: 'Remoto Argo', Revenda: 'Remoto Revenda', nao: 'Presencial', '?': 'Remoto' };
+  function modalNova(x, p) {
+    if (!p || !p.implAj || !x || !x.pi || !x.pi.implQuem || x.carteira || x.legado || !['ag', 'conf'].includes(x.st)) return null;
+    const q = implQuem(p.dados || {}, p); if (q === x.pi.implQuem) return null;
+    return { campos: { pi: { ...x.pi, implQuem: q } }, txt: `Modalidade da implantação alterada: ${QUEM_TXT[x.pi.implQuem] || x.pi.implQuem} → ${QUEM_TXT[q]}.` };
   }
   async function gerar(avisar) {
     if (!argo() || gerando || demo) return;
@@ -233,7 +242,7 @@
         (F.getDocsFromServer || F.getDocs)(F.collection(db, 'liberacoes')),
         F.getDocs(F.query(F.collection(db, 'propostas'), F.where('ctAceitoEm', '>=', new Date(2000, 0, 1)))),
         F.getDocs(F.collection(db, 'usuarios')), F.getDocs(F.collection(db, 'revendas'))]);
-      const U = {}, R = {}, tem = new Set(ls.docs.map(d => d.id)), semPi = new Set(ls.docs.filter(d => !d.data().pi || !d.data().pi.implQuem).map(d => d.id)), semCl = new Map(ls.docs.filter(d => !d.data().classeOrigem).map(d => [d.id, d.data()])), completar = [];
+      const U = {}, R = {}, tem = new Map(ls.docs.map(d => [d.id, d.data()])), semPi = new Set(ls.docs.filter(d => !d.data().pi || !d.data().pi.implQuem).map(d => d.id)), semCl = new Map(ls.docs.filter(d => !d.data().classeOrigem).map(d => [d.id, d.data()])), completar = [];
       us.forEach(d => { U[d.id] = { nome: d.data().nome || d.data().email || '', revenda: d.data().revenda || '' }; });
       rs.forEach(d => { R[d.id] = d.data().nome || ''; });
       const novos = [], quem = perfil.nome || perfil.email || 'Financeiro';
@@ -245,6 +254,7 @@
           const id = `${d.id}_${i}`;
           if (tem.has(id)) {
             const o = {}; if (semPi.has(id)) o.pi = infoPontos(p, r);
+            else { const mn = modalNova(tem.get(id), p); if (mn) Object.assign(o, mn.campos, { hist: F.arrayUnion(evento(mn.txt)) }); }
             const velho = semCl.get(id); if (velho && !velho.carteira) { const c = classificar(r); Object.assign(o, c, { pedeCupom: ehSistema(c.classe) }); }
             if (Object.keys(o).length) completar.push([id, o]); return;
           }
@@ -286,7 +296,10 @@
     try {
       if (a === 'entregar') { bt.disabled = true; await mudar(x, { st: 'conf', entrega: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega confirmada.'); return; }
       if (a === 'cupom') { escolherFoto(x); return; }
-      if (a === 'conferir') { bt.disabled = true; const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no fechamento trimestral de ${tri}.` : '')); return; }
+      if (a === 'conferir') { bt.disabled = true;
+        // A modalidade pode ter mudado com a tela aberta: confere antes de fixar os pontos
+        let mn = null; if (!demo && x.proposta) { const s = await F.getDoc(F.doc(db, 'propostas', x.proposta)); mn = s.exists() ? modalNova(x, s.data()) : null; if (mn) await mudar(x, mn.campos, mn.txt); }
+        const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no fechamento trimestral de ${tri}.` : '')); return; }
       if (a === 'carteira') { await mudar(x, { st: 'ok', carteira: true, conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Marcada como carteira (já estava ativo antes do corte, dentro do valor fixo).'); return; }
       if (a === 'devolver' || a === 'cancelar') { pedirMotivo(x, a); return; }
       if (a === 'reabrir') { await mudar(x, { st: 'ag', cancel: null }, 'Reaberta.'); return; }

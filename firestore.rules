@@ -73,8 +73,45 @@ service cloud.firestore {
       // 1.12.14.002: nome do posto/central e "F1 - Loja" da tela Dados do posto (apelido, centralNome, ajFil): só a Equipe interna Argo
       // (TASK sem revenda e sem perfil Vendedor) ou ADM. O salvar do Pré TASK de cadastro direto (grava pre4) continua trocando o apelido.
       allow update: if adm() || (task() && request.resource.data.get('finManual', null) == resource.data.get('finManual', null)
+        && mdCardOk()
         && (interno() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['centralNome', 'ajFil', 'ajPor', 'ajEm', 'datasAj'])
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['apelido']) || request.resource.data.diff(resource.data).affectedKeys().hasAny(['preSync']))));
+    }
+
+    // ===== Modalidade de Implantação (1.12.28.002, modalidade.js) =====
+    // Quem altera, na proposta (implAj) e no card (modalidade, modQuem, modAj), mesmo depois de lançado: ADM, o vendedor da proposta e
+    // quem é da mesma revenda (gerente incluído), o TASK do setor Implantação (ou sem setor) e a Equipe interna Argo.
+    // Com o TASK Finalizado, só o ADM. A tela confere o mesmo (window.sgModalidade.pode): mude os dois juntos.
+    function mdTask() { return task() && (interno() || perfil().get('setores', []).size() == 0 || 'impl' in perfil().get('setores', [])); }
+    function mdAberto() { return resource.data.get('finalizado', false) != true && resource.data.get('finManual', null) == null; }
+    function mdValida(mod, quem) { return (mod == 'Presencial' && quem == '') || (mod == 'Remoto' && quem in ['', 'Argo', 'Revenda']); }
+    function mdDono(pid) {
+      return pid is string && pid != '' && exists(/databases/$(database)/documents/propostas/$(pid))
+        && (get(/databases/$(database)/documents/propostas/$(pid)).data.owner == request.auth.uid
+            || pgMesmaRev(get(/databases/$(database)/documents/propostas/$(pid)).data.owner));
+    }
+    // TASK no card inteiro: a modalidade só muda junto com o salvar do Pré TASK (preSync) ou por quem é dela, com o card aberto
+    function mdCardOk() {
+      let k = request.resource.data.diff(resource.data).affectedKeys();
+      return !k.hasAny(['modalidade', 'modQuem', 'modAj']) || k.hasAny(['preSync']) || (mdAberto() && mdTask());
+    }
+    match /tasks/{id} {
+      // vendedor e gerente (e o ADM pelos perfis): só a modalidade, mais nada do card
+      allow update: if ativo() && resource.data.get('removido', false) != true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['modalidade', 'modQuem', 'modAj', 'alteradoEm', 'alteradoPor'])
+        && mdValida(request.resource.data.modalidade, request.resource.data.modQuem)
+        && request.resource.data.modAj.uid == request.auth.uid && request.resource.data.modAj.em == request.time
+        && (admPerfil() || (mdAberto() && (mdDono(resource.data.get('propostaId', '')) || mdDono(resource.data.get('propostaVinc', ''))
+            || (rvSouGerente() && resource.data.get('revenda', '') == rvEu().get('revenda', '')))));
+    }
+    match /propostas/{id} {
+      allow update: if ativo() && resource.data.status == 'aprovada'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['implAj'])
+        && request.resource.data.implAj.keys().hasOnly(['mod', 'quem', 'antes', 'por', 'uid', 'em'])
+        && mdValida(request.resource.data.implAj.mod, request.resource.data.implAj.quem)
+        && request.resource.data.implAj.uid == request.auth.uid && request.resource.data.implAj.em == request.time
+        && (admPerfil() || (resource.data.get('taskFim', false) != true
+            && (mdTask() || resource.data.owner == request.auth.uid || pgMesmaRev(resource.data.owner))));
     }
     match /taskTemplates/{id} {
       allow read, write: if adm() || task();
@@ -110,6 +147,7 @@ service cloud.firestore {
         || (ativo() && resource.data.owner == request.auth.uid
             && request.resource.data.status == resource.data.status
             && request.resource.data.owner == resource.data.owner
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['implAj'])
             && aceiteSimplesOk())
         // Atualizar / Refazer (1.12.11.016): o dono marca a versão anterior como substituída, no mesmo lote em que cria a nova
         || (ativo() && resource.data.owner == request.auth.uid

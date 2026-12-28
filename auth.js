@@ -790,6 +790,11 @@ async function iniciar() {
     const campos = { totLic: depois.lic, totMen: depois.men, totDes: depois.des, implantacao: depois.imp, dados, arquivo: fileName(),
       cliente: String(S.cliente || '').trim(), contato: String(S.contato || '').trim(), cidade: S.cidade || '', tipoCli: S.tipoCli || p.tipoCli || '', validade: S.validade || '',
       valoresAlt: F.arrayUnion(reg), valoresAltEm: F.serverTimestamp(), valoresAltPor: quem };
+    // Modalidade trocada junto com os valores: vale também para o Pré TASK, o card e os pontos (modalidade.js)
+    if (window.sgModalidade) {
+      const M = window.sgModalidade, o0 = M.daProposta(p), o1 = M.daProposta({ implantacao: depois.imp, dados });
+      if (!M.igual(o0, o1) && !M.igual(M.atual(p), o1)) Object.assign(campos, M.campos(F, perfil, M.atual(p), o1).proposta);
+    }
     const ant = await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'pdf'));
     const lote = F.writeBatch(db);
     if (ant.exists()) lote.set(F.doc(db, 'propostas', p.id, 'arquivo', 'pdfAnt'), { ...ant.data(), ate: F.serverTimestamp() });

@@ -74,7 +74,7 @@ function ouvirTasks() {
     tasks = todos.filter(t => !t.removido);
     if (window.modulosHerdar) tasks.forEach(t => window.modulosHerdar(t, MODS)); // andamento lançado no módulo PIX da v271 volta para o TEF / PIX
     if (tasksErro) { tasksErro = false; msg(''); }
-    tasksOk = true; desenhar(); if (!leitura) { sincronizar(); completarDatas(); acertarStatus(); lembrarPreparacao(); completarRevenda(); } window.dispatchEvent(new Event('tk-tasks'));
+    tasksOk = true; desenhar(); if (!leitura) { sincronizar(); completarDatas(); acertarStatus(); lembrarPreparacao(); completarRevenda(); acertarModal(); } window.dispatchEvent(new Event('tk-tasks'));
   }, e => { tasksErro = true; msg('Não foi possível carregar os cadastros (' + (e.code || 'erro') + '). Tentando de novo em 1 minuto…'); console.warn('TASK: cards', e); unsubT = null; if (perfil) religT = setTimeout(() => { if (perfil && !unsubT) ouvirTasks(); }, 60000); });
 }
 // 26.12.05.009: processos dos módulos (Parâmetros Módulos TASK, config/modulos). Antes o ouvinte não tinha tratamento de erro:
@@ -162,7 +162,7 @@ function ouvirAprovadas() {
   if (unsubP) unsubP(); clearTimeout(religP);
   if (leitura) { ouvirAprovadasEquipe(); return; }
   unsubP = F.onSnapshot(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')), qs => {
-    aprovadas = qs.docs.map(d => ({ id: d.id, ...d.data() })); sincronizar(); desenhar(); lembrarPreparacao(); completarRevenda();
+    aprovadas = qs.docs.map(d => ({ id: d.id, ...d.data() })); sincronizar(); desenhar(); lembrarPreparacao(); completarRevenda(); acertarModal();
   }, e => { console.warn('TASK: propostas aprovadas', e); unsubP = null; if (perfil) religP = setTimeout(() => { if (perfil && !unsubP) ouvirAprovadas(); }, 60000); });
 }
 // Gerente (leitura): propostas aprovadas da equipe, pelos donos (as regras deixam o gerente ler as da equipe)
@@ -469,7 +469,7 @@ function nomeCard(t) {
 }
 function menuCard(t) {
   const p = propostaDe(t), fs = (t.central && t.central.filiais) || [], lk = linkBaseDe(t);
-  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', podeAjustarPosto() && !t.removido ? '<button type="button" data-tk="datas">Alterar datas e modalidade</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
+  const itens = [p ? `<button type="button" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button>` : '', fs.length ? `<button type="button" data-tk="filiais">${t.central.tipo === 'simples' ? 'Dados do posto' : 'Dados das filiais'}</button>` : '', lk && !baseLib(t) ? '<button type="button" data-tk="linkbase">Copiar link da base</button>' : '', podeAjustarPosto() && !t.removido ? '<button type="button" data-tk="datas">Alterar datas e modalidade</button>' : podeModal(t) ? '<button type="button" data-tk="modal">Alterar modalidade</button>' : '', admin && statusDe(t) !== 'fin' ? '<button type="button" data-tk="finalizar" title="Marca o TASK como Finalizado, mesmo com setores em aberto">Marcar como finalizado</button>' : '', admin && (finMan(t) || legadoFin(t)) ? '<button type="button" data-tk="reabrir" title="Desfaz o Finalizado: o status volta a seguir os setores">Reabrir TASK</button>' : '', admin ? '<button type="button" class="tkrem" data-tk="remover" title="Remover este card do TASK">Remover do TASK</button>' : ''].filter(Boolean).join('');
   return `<details class="tkmais"><summary title="Mais ações" aria-label="Mais ações">${ICO.mais}</summary><div class="tkmaisbox"><small>${esc(origemDe(t).txt)}</small>${itens}</div></details>`;
 }
 // 1.12.23.004 (pedido do Diego): a faixa fica entre Fotos do TeamViewer e DADOS / Módulos, e o card ganha moldura verde (.baseok)
@@ -509,7 +509,7 @@ function setoresCard(t) {
 const seloArgo = t => { if (!window.sgArgo) return ''; const fs = (t.central && t.central.filiais) || []; const c = [t.cnpj, ...fs.map(f => f && f.cnpj)].find(x => x && window.sgArgo.de(x) !== null); return c ? window.sgArgo.tag(c, 'selo') : ''; };
 function cartao(t) {
   const st = statusDe(t), pr = progresso(t), pct = pr.total ? Math.round(pr.feitos * 100 / pr.total) : 0, nc = nomeCard(t), prep = !parado(t) && !pronto(t);
-  const meta = [t.dataBase ? `Base <b>${esc(fmtDC(t.dataBase))}</b>` : '', t.start ? `Start <b>${esc(fmtDC(t.start))}</b>` : '', t.modalidade ? esc(t.modalidade) : ''].filter(Boolean).join(' · ');
+  const meta = [t.dataBase ? `Base <b>${esc(fmtDC(t.dataBase))}</b>` : '', t.start ? `Start <b>${esc(fmtDC(t.start))}</b>` : '', t.modalidade ? esc(rotMod(t)) : ''].filter(Boolean).join(' · ');
   const ini = (nc.nome.match(/[A-Za-zÀ-ÿ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase();
   return `<article class="tkcard tkc2${baseLib(t) ? ' baseok' : ''}" data-id="${esc(t.id)}">
     <div class="tkc-top">${t.logo ? `<button type="button" class="tkc-av tkc-avbt" data-tk="logo" title="Ver o logo ampliado" aria-label="${esc('Ver o logo de ' + nc.nome + ' ampliado')}"><img src="${esc(t.logo)}" alt="Logo de ${esc(nc.nome)}"></button>` : `<div class="tkc-av"><span>${esc(ini)}</span></div>`}<div class="tkc-nm"><b title="${esc(nc.nome)}">${esc(nc.nome)}</b>${nc.sub ? `<small>${esc(nc.sub)}</small>` : ''}${seloArgo(t)}</div>${menuCard(t)}</div>
@@ -1130,7 +1130,7 @@ function statusSetorHtml(t) {
   const cad = quem(rc.nome || (t.ficha && t.ficha.por) || '', rc.email);
   const prop = direto(t) && !p ? ro('Origem', 'Cadastro direto no TASK', 'sem proposta e sem contrato') : ro('Responsável pela Proposta', '', p ? 'elaborou e enviou a proposta' : '', p ? quem(p.vendedor, p.vendedorEmail) : '');
   return `<div class="ptsec mdstatus"><h5>Contatos, status e datas<small>do Pré TASK · só leitura</small></h5><div class="ptgrid">
-    ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade de Implantação', t.modalidade || '')}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
+    ${ro('Status do TASK', st, 'automático: muda conforme os setores trabalham')}${ro('Modalidade de Implantação', rotMod(t))}${ro('Data do Start', fmtD(t.start))}${ro('Data da Base', fmtD(t.dataBase))}
     ${ro('Responsável pelo Cadastro', '', '', cad)}${prop}</div>${contatosSetorHtml(t, p)}</div>`;
 }
 // 1.12.10.059: todos os contatos do cliente, juntos (Dados gerais do card, Pré TASK por bloco, proposta e CRM). Nome repetido entra uma vez.
@@ -1617,6 +1617,11 @@ async function formImportar() {
       : '<p class="hint">Nenhum cliente com contrato assinado pendente de importação.</p>';
   } catch (e) { $('tkDlgBody').innerHTML = `<p class="hint">Não foi possível carregar as propostas (${esc(e.code || 'erro')}).</p>`; }
 }
+// Modalidade para o card: a do Pré TASK salvo ou, se foi alterada depois dele, a da proposta (implAj)
+function modDe(d, p) {
+  const a = p && p.implAj && SM() ? SM().atual(p) : null, e4 = { modalidade: (d && d.modalidade) || '', modQuem: (d && d.pre && d.pre.implQuem) || '' };
+  return a && (!e4.modalidade || a.em >= ((d && d.emMs) || 0)) ? { modalidade: a.mod, modQuem: a.quem } : e4;
+}
 // Datas da Etapa 4 (pelo nome do campo): "Data da base" e a data do start
 const isoDe = v => { v = String(v || ''); let m = v.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; m = v.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); if (!m) return ''; const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
 async function datasE4(pid) {
@@ -1743,45 +1748,72 @@ function ligarAjuste(t) {
 // fica só leitura (só o ADM salva), então o ajuste fica no próprio card, com datasAj; o Pré TASK passa a mostrar o que está no card.
 const datasCard = (t, meta) => podeAjustarPosto() && !t.removido
   ? `<button type="button" class="tkc-meta tkc-datas tkc-datasbt" data-tk="datas" title="Alterar as datas de Base e Start e a modalidade" aria-label="${esc('Alterar datas e modalidade' + (meta ? ': ' + meta.replace(/<[^>]+>/g, '') : ''))}"><span>${meta || 'Definir datas de Base e Start'}</span>${ICO.lapis}</button>`
+  : podeModal(t) ? `<button type="button" class="tkc-meta tkc-datas tkc-datasbt" data-tk="modal" title="Alterar a modalidade da implantação" aria-label="${esc('Alterar modalidade' + (meta ? ': ' + meta.replace(/<[^>]+>/g, '') : ''))}"><span>${meta || 'Definir a modalidade'}</span>${ICO.lapis}</button>`
   : meta ? `<span class="tkc-meta tkc-datas">${meta}</span>` : '';
-const MODALIDADES = ['Presencial', 'Remoto'];
+// 1.12.28.002 (pedido do Diego): a modalidade também é do vendedor, do gerente e do TASK Implantação (modalidade.js). Quem não é da
+// Equipe interna Argo altera só a modalidade; as datas continuam com a Equipe interna e o ADM.
+const SM = () => window.sgModalidade;
+// Só a proposta ligada ao card: a achada pelo CNPJ (propostaDe) pode ser de outra implantação
+const propModal = t => (aprovadas || []).find(p => p.id === (t.propostaId || t.propostaVinc || t.id)) || null;
+const rotMod = t => { if (!SM()) return t.modalidade || ''; const p = t.modalidade === 'Remoto' && !t.modQuem && propModal(t); return SM().rotulo(t.modalidade || '', t.modQuem || (p ? SM().atual(p).quem : '')); };
+const podeModal = t => !!SM() && !!t && (!t.propostaId || !!propModal(t)) && SM().pode(perfil, { p: propModal(t), t });
+function verModal(t) {
+  if (!podeModal(t)) return;
+  SM().abrir({ F, db, perfil, p: propModal(t), t, aoSalvar: n => { msg('Modalidade alterada para ' + SM().rotulo(n.mod, n.quem) + '.'); desenhar(); } });
+}
+// Modalidade alterada na proposta sem chegar ao card (ex.: pelo vendedor, antes de o card existir): o card acompanha
+const acertandoModal = new Set();
+function acertarModal() {
+  if (!SM() || !tasksOk || !aprovadas || soConsulta() || !podeCriar) return;
+  tasks.forEach(t => {
+    const p = propModal(t); if (!p || !p.implAj || statusDe(t) === 'fin' || !podeModal(t)) return;
+    const a = SM().atual(p), ms = SM().ms; if (!a.em || a.em <= Math.max(ms(t.modAj && t.modAj.em), ms(t.datasAj && t.datasAj.em), t.preSync || 0)) return;
+    if (t.modalidade === a.mod && (t.modQuem || '') === a.quem) return;
+    const k = t.id + ':' + a.em; if (acertandoModal.has(k)) return; acertandoModal.add(k);
+    F.updateDoc(F.doc(db, 'tasks', t.id), { modalidade: a.mod, modQuem: a.quem, modAj: { antes: rotMod(t), por: p.implAj.por || '', uid: perfil.uid, em: F.serverTimestamp() } }).catch(e => console.warn('TASK: modalidade do card', t.id, e));
+  });
+}
 function verDatas(t) {
   if (!t || !podeAjustarPosto()) return;
-  const mod = MODALIDADES.find(x => x.toLowerCase() === String(t.modalidade || '').toLowerCase()) || '', aj = t.datasAj;
+  const S = SM(), p = propModal(t), aj = t.datasAj, poMod = podeModal(t);
+  const mod0 = { mod: S.MODS.find(x => x.toLowerCase() === String(t.modalidade || '').toLowerCase()) || '', quem: '' };
+  if (mod0.mod === 'Remoto') mod0.quem = t.modQuem || (p ? S.atual(p).quem : '');
+  S.estilos();
   abrirDlg('datas', 'Datas e modalidade - ' + nomeCard(t).nome, `<form class="tkfilajf tkdatasf" id="tkDtForm" novalidate>
     <p class="hint">Equipe interna Argo: altere aqui as datas e a modalidade da implantação. Vale para o card, o Pré TASK, a Agenda e o setor Start.</p>
     <div class="tkdtrow"><label>Data da Base<input type="date" id="tkDtBase" value="${esc(t.dataBase || '')}"></label>
       <label>Data do Start<input type="date" id="tkDtStart" value="${esc(t.start || '')}"></label></div>
-    <div class="tkdtmod"><span>Modalidade de Implantação</span><div class="ptseg" id="tkDtMod" role="group" aria-label="Modalidade de Implantação">${MODALIDADES.map(o => `<button type="button" data-v="${esc(o)}" aria-pressed="${mod === o}">${esc(o)}</button>`).join('')}</div></div>
+    ${poMod ? S.camposHtml(mod0, !!p) : `<p class="hint">Modalidade: <b>${esc(rotMod(t) || 'não informada')}</b>. Com o TASK finalizado, só o ADM altera.</p>`}
     ${aj && aj.por ? `<small class="tkdtult">Última alteração: ${esc(aj.por)}${aj.em ? ' em ' + esc(fmtQ(aj.em)) : ''}</small>` : ''}
     <div class="tkfilajb"><button type="button" data-dt="cancelar">Cancelar</button><button type="submit" class="primary" data-dt="salvar">Salvar</button></div>
   </form>`);
   const fm = $('tkDtForm');
-  fm.querySelectorAll('#tkDtMod button').forEach(b => b.onclick = () => fm.querySelectorAll('#tkDtMod button').forEach(x => x.setAttribute('aria-pressed', String(x === b))));
+  const box = fm.querySelector('[data-mdlc]'); if (box) S.ligar(box, p, () => dmsg(''));
   fm.querySelector('[data-dt="cancelar"]').onclick = () => dlg().close();
   fm.onsubmit = async e => {
     e.preventDefault();
-    const base = $('tkDtBase').value, start = $('tkDtStart').value, mb = fm.querySelector('#tkDtMod [aria-pressed="true"]'), modal = mb ? mb.dataset.v : '';
+    const base = $('tkDtBase').value, start = $('tkDtStart').value, novo = box ? S.ler(box) : mod0, modal = novo.mod;
     if (base && start && base > start) { dmsg('A Data da Base precisa ser antes da Data do Start.'); if (window.sgFalta) sgFalta('tkDtBase', { msg: 'A Base vem antes do Start.' }); return; }
-    if (!modal) { dmsg('Escolha a modalidade: Presencial ou Remoto.'); return; }
+    const mudouMod = !!box && !(S.igual(novo, mod0) && novo.mod === (t.modalidade || '')), fm0 = mudouMod || !mod0.mod ? box && S.falta(novo, !!p) : ''; if (fm0) { dmsg(fm0); return; }
     const mud = [base !== (t.dataBase || '') ? `Data da Base ${t.dataBase ? fmtD(t.dataBase) : '(vazia)'} → ${base ? fmtD(base) : '(vazia)'}` : '',
       start !== (t.start || '') ? `Data do Start ${t.start ? fmtD(t.start) : '(vazia)'} → ${start ? fmtD(start) : '(vazia)'}` : '',
-      modal !== (t.modalidade || '') ? `Modalidade ${t.modalidade || '(vazia)'} → ${modal}` : ''].filter(Boolean);
+      mudouMod ? `Modalidade ${S.rotulo(t.modalidade, mod0.quem) || '(vazia)'} → ${S.rotulo(novo.mod, novo.quem)}` : ''].filter(Boolean);
     if (!mud.length) { dmsg('Nada mudou.'); return; }
     const mods = JSON.parse(JSON.stringify(t.mods || {})), impl = topos().find(m => /implant/i.test(m.titulo || '')) || topos()[0];
     if (impl) anotar(mods, impl.id, 'Alterou no card: ' + mud.join('; ') + '.');
-    const up = { dataBase: base, start, modalidade: modal, datasAj: { por: quemSou(), em: Date.now() }, mods, alteradoEm: F.serverTimestamp(), alteradoPor: quemSou() };
+    const up = { dataBase: base, start, datasAj: { por: quemSou(), em: Date.now() }, mods, alteradoEm: F.serverTimestamp(), alteradoPor: quemSou() };
     const bt = fm.querySelector('[data-dt="salvar"]'); bt.disabled = true; dmsg('Salvando…');
     try {
-      await F.updateDoc(F.doc(db, 'tasks', t.id), up);
-      Object.assign(t, { dataBase: base, start, modalidade: modal, datasAj: up.datasAj, mods });
+      // com a modalidade, a proposta e o card mudam no mesmo lote (modalidade.js)
+      if (mudouMod) await S.gravar({ F, db, perfil, p, t, antes: mod0, novo, extra: up }); else await F.updateDoc(F.doc(db, 'tasks', t.id), up);
+      Object.assign(t, { dataBase: base, start, datasAj: up.datasAj, mods });
       if (mud.some(x => /^Data do Start/.test(x)) && start) {
-        const txt = `Start ${mud.find(x => /^Data do Start/.test(x)).includes('(vazia) →') ? 'agendado para ' : 'remarcado para '}${fmtD(start)} (${modal}).`;
+        const txt = `Start ${mud.find(x => /^Data do Start/.test(x)).includes('(vazia) →') ? 'agendado para ' : 'remarcado para '}${fmtD(start)} (${S.rotulo(novo.mod, novo.quem)}).`;
         avisarVendedor(t, 'Start remarcado', txt);
         vendsStart(t).filter(x => x.uid !== vendUid(t) && x.uid !== (perfil || {}).uid).forEach(x => { if (window.shotgunNotificar) window.shotgunNotificar({ titulo: `Você acompanha o start: ${t.apelido || t.razao || 'cliente'}`, texto: txt, para: x.uid, aba: 'tabTask' }).catch(er => console.warn('aviso vendedor do start', er)); });
       }
       dlg().close(); msg('Datas e modalidade alteradas: ' + mud.join('; ') + '.'); desenhar();
-    } catch (er) { bt.disabled = false; dmsg(er && er.code === 'permission-denied' ? 'Só a Equipe interna Argo e o Administrador podem alterar as datas e a modalidade.' : 'Não foi possível salvar (' + ((er && er.code) || 'erro') + ').'); }
+    } catch (er) { bt.disabled = false; dmsg(er && er.code === 'permission-denied' ? 'Não foi salvo: o seu perfil não altera estes dados, ou o TASK já foi finalizado.' : 'Não foi possível salvar (' + ((er && er.code) || 'erro') + ').'); }
   };
 }
 function filiaisHtml(t) {
@@ -1823,7 +1855,7 @@ function completarDatas() {
       const up = {};
       { const d = await datasE4(t.propostaId); baseSimples(d, t.cnpj);
         // Pré TASK salvo depois da última sincronização: o card passa a refletir o que foi validado
-        if (d && d.pre && d.emMs && d.emMs > (t.preSync || 0)) { Object.assign(up, { dataBase: d.dataBase, start: d.start, modalidade: d.modalidade, preSync: d.emMs }); if (respE4(d)) up.respCadastro = { ...respE4(d), email: d.porEmail || '' }; } if (!t.respCadastro?.nome && respE4(d)) up.respCadastro = respE4(d); if (d && d.central) await razoesFiliais(d.central, t.central); const sig = c => c ? [c.tipo || '', c.nome, ...(c.filiais || []).map(f => [f.cod, f.tipo, f.cnpj, f.razao || '', f.info ? 1 : 0, JSON.stringify(Object.entries(f.dados || {}).sort())].join('|'))].join('\n') : ''; if (d && sig(d.central) !== sig(t.central)) up.central = d.central || null; }
+        if (d && d.pre && d.emMs && d.emMs > (t.preSync || 0)) { Object.assign(up, { dataBase: d.dataBase, start: d.start, ...modDe(d, (aprovadas || []).find(x => x.id === t.propostaId)), preSync: d.emMs }); if (respE4(d)) up.respCadastro = { ...respE4(d), email: d.porEmail || '' }; } if (!t.respCadastro?.nome && respE4(d)) up.respCadastro = respE4(d); if (d && d.central) await razoesFiliais(d.central, t.central); const sig = c => c ? [c.tipo || '', c.nome, ...(c.filiais || []).map(f => [f.cod, f.tipo, f.cnpj, f.razao || '', f.info ? 1 : 0, JSON.stringify(Object.entries(f.dados || {}).sort())].join('|'))].join('\n') : ''; if (d && sig(d.central) !== sig(t.central)) up.central = d.central || null; }
       if (!t.dataBase && !up.preSync) { const d = await datasE4(t.propostaId); if (d && d.dataBase) up.dataBase = d.dataBase; else if (t.dataBase === undefined) up.dataBase = ''; if (!t.start && d && d.start) up.start = d.start; }
       // Logo: refaz se é de versão antiga ou se ainda não tinha (o anexo pode ter chegado depois)
       if (t.logoV !== 3 || !t.logo) { const lg = await logoDe(t.propostaId); if (lg !== (t.logo || '') || t.logoV !== 3) { up.logo = lg; up.logoV = 3; } }
@@ -1857,7 +1889,7 @@ async function criarDaProposta(pid, auto) {
     apelido: v.fantasia || p.cliente || '', razao: v.razao || p.cliente || '', cnpj: dig(v.cnpj || p.cnpj), cidade: v.cidade || sc.cidade, uf: (v.uf || sc.uf || '').toUpperCase(),
     email: v.respEmail || v.finEmail || '', contato: v.respNome || p.ctAceitoNome || p.contato || '', fone: v.respFone || p.fone || '',
     respCadastro: respE4(d4) || (auto ? null : { uid: perfil.uid, nome: perfil.nome || perfil.email }), respStart: null, start: d4.start || v.dataImpl || '', obs: v.obs || '',
-    propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', revenda: revDe[p.owner] || '', finalizado: false, status: 'fut', stAuto: true, modalidade: d4.modalidade || '', preSync: d4.emMs || 0, checklists: [],
+    propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', revenda: revDe[p.owner] || '', finalizado: false, status: 'fut', stAuto: true, ...modDe(d4, p), preSync: d4.emMs || 0, checklists: [],
     criado: F.serverTimestamp(), criadoPor: auto ? 'Automático (Etapa 4 concluída)' : (perfil.nome || perfil.email), auto: !!auto
   };
   if (ficha) novo.ficha = ficha;
@@ -2228,6 +2260,7 @@ function ligar() {
     if (b.dataset.tk === 'ct') return verContrato(b.dataset.pid, b);
     if (b.dataset.tk === 'e4') return verRef(b.dataset.pid);
     if (b.dataset.tk === 'filiais') return verFiliais(tasks.find(t => t.id === id));
+    if (b.dataset.tk === 'modal') { e.preventDefault(); e.stopPropagation(); const dt = b.closest('details'); if (dt) dt.open = false; return verModal(tasks.find(t => t.id === id)); }
     if (b.dataset.tk === 'datas') { e.preventDefault(); e.stopPropagation(); const dt = b.closest('details'); if (dt) dt.open = false; return verDatas(tasks.find(t => t.id === id)); }
     if (b.dataset.tk === 'mods') { if (b.dataset.mid) { e.preventDefault(); e.stopPropagation(); } return formMods(id, b.dataset.mid); }
     if (b.dataset.tk === 'vermods') { if (modsAbertos.has(id)) modsAbertos.delete(id); else modsAbertos.add(id); desenhar(); return; }

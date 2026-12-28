@@ -1107,7 +1107,14 @@
     if (task && task.status) pre.status = task.status; // o status do card é o que vale
     // 1.12.14.010: datas e modalidade ajustadas pela Equipe interna Argo no card (datasAj) valem sobre as do Pré TASK salvo
     if (task && task.datasAj) ['dataBase', 'start', 'modalidade'].forEach(k => { if (task[k] !== undefined) pre[k] = task[k]; });
+    // 1.12.28.002: modalidade alterada depois do último salvar deste Pré TASK (modalidade.js), pelo card ou por aqui
+    if (SM) {
+      if (task && task.modAj && task.modalidade && SM.ms(task.modAj.em) >= SM.ms(e4 && e4.em)) { pre.modalidade = task.modalidade; pre.implQuem = task.modQuem || ''; }
+      const a = p.implAj ? SM.atual(p) : null; if (a && a.em >= Math.max(SM.ms(e4 && e4.em), SM.ms(task && task.datasAj && task.datasAj.em), SM.ms(task && task.modAj && task.modAj.em))) { pre.modalidade = a.mod; pre.implQuem = a.quem; }
+    }
     if (!pre.modalidade) { const im = p.implantacao || (p.dados && p.dados.implantacao); if (im) pre.modalidade = im === 'Remota' ? 'Remoto' : 'Presencial'; } // vem da proposta
+    if (SM && pre.modalidade === 'Remoto' && !pre.implQuem && !direto) pre.implQuem = SM.atual(p).quem;
+    if (!direto && !p.id) p.id = pid;
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
     // 1.12.14.006: antes do aceite do contrato o vendedor adianta os dados (salvar parcial); o salvar final espera o aceite
@@ -1302,6 +1309,7 @@
     body.querySelector('.dgmenu').addEventListener('click', ev => { const b = ev.target.closest('[data-pt]'); if (b) mostrar(b.dataset.pt); });
     mostrar(C.aba || primeiraAberta() || 'status');
     ligarBase();
+    modalMudou(); { const b = body.querySelector('[data-ptmodal]'); if (b) b.addEventListener('click', abrirModal); }
     destacarFaltas();
     aplicarLeitura();
   }
@@ -1361,6 +1369,30 @@
     const pf = C.perfil; if (temPapel(pf, 'adm')) return null;
     const st = pf && Array.isArray(pf.setores) ? pf.setores : []; return st.length ? st : null;
   };
+  // 1.12.28.002: a modalidade continua podendo mudar com o Pré TASK só leitura (depois do lançamento) ou com o bloco de outro setor.
+  // Quem pode está em modalidade.js; grava na hora, sem passar pelo salvar do Pré TASK
+  const SM = window.sgModalidade;
+  const ctxModal = () => ({ F: C.F, db: C.db, perfil: C.perfil, p: C.direto ? null : C.p, t: C.task || null, daRevenda: !!C.daRevenda });
+  const podeSoModal = () => {
+    if (!SM || !C || !C.p || C.novo) return false;
+    if (!soLeitura()) { const st = setoresTrava(), im = modsTop().find(m => /implant/.test(normT(m.titulo))); if (!st || st.includes(im ? im.id : 'impl')) return false; }
+    return SM.pode(C.perfil, ctxModal());
+  };
+  function abrirModal() {
+    if (!podeSoModal()) return;
+    SM.abrir({ ...ctxModal(), antes: { mod: C.pre.modalidade || '', quem: C.pre.implQuem || '' }, aoSalvar: n => {
+      if (!C) return; C.pre.modalidade = n.mod; C.pre.implQuem = n.quem;
+      const corpo = document.getElementById('ptCorpo'); if (!corpo) return;
+      [['modalidade', n.mod], ['implQuem', n.quem]].forEach(([k, v]) => corpo.querySelectorAll(`[data-hk="${k}"] button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))));
+      modalMudou(); msg('Modalidade alterada para ' + SM.rotulo(n.mod, n.quem) + '.');
+    } });
+  }
+  // Remoto pede quem implanta; a nota avisa quando a modalidade ficou diferente da proposta
+  function modalMudou() {
+    const corpo = document.getElementById('ptCorpo'); if (!corpo || !C || !C.pre) return;
+    const q = corpo.querySelector('[data-implquem]'), n = corpo.querySelector('[data-modnota]');
+    if (q) q.hidden = C.pre.modalidade !== 'Remoto'; if (n) n.textContent = SM && !C.direto ? SM.nota(C.p, C.pre.modalidade) : '';
+  }
   const raizT = s => normT(s).split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(w => w.replace(/(oe)?s$/, ''));
   const modsTop = () => ((window.TK_MODS || window.MODULOS_PADRAO || {}).secoes || []).filter(m => !m.pai);
   function setorDoPainel(sec) {
@@ -1377,7 +1409,7 @@
       travarCampos(sec);
     });
   }
-  const LIVRE_LER = '.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf],[data-sgavis],[data-sgabx],[data-sgaf],[data-sgacp],[data-olho]';
+  const LIVRE_LER = '[data-ptmodal],.dgnav,[data-ptfi],[data-pta],[data-ptanexo],[data-pt],[data-pttc-ver],[data-pttc-pdf],[data-sgavis],[data-sgabx],[data-sgaf],[data-sgacp],[data-olho]';
   let obsLeitura = null;
   function travarCampos(root) { root.querySelectorAll('input,select,textarea,button').forEach(x => { if (!x.disabled && !x.matches(LIVRE_LER)) x.disabled = true; }); }
   function aplicarLeitura() {
@@ -1388,7 +1420,7 @@
     if (st) { travarPorSetor(body, st); obsLeitura = new MutationObserver(() => { const s2 = setoresTrava(); if (s2) travarPorSetor(body, s2); }); obsLeitura.observe(body, { childList: true, subtree: true }); return; }
     if (!on || !body) return;
     const corpo = document.getElementById('ptCorpo');
-    if (corpo && !corpo.querySelector('.ptleitura')) corpo.insertAdjacentHTML('afterbegin', `<p class="ptleitura" role="note">${LOCK}<span>${esc(leituraTxt())}</span></p>`);
+    if (corpo && !corpo.querySelector('.ptleitura')) corpo.insertAdjacentHTML('afterbegin', `<p class="ptleitura" role="note">${LOCK}<span>${esc(leituraTxt() + (podeSoModal() ? ' A Modalidade de Implantação você altera aqui, em Status e datas.' : ''))}</span></p>`);
     travarCampos(body);
     // partes que se redesenham depois (filial, anexos, campos condicionais) também ficam travadas
     obsLeitura = new MutationObserver(() => { if (soLeitura()) travarCampos(body); });
@@ -1463,7 +1495,9 @@
     const stTxt = (tid && window.TK_statusTxt && window.TK_statusTxt(tid)) || (C.task && C.task.preOk ? ST[C.task.status] || ST.fut : 'Em preparação');
     return painel('status', 'Status e datas', 'o status do TASK muda sozinho conforme os setores trabalham', `<div class="ptsec"><h5>Status</h5><div class="ptgrid">
       <div class="full ptlin1"><div class="ptf"><span>Status do TASK</span><div class="ptro">${esc(stTxt)}<small>automático: muda sozinho conforme os setores trabalham</small></div></div>
-        <div class="ptf"><span>Modalidade de Implantação <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}</div></div>
+        <div class="ptf"><span>Modalidade de Implantação <b>*</b></span>${seg('modalidade', ['Presencial', 'Remoto'], P.modalidade)}
+          ${podeSoModal() ? '<button type="button" class="ptmodal" data-ptmodal>Alterar modalidade</button>' : ''}</div>
+        ${C.direto ? '' : `<div class="ptf" data-implquem${P.modalidade === 'Remoto' ? '' : ' hidden'}><span>Quem faz a implantação remota</span>${seg('implQuem', [['Argo', 'Remoto Argo'], ['Revenda', 'Remoto Revenda']], P.implQuem || '')}</div><small class="ptauto full" data-modnota></small>`}</div>
       <div class="full ptlin"><label class="ptf"><span>Data do Start</span><input type="date" data-hk="start" value="${esc(P.start || '')}"></label>
         <label class="ptf"><span>Data da Base</span><input type="date" data-hk="dataBase" value="${esc(P.dataBase || '')}" title="${esc(notaBase())}"><small class="ptauto" data-notabase>${esc(notaBase())}</small></label></div>
       <div class="full ptlin"><div class="ptf"><span>Responsável pelo Cadastro</span><div class="ptro">${respCadastro()}</div></div>
@@ -2270,6 +2304,7 @@
       redesenhar(); return;
     }
     if (k === 'inclusao' && C.pre.inclusao !== antes) { redesenhar(); return; }
+    if (k === 'modalidade') modalMudou();
   }
   function ligarBase() {
     const corpo = document.getElementById('ptCorpo');
@@ -2466,6 +2501,8 @@
     const faltas = [];
     const segErro = k => { const s = corpo.querySelector(`[data-hk="${k}"]`); if (s && marcar) s.classList.add('erro'); };
     if (!P.modalidade) { faltas.push(['status', 'Modalidade de Implantação']); segErro('modalidade'); }
+    // Trocar para Remoto pede quem implanta (decide os pontos da meta). Proposta que já era Remota sem essa escolha não trava
+    if (!C.direto && P.modalidade === 'Remoto' && !P.implQuem && SM && SM.daProposta(C.p).mod !== 'Remoto') { faltas.push(['status', 'Quem faz a implantação remota']); segErro('implQuem'); }
     ['tipoBase', 'inclusao', 'potencial'].forEach(k => { if (!P[k]) { faltas.push(['base', { tipoBase: 'Tipo de Base', inclusao: 'Inclusão', potencial: 'Cliente Potencial' }[k]]); segErro(k); } });
     if (P.inclusao === 'Filial Nova em Central' && !P.centralExistente) { faltas.push(['base', 'Central que recebe a filial']); segErro('centralExistente'); }
     // Com a lista de Centrais carregada, o nome tem que ser um da lista (busca ou Criar Central). Um nome salvo antes continua valendo
@@ -2610,9 +2647,9 @@
       await subirAnexos(F, db, raizC(), fila, msg);
       Object.values(C.anx).forEach(st => { st.novos = []; });
       const por = perfil.nome || perfil.email, filiais = P.filiais.map((f, j) => ({ cod: f.cod, tipo: f.tipo, cnpj: fmtCnpj(f.cnpj), razao: f.razao, cidade: f.cidade, uf: f.uf, ...(central && f.comPdv ? { comPdv: f.comPdv } : {}), ...(central && f.regime ? { regime: f.regime, regimeDe: f.regimeDe || '', regimeConf: f.regimeConf || '' } : {}), info: f.info && dig(f.info.cnpj) === dig(f.cnpj) ? f.info : (f.info && !f.info.cnpj ? f.info : null), dados: Object.keys(dadosFil[j]).length ? dadosFil[j] : (f.dados || null), f100: central && pedeF100() && f.cod === P.f100 }));
-      const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central && pedeF100() ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
+      const pre = { parcial: !!parcial, status: P.status || 'fut', dataBase: P.dataBase || '', start: P.start || '', modalidade: P.modalidade, implQuem: !C.direto && P.modalidade === 'Remoto' ? P.implQuem || '' : '', tipoBase: P.tipoBase, inclusao: P.inclusao, centralExistente: P.inclusao === 'Filial Nova em Central' ? P.centralExistente : '', potencial: P.potencial, nome: P.nome, f100: central && pedeF100() ? P.f100 : '', filiais, regimeConf: P.regimeConf || '' };
       // Campos legíveis do cabeçalho (o TASK e a mensagem usam este texto)
-      const cab = { 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
+      const cab = { 'Data da Base': fmtD(pre.dataBase), 'Data do Start': fmtD(pre.start), 'Modalidade': SM ? SM.rotulo(pre.modalidade, pre.implQuem) : pre.modalidade, 'Tipo de Base': pre.tipoBase, 'Inclusão': pre.inclusao, 'Central que recebe a filial': pre.centralExistente, 'Cliente Potencial + de 5 Unidades': pre.potencial };
       cab[central ? 'Nome da Central' : 'Nome do Posto'] = pre.nome; if (central) { cab['Quantidade de Filiais'] = String(filiais.length); cab['F100'] = pre.f100; }
       cab[central ? 'Filiais' : 'Unidade'] = filiais.map(f => [f.cod, f.tipo, f.cnpj, f.razao, [f.cidade, f.uf].filter(Boolean).join(' - '), f.regime ? 'Regime: ' + f.regime : ''].filter(Boolean).join(' - ') + (f.f100 ? ' (F100)' : '')).join('\n');
       Object.keys(cab).forEach(k => { if (!cab[k]) delete cab[k]; });
@@ -2641,12 +2678,18 @@
       // Proposta: marca o passo 4 (o vendedor e o ADM podem; a equipe do TASK não altera a proposta)
       // Salvar parcial não conclui o passo nem mexe no card: fica como rascunho até o salvar final
       if (!parcial) try { await F.updateDoc(F.doc(db, 'propostas', pid), { e4Em: F.serverTimestamp(), e4Por: por, e4PorUid: perfil.uid }); } catch (e) {}
+      // Modalidade diferente da que vale na proposta: registra lá também, para os pontos e o card seguirem a mesma (modalidade.js)
+      let modFalhou = false;
+      if (!parcial && SM && pre.modalidade) {
+        const antes = SM.atual(C.p), novo = { mod: pre.modalidade, quem: pre.implQuem };
+        if (!SM.igual(antes, novo)) try { const c = SM.campos(F, perfil, antes, novo).proposta; await F.updateDoc(F.doc(db, 'propostas', pid), c); C.p.implAj = { ...c.implAj, em: Date.now() }; SM.avisar(perfil, C.p, C.task, antes, novo); } catch (e) { modFalhou = true; console.warn('Pré TASK: modalidade na proposta', e); }
+      }
       // Card do TASK: status, datas, modalidade, central e responsável pelo cadastro
       let taskOk = false;
       if (!parcial && (C.task || C.podeTask)) {
         try {
           const tid = (C.task && C.task.id) || pid;
-          const up = { preOk: true, preFaltas: [], dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
+          const up = { preOk: true, preFaltas: [], dataBase: pre.dataBase, start: pre.start, modalidade: pre.modalidade, modQuem: pre.implQuem, central: centralDoPre(pre), respCadastro: { uid: perfil.uid, nome: por, email: perfil.email || '' }, preSync: Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: por };
           const ref = F.doc(db, 'tasks', tid), ex = await F.getDoc(ref);
           // Ficha do cliente (Etapa 2): os dados do Pré TASK passam a morar também no card (o que os setores leem)
           const SPf = window.sgSetoresPre, fichaNova = SPf ? SPf.fichaDe(doc, 'proposta', up.preSync) : null;
@@ -2662,7 +2705,7 @@
         try { const ref = F.doc(db, 'tasks', (C.task && C.task.id) || pid), ex = await F.getDoc(ref); if (ex.exists() && !ex.data().removido) await F.updateDoc(ref, { preOk: false, preFaltas: C.preFaltas || [], preFaltasEm: Date.now() }); } catch (e) { console.warn('Pré TASK: card do TASK', e); }
       }
       C.e4 = { ...doc, em: { toDate: () => new Date() } }; C.valOk = valOk;
-      const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : !C.direto && C.p && !C.p.ctAceitoEm ? '. O card entra no TASK quando o cliente aceitar o contrato.' : '.');
+      const txtOk = 'Pré TASK salvo' + (taskOk === 'novo' ? ' e card criado no quadro do TASK.' : taskOk ? ' e card do TASK atualizado.' : !C.direto && C.p && !C.p.ctAceitoEm ? '. O card entra no TASK quando o cliente aceitar o contrato.' : '.') + (modFalhou ? ' Atenção: a modalidade não foi registrada na proposta. Salve de novo.' : '');
       if (C.aoSalvar && !parcial) C.aoSalvar(pre, txtOk);
       // "Salvar e enviar ao TASK" (aberto pela proposta): salvou, fecha a tela; o aviso aparece na lista de propostas
       if (!parcial && C.origem === 'proposta') { const dd = document.getElementById('ptDlg'); if (dd && dd.open) dd.close(); return; }
