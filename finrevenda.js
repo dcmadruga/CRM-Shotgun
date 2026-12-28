@@ -15,7 +15,10 @@
 // Vendedor: Minha comissão (os meses fechados pelo gerente).
 // Dados: revendas/{rid}/fin/cfg (ligado), revendas/{rid}/fin/plano, revendas/{rid}/liberacoes/{propostaId}_L{i},
 //   revendas/{rid}/metas/{AAAA-MM}, revendas/{rid}/pagamentos/{AAAA-MM}, revendas/{rid}/comissoes/{AAAA-MM}_{uid}.
-//   Lê do mundo Argo só o que a revenda já vê: argoTrimestres aprovados da revenda e argoMetas.
+//   Lê do mundo Argo só o que a revenda já vê: argoTrimestres aprovados da revenda, argoMetas e argoFechamentos da revenda.
+//   Notas divididas (1.12.28): o vendedor que emite a própria nota para a Argo (argoFechamentos.partes) tem o valor descontado
+//   da comissão do mês. Se a comissão não cobrir, o total fica negativo e passa para o mês seguinte como "Saldo do mês anterior".
+//   O vendedor vê a parte dele (argoFechamentos com vendPartes contendo o uid) e informa a NFS-e aqui.
 // Prévia sem Firebase: window.sgFrDemo({ ... }).
 (function () {
   const $ = id => document.getElementById(id);
@@ -40,7 +43,7 @@
   const PLANO_PADRAO = { pctNovo: 0, meses: 0, pctFat: 0 };
 
   let F = null, db = null, perfil = null, gerente = false, membro = false, demo = false;
-  let ligado = false, cfgOk = false, plano = { padrao: { ...PLANO_PADRAO }, vend: {} }, equipe = {}, libs = [], tris = [], metasArgo = {}, metasRev = {}, pags = {}, minhas = [];
+  let ligado = false, cfgOk = false, plano = { padrao: { ...PLANO_PADRAO }, vend: {} }, equipe = {}, libs = [], tris = [], metasArgo = {}, metasRev = {}, pags = {}, minhas = [], fechsArgo = [];
   let unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
   let aba = 'fat', comp = compDe(new Date()), aberto = '', verCanc = false;
   const rid = () => perfil?.revenda || '';
@@ -71,8 +74,12 @@
     });
     // comissão por meta, repartida pelo gerente
     Object.entries(metasRev[c]?.vend || {}).forEach(([uid, v]) => { if (nr(v) > 0) { const l = lin(uid); l.meta = r2(nr(v)); l.itens.push({ tipo: 'meta', txt: 'Comissão por meta nacional', valor: r2(nr(v)) }); } });
+    // nota que o vendedor emitiu direto para a Argo no repasse do mês: desconta da comissão
+    fechsArgo.forEach(f => { if (f.comp !== c) return; Object.entries(f.partes || {}).forEach(([uid, p]) => { const v = r2(nr(p.valor)); if (!v) return; const l = lin(uid); l.nota = r2((l.nota || 0) - v); l.itens.push({ tipo: 'nota', txt: `Nota direto para a Argo (repasse de ${compTxt(c)})`, valor: -v }); }); });
+    // comissão negativa no mês anterior fechado: o que faltou desconta agora
+    Object.values(pags[compAdd(c, -1)]?.linhas || {}).forEach(a => { if (!(['fechado', 'pago'].includes(pags[compAdd(c, -1)]?.st)) || !(nr(a.total) < 0)) return; const l = lin(a.uid); l.saldo = r2(nr(a.total)); l.itens.push({ tipo: 'saldo', txt: `Saldo do mês anterior (${compTxt(compAdd(c, -1))}): a nota passou da comissão`, valor: r2(nr(a.total)) }); });
     Object.entries(pg.ajustes || {}).forEach(([uid, a]) => (a || []).forEach(x => { const l = lin(uid); l.ajuste = r2(l.ajuste + nr(x.valor)); l.itens.push({ tipo: 'aj', txt: x.desc, valor: r2(nr(x.valor)) }); }));
-    Object.values(L).forEach(l => { l.total = r2(l.novo + l.fat + l.meta + l.ajuste); });
+    Object.values(L).forEach(l => { l.nota = l.nota || 0; l.saldo = l.saldo || 0; l.total = r2(l.novo + l.fat + l.meta + l.ajuste + l.nota + l.saldo); });
     return Object.values(L).sort((a, b) => b.total - a.total);
   }
   const premioRev = c => { const m = metasArgo[c]; if (!m) return null; const r = (m.porRevenda || {})[rid()] || {}; return { pontos: nr(r.pontos), valor: m.batida ? r2(nr(r.valor)) : 0, batida: !!m.batida, meta: nr(m.meta), pontosPais: nr(m.pontos), fechada: m.st === 'fechada' }; };
@@ -90,7 +97,7 @@
     if (!carregado && !demo) { $('frBody').innerHTML = '<p class="lbvazio">Carregando…</p>'; return; }
     if (!gerente) { $('frBody').innerHTML = telaMinha(); return; }
     if (!ligado) { $('frBody').innerHTML = `<div class="lbdet"><h3>Ligar o financeiro da revenda</h3><p class="lbdp">É opcional. Ligado, os gerentes da revenda controlam aqui o que a revenda cobra direto dos clientes (as licenças "Cobrado por: Revenda") e a comissão de cada vendedor: dos clientes novos do repasse da Argo, do faturamento direto e da meta nacional. A Argo não vê nada desta tela.</p><div class="lbdacts"><button type="button" class="primary" data-fr="ligar">Ligar o financeiro da revenda</button></div></div>`; return; }
-    $('frBody').innerHTML = aba === 'fat' ? telaFat() : aba === 'com' ? telaCom() : aba === 'meta' ? telaMeta() : telaPlano();
+    $('frBody').innerHTML = (aba === 'fat' ? minhasNotas() : '') + (aba === 'fat' ? telaFat() : aba === 'com' ? telaCom() : aba === 'meta' ? telaMeta() : telaPlano());
   }
 
   /* Faturamento direto */
@@ -113,14 +120,14 @@
   /* Comissões do mês */
   function telaCom() {
     const pg = pags[comp], fechado = pg && ['fechado', 'pago'].includes(pg.st), L = fechado ? Object.values(pg.linhas || {}).sort((a, b) => b.total - a.total) : calcular(comp);
-    const tot = L.reduce((a, x) => a + nr(x.total), 0);
+    const tot = L.reduce((a, x) => a + Math.max(0, nr(x.total)), 0);
     let h = `<div class="rpbar">${seta(-1, 'comp-')}<b class="rpper">${esc(compLongo(comp))}</b>${seta(1, 'comp+')}
       ${pg?.st === 'pago' ? selo('ok', 'Pago') : fechado ? selo('aten', 'Fechado: a pagar') : selo('neutro', 'Aberto (prévia)')}
       ${!fechado ? `<button type="button" class="primary" data-fr="fecharMes"${L.length ? '' : ' disabled'}>Fechar o mês</button><button type="button" data-fr="ajuste">Ajuste manual</button>` : ''}
       ${pg?.st === 'fechado' ? '<button type="button" class="primary" data-fr="pagar">Marcar pago</button><button type="button" data-fr="reabrirMes">Reabrir</button>' : ''}</div>
       <div class="finkpis rpkpis">${kpi('Comissões do mês', brl(tot), `${L.length} vendedor${L.length === 1 ? '' : 'es'}`, true)}${kpi('Clientes novos', brl(L.reduce((a, x) => a + nr(x.novo), 0)))}${kpi('Faturamento direto', brl(L.reduce((a, x) => a + nr(x.fat), 0)))}${kpi('Meta nacional', brl(L.reduce((a, x) => a + nr(x.meta), 0)))}${kpi('Ajustes', brl(L.reduce((a, x) => a + nr(x.ajuste), 0)))}</div>`;
     if (!L.length) return h + '<p class="lbvazio">Nenhuma comissão neste mês. Confira o Plano da equipe: sem percentual, ninguém ganha comissão.</p>';
-    h += `<div class="cttab"><table><thead><tr><th>Vendedor</th><th class="r">Clientes novos</th><th class="r">Faturamento direto</th><th class="r">Meta</th><th class="r">Ajustes</th><th class="r">Total</th></tr></thead><tbody>${L.map(l => `<tr data-abre="${esc(l.uid)}" tabindex="0"${aberto === l.uid ? ' class="sel"' : ''}><td>${esc(l.nome)}</td><td class="r ctnum">${brl(l.novo)}</td><td class="r ctnum">${brl(l.fat)}</td><td class="r ctnum">${brl(l.meta)}</td><td class="r ctnum">${brl(l.ajuste)}</td><td class="r ctnum"><b>${brl(l.total)}</b></td></tr>`).join('')}</tbody></table></div>`;
+    h += `<div class="cttab"><table><thead><tr><th>Vendedor</th><th class="r">Clientes novos</th><th class="r">Faturamento direto</th><th class="r">Meta</th><th class="r">Ajustes</th><th class="r">Nota para a Argo</th><th class="r">Total</th></tr></thead><tbody>${L.map(l => `<tr data-abre="${esc(l.uid)}" tabindex="0"${aberto === l.uid ? ' class="sel"' : ''}><td>${esc(l.nome)}</td><td class="r ctnum">${brl(l.novo)}</td><td class="r ctnum">${brl(l.fat)}</td><td class="r ctnum">${brl(l.meta)}</td><td class="r ctnum">${brl(l.ajuste)}</td><td class="r ctnum">${nr(l.nota) + nr(l.saldo) ? brl(r2(nr(l.nota) + nr(l.saldo))) : '—'}</td><td class="r ctnum"><b${l.total < 0 ? ' class="lberro"' : ''}>${brl(l.total)}</b>${l.total < 0 ? '<small class="rpobs">desconta no mês seguinte</small>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
     const sel = L.find(l => l.uid === aberto);
     if (sel) h += `<div class="lbdet"><div class="lbdh"><div><h3>${esc(sel.nome)} · ${esc(compTxt(comp))}</h3><p>${brl(sel.total)}</p></div><button type="button" class="lbx" data-fr="fechar" aria-label="Fechar">✕</button></div><ul class="rplst">${(sel.itens || []).map(i => `<li><span>${esc(i.txt)}</span><span class="ctnum">${brl(i.valor)}</span></li>`).join('')}</ul></div>`;
     return h;
@@ -147,12 +154,25 @@
       <div class="lbdacts"><button type="button" class="primary" data-fr="salvarPlano">Salvar o plano</button><button type="button" class="danger" data-fr="desligar">Desligar o financeiro da revenda</button></div>`;
   }
 
+  // Minhas notas para a Argo: a parte do repasse que eu emito direto (vendedor ou gerente marcado em Quem emite a nota)
+  const ST_NOTA = { conferencia: 'A revenda ainda vai dar o de acordo', contestado: 'Repasse contestado pela revenda', aprovado: 'Emita a NFS-e e informe o número', nf: 'Emita a NFS-e e informe o número', pago: 'Pago' };
+  function minhasNotas() {
+    const uid = perfil?.uid, L = fechsArgo.filter(f => f.partes && f.partes[uid]).sort((a, b) => String(b.comp).localeCompare(String(a.comp))).slice(0, 6);
+    if (!L.length) return '';
+    return `<section class="lbdet"><div class="lbdh"><div><h3>Minhas notas para a Argo</h3><p>Você emite uma parte do repasse da Argo à revenda. O valor desconta da sua comissão do mês.</p></div></div>
+      <div class="cttab"><table><thead><tr><th>Mês</th><th class="r">Valor da nota</th><th>Situação</th><th></th></tr></thead><tbody>${L.map(f => { const p = f.partes[uid], pode = ['aprovado', 'nf'].includes(f.st) && !p.nf?.numero && !p.pago;
+        return `<tr><td>${esc(compLongo(f.comp))}</td><td class="r ctnum">${brl(p.valor)}</td><td>${p.pago ? selo('ok', 'Pago pela Argo') : p.nf?.numero ? selo('ok', 'NFS-e nº ' + p.nf.numero) : selo(['aprovado', 'nf'].includes(f.st) ? 'aten' : 'neutro', ST_NOTA[f.st] || f.st)}</td><td>${pode ? `<button type="button" class="primary" data-fr="minhaNf" data-fid="${esc(f.id)}">Informar a NFS-e</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+  }
+
   /* Minha comissão (vendedor) */
   function telaMinha() {
     if (!membro) return '<p class="lbvazio">Esta tela é dos vendedores e gerentes de uma revenda.</p>';
+    return minhasNotas() + telaMinhaCom();
+  }
+  function telaMinhaCom() {
     const L = minhas.slice().sort((a, b) => String(b.comp).localeCompare(String(a.comp)));
     if (!L.length) return '<p class="lbvazio">Nenhuma comissão fechada ainda. Quando o gerente da revenda fechar o mês, ela aparece aqui.</p>';
-    const ab = L.filter(x => x.st !== 'pago').reduce((a, x) => a + nr(x.total), 0);
+    const ab = L.filter(x => x.st !== 'pago').reduce((a, x) => a + Math.max(0, nr(x.total)), 0);
     return `<div class="finkpis rpkpis">${kpi('A receber', brl(ab), 'meses fechados ainda não pagos', true)}${kpi('Último mês', brl(L[0].total), compLongo(L[0].comp))}</div>
       ${L.map(x => `<section class="lbdet"><div class="lbdh"><div><h3>${esc(compLongo(x.comp))}</h3><p>${x.st === 'pago' ? selo('ok', 'Pago') : selo('aten', 'A receber')}</p></div><div class="rptot"><small>Total</small><b class="ctnum">${brl(x.total)}</b></div></div><ul class="rplst">${(x.itens || []).map(i => `<li><span>${esc(i.txt)}</span><span class="ctnum">${brl(i.valor)}</span></li>`).join('')}</ul></section>`).join('')}`;
   }
@@ -220,6 +240,15 @@
   async function acao(a, el) {
     const x = libs.find(l => l.id === (el.closest('[data-id]')?.dataset.id || aberto));
     switch (a) {
+      case 'minhaNf': {
+        const f = fechsArgo.find(x => x.id === el.dataset.fid), uid = perfil.uid; if (!f || !f.partes?.[uid]) return;
+        return formulario('Informar a NFS-e', `Sua nota para a Argo, repasse de ${esc(compLongo(f.comp))}: <b>${brl(f.partes[uid].valor)}</b>`, [{ id: 'numero', rot: 'Número da NFS-e', obrig: true }], 'Salvar',
+          async v => {
+            const nf = { numero: v.numero.slice(0, 40), em: new Date().toISOString(), por: quem() }, partes = { ...f.partes, [uid]: { ...f.partes[uid], nf } };
+            if (demo) { f.partes = partes; return; }
+            await F.updateDoc(F.doc(db, 'argoFechamentos', f.id), { partes, hist: F.arrayUnion(evento(`NFS-e nº ${nf.numero} de ${quem()} informada (${brl(f.partes[uid].valor)}).`)), atualizado: F.serverTimestamp() });
+            msg = 'NFS-e informada. A Argo marca como pago.';
+          }); }
       case 'ligar': await gravar('fin', 'cfg', { on: true, ligadoPor: quem() }); ligado = true; aba = 'fat'; if (!demo) gerar(false); break;
       case 'desligar': if (!confirmar(el, 'Toque de novo para desligar')) return; await gravar('fin', 'cfg', { on: false }); ligado = false; break;
       case 'comp-': comp = compAdd(comp, -1); aberto = ''; break;
@@ -238,7 +267,7 @@
       case 'fecharMes': {
         const L = calcular(comp), linhas = {}; L.forEach(l => { linhas[l.uid] = l; });
         await gravar('pagamentos', comp, { comp, st: 'fechado', linhas, total: r2(L.reduce((s, l) => s + l.total, 0)), fechado: { em: agora(), por: quem() } });
-        if (!demo) { const b = F.writeBatch(db); L.forEach(l => b.set(sub('comissoes', `${comp}_${l.uid}`), { comp, vendedor: l.uid, nome: l.nome, novo: l.novo, fat: l.fat, meta: l.meta, ajuste: l.ajuste, total: l.total, itens: l.itens, st: 'fechado', atualizado: F.serverTimestamp() })); await b.commit(); }
+        if (!demo) { const b = F.writeBatch(db); L.forEach(l => b.set(sub('comissoes', `${comp}_${l.uid}`), { comp, vendedor: l.uid, nome: l.nome, novo: l.novo, fat: l.fat, meta: l.meta, ajuste: l.ajuste, nota: l.nota || 0, saldo: l.saldo || 0, total: l.total, itens: l.itens, st: 'fechado', atualizado: F.serverTimestamp() })); await b.commit(); }
         msg = 'Mês fechado: cada vendedor já vê a comissão em Minha comissão.'; break;
       }
       case 'pagar': {
@@ -287,6 +316,7 @@
     const r = rid(), col = c => F.collection(db, 'revendas', r, c);
     if (!gerente) {
       unsubs.push(F.onSnapshot(F.query(col('comissoes'), F.where('vendedor', '==', perfil.uid)), s => { minhas = s.docs.map(d => ({ id: d.id, ...d.data() })); carregado = true; desenhar(); }, erro));
+      unsubs.push(F.onSnapshot(F.query(F.collection(db, 'argoFechamentos'), F.where('vendPartes', 'array-contains', perfil.uid)), s => { fechsArgo = s.docs.map(d => ({ id: d.id, ...d.data() })); desenhar(); }, e => console.warn('fin. revenda: notas', e.code || e)));
       carregando = false; return;
     }
     try {
@@ -303,6 +333,7 @@
     ouvir('pags', col('pagamentos'), s => porId(pags, s));
     ouvir('tris', F.query(F.collection(db, 'argoTrimestres'), F.where('revenda', '==', r), F.where('st', '==', 'aprovado')), s => { tris = s.docs.map(d => d.data()); }, true);
     ouvir('metasArgo', F.collection(db, 'argoMetas'), s => porId(metasArgo, s), true);
+    unsubs.push(F.onSnapshot(F.query(F.collection(db, 'argoFechamentos'), F.where('revenda', '==', r)), s => { fechsArgo = s.docs.map(d => ({ id: d.id, ...d.data() })); desenhar(); }, e => console.warn('fin. revenda: fechamentos', e.code || e)));
     carregando = false;
   }
 
@@ -333,7 +364,7 @@
     // mundo da revenda: quem é de uma revenda (o ADM e o Financeiro Argo não entram, a não ser que também sejam de uma revenda)
     membro = !!perfil?.revenda && !ps.includes('task') && !(admin && !document.body.classList.contains('is-gerente'));
     gerente = membro && document.body.classList.contains('is-gerente');
-    parar(); libs = []; tris = []; minhas = []; equipe = {}; ligado = cfgOk = false; gerar.feito = false;
+    parar(); libs = []; tris = []; minhas = []; fechsArgo = []; equipe = {}; ligado = cfgOk = false; gerar.feito = false;
     [metasArgo, metasRev, pags].forEach(o => Object.keys(o).forEach(k => delete o[k]));
     carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'fat';
     ligarTela(); mostrarAba(); if (!$('viewFR').hidden) carregar();
@@ -344,7 +375,7 @@
     demo = true; ligarTela(); perfil = o.perfil || { uid: 'u1', nome: 'Gerente Demo', revenda: 'r1' }; gerente = !!o.gerente; membro = true;
     ligado = o.ligado !== false; plano = o.plano || { padrao: { ...PLANO_PADRAO }, vend: {} }; equipe = o.equipe || {}; libs = (o.libs || []).map(x => ({ ...x })); tris = o.tris || [];
     [[metasArgo, o.metasArgo], [metasRev, o.metasRev], [pags, o.pags]].forEach(([a, b]) => { Object.keys(a).forEach(k => delete a[k]); Object.assign(a, b || {}); });
-    minhas = o.minhas || []; aba = o.aba || 'fat'; if (o.comp) comp = o.comp; aberto = o.aberto || ''; verCanc = false;
+    minhas = o.minhas || []; fechsArgo = o.fechsArgo || []; aba = o.aba || 'fat'; if (o.comp) comp = o.comp; aberto = o.aberto || ''; verCanc = false;
     carregado = true; mostrarAba(); desenhar();
   };
 })();

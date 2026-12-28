@@ -732,8 +732,20 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
       allow write: if lbArgo();
     }
     // fechamento mensal (ponte): a revenda dá o de acordo ou contesta, e informa a NFS-e
+    // notas divididas: o vendedor que emite uma parte (partes.{uid}, vendPartes) lê o fechamento e informa só a NFS-e dele
+    function fnMinhaParte() {
+      return request.auth.uid in resource.data.get('vendPartes', [])
+        && resource.data.st in ['aprovado', 'nf']
+        && lbSo(['partes', 'hist', 'atualizado'])
+        && request.resource.data.partes.diff(resource.data.partes).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.partes[request.auth.uid].diff(resource.data.partes[request.auth.uid]).affectedKeys().hasOnly(['nf'])
+        && request.resource.data.partes[request.auth.uid].nf.numero is string
+        && request.resource.data.partes[request.auth.uid].nf.numero.size() <= 40
+        && !('pago' in resource.data.partes[request.auth.uid]);
+    }
     match /argoFechamentos/{id} {
-      allow read: if lbArgo() || rvGerente(resource.data.revenda);
+      allow read: if lbArgo() || rvGerente(resource.data.revenda) || request.auth.uid in resource.data.get('vendPartes', []);
+      allow update: if fnAtivo() && fnMinhaParte();
       allow create, delete: if lbArgo();
       allow update: if lbArgo()
         || (rvGerente(resource.data.revenda) && resource.data.st == 'conferencia'
