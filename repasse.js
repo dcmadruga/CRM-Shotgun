@@ -78,6 +78,13 @@
   }
   function valorEm(rep, c) { let v = 0; linhaDoTempo(rep).forEach(e => { if (String(e.aPartir) <= c) v = e.valor; }); return c < CORTE_COMP ? 0 : v; }
   const nomeRev = rid => revs[rid]?.nome || reps[rid]?.revNome || 'Revenda';
+  // Notas divididas (1.12.28): vendedores que emitem a própria nota para a Argo, com valor fixo; a revenda emite o restante.
+  // argoRepasse/{rid}.emissores [{uid, nome, valor}] (ADM). No fechamento vira partes {uid: {nome, valor, nf, pago}} e vendPartes [uid].
+  const emissoresDe = rid => (Array.isArray(reps[rid]?.emissores) ? reps[rid].emissores : []).filter(e => e && e.uid && nr(e.valor) > 0);
+  const somaEmissores = rid => r2(emissoresDe(rid).reduce((a, e) => a + nr(e.valor), 0));
+  const totalFech = f => r2(nr(f.valor) + (f.ajustes || []).reduce((a, x) => a + nr(x.valor), 0));
+  const partesDe = f => Object.entries(f?.partes || {}).map(([uid, p]) => ({ uid, ...p })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  const parteRev = f => r2(totalFech(f) - partesDe(f).reduce((a, p) => a + nr(p.valor), 0));
 
   // Clientes novos e saídas de um mês (só ADM e Financeiro Argo, que leem todas as liberações)
   // mensalidade do Sistema Argo (entra no aumento mensal): pela classificação do catálogo, ou pelo nome nas liberações antigas
@@ -197,13 +204,15 @@
   /* Fechamento do mês */
   function telaMes() {
     const rows = ridsVisiveis().map(rid => ({ rid, f: fechs[`${comp}_${rid}`], v: valorEm(reps[rid], comp) })).filter(x => x.f || x.v > 0);
-    const totalF = f => r2(nr(f.valor) + (f.ajustes || []).reduce((a, x) => a + nr(x.valor), 0));
+    const totalF = totalFech;
     const falta = rows.filter(x => !x.f && x.v > 0).length, fim = compIni(compAdd(comp, 1)) <= new Date();
     const soma = rows.reduce((a, x) => a + (x.f ? totalF(x.f) : x.v), 0);
     let h = `<div class="rpbar">${seta(-1, 'comp-')}<b class="rpper">${esc(compLongo(comp))}</b>${seta(1, 'comp+')}
       ${argo() && falta ? `<button type="button" class="primary" data-rp="fecharMes"${fim || comp <= compDe(new Date()) ? '' : ' disabled'}>Fechar o mês (${falta} revenda${falta === 1 ? '' : 's'})</button>` : ''}</div>`;
     // o aumento do mês anterior entra no valor deste mês: avisa se ainda não foi aprovado
     const ant = compAdd(comp, -1), semAum = argo() && ant >= triDe(CORTE) ? ridsArgo().filter(rid => reps[rid] && !tris[`${ant}_${rid}`] && (() => { const m = movimentoTri(rid, ant); return m.novos.length || m.saidas.length; })()) : [];
+    const curtos = argo() ? rows.filter(x => !x.f && x.v > 0 && x.v < somaEmissores(x.rid)) : [];
+    if (curtos.length) h += `<p class="lbmsg lberro">O repasse não cobre as notas dos vendedores: ${curtos.map(x => esc(nomeRev(x.rid)) + ' (' + brl(x.v) + ' para ' + brl(somaEmissores(x.rid)) + ' em notas de vendedores)').join(', ')}. Ajuste em Valores fixos › Quem emite a nota: essa revenda não fecha até lá.</p>`;
     if (semAum.length) h += `<p class="lbmsg">Antes de fechar, aprove o aumento de ${esc(compLongo(ant))} na aba Aumento mensal (${semAum.map(nomeRev).map(esc).join(', ')}). Sem isso, o mês fecha com o valor antigo.</p>`;
     if (argo()) h += `<div class="finkpis rpkpis">${kpi('Repasse do mês', brl(soma), `${rows.length} revenda${rows.length === 1 ? '' : 's'}`, true)}${kpi('Com a revenda', String(rows.filter(x => x.f && ['conferencia', 'contestado'].includes(x.f.st)).length))}${kpi('Aguardando NFS-e', String(rows.filter(x => x.f?.st === 'aprovado').length))}${kpi('A pagar', String(rows.filter(x => x.f?.st === 'nf').length))}${kpi('Pago', String(rows.filter(x => x.f?.st === 'pago').length))}</div>`;
     if (!rows.length) return h + `<p class="lbvazio">${argo() ? 'Nenhuma revenda com valor de repasse neste mês. Cadastre o valor fixo em "Valores fixos".' : 'A Argo ainda não fechou o repasse deste mês.'}</p>`;
@@ -221,23 +230,34 @@
     if (argo()) {
       if (['conferencia', 'contestado'].includes(f.st)) acts.push('<button type="button" data-rp="ajuste">Lançar estorno ou ajuste</button>');
       if (f.st === 'contestado') acts.push('<button type="button" class="primary" data-rp="reenviar">Reenviar para a revenda</button>');
-      if (['aprovado', 'nf'].includes(f.st)) acts.push('<button type="button" class="primary" data-rp="pago">Marcar pago</button>');
+      if (['aprovado', 'nf'].includes(f.st) && !partesDe(f).length) acts.push('<button type="button" class="primary" data-rp="pago">Marcar pago</button>');
       if (f.st !== 'conferencia') acts.push('<button type="button" data-rp="reabrirMes">Voltar para a revenda</button>');
     }
     if (gerente && rid === minhaRev()) {
       if (f.st === 'conferencia') acts.push('<button type="button" class="primary" data-rp="deacordo">De acordo</button>', '<button type="button" data-rp="contestar">Contestar</button>');
-      if (f.st === 'aprovado') acts.push('<button type="button" class="primary" data-rp="nf">Informar a NFS-e</button>', '<button type="button" data-rp="abrirNf">Emitir em Notas fiscais</button>');
+      if (f.st === 'aprovado') acts.push(`<button type="button" class="primary" data-rp="nf">Informar a NFS-e${partesDe(f).length ? ' da revenda' : ''}</button>`, '<button type="button" data-rp="abrirNf">Emitir em Notas fiscais</button>');
     }
     const h = (f.hist || []).slice().reverse();
     return `<div class="lbdet" role="region" aria-label="Fechamento selecionado"><div class="lbdh"><div><h3>${esc(nomeRev(rid))} · ${esc(compLongo(comp))}</h3><p>${selo(...(ST_FECH[f.st] || ['aten', f.st]))}</p></div>${argo() ? '<button type="button" class="lbx" data-rp="fechar" aria-label="Fechar">✕</button>' : ''}</div>
       <p class="lbdl">Repasse em vigor: <b>${brl(f.valor)}</b>${(f.ajustes || []).length ? '' : '. Sem ajustes.'}</p>
       ${(f.ajustes || []).length ? `<ul class="rplst">${f.ajustes.map((a, i) => `<li><span>${esc(a.desc)}</span><b class="ctnum">${brl(a.valor)}</b>${argo() && ['conferencia', 'contestado'].includes(f.st) ? `<button type="button" class="lbx" data-rp="tirarAj" data-i="${i}" aria-label="Tirar ajuste">✕</button>` : ''}</li>`).join('')}</ul>` : ''}
-      <p class="lbdl">Total para a NFS-e: <b class="ctnum">${brl(totalF(f))}</b></p>
+      ${partesDe(f).length ? tabelaPartes(rid, f) : `<p class="lbdl">Total para a NFS-e: <b class="ctnum">${brl(totalF(f))}</b></p>`}
       ${f.contestacao?.txt ? `<p class="lbdl lberro">Contestação: ${esc(f.contestacao.txt)}</p>` : ''}
       ${f.nf?.numero ? `<p class="lbdl">NFS-e nº <b>${esc(f.nf.numero)}</b>${f.nf.por ? ' · informada por ' + esc(f.nf.por) : ''}</p>` : ''}
       ${acts.length ? `<div class="lbdacts">${acts.join('')}</div>` : ''}
       ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtD(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
     </div>`;
+  }
+
+  // Notas do mês: uma linha por vendedor que emite a própria nota e a da revenda (o restante); a Argo marca cada uma paga
+  function tabelaPartes(rid, f) {
+    const P = partesDe(f), rev = parteRev(f), podePagar = argo() && ['aprovado', 'nf'].includes(f.st);
+    const sit = (nf, pago) => pago ? selo('ok', 'Pago') : nf?.numero ? selo('ok', 'NFS-e nº ' + nf.numero) : selo('aten', 'Aguardando a NFS-e');
+    const linha = (k, nome, valor, nf, pago, obs) => `<tr><td>${esc(nome)}${obs ? `<small class="rpobs">${esc(obs)}</small>` : ''}</td><td class="r ctnum">${brl(valor)}</td><td>${sit(nf, pago)}</td><td>${podePagar && !pago && nf?.numero ? `<button type="button" data-rp="pagoParte" data-parte="${esc(k)}">Marcar pago</button>` : ''}</td></tr>`;
+    return `<h4 class="rph">Notas para a Argo</h4><div class="cttab"><table><thead><tr><th>Quem emite</th><th class="r">Valor</th><th>Situação</th><th></th></tr></thead><tbody>
+      ${P.map(p => linha(p.uid, p.nome, p.valor, p.nf, p.pago, 'vendedor, desconta da comissão')).join('')}${linha('_rev', nomeRev(rid), rev, f.nf, f.pagoRev, 'restante do repasse')}
+      <tr><td><b>Total do repasse</b></td><td class="r ctnum"><b>${brl(totalFech(f))}</b></td><td colspan="2"></td></tr></tbody></table></div>
+      ${rev < 0 ? '<p class="lbdl lberro">As notas dos vendedores passam do total: lance um ajuste ou mude os valores em Valores fixos.</p>' : ''}`;
   }
 
   /* Aumento mensal (clientes novos e saídas do mês) */
@@ -278,7 +298,7 @@
     if (!argo()) {
       const rep = reps[minhaRev()];
       if (!rep) return '<p class="lbvazio">A Argo ainda não cadastrou o valor fixo do repasse da sua revenda.</p>';
-      return `<div class="finkpis rpkpis">${kpi('Repasse em vigor', brl(valorEm(rep, hoje)), compLongo(hoje), true)}${kpi('Valor fixo (dez/2026)', brl(rep.valorCorte))}${kpi('Por cliente novo', pctTxt(rep.pctNovo), 'da mensalidade do Sistema Argo')}</div>${historico(rep)}`;
+      return `<div class="finkpis rpkpis">${kpi('Repasse em vigor', brl(valorEm(rep, hoje)), compLongo(hoje), true)}${kpi('Valor fixo (dez/2026)', brl(rep.valorCorte))}${kpi('Por cliente novo', pctTxt(rep.pctNovo), 'da mensalidade do Sistema Argo')}</div>${emissoresTxt(minhaRev())}${historico(rep)}`;
     }
     const rows = ridsArgo();
     const ult = (window.CFG && Array.isArray(CFG.reajustes) ? CFG.reajustes : []).slice(-1)[0];
@@ -289,7 +309,12 @@
         return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td class="r ctnum">${r ? brl(r.valorCorte) : '<span class="lbesp">não cadastrado</span>'}</td><td class="r ctnum">${r ? pctTxt(r.pctNovo) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, hoje)) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, compAdd(hoje, 1))) : '—'}</td></tr>`;
       }).join('')}</tbody></table></div>
       ${aberto && rows.includes(aberto) ? `<div class="lbdet"><div class="lbdh"><div><h3>${esc(nomeRev(aberto))}</h3><p>Linha do tempo do repasse</p></div><button type="button" class="lbx" data-rp="fechar" aria-label="Fechar">✕</button></div>
-        ${admin ? `<div class="lbdacts"><button type="button" class="primary" data-rp="editarRep">${reps[aberto] ? 'Mudar valor fixo ou percentual' : 'Cadastrar valor fixo'}</button></div>` : ''}${reps[aberto] ? historico(reps[aberto]) : ''}</div>` : ''}`;
+        ${admin ? `<div class="lbdacts"><button type="button" class="primary" data-rp="editarRep">${reps[aberto] ? 'Mudar valor fixo ou percentual' : 'Cadastrar valor fixo'}</button>${reps[aberto] ? '<button type="button" data-rp="emissores">Quem emite a nota</button>' : ''}</div>` : ''}${reps[aberto] ? emissoresTxt(aberto) + historico(reps[aberto]) : ''}</div>` : ''}`;
+  }
+  function emissoresTxt(rid) {
+    const em = emissoresDe(rid); if (!em.length) return '<p class="lbdl">Notas para a Argo: só a revenda emite, com o total.</p>';
+    const v = valorEm(reps[rid], compDe(new Date())), rest = r2(v - somaEmissores(rid));
+    return `<h4 class="rph">Notas para a Argo (${esc(compTxt(compDe(new Date())))})</h4><ul class="rplst">${em.map(e => `<li><span><b>${esc(e.nome)}</b> · valor fixo, desconta da comissão</span><b class="ctnum">${brl(e.valor)}</b></li>`).join('')}<li><span><b>${esc(nomeRev(rid))}</b> · o restante</span><b class="ctnum${rest < 0 ? ' lberro' : ''}">${brl(rest)}</b></li></ul>`;
   }
   function historico(rep) {
     return `<ul class="rplst rptl">${linhaDoTempo(rep).map(e => `<li><span><b>${esc(compTxt(e.aPartir))}</b> · ${esc(e.txt)}${e.por ? ' · ' + esc(e.por) : ''}</span><span class="ctnum">${e.delta >= 0 ? '+' : ''}${brl(e.delta)} = <b>${brl(e.valor)}</b></span></li>`).join('')}</ul>`;
@@ -359,13 +384,17 @@
   const addArr = e => demo ? { __add: 1, e } : F.arrayUnion(e);
 
   async function fecharMes() {
-    const rids = ridsArgo().filter(rid => !fechs[`${comp}_${rid}`] && valorEm(reps[rid], comp) > 0);
+    const todos = ridsArgo().filter(rid => !fechs[`${comp}_${rid}`] && valorEm(reps[rid], comp) > 0);
+    const curtos = todos.filter(rid => valorEm(reps[rid], comp) < somaEmissores(rid)), rids = todos.filter(rid => !curtos.includes(rid));
     for (const rid of rids) {
-      const id = `${comp}_${rid}`, v = valorEm(reps[rid], comp);
-      await salvar('argoFechamentos', id, { comp, revenda: rid, revNome: nomeRev(rid), valor: v, ajustes: [], st: 'conferencia', criado: agora(), criadoPor: quem(), hist: [evento(`Mês fechado: repasse de ${brl(v)}. Enviado para o de acordo da revenda.`)] }, false);
+      const id = `${comp}_${rid}`, v = valorEm(reps[rid], comp), em = emissoresDe(rid), partes = {};
+      em.forEach(e => { partes[e.uid] = { nome: e.nome || 'Vendedor', valor: r2(nr(e.valor)) }; });
+      const txtP = em.length ? ` Notas: ${em.map(e => `${e.nome} ${brl(e.valor)}`).join(', ')} e a revenda ${brl(r2(v - somaEmissores(rid)))}.` : '';
+      await salvar('argoFechamentos', id, { comp, revenda: rid, revNome: nomeRev(rid), valor: v, ajustes: [], ...(em.length ? { partes, vendPartes: em.map(e => e.uid) } : {}), st: 'conferencia', criado: agora(), criadoPor: quem(), hist: [evento(`Mês fechado: repasse de ${brl(v)}.${txtP} Enviado para o de acordo da revenda.`)] }, false);
     }
+    if (curtos.length) msg = `Não fechei ${curtos.map(nomeRev).join(', ')}: o repasse não cobre as notas dos vendedores.`;
     if (!demo && window.shotgunNotificar && rids.length) rids.forEach(rid => (revs[rid]?.gerentes || []).forEach(g => window.shotgunNotificar({ titulo: `Repasse de ${compTxt(comp)} para o seu de acordo`, texto: `${nomeRev(rid)}: ${brl(valorEm(reps[rid], comp))}`, para: g, aba: 'tabRep' }).catch(() => {})));
-    msg = rids.length ? `Mês fechado para ${rids.length} revenda${rids.length === 1 ? '' : 's'}. Agora é com cada revenda dar o de acordo.` : 'Nada a fechar.';
+    if (!curtos.length) msg = rids.length ? `Mês fechado para ${rids.length} revenda${rids.length === 1 ? '' : 's'}. Agora é com cada revenda dar o de acordo.` : 'Nada a fechar.';
   }
   async function aprovarTri(rid) {
     const m = movimentoTri(rid, tri), id = `${tri}_${rid}`, aj = (pendAj[id] || []);
@@ -419,12 +448,18 @@
         v => atualizar('argoFechamentos', fid, { ajustes: [...(f.ajustes || []), { desc: v.desc.slice(0, 200), valor: r2(nr(v.valor)), em: new Date().toISOString(), por: quem() }], hist: hist(`Ajuste: ${v.desc.slice(0, 200)} (${brl(nr(v.valor))}).`) }));
       case 'tirarAj': { const aj = (f.ajustes || []).filter((x, i) => i !== +el.dataset.i), t = (f.ajustes || [])[+el.dataset.i]; await atualizar('argoFechamentos', fid, { ajustes: aj, hist: hist(`Ajuste retirado: ${t?.desc || ''}.`) }); break; }
       case 'reenviar': await atualizar('argoFechamentos', fid, { st: 'conferencia', hist: hist('Reenviado para o de acordo da revenda.') }); break;
+      case 'pagoParte': {
+        const k = el.dataset.parte, P = partesDe(f), pagos = new Set(P.filter(p => p.pago).map(p => p.uid)); if (f.pagoRev) pagos.add('_rev'); pagos.add(k);
+        const todos = P.every(p => pagos.has(p.uid)) && pagos.has('_rev'), nome = k === '_rev' ? nomeRev(rid) : (f.partes[k]?.nome || 'vendedor');
+        const pg = { em: agora(), por: quem() }, d = k === '_rev' ? { pagoRev: pg } : { partes: { ...f.partes, [k]: { ...f.partes[k], pago: demo ? { em: new Date(), por: quem() } : { em: new Date().toISOString(), por: quem() } } } };
+        await atualizar('argoFechamentos', fid, { ...d, ...(todos ? { st: 'pago', pago: pg } : {}), hist: hist(`Nota de ${nome} marcada como paga.${todos ? ' Todas as notas pagas.' : ''}`) }); break; }
+      case 'emissores': return formEmissores(rid);
       case 'pago': await atualizar('argoFechamentos', fid, { st: 'pago', pago: { em: agora(), por: quem() }, hist: hist('Marcado como pago.') }); break;
       case 'reabrirMes': await atualizar('argoFechamentos', fid, { st: 'conferencia', hist: hist('Voltou para o de acordo da revenda.') }); break;
       case 'deacordo': await atualizar('argoFechamentos', fid, { st: 'aprovado', deAcordo: { em: agora(), por: quem() }, hist: hist('De acordo da revenda.') }); msg = 'De acordo registrado. Agora emita a NFS-e com o total e informe o número.'; break;
       case 'contestar': return formulario('Contestar o repasse', `${esc(compLongo(comp))}: ${brl(f?.valor)}`, [{ id: 'txt', rot: 'O que está errado', area: true, obrig: true }], 'Enviar contestação',
         v => atualizar('argoFechamentos', fid, { st: 'contestado', contestacao: { em: agora(), por: quem(), txt: v.txt.slice(0, 500) }, hist: hist('Contestado: ' + v.txt.slice(0, 500)) }));
-      case 'nf': return formulario('Informar a NFS-e', `Total do repasse: ${brl(r2(nr(f?.valor) + (f?.ajustes || []).reduce((s, x) => s + nr(x.valor), 0)))}`, [{ id: 'numero', rot: 'Número da NFS-e', obrig: true }], 'Salvar',
+      case 'nf': return formulario(partesDe(f).length ? 'Informar a NFS-e da revenda' : 'Informar a NFS-e', partesDe(f).length ? `Nota da revenda (o restante): ${brl(parteRev(f))}. Os vendedores informam as notas deles no Fin. revenda.` : `Total do repasse: ${brl(totalFech(f))}`, [{ id: 'numero', rot: 'Número da NFS-e', obrig: true }], 'Salvar',
         v => atualizar('argoFechamentos', fid, { st: 'nf', nf: { numero: v.numero.slice(0, 40), em: agora(), por: quem() }, hist: hist(`NFS-e nº ${v.numero.slice(0, 40)} informada.`) }));
       case 'abrirNf': { const t = $('tabNf'); if (t) t.click(); return; }
       case 'aprovarTri': el.disabled = true; await aprovarTri(el.dataset.rid); break;
@@ -461,6 +496,23 @@
       default: return;
     }
     desenhar();
+  }
+  // Quem emite a nota: os usuários ativos da revenda, cada um com um valor fixo (em branco = não emite). A revenda emite o restante.
+  function formEmissores(rid) {
+    const atual = Object.fromEntries(emissoresDe(rid).map(e => [e.uid, e.valor]));
+    const time = Object.entries(users).filter(([uid, u]) => (u.revenda === rid && u.ativo === true && !u.excluido) || atual[uid] !== undefined).sort((a, b) => String(a[1].nome || '').localeCompare(String(b[1].nome || ''), 'pt-BR'));
+    const v = valorEm(reps[rid], compDe(new Date()));
+    const d = dlg(`<h3>Quem emite a nota</h3><p class="lbdp">${esc(nomeRev(rid))}: repasse de ${brl(v)} em ${esc(compTxt(compDe(new Date())))}. Cada vendedor marcado emite a própria NFS-e para a Argo com um valor fixo, que desconta da comissão dele. A revenda emite o restante, que muda quando o repasse muda.</p>
+      ${time.length ? `<div class="rpemis">${time.map(([uid, u]) => `<label class="rpcampo">${esc(u.nome || u.email || 'Sem nome')}<input type="number" min="0" step="0.01" inputmode="decimal" data-emis="${esc(uid)}" value="${esc(atual[uid] ?? '')}" placeholder="não emite"></label>`).join('')}</div>` : '<p class="lbdp">Nenhum usuário ativo nesta revenda.</p>'}
+      <p class="lbdl" id="rpEmisRest"></p><div class="lbdacts"><button type="button" data-rpd="fechar">Voltar</button><button type="button" class="primary" data-rpd="ok">Salvar</button></div>`);
+    const ler = () => [...d.querySelectorAll('[data-emis]')].map(i => ({ uid: i.dataset.emis, nome: users[i.dataset.emis]?.nome || users[i.dataset.emis]?.email || 'Vendedor', valor: r2(nr(i.value)) })).filter(e => e.valor > 0);
+    const conta = () => { const r = r2(v - ler().reduce((a, e) => a + e.valor, 0)); $('rpEmisRest').innerHTML = `A revenda emite: <b class="ctnum${r < 0 ? ' lberro' : ''}">${brl(r)}</b>${r < 0 ? ' · passa do repasse: o mês não fecha assim' : ''}`; };
+    d.addEventListener('input', conta); conta();
+    d.querySelector('[data-rpd="ok"]').onclick = async e => {
+      const em = ler(); e.target.disabled = true;
+      try { await atualizar('argoRepasse', rid, { emissores: em, hist: hist(em.length ? 'Notas: ' + em.map(x => `${x.nome} ${brl(x.valor)}`).join(', ') + ', a revenda o restante.' : 'Só a revenda emite a nota.') }); d.close(); desenhar(); }
+      catch (err) { e.target.disabled = false; $('rpDlgMsg').textContent = 'Não foi possível salvar (' + (err.code || err.message) + ').'; }
+    };
   }
   function confirmar(el, txt) {
     if (el.dataset.arm && Date.now() - el.dataset.arm < 5000) return true;
