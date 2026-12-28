@@ -439,7 +439,10 @@
         const dir = [...document.querySelectorAll('[data-dir]:checked')].map(i => i.dataset.dir);
         await salvar('argoParam', 'pontuacao', { itens, regras: rg, diretos: dir, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
       }
-      case 'fecharMeta': { const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
+      case 'fecharMeta': {
+        // Os pontos seguem a modalidade até aqui: acerta as últimas alterações antes de fechar. Se falhar, não fecha
+        const mudou = window.sgLibModalidade ? await window.sgLibModalidade() : {}; libs.forEach(x => { if (mudou[x.id]) x.pi = mudou[x.id]; });
+        const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
       case 'reabrirMeta': await salvar('argoMetas', compMeta, { st: 'aberta' }); break;
       default: return;
     }
@@ -517,7 +520,7 @@
     if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) { param = s.data(); window.dispatchEvent(new Event('sg-pontuacao')); } }).catch(() => {});
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; carregado = carregando = false; });
-  document.addEventListener('click', e => { if (e.target.closest('#tabRep')) setTimeout(() => { ligar(); carregar(); desenhar(); }); });
+  document.addEventListener('click', e => { if (e.target.closest('#tabRep')) setTimeout(() => { ligar(); carregar(); desenhar(); if (argo() && !demo && window.sgLibModalidade) window.sgLibModalidade().catch(er => console.warn('pontos: modalidade', er)); }); });
   // Quando o Financeiro confere um cupom, a meta do mês se atualiza sozinha (a lista de liberações chega pelo onSnapshot)
   setInterval(() => { if (carregado && argo() && !demo) publicarMeta(); }, 60000);
   // pontua: o item soma pontos na meta (Liberações esconde o que não pontua e não entra no repasse)
