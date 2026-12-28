@@ -166,7 +166,10 @@ button.lnk:hover{text-decoration:underline}
 .cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}
 .cam video{transform:scaleX(-1)}
 .cam .oval{position:absolute;left:16%;right:16%;top:8%;bottom:8%;border-radius:50%;border:3px dashed rgba(255,255,255,.7);box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none;transition:border-color var(--mov)}
-.cam.pronto .oval{border:3px solid #22C55E}
+.cam.pronto .oval{border:3px solid rgba(255,255,255,.45)}
+.cam.tirada::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;animation:flashSf .5s ease-out}
+@keyframes flashSf{from{opacity:.9}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cam.tirada::after{animation:none}}
 .cam .vazio{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:13px;padding:20px}
 .guia{min-height:22px;font-size:14px;font-weight:600;margin:0}
 .sfbts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
@@ -424,7 +427,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
     <!-- 4. Selfie -->
     <section class="painel" data-p="4" aria-labelledby="t4" hidden>
       <h2 id="t4"><span data-i="cam"></span>Selfie</h2>
-      <p class="sub" id="sfSub">Enquadre o rosto no oval para confirmar que é você quem está aceitando. A foto é tirada sozinha.</p>
+      <p class="sub" id="sfSub">Enquadre o rosto no oval para confirmar que é você quem está aceitando. A foto sai sozinha em 3 segundos.</p>
       <div class="selfie">
         <div class="dbar" id="sfBar"><span data-i="qr"></span>Abra no celular ou escaneie o QR Code</div>
         <div class="sfcorpo">
@@ -492,7 +495,7 @@ dialog .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
   <div class="card" id="modoSelfie" hidden>
     <section class="painel">
       <h2><span data-i="cam"></span>Selfie para o contrato</h2>
-      <p class="sub" id="msSub">Enquadre o rosto no oval. A foto é tirada sozinha e vai direto para a tela do computador.</p>
+      <p class="sub" id="msSub">Enquadre o rosto no oval. A foto sai sozinha em 3 segundos e vai direto para a tela do computador.</p>
       <div id="msCam" style="display:flex;flex-direction:column;align-items:center;gap:12px"></div>
       <div id="msOk" hidden class="fim" style="padding:24px 0 8px"><div class="selo"><span data-i="ok"></span></div><h2>Selfie enviada</h2><p>Pode voltar ao computador para terminar o aceite.</p><button type="button" class="b" id="msFechar" style="width:min(420px,100%)"><span data-i="x"></span>Fechar</button></div>
       <p class="msg" id="msMsg" role="status"></p>
@@ -678,7 +681,7 @@ function montarSelfie(box, aoTirar){
     if(v!==vez){ stream.getTracks().forEach(t=>t.stop()); return }
     vid.srcObject=stream; vid.hidden=false; q('.oval').hidden=false; q('.vazio').hidden=true;
     g('Preparando a verificação do rosto…');
-    try{ const r=await import('./rosto.js'); const vg=await r.vigiar(vid,e=>g(e.txt,e.fase),tirar); if(v!==vez) vg.parar(); else vigia=vg }
+    try{ const r=await import('./rosto.js'); const vg=await r.vigiar(vid,e=>g(e.txt,e.fase),tirar,r.anel(q('.oval'),cam)); if(v!==vez) vg.parar(); else vigia=vg }
     catch(e){ if(v!==vez) return; console.error(e); g(''); m.textContent='Não foi possível carregar a verificação do rosto. Confira a internet e tente de novo.'; q('[data-abrir]').hidden=false; q('[data-abrir]').innerHTML=ic('refaz')+'Tentar de novo' }
   }
   function quadrado(src,w,h,espelhar){ const lado=Math.min(w,h), c=document.createElement('canvas'); c.width=c.height=480; const x=c.getContext('2d'); if(espelhar){ x.translate(480,0); x.scale(-1,1) } x.drawImage(src,(w-lado)/2,(h-lado)/2,lado,lado,0,0,480,480); return new Promise(r=>c.toBlob(r,'image/jpeg',0.85)) }
@@ -1022,6 +1025,7 @@ function mostrarSelfie(){
 }
 async function selfieTirada({blob,camera}, aid){
   A.selfie={ blob, camera, url:URL.createObjectURL(blob), aid:aid||'' }; pararSelfieLocal(); mostrarSelfie();
+  const c=$('sfImg').parentNode; c.classList.remove('tirada'); if(camera){ void c.offsetWidth; c.classList.add('tirada') }
 }
 function usarCameraAqui(){
   $('sfQr').hidden=true; $('sfFeita').hidden=true; $('sfCam').hidden=false; $('sfBar').innerHTML=ic('cam')+'Câmera deste aparelho';
@@ -1032,7 +1036,7 @@ function usarCameraAqui(){
 }
 function entrarSelfie(){
   if(A.selfie){ mostrarSelfie(); return }
-  if(ehCelular()){ $('sfSub').textContent='Enquadre o rosto no oval para confirmar que é você quem está aceitando. A foto é tirada sozinha.'; usarCameraAqui(); return }
+  if(ehCelular()){ $('sfSub').textContent='Enquadre o rosto no oval para confirmar que é você quem está aceitando. A foto sai sozinha em 3 segundos.'; usarCameraAqui(); return }
   $('sfSub').textContent='Está no computador? Escaneie o QR Code com o celular e tire a selfie por lá. Se o computador tiver câmera, pode usar ela também.';
   $('sfCam').hidden=true; $('sfFeita').hidden=true; $('sfQr').hidden=false; $('sfBar').innerHTML=ic('qr')+'Abra no celular ou escaneie o QR Code';
   if(!A.selfieAid) A.selfieAid=F.doc(anexos()).id;

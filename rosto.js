@@ -41,12 +41,14 @@ function ler(res, w, h, arquivo) {
 }
 
 // Acompanha a câmera e tira a foto sozinho. onEstado({ fase, txt }) a cada mudança; fase: 'ajuste' | 'pronto'.
-// onFoto() é chamado uma única vez, no quadro bom: rosto enquadrado, de frente, olhos abertos e parado por SEGURA ms.
+// Com o rosto enquadrado e de frente começa a contagem de CONTA ms: onConta(p, s) a cada quadro (p de 0 a 1, s = segundos que
+// faltam) e onConta(null) quando ela é cancelada. Sair do lugar volta a contagem ao início; piscar ou uma falha curta (FOLGA) não.
+// onFoto() é chamado uma única vez, no fim da contagem, com os olhos abertos e o rosto parado por SEGURA ms (foto sem tremer).
 // Quem chama copia o quadro do vídeo ali mesmo. Devolve { parar }.
-const SEGURA = 600, MINIMO = 1200; // MINIMO: tempo para a pessoa se ajeitar e a câmera acertar a luz antes da foto
-export async function vigiar(video, onEstado, onFoto) {
+const CONTA = 3000, SEGURA = 300, FOLGA = 350;
+export async function vigiar(video, onEstado, onFoto, onConta = () => {}) {
   const fl = await carregar();
-  let vivo = true, ultimo = -1, inicio = 0, est = null, lo = 1, bom = null;
+  let vivo = true, ultimo = -1, est = null, lo = 1, bom = null, conta = 0, visto = 0;
   // 'lo' é o nível de olhos abertos da pessoa (sorriso e olhos puxados já dão uns 0,3): o fechado é medido em relação a ele
   const fechado = () => Math.min(0.65, Math.max(0.45, lo + 0.25));
   const avisa = e => { if (!est || est.fase !== e.fase || est.txt !== e.txt) { est = e; onEstado(e); } };
@@ -54,23 +56,48 @@ export async function vigiar(video, onEstado, onFoto) {
     if (!vivo) return;
     const t = performance.now();
     if (video.readyState >= 2 && video.videoWidth && t - ultimo > 66) {
-      ultimo = t; if (!inicio) inicio = t;
+      ultimo = t;
       let r; try { r = ler(fl.detectForVideo(video, t), video.videoWidth, video.videoHeight, false); } catch (e) { r = { ok: false, cod: 'sem', txt: 'Posicione o rosto dentro do oval.' }; }
       if (r.cod === 'sem' || r.cod === 'varios') lo = 1; else lo = Math.min(lo + 0.002, r.olhos);
-      if (!r.ok) { bom = null; avisa({ fase: 'ajuste', txt: r.txt }); }
-      else if (r.olhos > fechado()) { bom = null; avisa({ fase: 'ajuste', txt: 'Mantenha os olhos abertos.' }); }
-      else {
-        // Mexeu o rosto: recomeça a contagem, para a foto não sair tremida
-        if (!bom || Math.hypot(r.cx - bom.cx, r.cy - bom.cy) > 0.03 || Math.abs(r.alt - bom.alt) > 0.04) bom = { t, n: 0, cx: r.cx, cy: r.cy, alt: r.alt };
-        bom.n++;
-        avisa({ fase: 'pronto', txt: 'Isso! Fique parado…' });
-        if (bom.n >= 3 && t - bom.t >= SEGURA && t - inicio >= MINIMO) { vivo = false; onFoto(); return; }
+      if (!r.ok) {
+        bom = null;
+        if (!conta || t - visto > FOLGA) { if (conta) { conta = 0; onConta(null); } avisa({ fase: 'ajuste', txt: r.txt }); }
+      } else {
+        visto = t; if (!conta) conta = t;
+        const abertos = r.olhos <= fechado();
+        if (!abertos) bom = null;
+        else {
+          if (!bom || Math.hypot(r.cx - bom.cx, r.cy - bom.cy) > 0.03 || Math.abs(r.alt - bom.alt) > 0.04) bom = { t, n: 0, cx: r.cx, cy: r.cy, alt: r.alt };
+          bom.n++;
+        }
+        const fim = t - conta >= CONTA;
+        avisa({ fase: 'pronto', txt: fim && !abertos ? 'Abra os olhos…' : 'Isso! Fique parado…' });
+        if (fim && bom && bom.n >= 3 && t - bom.t >= SEGURA) { vivo = false; onConta(1, 1); onFoto(); return; }
       }
     }
+    if (conta) { const p = Math.min(1, (performance.now() - conta) / CONTA); onConta(p, Math.max(1, Math.ceil(CONTA * (1 - p) / 1000))); }
     requestAnimationFrame(passo);
   };
   requestAnimationFrame(passo);
   return { parar: () => { vivo = false; } };
+}
+
+// Desenho da contagem, igual no aceite e no cadastro: anel verde que se completa sobre o contorno do oval e o número (3, 2, 1)
+// no canto de cima da caixa, fora do rosto. oval = elemento do contorno; caixa = onde vai o número (precisa de position).
+// Devolve a função para passar em onConta.
+export function anel(oval, caixa) {
+  const w = oval.offsetWidth, h = oval.offsetHeight, e = 5, rx = (w - e) / 2, ry = (h - e) / 2, cy = h / 2;
+  oval.innerHTML = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true" style="position:absolute;left:50%;top:50%;width:${w}px;height:${h}px;transform:translate(-50%,-50%);overflow:visible;visibility:hidden"><path pathLength="100" d="M${w / 2} ${cy - ry}A${rx} ${ry} 0 0 1 ${w / 2} ${cy + ry}A${rx} ${ry} 0 0 1 ${w / 2} ${cy - ry}" fill="none" stroke="#22C55E" stroke-width="${e}" stroke-dasharray="100" stroke-dashoffset="100"/></svg>`;
+  caixa.querySelector('.anelNum')?.remove();
+  const n = document.createElement('span'); n.className = 'anelNum'; n.hidden = true; n.setAttribute('aria-hidden', 'true');
+  n.style.cssText = 'position:absolute;top:8px;right:8px;z-index:2;width:44px;height:44px;border-radius:50%;background:#15803D;color:#fff;font-size:24px;font-weight:700;line-height:44px;text-align:center;pointer-events:none';
+  caixa.appendChild(n);
+  const svg = oval.firstChild, tr = svg.firstChild;
+  return (p, s) => {
+    n.hidden = p === null; svg.style.visibility = p === null ? 'hidden' : 'visible';
+    if (p === null) return;
+    tr.style.strokeDashoffset = 100 * (1 - p); if (n.textContent !== String(s)) n.textContent = s;
+  };
 }
 
 // Confere uma foto enviada (sem câmera): um rosto só, inteiro, grande o bastante e de frente. Devolve { ok, txt }.
