@@ -2253,6 +2253,7 @@ async function verArquivo(titulo, rotulo, carregar, op = {}) { // op.direto: já
   ver.disabled = false; ver.addEventListener('click', visualizar); prev.querySelector('.tksgami')?.addEventListener('click', visualizar);
   if (op.direto) visualizar();
 }
+window.sgMiniaturaPdf = async (blob, larg = 320) => (await carregaCS()).miniatura(new File([blob], 'arquivo.pdf', { type: 'application/pdf' }), larg); // 1ª página: { url, paginas } (Liberações)
 window.sgVerArquivo = verArquivo; // Visualizar proposta (auth.js, Envio para aprovação)
 // Visualizar contrato (Pré TASK, painel Contrato): o contrato com o aceite, na própria tela
 window.sgVerContratoTela = (pid, p = {}) => verArquivo('Contrato' + (p.numero ? ' · proposta nº ' + p.numero : ''), p.cliente || 'Contrato do cliente', async () => ({ blob: await contratoBlob(pid), nome: 'Contrato Argo.pdf' }), { direto: true });

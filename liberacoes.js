@@ -178,6 +178,26 @@
     };
     const c = d.querySelector('[data-lbd="calc"]'); if (c) c.onclick = e => gravar(e.target, null, `Pontos na meta: de ${pts(atual)} para ${pts(calc)}, de volta ao valor da tabela.`);
   }
+  /* ---------- Miniaturas do cupom e do contrato (clique abre o completo) ---------- */
+  // Guardadas enquanto a pessoa está no app, para o quadro não baixar o arquivo de novo a cada atualização. Foto nova (entrega.em) = chave nova
+  const minis = new Map();
+  const miniK = (x, t) => `${t}|${x.id}|${t === 'cupom' ? +(dt(x.entrega?.em) || 0) : x.proposta}`;
+  const miniDentro = (m, t) => m?.url ? `<img src="${m.url}" alt="">` : `${t === 'cupom' ? IC.olho : IC.doc}<small>${m?.erro ? 'Sem prévia' : 'Carregando…'}</small>`;
+  const miniHtml = (x, t) => { const n = t === 'cupom' ? 'cupom' : 'contrato'; return `<button type="button" class="lbmini" data-lb="ver${n}" data-mini="${t}" title="Abrir o ${n} completo" aria-label="Abrir o ${n} completo"><span class="lbminiq">${miniDentro(minis.get(miniK(x, t)), t)}</span><span class="lbminir">${t === 'cupom' ? 'Cupom' : 'Contrato'}</span></button>`; };
+  function carregarMinis(x) {
+    if (!x) return;
+    $('lbDet').querySelectorAll('[data-mini]').forEach(b => {
+      const t = b.dataset.mini, k = miniK(x, t), m = minis.get(k);
+      if (m && !(m.erro && Date.now() - m.em > 30000)) return; // pronta, a caminho ou com erro recente
+      const n = { em: Date.now() }; minis.set(k, n); if (minis.size > 40) minis.delete(minis.keys().next().value);
+      (async () => {
+        if (t === 'cupom') { const b64 = await lerCupom(x); if (!b64) throw new Error('sem foto'); n.url = 'data:image/jpeg;base64,' + b64; }
+        else n.url = (await window.sgMiniaturaPdf((await lerContrato(x)).blob)).url;
+      })().catch(e => { n.erro = e.code || e.message || 'erro'; }).then(() => {
+        const q = sel === x.id && minis.get(k) === n && $('lbDet').querySelector(`[data-mini="${t}"] .lbminiq`); if (q) q.innerHTML = miniDentro(n, t);
+      });
+    });
+  }
   function detalhe(x) {
     if (!x) return '';
     const h = (Array.isArray(x.hist) ? x.hist : []).slice().reverse();
@@ -189,13 +209,13 @@
     if (podeDesfazer(x)) extra.push(`<button type="button" data-lb="desfazer">${IC.desf} Desfazer liberação</button>`);
     if (argo() && x.st !== 'can') extra.push('<button type="button" class="danger" data-lb="cancelar">Cancelar</button>');
     if (argo() && x.st === 'can') extra.push('<button type="button" data-lb="reabrir">Reabrir</button>');
-    if (podeVerContrato(x)) extra.unshift(`<button type="button" data-lb="vercontrato">${IC.doc} Ver contrato</button>`);
-    if (podeVerCupom(x)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
+    const minis = [podeVerCupom(x) ? miniHtml(x, 'cupom') : '', podeVerContrato(x) ? miniHtml(x, 'contrato') : ''].join('');
     return `<div class="lbdet" role="region" aria-label="Liberação selecionada">
       <div class="lbdh"><div><h3>${esc(x.fantasia || x.cliente || '')}</h3><p>${esc([x.numero ? 'Contrato ' + x.numero : '', fmtCnpj(x.cnpj), x.cidade].filter(Boolean).join(' · '))}</p></div><button type="button" class="lbx" data-lb="fechar" aria-label="Fechar">✕</button></div>
       <p class="lbdl"><b>${esc(x.desc || '')}</b>${nr(x.qty) > 1 ? ` · ${nr(x.isentos) ? `${nr(x.qty)} aparelhos, ${nr(x.isentos)} isento${nr(x.isentos) > 1 ? 's' : ''}: ${nr(x.qty) - nr(x.isentos)}` : nr(x.qty)} × ${brl(x.price)}` : ''} · ${brl(x.valor)}/mês · aceite ${esc(fmtD(dt(x.aceiteEm)))}</p>
       ${c ? `<p class="lbdl">Cupom: ${selo(c)} ${c.cnpj ? 'emitente ' + esc(fmtCnpj(c.cnpj)) : ''}${c.data ? ' · emitido em ' + esc(fmtD(new Date(c.data + 'T12:00:00'))) : c.aamm ? ' · emitido em ' + esc(c.aamm.slice(2) + '/20' + c.aamm.slice(0, 2)) : ''}</p>` : ''}
       ${pontosHtml(x)}
+      ${minis ? `<div class="lbminis">${minis}</div>` : ''}
       ${extra.length ? `<div class="lbdacts">${extra.join('')}</div>` : ''}
       ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtDH(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -214,7 +234,7 @@
       const vis = k === 'ok' ? ls.slice(0, 60) : ls;
       return `<section class="lbcol c-${k}" aria-label="${n}"><div class="lbch"><b>${n}</b><span>${ls.length}</span></div><p class="lbsum">${brl(ls.reduce((a, x) => a + nr(x.valor), 0))}/mês</p>${vis.map(card).join('') || '<p class="lbsum">Nada aqui.</p>'}${ls.length > vis.length ? `<p class="lbsum">Mostrando os ${vis.length} mais recentes de ${ls.length}.</p>` : ''}${k === 'ag' ? espera(L) : ''}</section>`;
     }).join('');
-    $('lbDet').innerHTML = detalhe(lista.find(x => x.id === sel));
+    const xs = lista.find(x => x.id === sel); $('lbDet').innerHTML = detalhe(xs); carregarMinis(xs);
   }
   // Rodapé da coluna Aguardando entrega: contratos aceitos cuja implantação ainda não começou no TASK
   function espera(L) {
@@ -444,19 +464,23 @@
   }
   // O mesmo visualizador do TASK (sgVerArquivo), com o contrato lido na hora
   function verContrato(x) {
-    window.sgVerArquivo('Contrato' + (x.numero ? ' ' + x.numero : ''), x.fantasia || x.cliente || 'Contrato do cliente', async () => {
-      const ler = id => F.getDoc(F.doc(db, 'propostas', id));
-      let s = await ler(x.proposta); if (!s.exists()) throw new Error('a proposta deste contrato foi excluída');
-      // contrato importado sem PDF, mas vinculado a uma proposta: vale o PDF anexado nela
-      const v = s.data(); if (v.legado && !v.legadoPdf && v.substituidaPor) { const n = await ler(v.substituidaPor); if (n.exists()) s = n; }
-      return window.sgContratoBlob({ id: s.id, ...s.data() });
-    }, { direto: true });
+    window.sgVerArquivo('Contrato' + (x.numero ? ' ' + x.numero : ''), x.fantasia || x.cliente || 'Contrato do cliente', () => lerContrato(x), { direto: true });
+  }
+  async function lerContrato(x) {
+    const ler = id => F.getDoc(F.doc(db, 'propostas', id));
+    let s = await ler(x.proposta); if (!s.exists()) throw new Error('a proposta deste contrato foi excluída');
+    // contrato importado sem PDF, mas vinculado a uma proposta: vale o PDF anexado nela
+    const v = s.data(); if (v.legado && !v.legadoPdf && v.substituidaPor) { const n = await ler(v.substituidaPor); if (n.exists()) s = n; }
+    return window.sgContratoBlob({ id: s.id, ...s.data() });
+  }
+  async function lerCupom(x) {
+    if (demo) return x._img || '';
+    const s = await F.getDoc(F.doc(db, 'liberacoes', x.id, 'cupom', 'img')); return s.exists() ? s.data().b64 || '' : '';
   }
   async function verCupom(x) {
     const d = dlg(); d.innerHTML = '<h3>Cupom</h3><p class="lbdp">Carregando…</p>'; if (!d.open) d.showModal();
     try {
-      let b64 = x._img || '';
-      if (!demo) { const s = await F.getDoc(F.doc(db, 'liberacoes', x.id, 'cupom', 'img')); b64 = s.exists() ? s.data().b64 || '' : ''; }
+      const b64 = await lerCupom(x);
       d.innerHTML = `<h3>Cupom · ${esc(x.fantasia || x.cliente)}</h3><p class="lbdp">${selo(x.entrega?.cupom)}</p>${b64 ? `<div class="lbfoto"><button type="button" aria-pressed="false" title="Ampliar ou reduzir"><img src="data:image/jpeg;base64,${b64}" alt="Foto do cupom"></button></div><p class="lbdp">Toque na foto para ampliar.</p>` : '<p class="lbdp">A foto não foi encontrada.</p>'}<div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`;
       const z = d.querySelector('.lbfoto button');
       if (z) z.onclick = e => { // amplia mantendo no meio o ponto tocado
@@ -524,7 +548,7 @@
     const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    parar(); lista = []; carregado = carregando = false; fRev = fVend = fUf = fBusca = sel = msg = falha = ''; verCanc = verPre = verNP = false; demo = false; const nc = $('lbNP')?.firstChild; if (nc) nc.checked = false;
+    parar(); minis.clear(); lista = []; carregado = carregando = false; fRev = fVend = fUf = fBusca = sel = msg = falha = ''; verCanc = verPre = verNP = false; demo = false; const nc = $('lbNP')?.firstChild; if (nc) nc.checked = false;
     ligar(); ouvirAg(); if (!$('viewLib').hidden) carregar();
   });
   // a Tabela de pontuação chegou ou mudou: refaz o quadro (o que pontua)
