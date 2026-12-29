@@ -20,6 +20,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.29.016', data: '2026-12-29', titulo: 'Liberações: hora no histórico', itens: ['O histórico do item em Liberações mostra a hora e o minuto ao lado da data, também nos registros antigos.'] },
   { v: '1.12.29.015', data: '2026-12-29', titulo: 'Liberações: regra dos pontos mais curta', itens: ['O detalhe do item mostra só a regra dos pontos, sem dizer quem cobrou a licença. Os pontos não mudam.'] },
   { v: '1.12.29.014', data: '2026-12-29', titulo: 'Meta nacional: licença cobrada pela revenda', itens: ['No Posto, só a licença cobrada pela Argo dá 3 ou 2 pontos na Meta nacional. Quando a revenda cobra a licença, valem os pontos pela mensalidade.'] },
   { v: '1.12.29.013', data: '2026-12-29', titulo: 'Repasse e meta: cliente liberado e cancelado', itens: ['No aumento mensal do repasse, o cliente liberado e cancelado no mesmo mês não soma nem desconta. Antes, só descontava.', 'Quando o cancelamento vem em outro mês, o ganho fica no mês da liberação e o desconto no mês do cancelamento, no repasse e na Meta nacional, mesmo com o primeiro mês ainda aberto.', 'Cancelamento de cliente da carteira continua descontando, e os meses fechados não mudam.'] },
