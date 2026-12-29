@@ -7,5 +7,6 @@
 // - Gerente da revenda (rvGerente): lê as da própria revenda e só confirma a entrega, de 'ag' para 'conf',
 //   mexendo apenas em st, entrega, hist e atualizado. Item do Sistema Argo (pedeCupom) só passa com entrega.cupom.
 //   Grava a foto do cupom (liberacoes/{id}/cupom/img, até ~900 mil caracteres) enquanto a liberação está em 'ag'.
-// - Vendedor: lê só as liberações em que vendedor == o próprio uid.
+// - Vendedor: lê só as liberações em que vendedor == o próprio uid. Com usuarios/{uid}.enviaCupom == true (só o ADM marca, em
+//   Administração › Usuários), envia a foto do cupom dos próprios contratos em 'ag' que pedem cupom (lbEnviaCupom).
 // - Excluir: só o ADM.
