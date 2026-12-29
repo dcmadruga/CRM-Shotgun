@@ -20,6 +20,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.29.017', data: '2026-12-29', titulo: 'Espelho de venda: isenção de até 12 meses', itens: ['Na mensalidade do Espelho de venda, a lista Isenção vai de 30 dias até 365 dias (12 meses). As outras mensalidades continuam com os prazos dos Parâmetros.'] },
   { v: '1.12.29.016', data: '2026-12-29', titulo: 'Liberações: hora no histórico', itens: ['O histórico do item em Liberações mostra a hora e o minuto ao lado da data, também nos registros antigos.'] },
   { v: '1.12.29.015', data: '2026-12-29', titulo: 'Liberações: regra dos pontos mais curta', itens: ['O detalhe do item mostra só a regra dos pontos, sem dizer quem cobrou a licença. Os pontos não mudam.'] },
   { v: '1.12.29.014', data: '2026-12-29', titulo: 'Meta nacional: licença cobrada pela revenda', itens: ['No Posto, só a licença cobrada pela Argo dá 3 ou 2 pontos na Meta nacional. Quando a revenda cobra a licença, valem os pontos pela mensalidade.'] },

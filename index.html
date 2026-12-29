@@ -3136,7 +3136,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     <div class="grid">
       <label>Deslocamento (R$ por km)<input id="c-vkm" type="number" step="0.01" min="0"></label>
       <label>Validade da condição (dias)<input id="c-validDias" type="number" step="1" min="0" placeholder="30"></label>
-      <label title="Prazos que o vendedor pode escolher na isenção das mensalidades, separados por vírgula">Prazos de isenção das mensalidades (dias)<input id="c-diasIsencao" placeholder="30, 60, 90"></label>
+      <label title="Prazos que o vendedor pode escolher na isenção das mensalidades, separados por vírgula. O Espelho de venda tem também de 120 a 365 dias">Prazos de isenção das mensalidades (dias)<input id="c-diasIsencao" placeholder="30, 60, 90"></label>
       <label title="Maior desconto que o vendedor pode dar na Licença Sistema Argo, em % do valor da licença. Vazio: sem limite. O ADM não tem limite">Desconto máximo na Licença Sistema Argo (% do valor)<input id="c-descMax" type="number" step="0.5" min="0" max="100" placeholder="sem limite"></label>
       <label title="Maior número de parcelas do boleto das licenças. Vazio: 6">Parcelas do boleto das licenças (máximo)<input id="c-parcMax" type="number" step="1" min="1" max="48" placeholder="6"></label>
       <label title="Menor valor de cada parcela do boleto das licenças. Vazio: R$ 300,00">Valor mínimo da parcela (R$)<input id="c-parcMin" type="number" step="0.01" min="0" placeholder="300"></label>
@@ -4177,6 +4177,13 @@ const descontoDe = r => { if((r.isento && !isentoTemp(r)) || r.oculto || !temDes
 const novoPrecoTela = r => { if(temNovoPreco(r)) return r.novoPreco; const d=descontoDe(r), q=qtyNum(r.qty); return d>0&&q>0 ? ((integralDe(r)-d)/q).toFixed(2) : ''; };
 const descPct = r => { const b=integralDe(r); return b>0 ? descontoDe(r)/b*100 : 0; };
 const prazosIsencao = () => { const l=String((typeof CFG!=='undefined'&&CFG.diasIsencao)||'30, 60, 90').split(/[^0-9]+/).map(Number).filter(n=>n>0); return [...new Set(l.length?l:[30,60,90])].sort((a,b)=>a-b); };
+// 1.12.29: só a mensalidade do Espelho de venda tem isenção de até 12 meses. O item "PDV Móvel ou espelho de venda" não entra: segue os prazos dos Parâmetros
+const ehEspelho = r => /^\s*(mensalidade\s+(d[eo]\s+)?)?espelhos?\s+de\s+vendas?\b/i.test(String((r && (r.descBase ?? r.desc)) || ''));
+const PRAZOS_ESPELHO = {120:4,150:5,180:6,210:7,240:8,270:9,300:10,330:11,365:12}; // dias: meses
+// Opções da lista de isenção do item; o prazo já gravado sempre aparece, mesmo fora da lista
+const opcoesIsencao = (r, pre='') => { const at=r.isento?Math.round(num(r.diasIsento)):0, esp=ehEspelho(r);
+  const l=[...new Set([...prazosIsencao(), ...(esp?Object.keys(PRAZOS_ESPELHO).map(Number):[]), ...(at>0?[at]:[])])].sort((a,b)=>a-b);
+  return l.map(d=>`<option value="${d}"${at===d?' selected':''}>${pre}${d} dias${esp&&PRAZOS_ESPELHO[d]?` (${PRAZOS_ESPELHO[d]} meses)`:''}</option>`).join(''); };
 const descMaxVend = () => { const v=parseFloat(String((typeof CFG!=='undefined'&&CFG.descMax)||'').replace(',','.')); return v>0 ? v : null; };
 const rowTotal = r => (r.oculto || (r.isento && !isentoTemp(r))) ? 0 : Math.max(0, integralDe(r) - descontoDe(r));
 const sumRows = rows => rows.reduce((a,r)=>a+rowTotal(r),0);
@@ -4236,7 +4243,7 @@ function renderItems(key){
       <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"${!L.cfg&&(valTravado()||r.fil)?' readonly':''}${r.fil?' title="Vem das filiais (Valores da Central)"':''}></label>
       <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"${!L.cfg&&(valTravado()||r.fil)?' readonly':''}${r.fil?' title="Mude o preço em Valores da Central, na filial"':''}></label>
       <div class="acts">
-        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&num(r.diasIsento)>0&&!prazosIsencao().includes(Math.round(num(r.diasIsento)))?[Math.round(num(r.diasIsento))]:[]).map(d=>`<option value="${d}"${r.isento&&Math.round(num(r.diasIsento))===d?' selected':''}>${d} dias</option>`).join('')}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
+        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${opcoesIsencao(r)}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
         ${(key==='lic'||key==='catLic')?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
@@ -5041,9 +5048,9 @@ const vcAjAberto={on:false};
 function vcAjustesHtml(trav){
   const it=k=>vcJuntarLista(S[k],false).filter(r=>r&&!r.oculto&&String(r.desc||'').trim());
   const dis=trav?' disabled':'';
-  const linha=(k,r)=>{ const c=esc(vcChave(r)), d=Math.round(num(r.diasIsento));
+  const linha=(k,r)=>{ const c=esc(vcChave(r));
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vaj="isento" data-vk="${k}" data-vc="${c}"${r.isento?' checked':''}${dis}>Isento</label>`
-      : `<label class="chk">Isenção <select data-vaj="isenDias" data-vk="${k}" data-vc="${c}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(x=>`<option value="${x}"${r.isento&&d===x?' selected':''}>${x} dias</option>`).join('')}</select></label>`;
+      : `<label class="chk">Isenção <select data-vaj="isenDias" data-vk="${k}" data-vc="${c}"${dis}><option value="">Sem isenção</option>${opcoesIsencao(r)}</select></label>`;
     return `<div class="vcajl"><span>${esc(r.desc)}</span>${isen}<label class="chk"><input type="checkbox" data-vaj="semContrato" data-vk="${k}" data-vc="${c}"${r.semContrato?' checked':''}${dis}>Não constar em contrato</label></div>` };
   const pick=(k,cat,rot)=>trav?'':`<select data-vpick="${k}" aria-label="${rot}"><option value="">+ ${rot}…</option>${(CFG[cat]||[]).map((r,i)=>`<option value="${i}">${esc(r.desc||'(sem descrição)')} · ${brl(r.price)}</option>`).join('')}</select>`;
   return `<details class="vcaj"${vcAjAberto.on?' open':''}><summary>Ajustes dos itens <small>isenção, "Não constar em contrato" e itens do catálogo, valem para todas as filiais</small></summary>
@@ -5066,9 +5073,9 @@ function renderValCnpj(){
   let TL=0, TM=0, TI=0; const IL=icOn()?icLinhas():null, ivv=x=>!x?'':x.mesma?`${brl(0)}<small>${esc(x.nota)}</small>`:x.mod==='Remota'?'Sem custo':x.mod==='Combustível'?`Só combustível<small>${icKmF(x.km)} km</small>`:brl(x.valor);
   const dis=trav?' disabled':'';
   // Isenção e "Não constar em contrato" do item só nesta filial
-  const ajf=(k,i,x)=>{ const at=`data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}"`, d=Math.round(num(x.r.diasIsento)), ov=vcAjOv(fs[i],k,{desc:x.c});
+  const ajf=(k,i,x)=>{ const at=`data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}"`, ov=vcAjOv(fs[i],k,{desc:x.c});
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vfaj="isento" ${at}${x.r.isento?' checked':''}${dis}>Isento</label>`
-      : `<select data-vfaj="isenDias" ${at} aria-label="Isenção de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${dis}><option value="">Sem isenção</option>${prazosIsencao().concat(x.r.isento&&d>0&&!prazosIsencao().includes(d)?[d]:[]).map(v=>`<option value="${v}"${x.r.isento&&d===v?' selected':''}>Isenção ${v} dias</option>`).join('')}</select>`;
+      : `<select data-vfaj="isenDias" ${at} aria-label="Isenção de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${dis}><option value="">Sem isenção</option>${opcoesIsencao(x.r,'Isenção ')}</select>`;
     return `<span class="vcfaj">${isen}<label class="chk"><input type="checkbox" data-vfaj="semContrato" ${at}${x.r.semContrato?' checked':''}${dis}>Não constar em contrato</label>${x.r.extra?'<em>incluído nesta filial</em>':ov?'<em>só nesta filial</em>':''}${!trav?`<button type="button" class="vcdel" data-vfdel="${k}" data-vi="${i}" data-vc="${esc(x.c)}"${x.r.extra?' data-ext="1"':''} aria-label="Excluir ${esc(x.r.desc)} da ${esc(fs[i].cod)}">Excluir</button>`:''}</span>` };
   // Adicionar do catálogo só nesta filial: lista os itens que a filial ainda não tem
   // Itens do template excluídos nesta filial, com Voltar
