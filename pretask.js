@@ -1102,7 +1102,15 @@
     const qCen = await prCen; try { centrais = juntarCentrais(centrais, qCen ? qCen.docs.map(x => x.data()).filter(c => c && !c.removido).map(c => c.nome) : []); } catch (e) {}
     if (qTasks && qCen) copiarCentrais(F, db, centrais, new Set(qCen.docs.map(x => x.id)));
     const task = ctx.task || null;
-    const v2 = (e2 && e2.valores) || {};
+    // 1.12.29.009: contrato assinado na Aprovei (sistema antigo) e sem o Pré-Contrato do cliente. O Pré-Contrato é opcional:
+    // tudo o que dependia dele abre para preencher aqui e fica gravado no mesmo lugar (etapa2/resposta), sem e2Em.
+    // e2 pode já existir sem o Pré-Contrato (salvo por aqui ou pelo formulário de informações complementares)
+    C.semPre = !direto && !!p && !p.e2Em && !(e2 && e2.em) && !!(window.sgAprovei && window.sgAprovei.de(p));
+    const v2 = { ...((e2 && e2.valores) || {}) };
+    if (C.semPre) {
+      const [cid, uf] = String(p.cidade || '').split(/\s+-\s+/), poe2 = (k, x) => { if (x && !String(v2[k] || '').trim()) v2[k] = x; };
+      poe2('cnpj', fmtCnpj(p.cnpj)); poe2('razao', p.cliente); poe2('fantasia', p.fantasia); poe2('cidade', cid); poe2('uf', p.uf || uf);
+    }
     const pre = e4 && e4.pre ? copia(e4.pre) : migrar(e4, task, p, v2);
     if (task && task.status) pre.status = task.status; // o status do card é o que vale
     // 1.12.14.010: datas e modalidade ajustadas pela Equipe interna Argo no card (datasAj) valem sobre as do Pré TASK salvo
@@ -1118,7 +1126,7 @@
     if (pre.tipoBase === 'Central' && !pre.nome) { const f = (v2.fantasia || p.cliente || '').trim(); if (f) pre.nome = /^central\b/i.test(f) ? f : 'Central ' + f; }
     // Antes do aceite do contrato o salvar final não manda o card para o TASK (ele entra sozinho no aceite)
     // 1.12.14.006: antes do aceite do contrato o vendedor adianta os dados (salvar parcial); o salvar final espera o aceite
-    Object.assign(C, { p, e4: e4 || {}, e2, cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: completarE2(json(pub2) || copia(window.ETAPA2_PADRAO || { secoes: [] })), an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
+    Object.assign(C, { p, e4: e4 || {}, e2: e2 || (C.semPre ? { valores: {}, novo: true } : null), cfg4: (window.pretaskCompletar || (x => x))(cfg4 && cfg4.json ? json(cfg4) : copia(window.ETAPA4_PADRAO || { secoes: [] })), cfg2: completarE2(json(pub2) || copia(window.ETAPA2_PADRAO || { secoes: [] })), an, dono, centrais, pre, v: copia((e4 && e4.valores) || {}), v2: copia(v2) });
     botoesAceite();
     // Etapa 3: o que os setores alteraram no TASK (ficha do card, alt) aparece aqui no lugar do valor antigo, para o próximo
     // salvar do Pré TASK levar o valor novo em vez de desfazer. Só a alteração mais nova que o último salvar deste Pré TASK.
@@ -1186,7 +1194,9 @@
   }
 
   /* ---------- Tela ---------- */
-  const secs2 = () => (C.cfg2.secoes || []).map(s => ({ ...s, campos: (s.campos || []).filter(c => (c.show !== false || c.fixo) && c.tipo !== 'arquivo').map(c => ehRegime(c) ? { ...c, req: true } : c) })).filter(s => s.campos.length);
+  // Sem Pré-Contrato (contrato da Aprovei): os campos do cliente aparecem, mas nenhum é obrigatório
+  const semReq = c => ({ ...c, req: false, ...(c.cond ? { cond: Object.fromEntries(Object.entries(c.cond).map(([k, l]) => [k, (l || []).map(x => ({ ...x, req: false }))])) } : {}) });
+  const secs2 = () => (C.cfg2.secoes || []).map(s => ({ ...s, campos: (s.campos || []).filter(c => (c.show !== false || c.fixo) && c.tipo !== 'arquivo').map(c => ehRegime(c) ? { ...c, req: true } : C.semPre && !ehComp(c) ? semReq(c) : c) })).filter(s => s.campos.length);
   // Campos do Pré-Contrato marcados "Pré TASK": o cliente não vê, o vendedor completa aqui (gravados junto com o Pré-Contrato)
   // O Regime Tributário também conta como campo do Pré TASK, mas aparece na Implantação (não nos blocos complementares)
   // 1.12.08.008: Homologação de Boleto ganha "Observação" (texto livre, não obrigatório), sempre visível, sem depender do
@@ -1850,7 +1860,7 @@
     });
     // Cadastro direto: o CNPJ da empresa já vem da Implantação. Ao abrir, completa o que faltar (uma vez por CNPJ)
     const el = campoE2(corpo, 'cnpj');
-    if (C.direto && el && window.SefazIE.cnpjOk(el.value) && C.e2Pesq !== dig(el.value)) { C.e2Pesq = dig(el.value); pesquisarCnpjE2(el, el.parentElement.querySelector('.ptcnpjmsg'), false); }
+    if ((C.direto || (C.semPre && !C.v2.logradouro)) && el && window.SefazIE.cnpjOk(el.value) && C.e2Pesq !== dig(el.value)) { C.e2Pesq = dig(el.value); pesquisarCnpjE2(el, el.parentElement.querySelector('.ptcnpjmsg'), false); }
   }
   function painelBase(anexos) {
     const P = C.pre, central = P.tipoBase === 'Central', simples = P.tipoBase === 'Simples';
@@ -1987,7 +1997,7 @@
     if (C.direto) return ''; // cadastro direto: sem a aba Pré-Contrato (nada dela é exigido no Salvar final)
     if (!e2) return painel('e2', 'Pré-Contrato', '', '<p class="ptnote">O cliente ainda não enviou o Pré-Contrato.</p>');
     const hist = (e2.alteracoes || []).slice(-5).reverse().map(a => `<div>${esc(a.por)} alterou ${esc((a.campos || []).join(', '))} em ${esc(new Date(a.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</div>`).join('');
-    return painel('e2', 'Pré-Contrato', `preenchido pelo cliente${e2.em ? ' em ' + esc(fmtTs(e2.em)) : ''} · editável`, secs2Cli().map(s => `<div class="ptsec"><h5>${esc(s.titulo)}</h5><div class="ptgrid" data-e2>${camposHtml(s.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`).join('') + (hist ? `<div class="pthist">${hist}</div>` : '<p class="ptnote">Alterar um dado aqui corrige o dado original e registra quem alterou.</p>'));
+    return painel('e2', 'Pré-Contrato', C.semPre ? 'opcional · o contrato foi assinado na Aprovei' : `preenchido pelo cliente${e2.em ? ' em ' + esc(fmtTs(e2.em)) : ''} · editável`, (C.semPre ? '<p class="ptnote">O cliente não preencheu o Pré-Contrato. Nada aqui é obrigatório: complete só o que precisar, como o endereço para o termo do PIX.</p>' : '') + secs2Cli().map(s => `<div class="ptsec"><h5>${esc(s.titulo)}</h5><div class="ptgrid" data-e2>${camposHtml(s.campos, 'e2:', prefixar(C.v2, 'e2:'), C.anx)}</div></div>`).join('') + (hist ? `<div class="pthist">${hist}</div>` : '<p class="ptnote">Alterar um dado aqui corrige o dado original e registra quem alterou.</p>'));
   }
   // Dados complementares: o que saiu do formulário do cliente (não entra no contrato) e o vendedor completa aqui
   // Cada seção do Pré-Contrato com campos marcados "Pré TASK" vira um item próprio do menu, com o título da seção
@@ -2096,6 +2106,8 @@
     const val = k => { if (!k) return ''; for (const kk of [pref + k, k, 'f0__' + k]) { const el = root.querySelector(`[data-pk="${CSS.escape(kk)}"]`); const v = el ? el.value : C.v[kk]; if (String(v || '').trim()) return String(v).trim(); } return ''; };
     // 1.12.98: vai para quem assinou o contrato (aceite); sem contrato aceito, o Contato Cliente: TEF / PIX ou o responsável do Pré-Contrato
     const rep = (C.p && C.p.ctAceite && C.p.ctAceite.representante) || {};
+    // contrato da Aprovei: lá o signatário costuma ser o nome da empresa e vem sem telefone; vai para o contato do cliente
+    if (window.sgAprovei && window.sgAprovei.de(C.p)) { const dT = !!val(kN), dR = !dT && !!C.v2.respNome; return { nome: val(kN) || C.v2.respNome || C.p.contato || '', fone: dig(val(kF) || (dT ? '' : C.v2.respFone) || (dT || dR ? '' : C.p.waCli || C.p.fone) || ''), cpf: dR ? C.v2.respCpf || '' : '', origem: dT ? 'Contato Cliente: TEF / PIX' : dR ? 'responsável do Pré-Contrato' : 'contato da proposta' }; }
     if (C.p && C.p.ctAceitoNome) return { nome: rep.nome || C.p.ctAceitoNome, fone: dig(rep.fone || ''), cpf: rep.cpf || C.p.ctAceitoCpf || '', origem: 'quem assinou o contrato' };
     return { nome: val(kN) || C.v2.respNome || C.v2.tecNome || '', fone: dig(val(kF) || C.v2.respFone || C.v2.tecFone || ''), cpf: C.v2.respCpf || '', origem: val(kN) ? 'Contato Cliente: TEF / PIX' : 'responsável do Pré-Contrato' };
   }
@@ -2676,8 +2688,10 @@
         if (mud.length) {
           const camposE2 = { ...(C.e2.campos || {}) }; secs2().forEach(s => s.campos.forEach(c => { if (!mud.includes(c.label)) return; const nv = e2Lido.legiveis[c.label]; if (nv) camposE2[c.label] = nv; else delete camposE2[c.label]; }));
           const alteracoes = (C.e2.alteracoes || []).concat([{ por, em: new Date().toISOString(), campos: mud }]).slice(-50);
-          await F.updateDoc(F.doc(db, 'propostas', pid, 'etapa2', 'resposta'), { valores: novosV, campos: camposE2, alteracoes });
-          C.e2 = { ...C.e2, valores: novosV, campos: camposE2, alteracoes };
+          const rE2 = F.doc(db, 'propostas', pid, 'etapa2', 'resposta');
+          if (C.e2.novo) await F.setDoc(rE2, { valores: novosV, campos: camposE2, alteracoes, semPre: 'aprovei' }, { merge: true }); // contrato da Aprovei: o cliente não enviou, o documento nasce aqui
+          else await F.updateDoc(rE2, { valores: novosV, campos: camposE2, alteracoes });
+          C.e2 = { ...C.e2, novo: false, valores: novosV, campos: camposE2, alteracoes };
         }
       }
       // Proposta: marca o passo 4 (o vendedor e o ADM podem; a equipe do TASK não altera a proposta)
