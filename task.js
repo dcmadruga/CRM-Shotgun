@@ -1956,6 +1956,30 @@ function sincronizar() {
     criarDaProposta(p.id, true).then(n => { if (n) msg(`Novo cadastro automático: ${n.apelido} (Etapa 4 concluída).`); })
       .catch(e => console.warn('TASK automático', p.id, e)).finally(() => criando.delete(p.id));
   });
+  voltarPronto();
+}
+// O ADM salvou parcial (o card voltou para "Em preparação") e o vendedor completou e enviou de novo: o vendedor não grava no card,
+// então quem é ADM ou TASK completa aqui, como na criação do card. Olha uma vez cada envio (e4Em). A transação confere de novo
+// que o Pré TASK não voltou a parcial e que ninguém já atualizou, para o aviso de TASK pronto sair uma vez só.
+const prontoVisto = {};
+function voltarPronto() {
+  tasks.filter(t => t.propostaId && t.origem !== 'direto' && t.preOk === false && !t.finalizado).forEach(t => {
+    const p = aprovadas.find(x => x.id === t.propostaId), e4 = p && p.e4Em && p.e4Em.toMillis ? p.e4Em.toMillis() : 0;
+    if (!e4 || prontoVisto[t.id] === e4) return; prontoVisto[t.id] = e4;
+    (async () => {
+      const d = await datasE4(p.id); if (!d || !d.pre) return; // null = ainda parcial
+      const ficha = await fichaDaProposta(p.id), ref = F.doc(db, 'tasks', t.id);
+      const ok = await F.runTransaction(db, async tx => {
+        const r4 = await tx.get(F.doc(db, 'propostas', p.id, 'etapa4', 'dados')), rt = await tx.get(ref), at = rt.exists() ? rt.data() : null;
+        if (!at || at.removido || at.preOk !== false || !r4.exists() || r4.data().parcial) return false;
+        const up = { preOk: true, preFaltas: [], dataBase: d.dataBase, start: d.start, ...modDe(d, p), central: d.central || null, preSync: d.emMs || Date.now(), alteradoEm: F.serverTimestamp(), alteradoPor: d.por || 'Pré TASK' };
+        if (respE4(d)) up.respCadastro = { ...respE4(d), email: d.porEmail || '' };
+        if (ficha) up.ficha = SP().juntarFicha(ficha, at.ficha);
+        tx.update(ref, up); return true;
+      });
+      if (ok) { msg(`Pré TASK completo: ${t.apelido || p.cliente || ''} está pronto no TASK.`); window.TK_aoPronto(t.id, t.apelido || p.cliente || ''); }
+    })().catch(e => { console.warn('TASK: Pré TASK completado', t.id, e); if (e && e.code !== 'permission-denied') setTimeout(() => { delete prontoVisto[t.id]; }, 60000); });
+  });
 }
 
 async function verProposta(pid, bt) {
