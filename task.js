@@ -1,6 +1,6 @@
 // Módulo TASK: checklist de implantação. Roda para usuários TASK e administradores.
 // Dados: tasks/{id} (cadastros com checklists) e taskTemplates/{id} (modelos de checklist).
-let F, db, perfil, admin = false, leitura = false, podeCriar = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
+let F, db, perfil, admin = false, leitura = false, podeCriar = false, podeCad = false, unsubT = null, unsubM = null, unsubP = null, unsubMod = null, tasksOk = false, aprovadas = null;
 // Módulos do TASK (Implantação, TEF/PIX…): configurados em Parâmetros Módulos TASK
 let MODS = window.MODULOS_PADRAO ? JSON.parse(JSON.stringify(window.MODULOS_PADRAO)) : { secoes: [] };
 let tasks = [], removidas = new Set(), templates = [], resps = [], aba = 'and', minhas = false, painelOn = false, setorVer = null, modsOk = false;
@@ -196,9 +196,11 @@ function iniciar() {
   linkPublicado(); // link de anexo/contrato/card vindo da mensagem do Publicar
   const papeis = Array.isArray(perfil.papeis) && perfil.papeis.length ? perfil.papeis : [perfil.papel || 'vendedor'];
   meusUfs = admin || leitura || !papeis.includes('vendedor') ? null : (Array.isArray(perfil.estados) ? perfil.estados : []).map(u => String(u).toUpperCase());
-  // Importar das propostas e + Novo cadastro: só perfis Administrador e TASK
+  // podeCriar: quem mexe no TASK (perfis Administrador e TASK); vale também para o que roda sozinho (card automático, revenda, lembretes)
   podeCriar = !leitura && (!!admin || perfil.papel === 'adm' || perfil.papel === 'task' || papeis.includes('adm') || papeis.includes('task'));
-  ['tkNovo', 'tkImportar'].forEach(id => { const b = $(id); if (b) b.hidden = !podeCriar; });
+  // 1.12.29.020 (pedido do Diego): Importar das propostas e + Novo cadastro só para o ADM e a Equipe interna Argo (mesma regra em firestore.rules)
+  podeCad = podeCriar && podeAjustarPosto();
+  ['tkNovo', 'tkImportar'].forEach(id => { const b = $(id); if (b) b.hidden = !podeCad; });
   if (unsubT) unsubT();
   if (unsubM) unsubM();
   if (unsubP) unsubP();
@@ -402,7 +404,7 @@ function desenhar() {
   document.querySelectorAll('#tkAbas [data-aba]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.aba === aba)); b.querySelector('i').textContent = n[b.dataset.aba]; });
   const sfm = setorFiltro();
   const vis = filtrados().sort((a, b) => (sfm ? SIT_ORD[sitSetor(a, sfm)] - SIT_ORD[sitSetor(b, sfm)] : 0) || (statusDe(a) === 'fin' && statusDe(b) === 'fin' ? (b.finalizadoEm?.seconds || 0) - (a.finalizadoEm?.seconds || 0) : String(a.start || '9').localeCompare(String(b.start || '9'))));
-  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base && sfm ? 'Nenhum cliente em aberto em ' + esc(sfm.titulo) + ' com esse filtro.' : base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCriar ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
+  $('tkGrid').innerHTML = vis.length ? vis.map(cartao).join('') : `<p class="hint">${base && sfm ? 'Nenhum cliente em aberto em ' + esc(sfm.titulo) + ' com esse filtro.' : base ? 'Nenhum cadastro com esse filtro.' : meusUfs ? (meusUfs.length ? 'Nenhum cadastro de cliente nos seus Estados de atuação.' : 'Nenhum Estado de atuação na sua revenda.') : podeCad ? 'Nenhum cadastro ainda. Use "Novo cadastro" ou "Importar das propostas".' : 'Nenhum cadastro ainda.'}</p>`;
 }
 // Linha acima dos cards dizendo que a lista está limitada aos Estados de atuação
 function avisoUfs() {
@@ -1429,7 +1431,7 @@ const iconeDe = t => { t = String(t || '').toLowerCase(); const k = /status/.tes
 window.TK_ICONE = iconeDe;
 const marcaDe = (feitos, total) => !total || !feitos ? '<span class="dgm vazio"></span>' : feitos >= total ? '<span class="dgm ok" title="Completo">✓</span>' : '<span class="dgm parcial" title="Incompleto"></span>';
 function formDados(t) {
-  if (!t && !podeCriar) { msg('Só os perfis Administrador e TASK podem criar um cadastro.'); return; }
+  if (!t && !podeCad) { msg('Só o Administrador e a Equipe interna Argo podem criar um cadastro.'); return; }
   // Card que veio de proposta: abre o Pré TASK (mesma tela do Passo 4), onde tudo é revisado e editado
   if (t && t.propostaId && window.PreTask) {
     if (dlg().open) dlg().close();
@@ -1607,7 +1609,7 @@ function desenharTemplates(sel) {
 
 /* Importar das propostas aprovadas */
 async function formImportar() {
-  if (!podeCriar) { msg('Só os perfis Administrador e TASK podem importar das propostas.'); return; }
+  if (!podeCad) { msg('Só o Administrador e a Equipe interna Argo podem importar das propostas.'); return; }
   abrirDlg('importar', 'Importar das propostas', '<p class="hint">Carregando propostas aprovadas…</p>');
   try {
     const qs = await F.getDocs(F.query(F.collection(db, 'propostas'), F.where('status', '==', 'aprovada')));
@@ -1940,7 +1942,7 @@ async function cliqueRemover(b, id) {
   catch (er) { b.disabled = false; b.textContent = 'Remover'; msg('Não foi possível remover (' + (er.code || 'erro') + ').'); }
 }
 async function importar(pid, bt) {
-  if (!podeCriar) { dmsg('Só os perfis Administrador e TASK podem importar das propostas.'); return; }
+  if (!podeCad) { dmsg('Só o Administrador e a Equipe interna Argo podem importar das propostas.'); return; }
   bt.disabled = true; bt.textContent = 'Importando…';
   try { const n = await criarDaProposta(pid, false); bt.closest('li').remove(); dmsg(n ? `${n.apelido} importado.` : 'Essa proposta já tinha virado cadastro.'); }
   catch (e) { bt.disabled = false; bt.textContent = 'Importar'; dmsg('Não foi possível importar (' + (e.code || 'erro') + ').'); }
@@ -1962,7 +1964,7 @@ function sincronizar() {
 // então quem é ADM ou TASK completa aqui, como na criação do card. Olha uma vez cada envio (e4Em). A transação confere de novo
 // que o Pré TASK não voltou a parcial e que ninguém já atualizou, para o aviso de TASK pronto sair uma vez só.
 const prontoVisto = {};
-// Pré TASK salvo parcial antes da 1.12.29.020: a proposta seguia marcada como lançada (e4Em) e o CRM mostrava "No TASK"
+// Pré TASK salvo parcial antes da 1.12.29.021: a proposta seguia marcada como lançada (e4Em) e o CRM mostrava "No TASK"
 const reabrirPasso4 = p => !(admin || p.owner === (perfil || {}).uid) ? null : F.runTransaction(db, async tx => {
   const rp = F.doc(db, 'propostas', p.id), r4 = await tx.get(F.doc(db, 'propostas', p.id, 'etapa4', 'dados')), r = await tx.get(rp);
   if (r4.exists() && r4.data().parcial && r.exists() && r.data().e4Em) tx.update(rp, { e4Em: null, e4PorUid: perfil.uid });

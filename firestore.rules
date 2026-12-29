@@ -68,14 +68,24 @@ service cloud.firestore {
     }
 
     // Modulo TASK: cadastros de implantacao e templates de checklist
+    function tkAuto(id) {
+      let p = get(/databases/$(database)/documents/propostas/$(id)).data;
+      return request.resource.data.get('auto', false) == true && request.resource.data.get('propostaId', '') == id
+        && p.get('status', '') == 'aprovada' && p.get('ctAceitoEm', null) != null
+        && (p.get('e4Em', null) != null || exists(/databases/$(database)/documents/propostas/$(id)/etapa4/dados));
+    }
     match /tasks/{id} {
       allow read, delete: if adm() || task();
       // Finalizado pelo ADM (finManual): so o administrador marca ou desfaz
-      allow create: if (adm() || (task() && !('finManual' in request.resource.data))) && appVerOk();
+      // 1.12.29.020: + Novo cadastro e Importar das propostas só do ADM e da Equipe interna Argo (podeCad, em task.js).
+      // Os demais TASK só criam o card que nasce sozinho do Pré TASK de uma proposta com contrato aceito (tkAuto).
+      allow create: if (adm() || ((interno() || (task() && tkAuto(id))) && !('finManual' in request.resource.data))) && appVerOk();
       // 1.12.14.010: datasAj (datas de Base e Start e modalidade alteradas no card) segue a mesma regra.
       // 1.12.14.002: nome do posto/central e "F1 - Loja" da tela Dados do posto (apelido, centralNome, ajFil): só a Equipe interna Argo
       // (TASK sem revenda e sem perfil Vendedor) ou ADM. O salvar do Pré TASK de cadastro direto (grava pre4) continua trocando o apelido.
       allow update: if adm() || (task() && request.resource.data.get('finManual', null) == resource.data.get('finManual', null)
+        // card removido só volta pelo Importar das propostas
+        && (interno() || resource.data.get('removido', false) != true || request.resource.data.get('removido', false) == true)
         && mdCardOk()
         && (interno() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['centralNome', 'ajFil', 'ajPor', 'ajEm', 'datasAj'])
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['apelido']) || request.resource.data.diff(resource.data).affectedKeys().hasAny(['preSync']))));
