@@ -700,7 +700,8 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     match /liberacoes/{id} {
       allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid || lbCupomRev(resource.data);
       allow create: if lbArgo() && request.resource.data.st in ['ag', 'ok'];
-      allow update: if lbArgo();
+      // desfazer uma liberação já feita (de "ok" de volta para "conf" ou "ag"): só o ADM
+      allow update: if lbTem('adm') || (lbTem('fin') && !(resource.data.st == 'ok' && request.resource.data.st in ['conf', 'ag']));
       // gerente da revenda: confirma a entrega (de "ag" para "conf"); item do Sistema Argo só com o cupom
       allow update: if rvGerente(resource.data.revenda)
         && resource.data.st == 'ag' && request.resource.data.st == 'conf'

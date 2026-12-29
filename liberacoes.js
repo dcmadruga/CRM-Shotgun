@@ -36,7 +36,7 @@
   const COLS = [['ag', 'Aguardando entrega'], ['conf', 'A conferir'], ['ok', 'Liberado']];
   const PARADO = 10; // dias parado que acendem o aviso no card
   const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const IC = { ok: ic('<path d="M20 6 9 17l-5-5"/>'), cam: ic('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>'), olho: ic('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') };
+  const IC = { ok: ic('<path d="M20 6 9 17l-5-5"/>'), cam: ic('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>'), desf: ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'), olho: ic('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') };
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false;
   let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
@@ -102,6 +102,10 @@
   }
   // Quem abre a foto do cupom (as regras conferem): ADM, Financeiro Argo, Diretoria e o gerente da revenda
   const podeVerCupom = x => !!x.entrega?.cupom && (argo() || gerente);
+  // Só o ADM desfaz uma liberação já feita (as regras conferem). Contrato do sistema antigo já nasce Liberado: não há o que desfazer
+  const podeDesfazer = x => x.st === 'ok' && !x.legado && admin && !document.body.classList.contains('is-dir');
+  // Volta para A conferir; quem foi marcado como carteira antes da entrega volta para Aguardando entrega
+  const voltaPara = x => x.entrega ? 'conf' : 'ag';
   function card(x) {
     const d = desde(x), dias = diasDesde(d), parado = x.st !== 'ok' && dias >= PARADO;
     let acao = '';
@@ -121,7 +125,7 @@
       <div class="lbv">${brl(x.valor)}<small>/mês</small></div>
       <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente || enviaCupom() ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
       ${x.st === 'conf' ? selo(x.entrega?.cupom) : ''}${argo() && x.aConferir && !x.carteira && x.st !== 'can' ? '<span class="lbselo aten" title="O item não foi achado no catálogo: confira como ele conta na meta e no repasse">Classificação a conferir</span>' : ''}
-      <div class="lba">${acao}${podeVerCupom(x) ? `<button type="button" class="lbolho" data-lb="vercupom" title="Ver o cupom" aria-label="Ver o cupom de ${esc(x.fantasia || x.cliente || '')}">${IC.olho}</button>` : ''}</div>
+      <div class="lba">${acao}${podeVerCupom(x) ? `<button type="button" class="lbolho" data-lb="vercupom" title="Ver o cupom" aria-label="Ver o cupom de ${esc(x.fantasia || x.cliente || '')}">${IC.olho}</button>` : ''}${podeDesfazer(x) ? `<button type="button" class="lbolho" data-lb="desfazer" title="Desfazer a liberação" aria-label="Desfazer a liberação de ${esc(x.fantasia || x.cliente || '')}">${IC.desf}</button>` : ''}</div>
     </article>`;
   }
   function detalhe(x) {
@@ -132,6 +136,7 @@
     if (argo() && !x.carteira) extra.push(`<label class="lbcl">Na meta e no repasse <select data-lbcl="1" aria-label="Classificação do item">${[['', 'Pelo nome (tabela de pontos)'], ...CLASSES, ...(window.sgMetaProdutos ? window.sgMetaProdutos() : []).map(n => ['p:' + n, n])].map(([v, n]) => `<option value="${esc(v)}"${v === (x.classe || '') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`);
     if (argo() && x.st === 'ag') extra.push('<button type="button" data-lb="carteira" title="Cliente que já estava ativo antes do corte: fica dentro do valor fixo do repasse">Já é carteira</button>');
     if (argo() && x.st === 'conf') extra.push('<button type="button" data-lb="devolver">Devolver para a revenda</button>');
+    if (podeDesfazer(x)) extra.push(`<button type="button" data-lb="desfazer">${IC.desf} Desfazer liberação</button>`);
     if (argo() && x.st !== 'can') extra.push('<button type="button" class="danger" data-lb="cancelar">Cancelar</button>');
     if (argo() && x.st === 'can') extra.push('<button type="button" data-lb="reabrir">Reabrir</button>');
     if (podeVerCupom(x)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
@@ -327,6 +332,7 @@
         const tri = trimestral(new Date()); await mudar(x, { st: 'ok', conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Entrega conferida e liberada.' + (tri && x.pedeCupom ? ` Cliente novo no repasse a partir de ${tri}.` : '')); return; }
       if (a === 'carteira') { await mudar(x, { st: 'ok', carteira: true, conferencia: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou() } }, 'Marcada como carteira (já estava ativo antes do corte, dentro do valor fixo).'); return; }
       if (a === 'devolver' || a === 'cancelar') { pedirMotivo(x, a); return; }
+      if (a === 'desfazer') { if (!podeDesfazer(x)) return; const f = await mesFechado(x); if (f) avisar('Não dá para desfazer', f); else pedirMotivo(x, a); return; }
       if (a === 'reabrir') { await mudar(x, { st: 'ag', cancel: null }, 'Reaberta.'); return; }
       if (a === 'vercupom') { verCupom(x); return; }
     } catch (e) { msg = 'Não foi possível salvar (' + (e.code || e.message) + ').'; desenhar(); }
@@ -389,17 +395,29 @@
       };
     } catch (e) { d.innerHTML = `<h3>Cupom</h3><p class="lbdp">Não foi possível abrir (${esc(e.code || e.message)}).</p><div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`; }
   }
+  // A liberação já entrou numa conta fechada? A meta do mês (argoMetas) e o aumento da revenda (argoTrimestres) guardam o resultado
+  // e não mudam sozinhos: desfazer deixaria o quadro diferente do que foi pago. Devolve o aviso, ou '' se pode desfazer
+  async function mesFechado(x) {
+    const m = mesDe(x.conferencia?.em); if (x.carteira || !m || demo) return '';
+    const ler = F.getDocFromServer || F.getDoc, [me, au] = await Promise.all([ler(F.doc(db, 'argoMetas', m)), ler(F.doc(db, 'argoTrimestres', `${m}_${x.revenda || '-'}`))]);
+    const quais = [me.exists() && me.data().st === 'fechada' ? 'a meta do mês' : '', au.exists() ? 'o aumento mensal da revenda' : ''].filter(Boolean); if (!quais.length) return '';
+    return `Este item foi liberado em ${MES[+m.slice(5) - 1]}/${m.slice(0, 4)}, e já entrou em conta fechada: ${quais.join(' e ')}. Para desfazer, reabra primeiro em Repasse. Se o cliente saiu, abra o item e use Cancelar: o desconto entra no mês do cancelamento.`;
+  }
+  function avisar(tit, txt) {
+    const d = dlg(); d.innerHTML = `<h3>${esc(tit)}</h3><p class="lbdp">${esc(txt)}</p><div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`; if (!d.open) d.showModal();
+  }
   function pedirMotivo(x, a) {
-    const d = dlg(), canc = a === 'cancelar';
-    d.innerHTML = `<h3>${canc ? 'Cancelar a liberação' : 'Devolver para a revenda'}</h3><p class="lbdp">${esc(x.fantasia || x.cliente)} · ${esc(x.desc)}</p>
-      <label class="lbdp" for="lbMot">${canc ? 'Motivo do cancelamento' : 'O que a revenda precisa corrigir'}</label><textarea id="lbMot" rows="3"></textarea>
-      <div class="lbdacts"><button type="button" data-lbd="fechar">Voltar</button><button type="button" class="${canc ? 'danger' : 'primary'}" data-lbd="ok">${canc ? 'Cancelar liberação' : 'Devolver'}</button></div><p class="lbdp" id="lbDlgMsg" role="status"></p>`;
+    const d = dlg(), canc = a === 'cancelar', desf = a === 'desfazer';
+    d.innerHTML = `<h3>${desf ? 'Desfazer a liberação' : canc ? 'Cancelar a liberação' : 'Devolver para a revenda'}</h3><p class="lbdp">${esc(x.fantasia || x.cliente)} · ${esc(x.desc)}</p>${desf ? `<p class="lbdp">O item volta para ${voltaPara(x) === 'conf' ? 'A conferir' : 'Aguardando entrega'}${x.entrega?.cupom ? ', com o cupom guardado' : ''}, e deixa de contar no repasse e na meta até ser liberado de novo.</p>` : ''}
+      <label class="lbdp" for="lbMot">${desf ? 'Motivo' : canc ? 'Motivo do cancelamento' : 'O que a revenda precisa corrigir'}</label><textarea id="lbMot" rows="3"></textarea>
+      <div class="lbdacts"><button type="button" data-lbd="fechar">Voltar</button><button type="button" class="${canc ? 'danger' : 'primary'}" data-lbd="ok">${desf ? 'Desfazer liberação' : canc ? 'Cancelar liberação' : 'Devolver'}</button></div><p class="lbdp" id="lbDlgMsg" role="status"></p>`;
     if (!d.open) d.showModal(); setTimeout(() => $('lbMot').focus());
     d.querySelector('[data-lbd="ok"]').onclick = async e => {
       const m = $('lbMot').value.trim(); if (!m) { $('lbDlgMsg').textContent = 'Escreva o motivo.'; return; }
       e.target.disabled = true;
       try {
-        if (canc) await mudar(x, { st: 'can', cancel: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou(), motivo: m.slice(0, 300) } }, 'Cancelada: ' + m.slice(0, 300));
+        if (desf) await mudar(x, { st: voltaPara(x), conferencia: null, ...(x.carteira ? { carteira: false } : {}) }, 'Liberação desfeita: ' + m.slice(0, 300));
+        else if (canc) await mudar(x, { st: 'can', cancel: { em: demo ? new Date() : F.serverTimestamp(), por: quemSou(), motivo: m.slice(0, 300) } }, 'Cancelada: ' + m.slice(0, 300));
         else await mudar(x, { st: 'ag' }, 'Devolvida para a revenda: ' + m.slice(0, 300));
         d.close();
       } catch (err) { e.target.disabled = false; $('lbDlgMsg').textContent = 'Não foi possível salvar (' + (err.code || err.message) + ').'; }

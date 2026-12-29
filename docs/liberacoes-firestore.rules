@@ -9,4 +9,5 @@
 //   Grava a foto do cupom (liberacoes/{id}/cupom/img, até ~900 mil caracteres) enquanto a liberação está em 'ag'.
 // - Vendedor: lê só as liberações em que vendedor == o próprio uid. Com usuarios/{uid}.enviaCupom == true (só o ADM marca, em
 //   Administração › Usuários), lê as liberações da própria revenda (lbCupomRev) e envia a foto do cupom das que estão em 'ag' e pedem cupom (lbEnviaCupom).
+// - Desfazer uma liberação já feita (de 'ok' de volta para 'conf' ou 'ag'): só o ADM.
 // - Excluir: só o ADM.
