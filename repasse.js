@@ -115,15 +115,24 @@
     const dentro = d => d && d >= ini && d < fim && d >= CORTE;
     const min = minimoDe(rid), antes = min ? clientesAte(rid, ini) : null, vistos = new Set(antes ? antes.novos : []);
     let rodando = antes ? antes.total : 0;
-    const novos = libs.filter(x => x.revenda === rid && x.st === 'ok' && sistema(x) && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em)))
-      .sort((a, b) => dt(a.conferencia.em) - dt(b.conferencia.em))
-      .map(x => {
+    const base = x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor) });
+    const novosL = libs.filter(x => x.revenda === rid && x.st === 'ok' && sistema(x) && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em))).map(x => ({ t: 'n', x, d: dt(x.conferencia.em) }));
+    const saidasL = libs.filter(x => x.revenda === rid && x.st === 'can' && sistema(x) && x.conferencia && dentro(dt(x.cancel?.em))).map(x => ({ t: 's', x, d: dt(x.cancel.em) }));
+    // o CNPJ continua cliente se tiver outra mensalidade do Sistema Argo ativa depois desta data
+    const outraAtiva = (x, d) => libs.some(y => y.id !== x.id && y.revenda === rid && sistema(y) && cliK(y) === cliK(x) && (y.carteira || y.legado || (dt(y.conferencia?.em) && dt(y.conferencia.em) <= d)) && !(y.st === 'can' && dt(y.cancel?.em) && dt(y.cancel.em) <= d));
+    const novos = [], saidas = [];
+    // Com mínimo, em ordem de data: o cliente novo só soma depois do mínimo, e o cancelamento só desconta enquanto a revenda está acima dele
+    [...novosL, ...saidasL].sort((p, q) => p.d - q.d || (p.t === 'n' ? -1 : 1)).forEach(({ t: tp, x }) => {
+      if (tp === 'n') {
         let abaixo = false;
         if (min) { const k = cliK(x); if (!antes.cartK.has(k) && !vistos.has(k)) { vistos.add(k); rodando++; } abaixo = rodando <= min; }
-        return { lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), acrescimo: abaixo ? 0 : r2(nr(x.valor) * pct / 100), ...(min ? { cliN: rodando, abaixo } : {}), em: dt(x.conferencia.em).toISOString() };
-      });
-    const saidas = libs.filter(x => x.revenda === rid && x.st === 'can' && sistema(x) && x.conferencia && dentro(dt(x.cancel?.em)))
-      .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), desconto: r2(nr(x.valor) * pct / 100), motivo: x.cancel?.motivo || '' }));
+        novos.push({ ...base(x), acrescimo: abaixo ? 0 : r2(nr(x.valor) * pct / 100), ...(min ? { cliN: rodando, abaixo } : {}), em: dt(x.conferencia.em).toISOString() });
+      } else {
+        let abaixo = false;
+        if (min) { abaixo = rodando <= min; if (!outraAtiva(x, dt(x.cancel.em))) rodando = Math.max(0, rodando - 1); }
+        saidas.push({ ...base(x), desconto: abaixo ? 0 : r2(nr(x.valor) * pct / 100), motivo: x.cancel?.motivo || '', ...(min ? { cliN: rodando, abaixo } : {}) });
+      }
+    });
     const delta = r2(novos.reduce((a, x) => a + x.acrescimo, 0) - saidas.reduce((a, x) => a + x.desconto, 0));
     return { novos, saidas, delta, pct, ...(min ? { minimo: min, clientes: clientesAte(rid, fim).total } : {}) };
   }
@@ -311,8 +320,8 @@
     const acts = [];
     if (argo() && !gravado) acts.push(`<button type="button" class="primary" data-rp="aprovarTri" data-rid="${esc(rid)}"${fimOk ? '' : ' disabled'}>Aprovar: ${delta >= 0 ? '+' : ''}${brl(delta)} a partir de ${esc(compTxt(triAPartir(tri)))}</button>`);
     if (admin && gravado) acts.push(`<button type="button" data-rp="desfazerTri" data-rid="${esc(rid)}">Desfazer a aprovação</button>`);
-    const li = (x, k) => `<li${x.abaixo ? ' class="rpabaixo"' : ''}><span><b>${esc(x.cliente)}</b> · ${esc(x.desc)}${x.vendNome ? ' · ' + esc(x.vendNome) : ''}${x.motivo ? ' · ' + esc(x.motivo) : ''}${x.cliN ? ` · cliente ${x.cliN}` : ''}</span><span class="ctnum">${brl(x.valor)}/mês → ${x.abaixo ? 'sem aumento, até o mínimo' : (k === 'n' ? '+' : '−') + brl(k === 'n' ? x.acrescimo : x.desconto)}</span></li>`;
-    const minTxt = t.minimo ? `<p class="lbmsg${nr(t.clientes) < t.minimo ? ' rpmin' : ''}">${esc(String(t.clientes))} clientes no fim do mês, mínimo de ${esc(String(t.minimo))}. ${nr(t.clientes) < t.minimo ? `Faltam ${t.minimo - nr(t.clientes)}: até lá os clientes novos não geram aumento.` : 'Só os clientes depois do mínimo geram aumento.'}</p>` : '';
+    const li = (x, k) => `<li${x.abaixo ? ' class="rpabaixo"' : ''}><span><b>${esc(x.cliente)}</b> · ${esc(x.desc)}${x.vendNome ? ' · ' + esc(x.vendNome) : ''}${x.motivo ? ' · ' + esc(x.motivo) : ''}${x.cliN !== undefined ? (k === 'n' ? ` · cliente ${x.cliN}` : ` · ficam ${x.cliN}`) : ''}</span><span class="ctnum">${brl(x.valor)}/mês → ${x.abaixo ? (k === 'n' ? 'sem aumento, até o mínimo' : 'sem desconto, abaixo do mínimo') : (k === 'n' ? '+' : '−') + brl(k === 'n' ? x.acrescimo : x.desconto)}</span></li>`;
+    const minTxt = t.minimo ? `<p class="lbmsg${nr(t.clientes) < t.minimo ? ' rpmin' : ''}">${esc(String(t.clientes))} clientes no fim do mês, mínimo de ${esc(String(t.minimo))}. ${nr(t.clientes) < t.minimo ? `Falta${t.minimo - nr(t.clientes) === 1 ? '' : 'm'} ${t.minimo - nr(t.clientes)}: até lá os clientes novos não geram aumento e os cancelamentos não descontam.` : 'Só os clientes acima do mínimo geram aumento ou desconto.'}</p>` : '';
     return `<section class="lbdet rptri"><div class="lbdh"><div><h3>${esc(nomeRev(rid))}</h3><p>${gravado ? selo('ok', 'Aprovado' + (t.aprovado?.por ? ' por ' + t.aprovado.por : '')) : selo('aten', 'Prévia')} · ${pctTxt(t.pct)} da mensalidade de cada cliente novo</p></div>
       <div class="rptot"><small>Valor mensal</small><b class="ctnum">${brl(antes)} → ${brl(r2(antes + delta))}</b></div></div>
       ${minTxt}<h4 class="rph">Clientes novos (${novos.length})</h4>${novos.length ? `<ul class="rplst">${novos.map(x => li(x, 'n')).join('')}</ul>` : '<p class="lbdp">Nenhum cupom conferido neste mês.</p>'}
@@ -345,11 +354,11 @@
           : `${admin ? `<div class="lbdacts"><button type="button" class="primary" data-rp="editarRep">${reps[aberto] ? 'Mudar valor fixo ou percentual' : 'Cadastrar valor fixo'}</button>${reps[aberto] ? '<button type="button" data-rp="emissores">Quem emite a nota</button><button type="button" data-rp="clientes">Clientes e mínimo</button>' : ''}<button type="button" data-rp="semRep" data-v="1">Sem repasse (vendedores CLT)</button></div>` : ''}${reps[aberto] ? clientesTxt(aberto) + emissoresTxt(aberto) + historico(reps[aberto]) : ''}</div>`}` : ''}`;
   }
   const cliCel = rid => { const min = minimoDe(rid), c = clientesAte(rid, new Date()); if (!min) return `<span class="ctnum">${reps[rid]?.carteiraIni !== undefined ? c.total : '—'}</span>`;
-    return c.total < min ? `<span class="lbselo aten">${c.total} de ${min} · faltam ${min - c.total}</span>` : `<span class="lbselo ok">${c.total} · mínimo ${min}</span>`; };
+    return c.total < min ? `<span class="lbselo aten">${c.total} de ${min} · falta${min - c.total === 1 ? '' : 'm'} ${min - c.total}</span>` : `<span class="lbselo ok">${c.total} · mínimo ${min}</span>`; };
   function clientesTxt(rid) {
     const min = minimoDe(rid), c = clientesAte(rid, new Date()), cad = reps[rid]?.carteiraIni !== undefined;
-    const conta = cad ? `${c.total} clientes: ${c.base} na carteira em dez/2026, mais ${c.novos.size} novo${c.novos.size === 1 ? '' : 's'}, menos ${c.saiu} que saíra${c.saiu === 1 ? '' : 'm'}. Cada CNPJ conta uma vez.` : 'Carteira de dez/2026 não informada: a conta começa do zero.';
-    const regra = min ? `Mínimo de ${min} clientes (${temMinProprio(rid) ? 'desta revenda' : 'o geral'}). ${c.total < min ? `Faltam ${min - c.total}: até lá os clientes novos não geram aumento.` : 'Só os clientes depois do mínimo geram aumento.'}` : 'Sem mínimo: todo cliente novo gera aumento.';
+    const conta = cad ? `${c.total} clientes: ${c.base} na carteira em dez/2026, mais ${c.novos.size} novo${c.novos.size === 1 ? '' : 's'}, menos ${c.saiu} que ${c.saiu === 1 ? 'saiu' : 'saíram'}. Cada CNPJ conta uma vez.` : 'Carteira de dez/2026 não informada: a conta começa do zero.';
+    const regra = min ? `Mínimo de ${min} clientes (${temMinProprio(rid) ? 'desta revenda' : 'o geral'}). ${c.total < min ? `Falta${min - c.total === 1 ? '' : 'm'} ${min - c.total}: até lá os clientes novos não geram aumento e os cancelamentos não descontam.` : 'Só os clientes acima do mínimo geram aumento, e os cancelamentos só descontam enquanto a revenda está acima dele.'}` : 'Sem mínimo: todo cliente novo gera aumento.';
     return `<h4 class="rph">Clientes</h4><p class="lbdl">${esc(conta)} ${esc(regra)}</p>`;
   }
   function emissoresTxt(rid) {
