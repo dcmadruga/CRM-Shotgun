@@ -15,7 +15,8 @@
 //   - Contratos do sistema antigo (legado) já nascem Liberados, como carteira (dentro do valor fixo do repasse).
 //     O Financeiro também pode marcar um contrato do Shotgun como carteira ("Já é carteira").
 // Quem vê o quê: ADM e Financeiro Argo, tudo (e são eles que criam as liberações que faltam, ao abrir a tela);
-//   gerente da revenda, as da revenda (envia o cupom); vendedor, as próprias (só acompanha).
+//   gerente da revenda, as da revenda (envia o cupom); vendedor, as próprias (só acompanha;
+//   com a permissão usuarios/{uid}.enviaCupom, marcada pelo ADM em Usuários, também envia o cupom das próprias).
 // Dados: liberacoes/{propostaId}_{índice do item em dados.men} e a foto do cupom em liberacoes/{id}/cupom/img.
 // Regras: firestore.rules, bloco "Liberações" (explicado em docs/liberacoes-firestore.rules).
 // Prévia sem Firebase: window.sgLibDemo({ lista, perfil, admin, fin, gerente }).
@@ -39,8 +40,11 @@
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false;
   let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
-  let fRev = '', fVend = '', fBusca = '', verCanc = false, verPre = false, verNP = false, sel = '', demo = false;
+  let fRev = '', fVend = '', fUf = '', fBusca = '', verCanc = false, verPre = false, verNP = false, sel = '', demo = false;
   const argo = () => admin || fin;
+  // Vendedor com a permissão "Enviar foto do cupom" (Administração › Usuários): só o cupom, só dos próprios contratos
+  const enviaCupom = () => !argo() && !gerente && perfil?.enviaCupom === true;
+  const ufDe = x => (window.sgUfDe ? window.sgUfDe(x) : String(x.uf || '').toUpperCase()) || '-'; // '-' = sem Estado
 
   /* ---------- Regras de cada item ---------- */
   // Mensalidade do Sistema Argo pelo nome (reserva para o item sem de/para no catálogo): "Sistema Argo", "Sistema de Gestão Argo", "Sistema Gestão"
@@ -70,7 +74,7 @@
   // Início da implantação no TASK, em ms (0 = não começou)
   const inicioDe = x => { const v = window.TK_inicio ? window.TK_inicio(x.proposta, x.cnpj, msD(x.aceiteEm)) : null; return v === null ? msD(x.taskIni) : v; };
   const emEspera = x => x.st === 'ag' && !x.entrega && !inicioDe(x);
-  const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda));
+  const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda) || (enviaCupom() && x.pedeCupom && x.vendedor === perfil.uid));
   const desde = x => dt(x.st === 'ag' ? new Date(Math.max(msD(x.aceiteEm), inicioDe(x)) || msD(x.criado)) : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
 
   // Conta no repasse (Sistema Argo novo) ou soma pontos na meta. O resto (ex.: TEF, sem linha na Tabela de pontuação) fica fora do quadro,
@@ -88,7 +92,7 @@
   const filtradas = () => {
     const b = norm(fBusca).trim(), bd = dig(fBusca);
     return lista.filter(x => (verCanc ? x.st === 'can' : x.st !== 'can')
-      && (!fRev || x.revenda === fRev) && (!fVend || x.vendedor === fVend)
+      && (!fRev || x.revenda === fRev) && (!fVend || x.vendedor === fVend) && (!fUf || ufDe(x) === fUf)
       && (!b || norm([x.cliente, x.fantasia, x.desc, x.numero, x.cidade].join(' ')).includes(b) || (bd.length >= 4 && dig(x.cnpj).includes(bd))));
   };
   function selo(c) {
@@ -141,7 +145,7 @@
     const v = $('viewLib'); if (!v || v.hidden && !demo) return;
     const T = filtradas(), fora = T.filter(x => !conta(x)), L = verNP ? fora : T.filter(conta);
     const np = $('lbNP'); np.hidden = !fora.length && !verNP; np.lastChild.textContent = ` Ver o que não pontua (${fora.length})`;
-    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta, inclusive a carteira (dentro do valor fixo). Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
+    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta, inclusive a carteira (dentro do valor fixo). Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : enviaCupom() ? 'Os itens dos seus contratos. Envie a foto do cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
     $('lbMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('lbCols').innerHTML = '<p class="lbvazio">Carregando as liberações…</p>'; $('lbDet').innerHTML = ''; return; }
     if (verCanc) {
@@ -159,11 +163,12 @@
     return `<div class="lbpre"><button type="button" data-lb="verpre" aria-expanded="${verPre}"><span>${ls.length} ${ls.length === 1 ? 'item aguardando' : 'itens aguardando'} início no TASK<small>${brl(ls.reduce((a, x) => a + nr(x.valor), 0))}/mês, fora desta coluna</small></span><b>${verPre ? 'Ocultar' : 'Ver'}</b></button>${verPre ? ls.map(card).join('') : ''}</div>`;
   }
   function montarFiltros() {
-    const revs = new Map(), vends = new Map();
-    lista.forEach(x => { if (x.revenda) revs.set(x.revenda, x.revNome || 'Revenda'); if (x.vendedor && (!fRev || x.revenda === fRev)) vends.set(x.vendedor, x.vendNome || 'Vendedor'); });
+    const revs = new Map(), vends = new Map(), ufs = new Map();
+    lista.forEach(x => { if (x.revenda) revs.set(x.revenda, x.revNome || 'Revenda'); if (x.vendedor && (!fRev || x.revenda === fRev)) vends.set(x.vendedor, x.vendNome || 'Usuário'); const uf = ufDe(x); ufs.set(uf, uf === '-' ? 'Sem Estado' : uf); });
     const op = (m, cur, todos) => `<option value="">${todos}</option>` + [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([k, n]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
     $('lbRev').hidden = !argo(); $('lbRev').innerHTML = op(revs, fRev, 'Todas as revendas');
-    $('lbVend').hidden = !(argo() || gerente); $('lbVend').innerHTML = op(vends, fVend, 'Todos os vendedores');
+    $('lbVend').hidden = !(argo() || gerente); $('lbVend').innerHTML = op(vends, fVend, 'Todos os usuários');
+    $('lbUf').hidden = false; $('lbUf').innerHTML = op(ufs, fUf, 'Todos os Estados');
     $('lbGerar').hidden = !argo();
   }
 
@@ -394,6 +399,7 @@
     const v = $('viewLib'); if (v.dataset.ok) return; v.dataset.ok = '1';
     $('lbRev').addEventListener('change', e => { fRev = e.target.value; fVend = ''; montarFiltros(); desenhar(); });
     $('lbVend').addEventListener('change', e => { fVend = e.target.value; desenhar(); });
+    $('lbUf').addEventListener('change', e => { fUf = e.target.value; desenhar(); });
     let tm = null; $('lbBusca').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => { fBusca = e.target.value; desenhar(); }, 200); });
     $('lbCanc').addEventListener('change', e => { verCanc = e.target.checked; desenhar(); });
     $('lbNP').firstChild.addEventListener('change', e => { verNP = e.target.checked; desenhar(); });
@@ -417,7 +423,7 @@
     const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
-    parar(); lista = []; carregado = carregando = false; fRev = fVend = fBusca = sel = msg = falha = ''; verCanc = verPre = verNP = false; demo = false; const nc = $('lbNP')?.firstChild; if (nc) nc.checked = false;
+    parar(); lista = []; carregado = carregando = false; fRev = fVend = fUf = fBusca = sel = msg = falha = ''; verCanc = verPre = verNP = false; demo = false; const nc = $('lbNP')?.firstChild; if (nc) nc.checked = false;
     ligar(); ouvirAg(); if (!$('viewLib').hidden) carregar();
   });
   // a Tabela de pontuação chegou ou mudou: refaz o quadro (o que pontua)
