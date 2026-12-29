@@ -1176,7 +1176,9 @@ async function salvarNoSistema(o, texto){
   if(CARTAO_IE) campos[CAMPO_CARTAO]=CARTAO_IE.name+' (anexado)';
   const socios=SOCIOS.map(({nome,cpf,rg,orgaoRg,estadoCivil,profissao,nacionalidade,endereco,cep,nascimento,administrador,quotas})=>Object.fromEntries(Object.entries({nome,cpf,rg,orgaoRg,estadoCivil,profissao,nacionalidade,endereco,cep,nascimento,administrador,quotas}).filter(([k,v])=>v!=null&&v!=='')));
   if(socios.length) campos['Sócios no contrato social']=socios.map(x=>x.nome).join('; ');
-  await F.setDoc(F.doc(db,...pref,'etapa2','resposta'),{campos, valores, texto, anexos, socios, em:F.serverTimestamp()});
+  // Contrato da Aprovei: o vendedor pode já ter completado dados no Pré TASK, no mesmo documento. Junta em vez de trocar tudo
+  let junta=false; try{ const s=await F.getDoc(F.doc(db,...pref)), x=s.exists()?s.data():{}; junta=!!(x.ctAceite&&x.ctAceite.externo==='aprovei'&&!x.e2Em) }catch(e){}
+  await F.setDoc(F.doc(db,...pref,'etapa2','resposta'),{campos, valores, texto, anexos, socios, em:F.serverTimestamp()}, junta?{merge:true}:{});
   await F.updateDoc(F.doc(db,...pref),{e2Em:F.serverTimestamp(), e2Anexos:anexos.length});
   await marcarPendentes();
 }
