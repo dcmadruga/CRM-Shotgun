@@ -100,6 +100,8 @@
     const t = { cnpj: ['ok', 'CNPJ do cupom confere'], raiz: ['aten', 'Cupom de outra filial da mesma rede'], nao: ['erro', 'CNPJ do cupom é de outra empresa'], semqr: ['aten', 'QR Code não lido: confira a foto'] }[c.confere] || ['aten', 'Cupom enviado'];
     return `<span class="lbselo ${t[0]}">${esc(t[1])}</span>`;
   }
+  // Quem abre a foto do cupom (as regras conferem): ADM, Financeiro Argo, Diretoria e o gerente da revenda
+  const podeVerCupom = x => !!x.entrega?.cupom && (argo() || gerente);
   function card(x) {
     const d = desde(x), dias = diasDesde(d), parado = x.st !== 'ok' && dias >= PARADO;
     let acao = '';
@@ -119,7 +121,7 @@
       <div class="lbv">${brl(x.valor)}<small>/mês</small></div>
       <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente || enviaCupom() ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
       ${x.st === 'conf' ? selo(x.entrega?.cupom) : ''}${argo() && x.aConferir && !x.carteira && x.st !== 'can' ? '<span class="lbselo aten" title="O item não foi achado no catálogo: confira como ele conta na meta e no repasse">Classificação a conferir</span>' : ''}
-      <div class="lba">${acao}</div>
+      <div class="lba">${acao}${podeVerCupom(x) ? `<button type="button" class="lbolho" data-lb="vercupom" title="Ver o cupom" aria-label="Ver o cupom de ${esc(x.fantasia || x.cliente || '')}">${IC.olho}</button>` : ''}</div>
     </article>`;
   }
   function detalhe(x) {
@@ -132,7 +134,7 @@
     if (argo() && x.st === 'conf') extra.push('<button type="button" data-lb="devolver">Devolver para a revenda</button>');
     if (argo() && x.st !== 'can') extra.push('<button type="button" class="danger" data-lb="cancelar">Cancelar</button>');
     if (argo() && x.st === 'can') extra.push('<button type="button" data-lb="reabrir">Reabrir</button>');
-    if (c && (argo() || gerente)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
+    if (podeVerCupom(x)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
     return `<div class="lbdet" role="region" aria-label="Liberação selecionada">
       <div class="lbdh"><div><h3>${esc(x.fantasia || x.cliente || '')}</h3><p>${esc([x.numero ? 'Contrato ' + x.numero : '', fmtCnpj(x.cnpj), x.cidade].filter(Boolean).join(' · '))}</p></div><button type="button" class="lbx" data-lb="fechar" aria-label="Fechar">✕</button></div>
       <p class="lbdl"><b>${esc(x.desc || '')}</b>${nr(x.qty) > 1 ? ` · ${nr(x.qty)} × ${brl(x.price)}` : ''} · ${brl(x.valor)}/mês · aceite ${esc(fmtD(dt(x.aceiteEm)))}</p>
@@ -378,7 +380,13 @@
     try {
       let b64 = x._img || '';
       if (!demo) { const s = await F.getDoc(F.doc(db, 'liberacoes', x.id, 'cupom', 'img')); b64 = s.exists() ? s.data().b64 || '' : ''; }
-      d.innerHTML = `<h3>Cupom · ${esc(x.fantasia || x.cliente)}</h3><p class="lbdp">${selo(x.entrega?.cupom)}</p>${b64 ? `<img class="lbprev" src="data:image/jpeg;base64,${b64}" alt="Foto do cupom">` : '<p class="lbdp">A foto não foi encontrada.</p>'}<div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`;
+      d.innerHTML = `<h3>Cupom · ${esc(x.fantasia || x.cliente)}</h3><p class="lbdp">${selo(x.entrega?.cupom)}</p>${b64 ? `<div class="lbfoto"><button type="button" aria-pressed="false" title="Ampliar ou reduzir"><img src="data:image/jpeg;base64,${b64}" alt="Foto do cupom"></button></div><p class="lbdp">Toque na foto para ampliar.</p>` : '<p class="lbdp">A foto não foi encontrada.</p>'}<div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`;
+      const z = d.querySelector('.lbfoto button');
+      if (z) z.onclick = e => { // amplia mantendo no meio o ponto tocado
+        const b = z.parentNode, r = z.firstChild.getBoundingClientRect(), px = e.detail ? (e.clientX - r.left) / r.width : .5, py = e.detail ? (e.clientY - r.top) / r.height : .5;
+        const on = z.getAttribute('aria-pressed') !== 'true'; z.setAttribute('aria-pressed', on); b.classList.toggle('zoom', on);
+        if (on) { b.scrollLeft = px * z.offsetWidth - b.clientWidth / 2; b.scrollTop = py * z.offsetHeight - b.clientHeight / 2; }
+      };
     } catch (e) { d.innerHTML = `<h3>Cupom</h3><p class="lbdp">Não foi possível abrir (${esc(e.code || e.message)}).</p><div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`; }
   }
   function pedirMotivo(x, a) {
