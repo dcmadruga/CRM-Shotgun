@@ -92,15 +92,40 @@
   // Clientes novos e saídas de um mês (só ADM e Financeiro Argo, que leem todas as liberações)
   // mensalidade do Sistema Argo (entra no aumento mensal): pela classificação do catálogo, ou pelo nome nas liberações antigas
   const sistema = x => x.classe ? ['posto', 'loja', 'light'].includes(x.classe) : !!x.pedeCupom;
+  // Mínimo de clientes (1.12.29): a revenda só ganha aumento depois de ter o mínimo de clientes. Cada CNPJ conta uma vez,
+  // seja posto, loja ou filial, com quantos produtos tiver. argoRepasse/{rid}.carteiraIni (clientes em dez/2026, informado pelo ADM)
+  // e .minimo (vazio = o geral, argoParam/pontuacao.minClientes). Sem mínimo, vale a regra de antes: todo cliente novo gera aumento.
+  const cliK = x => String(x.cnpj || '').replace(/\D/g, '') || 'n:' + norm(x.fantasia || x.cliente || x.id);
+  const minGeral = () => Math.max(0, Math.round(nr(param?.minClientes)));
+  const temMinProprio = rid => reps[rid]?.minimo !== undefined && reps[rid]?.minimo !== null && reps[rid]?.minimo !== '';
+  const minimoDe = rid => temMinProprio(rid) ? Math.max(0, Math.round(nr(reps[rid].minimo))) : minGeral();
+  // clientes da revenda antes de uma data: carteira de dez/2026 + CNPJs novos ainda ativos − CNPJs da carteira que cancelaram
+  function clientesAte(rid, fim) {
+    const its = libs.filter(x => x.revenda === rid && sistema(x)), cart = its.filter(x => x.carteira || x.legado);
+    const cartK = new Set(cart.map(cliK)), can = x => x.st === 'can' && dt(x.cancel?.em) && dt(x.cancel.em) < fim;
+    const novos = new Set(), saiu = new Set();
+    its.filter(x => !x.carteira && !x.legado && !cartK.has(cliK(x))).forEach(x => { const c = dt(x.conferencia?.em); if (c && c >= CORTE && c < fim && !can(x)) novos.add(cliK(x)); });
+    cart.filter(x => can(x) && dt(x.cancel.em) >= CORTE).forEach(x => saiu.add(cliK(x)));
+    cart.filter(x => !can(x)).forEach(x => saiu.delete(cliK(x)));
+    const base = Math.max(0, Math.round(nr(reps[rid]?.carteiraIni)));
+    return { base, novos, saiu: saiu.size, total: Math.max(0, base + novos.size - saiu.size), cartK };
+  }
   function movimentoTri(rid, t) {
     const ini = triIni(t), fim = triFim(t), pct = nr(reps[rid]?.pctNovo);
     const dentro = d => d && d >= ini && d < fim && d >= CORTE;
+    const min = minimoDe(rid), antes = min ? clientesAte(rid, ini) : null, vistos = new Set(antes ? antes.novos : []);
+    let rodando = antes ? antes.total : 0;
     const novos = libs.filter(x => x.revenda === rid && x.st === 'ok' && sistema(x) && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em)))
-      .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), acrescimo: r2(nr(x.valor) * pct / 100), em: dt(x.conferencia.em).toISOString() }));
+      .sort((a, b) => dt(a.conferencia.em) - dt(b.conferencia.em))
+      .map(x => {
+        let abaixo = false;
+        if (min) { const k = cliK(x); if (!antes.cartK.has(k) && !vistos.has(k)) { vistos.add(k); rodando++; } abaixo = rodando <= min; }
+        return { lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), acrescimo: abaixo ? 0 : r2(nr(x.valor) * pct / 100), ...(min ? { cliN: rodando, abaixo } : {}), em: dt(x.conferencia.em).toISOString() };
+      });
     const saidas = libs.filter(x => x.revenda === rid && x.st === 'can' && sistema(x) && x.conferencia && dentro(dt(x.cancel?.em)))
       .map(x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor), desconto: r2(nr(x.valor) * pct / 100), motivo: x.cancel?.motivo || '' }));
     const delta = r2(novos.reduce((a, x) => a + x.acrescimo, 0) - saidas.reduce((a, x) => a + x.desconto, 0));
-    return { novos, saidas, delta, pct };
+    return { novos, saidas, delta, pct, ...(min ? { minimo: min, clientes: clientesAte(rid, fim).total } : {}) };
   }
 
   // Pontos de um item pela tabela de produtos do ADM: a linha da tabela cujo nome aparece na descrição do item (a mais longa ganha)
@@ -286,10 +311,11 @@
     const acts = [];
     if (argo() && !gravado) acts.push(`<button type="button" class="primary" data-rp="aprovarTri" data-rid="${esc(rid)}"${fimOk ? '' : ' disabled'}>Aprovar: ${delta >= 0 ? '+' : ''}${brl(delta)} a partir de ${esc(compTxt(triAPartir(tri)))}</button>`);
     if (admin && gravado) acts.push(`<button type="button" data-rp="desfazerTri" data-rid="${esc(rid)}">Desfazer a aprovação</button>`);
-    const li = (x, k) => `<li><span><b>${esc(x.cliente)}</b> · ${esc(x.desc)}${x.vendNome ? ' · ' + esc(x.vendNome) : ''}${x.motivo ? ' · ' + esc(x.motivo) : ''}</span><span class="ctnum">${brl(x.valor)}/mês → ${k === 'n' ? '+' : '−'}${brl(k === 'n' ? x.acrescimo : x.desconto)}</span></li>`;
+    const li = (x, k) => `<li${x.abaixo ? ' class="rpabaixo"' : ''}><span><b>${esc(x.cliente)}</b> · ${esc(x.desc)}${x.vendNome ? ' · ' + esc(x.vendNome) : ''}${x.motivo ? ' · ' + esc(x.motivo) : ''}${x.cliN ? ` · cliente ${x.cliN}` : ''}</span><span class="ctnum">${brl(x.valor)}/mês → ${x.abaixo ? 'sem aumento, até o mínimo' : (k === 'n' ? '+' : '−') + brl(k === 'n' ? x.acrescimo : x.desconto)}</span></li>`;
+    const minTxt = t.minimo ? `<p class="lbmsg${nr(t.clientes) < t.minimo ? ' rpmin' : ''}">${esc(String(t.clientes))} clientes no fim do mês, mínimo de ${esc(String(t.minimo))}. ${nr(t.clientes) < t.minimo ? `Faltam ${t.minimo - nr(t.clientes)}: até lá os clientes novos não geram aumento.` : 'Só os clientes depois do mínimo geram aumento.'}</p>` : '';
     return `<section class="lbdet rptri"><div class="lbdh"><div><h3>${esc(nomeRev(rid))}</h3><p>${gravado ? selo('ok', 'Aprovado' + (t.aprovado?.por ? ' por ' + t.aprovado.por : '')) : selo('aten', 'Prévia')} · ${pctTxt(t.pct)} da mensalidade de cada cliente novo</p></div>
       <div class="rptot"><small>Valor mensal</small><b class="ctnum">${brl(antes)} → ${brl(r2(antes + delta))}</b></div></div>
-      <h4 class="rph">Clientes novos (${novos.length})</h4>${novos.length ? `<ul class="rplst">${novos.map(x => li(x, 'n')).join('')}</ul>` : '<p class="lbdp">Nenhum cupom conferido neste mês.</p>'}
+      ${minTxt}<h4 class="rph">Clientes novos (${novos.length})</h4>${novos.length ? `<ul class="rplst">${novos.map(x => li(x, 'n')).join('')}</ul>` : '<p class="lbdp">Nenhum cupom conferido neste mês.</p>'}
       ${saidas.length ? `<h4 class="rph">Saíram (${saidas.length})</h4><ul class="rplst">${saidas.map(x => li(x, 's')).join('')}</ul>` : ''}
       ${ajs.length ? `<h4 class="rph">Ajustes</h4><ul class="rplst">${ajs.map(a => `<li><span>${esc(a.desc)}</span><span class="ctnum">${brl(a.valor)}</span></li>`).join('')}</ul>` : ''}
       ${acts.length ? `<div class="lbdacts">${acts.join('')}${argo() && !gravado ? `<button type="button" data-rp="ajTri" data-rid="${esc(rid)}">Ajuste manual</button>` : ''}</div>` : ''}
@@ -308,15 +334,23 @@
     const rows = ridsArgo();
     const ult = (window.CFG && Array.isArray(CFG.reajustes) ? CFG.reajustes : []).slice(-1)[0];
     return `<div class="rpbar"><p class="lbmsg rpgrow">Valor fixo na data de corte (dezembro de 2026) e o percentual que cada cliente novo soma, sobre a mensalidade do Sistema Argo (Posto ou Loja).</p>
-      ${admin ? `<button type="button" data-rp="correcao">Aplicar correção anual${ult ? ' (último reajuste: ' + pctTxt(ult.pct) + ')' : ''}</button>` : ''}</div>
-      <div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Valor fixo (dez/2026)</th><th class="r">Por cliente novo</th><th class="r">Em vigor (${esc(compTxt(hoje))})</th><th class="r">Próximo mês</th></tr></thead><tbody>${rows.map(rid => {
+      ${admin ? `<button type="button" data-rp="minGeral">Mínimo de clientes: ${minGeral() || 'sem mínimo'}</button>` : ''}${admin ? `<button type="button" data-rp="correcao">Aplicar correção anual${ult ? ' (último reajuste: ' + pctTxt(ult.pct) + ')' : ''}</button>` : ''}</div>
+      <div class="cttab"><table><thead><tr><th>Revenda</th><th class="r">Valor fixo (dez/2026)</th><th class="r">Por cliente novo</th><th class="r">Clientes</th><th class="r">Em vigor (${esc(compTxt(hoje))})</th><th class="r">Próximo mês</th></tr></thead><tbody>${rows.map(rid => {
         const r = reps[rid];
-        if (semRepasse(rid)) return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td colspan="4" class="r"><span class="lbselo neutro">Sem repasse · vendedores CLT, cada um pontua na meta</span></td></tr>`;
-        return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td class="r ctnum">${r ? brl(r.valorCorte) : '<span class="lbesp">não cadastrado</span>'}</td><td class="r ctnum">${r ? pctTxt(r.pctNovo) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, hoje)) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, compAdd(hoje, 1))) : '—'}</td></tr>`;
+        if (semRepasse(rid)) return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td colspan="5" class="r"><span class="lbselo neutro">Sem repasse · vendedores CLT, cada um pontua na meta</span></td></tr>`;
+        return `<tr data-abre="${esc(rid)}" tabindex="0"${aberto === rid ? ' class="sel"' : ''}><td>${esc(nomeRev(rid))}</td><td class="r ctnum">${r ? brl(r.valorCorte) : '<span class="lbesp">não cadastrado</span>'}</td><td class="r ctnum">${r ? pctTxt(r.pctNovo) : '—'}</td><td class="r">${r ? cliCel(rid) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, hoje)) : '—'}</td><td class="r ctnum">${r ? brl(valorEm(r, compAdd(hoje, 1))) : '—'}</td></tr>`;
       }).join('')}</tbody></table></div>
       ${aberto && rows.includes(aberto) ? `<div class="lbdet"><div class="lbdh"><div><h3>${esc(nomeRev(aberto))}</h3><p>${semRepasse(aberto) ? 'Sem repasse' : 'Linha do tempo do repasse'}</p></div><button type="button" class="lbx" data-rp="fechar" aria-label="Fechar">✕</button></div>
         ${semRepasse(aberto) ? `<p class="lbdl">Sem repasse: os vendedores são CLT. Não tem valor fixo, aumento mensal, notas nem fechamento do mês. As vendas contam na meta nacional, e cada vendedor aparece sozinho, com os pontos e o prêmio dele.</p>${admin ? '<div class="lbdacts"><button type="button" data-rp="semRep" data-v="0">Voltar a ter repasse</button></div>' : ''}</div>`
-          : `${admin ? `<div class="lbdacts"><button type="button" class="primary" data-rp="editarRep">${reps[aberto] ? 'Mudar valor fixo ou percentual' : 'Cadastrar valor fixo'}</button>${reps[aberto] ? '<button type="button" data-rp="emissores">Quem emite a nota</button>' : ''}<button type="button" data-rp="semRep" data-v="1">Sem repasse (vendedores CLT)</button></div>` : ''}${reps[aberto] ? emissoresTxt(aberto) + historico(reps[aberto]) : ''}</div>`}` : ''}`;
+          : `${admin ? `<div class="lbdacts"><button type="button" class="primary" data-rp="editarRep">${reps[aberto] ? 'Mudar valor fixo ou percentual' : 'Cadastrar valor fixo'}</button>${reps[aberto] ? '<button type="button" data-rp="emissores">Quem emite a nota</button><button type="button" data-rp="clientes">Clientes e mínimo</button>' : ''}<button type="button" data-rp="semRep" data-v="1">Sem repasse (vendedores CLT)</button></div>` : ''}${reps[aberto] ? clientesTxt(aberto) + emissoresTxt(aberto) + historico(reps[aberto]) : ''}</div>`}` : ''}`;
+  }
+  const cliCel = rid => { const min = minimoDe(rid), c = clientesAte(rid, new Date()); if (!min) return `<span class="ctnum">${reps[rid]?.carteiraIni !== undefined ? c.total : '—'}</span>`;
+    return c.total < min ? `<span class="lbselo aten">${c.total} de ${min} · faltam ${min - c.total}</span>` : `<span class="lbselo ok">${c.total} · mínimo ${min}</span>`; };
+  function clientesTxt(rid) {
+    const min = minimoDe(rid), c = clientesAte(rid, new Date()), cad = reps[rid]?.carteiraIni !== undefined;
+    const conta = cad ? `${c.total} clientes: ${c.base} na carteira em dez/2026, mais ${c.novos.size} novo${c.novos.size === 1 ? '' : 's'}, menos ${c.saiu} que saíra${c.saiu === 1 ? '' : 'm'}. Cada CNPJ conta uma vez.` : 'Carteira de dez/2026 não informada: a conta começa do zero.';
+    const regra = min ? `Mínimo de ${min} clientes (${temMinProprio(rid) ? 'desta revenda' : 'o geral'}). ${c.total < min ? `Faltam ${min - c.total}: até lá os clientes novos não geram aumento.` : 'Só os clientes depois do mínimo geram aumento.'}` : 'Sem mínimo: todo cliente novo gera aumento.';
+    return `<h4 class="rph">Clientes</h4><p class="lbdl">${esc(conta)} ${esc(regra)}</p>`;
   }
   function emissoresTxt(rid) {
     const em = emissoresDe(rid); if (!em.length) return '<p class="lbdl">Notas para a Argo: só a revenda emite, com o total.</p>';
@@ -407,7 +441,7 @@
   async function aprovarTri(rid) {
     const m = movimentoTri(rid, tri), id = `${tri}_${rid}`, aj = (pendAj[id] || []);
     const delta = r2(m.delta + aj.reduce((a, x) => a + nr(x.valor), 0)), aPartir = triAPartir(tri);
-    await salvar('argoTrimestres', id, { tri, revenda: rid, revNome: nomeRev(rid), aPartir, pct: m.pct, novos: m.novos, saidas: m.saidas, ajustes: aj, delta, st: 'aprovado', aprovado: { em: agora(), por: quem() } }, false);
+    await salvar('argoTrimestres', id, { tri, revenda: rid, revNome: nomeRev(rid), aPartir, pct: m.pct, novos: m.novos, saidas: m.saidas, ajustes: aj, delta, ...(m.minimo ? { minimo: m.minimo, clientes: m.clientes } : {}), st: 'aprovado', aprovado: { em: agora(), por: quem() } }, false);
     await atualizar('argoRepasse', rid, { eventos: addArr({ tipo: 'tri', tri, aPartir, delta, ref: id, em: new Date(), por: quem() }) });
     delete pendAj[id];
     msg = `${nomeRev(rid)}: ${delta >= 0 ? '+' : ''}${brl(delta)} no repasse a partir de ${compTxt(aPartir)}.`;
@@ -480,6 +514,10 @@
         async v => { (pendAj[id] = pendAj[id] || []).push({ desc: v.desc.slice(0, 200), valor: r2(nr(v.valor)) }); }); }
       case 'editarRep': { const r = reps[rid] || {}; return formulario(r.valorCorte !== undefined ? 'Valor fixo e percentual' : 'Cadastrar o repasse', esc(nomeRev(rid)), [{ id: 'valor', rot: 'Valor fixo mensal na data de corte, dez/2026 (R$)', tipo: 'number', val: r.valorCorte ?? '', obrig: true }, { id: 'pct', rot: 'Cada cliente novo soma (% da mensalidade do Sistema Argo)', tipo: 'number', val: r.pctNovo ?? '', obrig: true }], 'Salvar',
         v => salvar('argoRepasse', rid, { revenda: rid, revNome: nomeRev(rid), valorCorte: r2(nr(v.valor)), pctNovo: nr(v.pct), ...(reps[rid] ? {} : { eventos: [] }), hist: hist(`Valor fixo ${brl(nr(v.valor))}, ${pctTxt(nr(v.pct))} por cliente novo.`) })); }
+      case 'minGeral': return formulario('Mínimo de clientes', 'Vale para todas as revendas que não têm um mínimo próprio. A revenda só ganha aumento pelos clientes depois do mínimo. Vazio ou 0: sem mínimo, todo cliente novo gera aumento.', [{ id: 'min', rot: 'Mínimo de clientes (cada CNPJ conta uma vez)', tipo: 'number', val: minGeral() || '' }], 'Salvar',
+        v => salvar('argoParam', 'pontuacao', { minClientes: Math.max(0, Math.round(nr(v.min))), por: quem() }));
+      case 'clientes': { const r = reps[rid] || {}; return formulario('Clientes e mínimo', esc(nomeRev(rid)) + '. Depois o app soma os clientes novos e tira os que saíram.', [{ id: 'cart', rot: 'Clientes na carteira em dez/2026 (cada CNPJ conta uma vez)', tipo: 'number', val: r.carteiraIni ?? '', obrig: true }, { id: 'min', rot: `Mínimo desta revenda (vazio = o geral, ${minGeral() || 'sem mínimo'})`, tipo: 'number', val: temMinProprio(rid) ? r.minimo : '' }], 'Salvar',
+        v => salvar('argoRepasse', rid, { carteiraIni: Math.max(0, Math.round(nr(v.cart))), minimo: v.min === '' ? null : Math.max(0, Math.round(nr(v.min))), hist: hist(`Carteira de ${Math.round(nr(v.cart))} clientes em dez/2026${v.min === '' ? ', mínimo geral' : ', mínimo de ' + Math.round(nr(v.min))}.`) })); }
       case 'correcao': { const ult = (window.CFG && Array.isArray(CFG.reajustes) ? CFG.reajustes : []).slice(-1)[0], prox = `${new Date().getFullYear() + (new Date().getMonth() >= 0 ? 1 : 0)}-01`, n = Object.keys(reps).length;
         return formulario('Correção anual do repasse', `Aplica o percentual ao valor em vigor de ${n} revenda${n === 1 ? '' : 's'}. ${ult ? 'Último Reajuste anual de preços: <b>' + pctTxt(ult.pct) + '</b>.' : ''}`, [{ id: 'pct', rot: 'Percentual (%)', tipo: 'number', val: ult ? ult.pct : '', obrig: true }, { id: 'a', rot: 'A partir de (AAAA-MM)', val: prox, obrig: true }], 'Aplicar',
           async v => {
