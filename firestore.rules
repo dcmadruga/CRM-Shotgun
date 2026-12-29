@@ -681,7 +681,8 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     function lbEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
     function lbTem(p) { return request.auth != null && lbEu().ativo == true && (lbEu().get('papel', '') == p || p in lbEu().get('papeis', [])); }
     function lbArgo() { return lbTem('adm') || lbTem('fin'); }
-    function lbEnviaCupom(l) { return lbTem('vendedor') && lbEu().get('enviaCupom', false) == true && l.vendedor == request.auth.uid && l.st == 'ag' && l.get('pedeCupom', false) == true; }
+    function lbCupomRev(l) { return lbTem('vendedor') && lbEu().get('enviaCupom', false) == true && lbEu().get('revenda', '') != '' && l.revenda == lbEu().get('revenda', ''); }
+    function lbEnviaCupom(l) { return lbTem('vendedor') && lbEu().get('enviaCupom', false) == true && (l.vendedor == request.auth.uid || lbCupomRev(l)) && l.st == 'ag' && l.get('pedeCupom', false) == true; }
     function lbSo(c) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(c); }
 
     // O Financeiro Argo lê os contratos, os usuários e as revendas para montar as liberações (só leitura)
@@ -697,7 +698,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     match /despesas/{id}/arquivo/{arq} { allow read: if lbTem('fin'); }
 
     match /liberacoes/{id} {
-      allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid;
+      allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid || lbCupomRev(resource.data);
       allow create: if lbArgo() && request.resource.data.st in ['ag', 'ok'];
       allow update: if lbArgo();
       // gerente da revenda: confirma a entrega (de "ag" para "conf"); item do Sistema Argo só com o cupom
@@ -705,7 +706,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         && resource.data.st == 'ag' && request.resource.data.st == 'conf'
         && lbSo(['st', 'entrega', 'hist', 'atualizado'])
         && (resource.data.get('pedeCupom', false) == false || request.resource.data.entrega.cupom is map);
-      // vendedor com a permissão "Enviar foto do cupom" (usuarios/{uid}.enviaCupom, só o ADM marca): envia o cupom dos próprios contratos
+      // vendedor com a permissão "Enviar foto do cupom" (usuarios/{uid}.enviaCupom, só o ADM marca): envia o cupom dos contratos da revenda
       allow update: if lbEnviaCupom(resource.data)
         && request.resource.data.st == 'conf'
         && lbSo(['st', 'entrega', 'hist', 'atualizado'])

@@ -3646,18 +3646,18 @@ async function iniciar() {
     if (window.sgSelBandeiras) $('usersBody').querySelectorAll('select[data-rev]').forEach(window.sgSelBandeiras); // bandeira + UF da revenda (sel-bandeiras.js)
     lista.filter(u => !(u.uid in fotosU)).forEach(u => { fotosU[u.uid] = ''; F.getDoc(F.doc(db, 'fotos', u.uid)).then(sn => { if (sn.exists()) { fotosU[u.uid] = sn.data().b64 || ''; desenharUsuarios(); } }).catch(() => {}); });
   }
-  // Permissão "Enviar foto do cupom" em Liberações (usuarios/{uid}.enviaCupom): o vendedor envia o cupom dos próprios contratos.
+  // Permissão "Enviar foto do cupom" em Liberações (usuarios/{uid}.enviaCupom): o vendedor vê as liberações da revenda e envia o cupom delas.
   // Gerente da revenda, Financeiro Argo e ADM já enviam pelo perfil. As regras conferem (firestore.rules, bloco "Liberações").
   function cupomHtml(u) {
     const ps = papeisDe(u); if (!ps.includes('vendedor') || ps.includes('adm') || ps.includes('fin')) return '';
     const ger = revendas.some(r => r.id === u.revenda && ehGerente(r, u.uid));
-    return `<span class="ulabt" style="display:block;margin-top:8px">Permissões em Liberações</span><div class="upapeis"><label class="uchip" title="${ger ? 'O gerente da revenda já envia o cupom de toda a revenda' : 'Pode enviar a foto do cupom dos próprios contratos'}"><input type="checkbox" data-cupom${ger || u.enviaCupom === true ? ' checked' : ''}${ger ? ' disabled' : ''}> Enviar foto do cupom${ger ? ' (gerente)' : ''}</label></div>`;
+    return `<span class="ulabt" style="display:block;margin-top:8px">Permissões em Liberações</span><div class="upapeis"><label class="uchip" title="${ger ? 'O gerente da revenda já envia o cupom de toda a revenda' : 'Vê as liberações da revenda e envia a foto do cupom delas'}"><input type="checkbox" data-cupom${ger || u.enviaCupom === true ? ' checked' : ''}${ger ? ' disabled' : ''}> Enviar foto do cupom${ger ? ' (gerente)' : ''}</label></div>`;
   }
   $('usersBody').addEventListener('change', async e => {
     if (mudouTrf(e)) return;
     if ('cupom' in e.target.dataset) {
       const tr = e.target.closest('[data-uid]'), u = lista.find(x => x.uid === tr.dataset.uid), sim = e.target.checked;
-      try { await F.updateDoc(F.doc(db, 'usuarios', tr.dataset.uid), { enviaCupom: sim ? true : F.deleteField() }); if (u) { if (sim) u.enviaCupom = true; else delete u.enviaCupom; } uStatus((sim ? 'Agora pode enviar a foto do cupom dos próprios contratos, em Liberações.' : 'Não envia mais a foto do cupom.') + ' Vale no próximo acesso da pessoa.'); window.sgLog?.('acao', `Enviar foto do cupom de ${u ? u.nome || u.email : tr.dataset.uid}: ${sim ? 'sim' : 'não'}`); }
+      try { await F.updateDoc(F.doc(db, 'usuarios', tr.dataset.uid), { enviaCupom: sim ? true : F.deleteField() }); if (u) { if (sim) u.enviaCupom = true; else delete u.enviaCupom; } uStatus((sim ? 'Agora vê as liberações da revenda e pode enviar a foto do cupom.' : 'Não envia mais a foto do cupom.') + ' Vale no próximo acesso da pessoa.'); window.sgLog?.('acao', `Enviar foto do cupom de ${u ? u.nome || u.email : tr.dataset.uid}: ${sim ? 'sim' : 'não'}`); }
       catch (err) { e.target.checked = !sim; uStatus('Não foi possível salvar (' + (err.code || 'erro') + ').'); }
       return;
     }

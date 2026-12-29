@@ -16,7 +16,7 @@
 //     O Financeiro também pode marcar um contrato do Shotgun como carteira ("Já é carteira").
 // Quem vê o quê: ADM e Financeiro Argo, tudo (e são eles que criam as liberações que faltam, ao abrir a tela);
 //   gerente da revenda, as da revenda (envia o cupom); vendedor, as próprias (só acompanha;
-//   com a permissão usuarios/{uid}.enviaCupom, marcada pelo ADM em Usuários, também envia o cupom das próprias).
+//   com a permissão usuarios/{uid}.enviaCupom, marcada pelo ADM em Usuários, vê as da revenda e envia o cupom delas).
 // Dados: liberacoes/{propostaId}_{índice do item em dados.men} e a foto do cupom em liberacoes/{id}/cupom/img.
 // Regras: firestore.rules, bloco "Liberações" (explicado em docs/liberacoes-firestore.rules).
 // Prévia sem Firebase: window.sgLibDemo({ lista, perfil, admin, fin, gerente }).
@@ -42,7 +42,7 @@
   let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
   let fRev = '', fVend = '', fUf = '', fBusca = '', verCanc = false, verPre = false, verNP = false, sel = '', demo = false;
   const argo = () => admin || fin;
-  // Vendedor com a permissão "Enviar foto do cupom" (Administração › Usuários): só o cupom, só dos próprios contratos
+  // Vendedor com a permissão "Enviar foto do cupom" (Administração › Usuários): vê as liberações da revenda e envia só o cupom
   const enviaCupom = () => !argo() && !gerente && perfil?.enviaCupom === true;
   const ufDe = x => (window.sgUfDe ? window.sgUfDe(x) : String(x.uf || '').toUpperCase()) || '-'; // '-' = sem Estado
 
@@ -74,7 +74,7 @@
   // Início da implantação no TASK, em ms (0 = não começou)
   const inicioDe = x => { const v = window.TK_inicio ? window.TK_inicio(x.proposta, x.cnpj, msD(x.aceiteEm)) : null; return v === null ? msD(x.taskIni) : v; };
   const emEspera = x => x.st === 'ag' && !x.entrega && !inicioDe(x);
-  const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda) || (enviaCupom() && x.pedeCupom && x.vendedor === perfil.uid));
+  const podeEntregar = x => x.st === 'ag' && !emEspera(x) && (argo() || (gerente && x.revenda === perfil?.revenda) || (enviaCupom() && x.pedeCupom && (x.vendedor === perfil.uid || (!!perfil.revenda && x.revenda === perfil.revenda))));
   const desde = x => dt(x.st === 'ag' ? new Date(Math.max(msD(x.aceiteEm), inicioDe(x)) || msD(x.criado)) : x.st === 'conf' ? x.entrega?.em : x.conferencia?.em) || dt(x.criado);
 
   // Conta no repasse (Sistema Argo novo) ou soma pontos na meta. O resto (ex.: TEF, sem linha na Tabela de pontuação) fica fora do quadro,
@@ -117,7 +117,7 @@
       <div class="lbt"><b>${esc(x.fantasia || x.cliente || '(sem nome)')}</b>${x.st !== 'ok' && x.st !== 'can' ? `<span class="lbdias${parado ? ' parado' : ''}" title="${emEspera(x) ? 'Dias desde o aceite' : 'Dias nesta coluna'}">${dias} d</span>` : ''}</div>
       <div class="lbd">${esc(x.desc || '')}${nr(x.qty) > 1 ? ' · ' + nr(x.qty) + ' un.' : ''}</div>
       <div class="lbv">${brl(x.valor)}<small>/mês</small></div>
-      <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
+      <div class="lbr">${esc([argo() ? x.revNome : '', argo() || gerente || enviaCupom() ? x.vendNome : ''].filter(Boolean).join(' · '))}</div>
       ${x.st === 'conf' ? selo(x.entrega?.cupom) : ''}${argo() && x.aConferir && !x.carteira && x.st !== 'can' ? '<span class="lbselo aten" title="O item não foi achado no catálogo: confira como ele conta na meta e no repasse">Classificação a conferir</span>' : ''}
       <div class="lba">${acao}</div>
     </article>`;
@@ -145,7 +145,7 @@
     const v = $('viewLib'); if (!v || v.hidden && !demo) return;
     const T = filtradas(), fora = T.filter(x => !conta(x)), L = verNP ? fora : T.filter(conta);
     const np = $('lbNP'); np.hidden = !fora.length && !verNP; np.lastChild.textContent = ` Ver o que não pontua (${fora.length})`;
-    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta, inclusive a carteira (dentro do valor fixo). Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : enviaCupom() ? 'Os itens dos seus contratos. Envie a foto do cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
+    $('lbSub').textContent = argo() ? (verNP ? 'Itens que não contam no repasse nem somam pontos na meta, inclusive a carteira (dentro do valor fixo). Para mudar, abra o item e troque a classificação.' : 'Do contrato aceito até a entrega conferida, só com o que conta no repasse ou na meta. A cobrança dos clientes segue no sistema da Argo.') : gerente ? 'Os itens dos contratos da sua revenda. Envie o cupom para liberar.' : enviaCupom() ? 'Os itens dos contratos da sua revenda. Envie a foto do cupom para liberar.' : 'Os itens dos seus contratos, até a liberação.';
     $('lbMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('lbCols').innerHTML = '<p class="lbvazio">Carregando as liberações…</p>'; $('lbDet').innerHTML = ''; return; }
     if (verCanc) {
@@ -167,7 +167,7 @@
     lista.forEach(x => { if (x.revenda) revs.set(x.revenda, x.revNome || 'Revenda'); if (x.vendedor && (!fRev || x.revenda === fRev)) vends.set(x.vendedor, x.vendNome || 'Usuário'); const uf = ufDe(x); ufs.set(uf, uf === '-' ? 'Sem Estado' : uf); });
     const op = (m, cur, todos) => `<option value="">${todos}</option>` + [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([k, n]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
     $('lbRev').hidden = !argo(); $('lbRev').innerHTML = op(revs, fRev, 'Todas as revendas');
-    $('lbVend').hidden = !(argo() || gerente); $('lbVend').innerHTML = op(vends, fVend, 'Todos os usuários');
+    $('lbVend').hidden = !(argo() || gerente || enviaCupom()); $('lbVend').innerHTML = op(vends, fVend, 'Todos os usuários');
     $('lbUf').hidden = false; $('lbUf').innerHTML = op(ufs, fUf, 'Todos os Estados');
     $('lbGerar').hidden = !argo();
   }
@@ -182,6 +182,10 @@
     const col = F.collection(db, 'liberacoes'), snap = s => aplicar(s.docs.map(d => ({ id: d.id, ...d.data() })));
     if (argo()) unsubs.push(F.onSnapshot(col, snap, erro));
     else if (gerente) unsubs.push(F.onSnapshot(F.query(col, F.where('revenda', '==', perfil.revenda)), snap, erro));
+    else if (enviaCupom() && perfil.revenda) { // as da revenda e as próprias (que podem ser de quando estava em outra revenda)
+      const partes = {}, junta = k => s => { partes[k] = s.docs.map(d => ({ id: d.id, ...d.data() })); if (partes.rev && partes.meu) aplicar([...new Map([...partes.meu, ...partes.rev].map(x => [x.id, x])).values()]); };
+      unsubs.push(F.onSnapshot(F.query(col, F.where('revenda', '==', perfil.revenda)), junta('rev'), erro), F.onSnapshot(F.query(col, F.where('vendedor', '==', perfil.uid)), junta('meu'), erro));
+    }
     else unsubs.push(F.onSnapshot(F.query(col, F.where('vendedor', '==', perfil.uid)), snap, erro));
     carregando = false;
   }
