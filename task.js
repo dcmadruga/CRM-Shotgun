@@ -1889,7 +1889,7 @@ async function criarDaProposta(pid, auto) {
   const logo = await limite(logoDe(pid), 15000, ''), ficha = await fichaDaProposta(pid);
   const novo = { dataBase: d4.dataBase || '', central: d4.central || null, logo, logoV: 3,
     apelido: v.fantasia || p.cliente || '', razao: v.razao || p.cliente || '', cnpj: dig(v.cnpj || p.cnpj), cidade: v.cidade || sc.cidade, uf: (v.uf || sc.uf || '').toUpperCase(),
-    email: v.respEmail || v.finEmail || '', contato: v.respNome || p.ctAceitoNome || p.contato || '', fone: v.respFone || p.fone || '',
+    email: v.respEmail || v.finEmail || '', contato: v.respNome || (apvDe(p) ? p.contato || p.ctAceitoNome : p.ctAceitoNome || p.contato) || '', fone: v.respFone || p.fone || '',
     respCadastro: respE4(d4) || (auto ? null : { uid: perfil.uid, nome: perfil.nome || perfil.email }), respStart: null, start: d4.start || v.dataImpl || '', obs: v.obs || '',
     propostaId: pid, propostaNumero: p.numero || '', vendedor: p.vendedor || '', revenda: revDe[p.owner] || '', finalizado: false, status: 'fut', stAuto: true, ...modDe(d4, p), preSync: d4.emMs || 0, checklists: [],
     criado: F.serverTimestamp(), criadoPor: auto ? 'Automático (Etapa 4 concluída)' : (perfil.nome || perfil.email), auto: !!auto
