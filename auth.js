@@ -2562,6 +2562,70 @@ async function iniciar() {
     $('apvAlerta').hidden = !av.length; $('apvAlerta').innerHTML = av.map(esc).join('<br>');
     $('apvConta').textContent = apvPdf ? 'Entra em Liberações como contrato novo, como qualquer contrato aceito.' : 'O contrato antigo sai das listas e esta proposta fica no lugar dele, para não contar duas vezes. No repasse e na meta ele segue como carteira, sem gerar aumento.';
     $('apvOk').disabled = apvOcupado || !$('apvCiente').checked || (!apvPdf && !x);
+    // o contrato já guardado (do sistema antigo ou anexado antes) abre pelo botão; o PDF escolhido agora abre sozinho
+    $('apvVerBt').hidden = !$('apvVer').hidden || apvEscolhido() || !apvGuardado(x);
+  }
+  // Visualizador e leitura do PDF (1.12.29): mostra o contrato na janela e sugere a data e quem assinou.
+  // Nunca troca o que a pessoa digitou: se o campo já tem outro valor, oferece a data do PDF num botão.
+  let apvVez = 0, apvAuto = { data: '', nome: '' }, apvCS = null;
+  const apvEscolhido = () => !$('apvBloPdf').hidden && $('apvArq').files.length > 0;
+  const apvGuardado = x => { const a = aprovei(apvP); if (x) return x.legadoPdf ? () => window.sgAprovei.lerLegado(F, db, x) : a && a.arquivo && a.legado && a.legado.id === x.id ? async () => (await window.sgAprovei.ler(F, db, apvP.id, apvP)).blob : null;
+    return apvPdf && a && !a.legado && a.arquivo ? async () => (await window.sgAprovei.ler(F, db, apvP.id, apvP)).blob : null; };
+  const apvLeitor = () => window.ContratoSocial ? Promise.resolve(window.ContratoSocial) : (apvCS = apvCS || new Promise((ok, err) => { const s = document.createElement('script'); s.src = 'contrato-social.js'; s.onload = () => ok(window.ContratoSocial); s.onerror = () => { apvCS = null; s.remove(); err(new Error('leitor de PDF')); }; document.head.appendChild(s); }));
+  function apvFechaVer() {
+    apvVez++; $('apvVer').hidden = true; $('apvPags').innerHTML = ''; $('apvDlg').classList.remove('comver'); $('apvLeu').hidden = true; $('apvLeu').innerHTML = ''; $('apvNomes').innerHTML = '';
+    for (const [k, id] of [['data', 'apvData'], ['nome', 'apvNome']]) { if (apvAuto[k] && $(id).value === apvAuto[k]) $(id).value = ''; apvAuto[k] = ''; } // o que veio do PDF anterior sai junto
+  }
+  async function apvMostrar(blob, vez) {
+    const box = $('apvPags'), tx = $('apvVerTx'); $('apvVer').hidden = false; $('apvDlg').classList.add('comver'); $('apvVerBt').hidden = true;
+    box.classList.remove('zoom'); box.innerHTML = ''; box.scrollTop = 0; $('apvZoom').hidden = true; $('apvZoom').textContent = 'Ampliar'; $('apvZoom').setAttribute('aria-pressed', 'false'); tx.textContent = 'Abrindo o contrato…';
+    try {
+      const arq = typeof blob === 'function' ? await blob() : blob; if (vez !== apvVez) return;
+      await (await apvLeitor()).paginas(arq, 1200, (src, i, n) => {
+        if (vez !== apvVez) return false;
+        const im = document.createElement('img'); im.src = src; im.alt = `Página ${i} de ${n}`; im.dataset.pag = i; box.appendChild(im);
+        tx.textContent = i < n ? `Abrindo a página ${i + 1} de ${n}…` : `Contrato · ${n} página${n > 1 ? 's' : ''}`; $('apvZoom').hidden = false;
+      });
+    } catch (e) { if (vez === apvVez) { console.warn('contrato da Aprovei: visualizador', e); tx.textContent = box.children.length ? 'Não foi possível abrir todas as páginas.' : 'Não foi possível mostrar este contrato na tela.'; } }
+  }
+  function apvPoe(k, id, v) { // preenche só campo vazio (ou que veio do PDF)
+    const el = $(id); if (!v || (el.value && el.value !== apvAuto[k])) return el.value === v; el.value = v; apvAuto[k] = v; $('apvCiente').checked = false; apvEstado(); return true;
+  }
+  async function apvLer(file, vez) {
+    const el = $('apvLeu'), A = window.sgAprovei, br = A.dataBr, vivo = () => vez === apvVez && !apvOcupado;
+    const mostra = (h, duvida) => { el.hidden = !h.length; el.classList.toggle('duvida', !!duvida); el.innerHTML = h.map(x => `<p>${x}</p>`).join(''); };
+    mostra(['Lendo a data da assinatura no PDF…']);
+    let r, pags = [], ocr = false;
+    try {
+      const cs = await apvLeitor(), op = { hoje: apvHoje(), selo: A.seloPdf(await file.arrayBuffer()) };
+      pags = await cs.textoPaginas(file); r = A.lerAssinatura(pags, op);
+      // sem data de assinatura no texto: tenta as últimas páginas escaneadas (as assinaturas costumam ficar no fim)
+      const esc3 = pags.map((t, i) => t.replace(/[^A-Za-zÀ-ú]/g, '').length < 60 ? i + 1 : 0).filter(Boolean).slice(-3);
+      if (r.de !== 'texto' && esc3.length && vivo()) {
+        mostra(['As páginas são escaneadas. Lendo a imagem, pode levar um minuto…']);
+        try { const ts = await cs.ocrPaginas(file, esc3); esc3.forEach((n, i) => { pags[n - 1] = ts[i]; }); const r2 = A.lerAssinatura(pags, op); if (r2.data) { r = r2; ocr = true; } } catch (e) { console.warn('contrato da Aprovei: OCR', e); }
+      }
+    } catch (e) { console.warn('contrato da Aprovei: leitura', e); if (vivo()) mostra(['Não foi possível ler este PDF. Preencha a data da assinatura olhando o contrato.'], true); return; }
+    if (!vivo()) return;
+    const h = [], certa = r.certa && !ocr, onde = r.pagina ? `<button type="button" data-apvpag="${r.pagina}">página ${r.pagina}</button>` : '';
+    if (!r.data) h.push('Não achei a data da assinatura no PDF. Preencha olhando o contrato.');
+    else {
+      const posta = apvPoe('data', 'apvData', r.data), de = r.trecho ? `, ${onde}: <q>${esc(r.trecho)}</q>` : '';
+      h.push(!posta ? `O PDF indica outra data, <b>${br(r.data)}</b>${de}. <button type="button" data-apvusar="${r.data}">Usar esta data</button>`
+        : certa ? `Data lida do PDF${de}`
+        : r.datas.length > 1 ? `<b>Confira a data.</b> O PDF tem mais de uma data de assinatura (${r.datas.map(br).join(', ')}). Usei a última${de}`
+        : r.de === 'selo' ? '<b>Confira a data.</b> Ela veio da assinatura digital do arquivo, não do texto do contrato.'
+        : r.de === 'fecho' ? `<b>Confira a data.</b> Não achei a data da assinatura, só a data no fim do contrato${de}`
+        : `<b>Confira a data.</b> Ela foi lida da imagem do contrato${de}`);
+    }
+    if (r.nomes.length === 1) apvPoe('nome', 'apvNome', r.nomes[0]);
+    else if (r.nomes.length > 1) { $('apvNomes').innerHTML = r.nomes.map(n => `<option value="${esc(n)}">`).join(''); h.push(`O PDF tem ${r.nomes.length} assinaturas. Quem assinou pelo cliente? ${r.nomes.slice(0, 6).map(n => `<button type="button" data-apvnome="${esc(n)}">${esc(n)}</button>`).join(', ')}`); }
+    // o mesmo contrato já veio na importação: vincular pela lista evita contar duas vezes
+    const id8 = String(r.id || '').slice(0, 8).toLowerCase(), leg = id8 && apvTodos().find(x => x.legadoPdf && (String(x.legadoPdf.legadoId || '').toLowerCase() === r.id.toLowerCase() || String(x.legadoPdf.nome || '').toLowerCase().endsWith('_' + id8 + '.pdf')));
+    if (leg) h.unshift(`<b>Este contrato já está na lista do sistema antigo</b> (nº ${esc(leg.numero || '')}). Vincule por lá, para ele não contar como contrato novo. <button type="button" data-apvleg="${esc(leg.id)}">Usar o da lista</button>`);
+    const c = dig(apvP.cnpj), semCnpj = c.length === 14 && pags.join('').replace(/[^A-Za-zÀ-ú]/g, '').length > 400 && !dig(pags.join(' ').replace(/(\d)[\s./-]+(?=\d)/g, '$1')).includes(c);
+    if (semCnpj) h.push('<b>Não achei o CNPJ desta proposta no PDF.</b> Confira se é o contrato certo.');
+    mostra(h, !certa || semCnpj || leg);
   }
   async function vincularAprovei(p) {
     const a = aprovei(p);
@@ -2570,7 +2634,7 @@ async function iniciar() {
     if (apvSel) { try { const s = await F.getDoc(F.doc(db, 'propostas', apvSel)); if (s.exists()) apvAtual = { id: s.id, ...s.data() }; } catch (_) {} if (!apvAtual) apvSel = ''; }
     $('apvTit').textContent = a ? 'Corrigir o contrato da Aprovei' : 'Vincular contrato da Aprovei';
     $('apvResumo').innerHTML = `<b>Proposta nº ${esc(p.numero)}</b> · ${esc(p.cliente || '')}${p.cnpj ? '<br><small>CNPJ ' + esc(p.cnpj) + '</small>' : ''}`;
-    $('apvBusca').value = ''; $('apvArq').value = '';
+    $('apvBusca').value = ''; $('apvArq').value = ''; apvFechaVer();
     $('apvArqAtual').textContent = a && a.arquivo ? `Guardado: ${a.arquivo.nome}. Escolha outro só se quiser trocar.` : 'Até 10 MB. É guardado como veio da Aprovei.';
     $('apvNome').value = a && !a.legado ? p.ctAceitoNome || '' : ''; $('apvData').max = apvHoje(); $('apvData').value = a && !a.legado ? a.assinadoEm || '' : '';
     $('apvOk').textContent = a ? 'Salvar correção' : 'Vincular contrato'; $('apvCiente').checked = false; $('apvMsg').textContent = ''; $('apvMsg').classList.remove('erro');
@@ -2578,13 +2642,30 @@ async function iniciar() {
     apvLista(); apvEstado(); $('apvDlg').showModal();
   }
   const apvFechar = () => { if (!apvOcupado) $('apvDlg').close(); };
+  $('apvDlg').addEventListener('close', () => { apvVez++; $('apvPags').innerHTML = ''; }); // para a leitura e solta as páginas da memória
+  function apvArquivo() { // o PDF escolhido em "anexar"
+    apvFechaVer(); $('apvCiente').checked = false; const f = apvEscolhido() ? $('apvArq').files[0] : null, m = $('apvMsg'); m.textContent = ''; m.classList.remove('erro');
+    if (f && f.size > window.sgAprovei.MAX) { m.classList.add('erro'); m.textContent = 'Este PDF passa de 10 MB. Escolha um arquivo menor.'; }
+    else if (f) { const vez = apvVez; apvMostrar(f, vez); if (apvPdf) apvLer(f, vez); } // no contrato do sistema antigo a data já é conhecida
+    apvEstado();
+  }
+  $('apvArq').addEventListener('change', apvArquivo);
+  $('apvVerBt').addEventListener('click', () => { const g = apvGuardado(apvPdf ? null : apvTodos().find(o => o.id === apvSel)); if (g) apvMostrar(g, ++apvVez); });
+  $('apvZoom').addEventListener('click', () => { const bx = $('apvPags'), y = bx.scrollTop / bx.scrollHeight, z = bx.classList.toggle('zoom'); bx.scrollTop = y * bx.scrollHeight; /* fica no mesmo trecho */ $('apvZoom').textContent = z ? 'Reduzir' : 'Ampliar'; $('apvZoom').setAttribute('aria-pressed', String(z)); });
+  $('apvLeu').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || apvOcupado) return;
+    if (b.dataset.apvpag) { const im = $('apvPags').querySelector(`[data-pag="${b.dataset.apvpag}"]`); if (im) { $('apvVer').scrollIntoView({ block: 'nearest' }); $('apvPags').scrollTop = im.offsetTop - $('apvPags').offsetTop; } }
+    if (b.dataset.apvusar) { $('apvData').value = apvAuto.data = b.dataset.apvusar; $('apvCiente').checked = false; apvEstado(); }
+    if (b.dataset.apvleg) { apvSel = b.dataset.apvleg; $('apvBusca').value = ''; $('apvTroca').click(); apvLista(); apvEstado(); }
+    if (b.dataset.apvnome) { $('apvNome').value = apvAuto.nome = b.dataset.apvnome; }
+  });
   $('apvFecharX').addEventListener('click', apvFechar);
   $('apvCancelar').addEventListener('click', apvFechar);
   $('apvDlg').addEventListener('cancel', e => { if (apvOcupado) e.preventDefault(); });
   $('apvCiente').addEventListener('change', apvEstado);
   $('apvBusca').addEventListener('input', apvLista);
-  $('apvRes').addEventListener('change', e => { if (e.target.name !== 'apvCt') return; apvSel = e.target.value; $('apvCiente').checked = false; apvEstado(); });
-  $('apvTroca').addEventListener('click', () => { if (apvOcupado) return; apvPdf = !apvPdf; $('apvCiente').checked = false; $('apvMsg').textContent = ''; apvEstado(); });
+  $('apvRes').addEventListener('change', e => { if (e.target.name !== 'apvCt') return; apvSel = e.target.value; $('apvArq').value = ''; apvFechaVer(); $('apvCiente').checked = false; apvEstado(); });
+  $('apvTroca').addEventListener('click', () => { if (apvOcupado) return; apvPdf = !apvPdf; apvEstado(); apvArquivo(); });
   $('apvOk').addEventListener('click', async () => {
     const p = apvP; if (!p || apvOcupado || !$('apvCiente').checked) return;
     const m = $('apvMsg'), b = $('apvOk'), ant = aprovei(p), x = apvPdf ? null : apvTodos().find(o => o.id === apvSel), arq = $('apvBloPdf').hidden ? null : $('apvArq').files[0] || null;
