@@ -204,7 +204,6 @@
       else if (cl === 'light' || pi.light) { p = R.pLight; regra = 'Posto Argo Light'; }
       else if (men >= R.menPadrao) { p = R.pPadrao; regra = 'Posto, mensalidade no padrão'; }
       else { p = R.pAbaixo; regra = 'Posto, mensalidade abaixo do padrão'; }
-      if (licRev) regra += ' (licença cobrada pela revenda)';
       const iq = pi.implQuem, argoImpl = iq ? iq === 'Argo' || (iq === '?' && pi.licArgo) : pi.licArgo;
       if (argoImpl) { impl = Math.min(p, R.pImpl); p = p - impl; regra += iq === 'Argo' ? ', Remoto Argo' : ', implantação faturada pela Argo'; }
     }
