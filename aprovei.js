@@ -83,13 +83,29 @@
     }
     return r;
   }
+  // O modelo da própria Aprovei: certificado com "CONTRATO ASSINADO DIGITALMENTE Assinado em …" e "DADOS DO CONTRATANTE (SIGNATÁRIO)
+  // NOME COMPLETO …". É a data do cliente (a da Argo costuma ser outra) e a que vale no sistema antigo.
+  // O nome costuma ser o da empresa: é assim que a Aprovei registra o signatário.
+  function modeloAprovei(pags, hoje) {
+    const t = pags.map(p => String(p || '').normalize('NFC').replace(/\s+/g, ' ')), nt = t.join(' ');
+    const id = (nt.match(/ID do Contrato: ?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i) || [])[1] || '';
+    const nome = ((nt.match(/DADOS DO CONTRATANTE \(SIGNAT[ÁA]RIO\) NOME COMPLETO (.{2,120}?) CPF ?\/ ?CNPJ/) || [])[1] || '').trim();
+    for (const re of [/CONTRATO ASSINADO DIGITALMENTE Assinado em (\d{2})\/(\d{2})\/(\d{4})/, /DATA E HORA DA ASSINATURA (\d{2})\/(\d{2})\/(\d{4})/]) for (let i = 0; i < t.length; i++) {
+      const m = t[i].match(re), d = m && iso(m[3], m[2], m[1]);
+      if (d && d <= hoje) return { data: d, certa: true, trecho: m[0], pagina: i + 1, datas: [d], nomes: nome ? [nome] : [], de: 'texto', id };
+    }
+    return { id };
+  }
   function lerAssinatura(pags, op) {
-    const hoje = (op && op.hoje) || local(Date.now()), ass = [], fecho = [], nomes = [];
+    const hoje = (op && op.hoje) || local(Date.now()), ass = [], fecho = [], nomes = [], mod = modeloAprovei(pags, hoje);
+    return mod.data ? mod : { ...lerGeral(pags, op, hoje, ass, fecho, nomes), id: mod.id };
+  }
+  function lerGeral(pags, op, hoje, ass, fecho, nomes) {
     pags.forEach((bruto, n) => {
       const orig = String(bruto || '').normalize('NFC'), t1 = orig.replace(/\s+/g, ' '), t = semAc(t1), ds = datasDe(t);
       for (const x of nomesDe(orig)) if (!nomes.some(y => semAc(y) === semAc(x))) nomes.push(x);
       ds.forEach((x, k) => {
-        if (x.d > hoje) return;
+        if (x.d > hoje || /^,? \d{1,2}:\d{2}/.test(t.slice(x.f)) && /\/\d{2}$/.test(t.slice(x.i, x.f)) && t[x.f] === ',') return; // "29/12/26, 13:03" é o cabeçalho de quem imprimiu a página
         const antes = t.slice(Math.max(k ? ds[k - 1].f : 0, x.i - 160), x.i), depois = t.slice(x.f, Math.min(k + 1 < ds.length ? ds[k + 1].i : t.length, x.f + 60));
         if (LEI.test(antes)) return;
         const ini = Math.max(k ? ds[k - 1].f : 0, x.i - 70), trecho = ((ini ? '…' : '') + t1.slice(ini, x.f).replace(ini ? /^\S*\s/ : /^/, '')).trim();

@@ -2620,9 +2620,12 @@ async function iniciar() {
     }
     if (r.nomes.length === 1) apvPoe('nome', 'apvNome', r.nomes[0]);
     else if (r.nomes.length > 1) { $('apvNomes').innerHTML = r.nomes.map(n => `<option value="${esc(n)}">`).join(''); h.push(`O PDF tem ${r.nomes.length} assinaturas. Quem assinou pelo cliente? ${r.nomes.slice(0, 6).map(n => `<button type="button" data-apvnome="${esc(n)}">${esc(n)}</button>`).join(', ')}`); }
+    // o mesmo contrato já veio na importação: vincular pela lista evita contar duas vezes
+    const id8 = String(r.id || '').slice(0, 8).toLowerCase(), leg = id8 && apvTodos().find(x => x.legadoPdf && (String(x.legadoPdf.legadoId || '').toLowerCase() === r.id.toLowerCase() || String(x.legadoPdf.nome || '').toLowerCase().endsWith('_' + id8 + '.pdf')));
+    if (leg) h.unshift(`<b>Este contrato já está na lista do sistema antigo</b> (nº ${esc(leg.numero || '')}). Vincule por lá, para ele não contar como contrato novo. <button type="button" data-apvleg="${esc(leg.id)}">Usar o da lista</button>`);
     const c = dig(apvP.cnpj), semCnpj = c.length === 14 && pags.join('').replace(/[^A-Za-zÀ-ú]/g, '').length > 400 && !dig(pags.join(' ').replace(/(\d)[\s./-]+(?=\d)/g, '$1')).includes(c);
     if (semCnpj) h.push('<b>Não achei o CNPJ desta proposta no PDF.</b> Confira se é o contrato certo.');
-    mostra(h, !certa || semCnpj);
+    mostra(h, !certa || semCnpj || leg);
   }
   async function vincularAprovei(p) {
     const a = aprovei(p);
@@ -2653,6 +2656,7 @@ async function iniciar() {
     const b = e.target.closest('button'); if (!b || apvOcupado) return;
     if (b.dataset.apvpag) { const im = $('apvPags').querySelector(`[data-pag="${b.dataset.apvpag}"]`); if (im) { $('apvVer').scrollIntoView({ block: 'nearest' }); $('apvPags').scrollTop = im.offsetTop - $('apvPags').offsetTop; } }
     if (b.dataset.apvusar) { $('apvData').value = apvAuto.data = b.dataset.apvusar; $('apvCiente').checked = false; apvEstado(); }
+    if (b.dataset.apvleg) { apvSel = b.dataset.apvleg; $('apvBusca').value = ''; $('apvTroca').click(); apvLista(); apvEstado(); }
     if (b.dataset.apvnome) { $('apvNome').value = apvAuto.nome = b.dataset.apvnome; }
   });
   $('apvFecharX').addEventListener('click', apvFechar);
