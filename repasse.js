@@ -171,7 +171,15 @@
   // Os demais produtos vêm da tabela de produtos.
   // x.classe (de/para do catálogo, gravado na liberação): 'nao' não pontua; 'p:<produto>' usa essa linha da tabela;
   // posto / loja / light seguem as faixas do Sistema Argo. Sem classe (liberações antigas), vale o nome (pedeCupom).
+  // x.ptsManual = { total, por, em }: pontos daquele item trocados pelo ADM em Liberações (as regras só deixam o ADM gravar). Vale no lugar
+  // do calculado; a Implantação Remota fica com a parte dela pela regra (até o total) e a diferença vai para a venda. 'Não pontua' prevalece.
+  const ajustado = x => x.classe !== 'nao' && typeof x.ptsManual?.total === 'number' && x.ptsManual.total >= 0;
   function pontosDe(x, tab) {
+    const c = pontosCalc(x, tab); if (!ajustado(x)) return c;
+    const t = r3(x.ptsManual.total), impl = Math.min(c.impl, t);
+    return { venda: r3(t - impl), impl: r3(impl), regra: 'Ajustado pelo ADM' };
+  }
+  function pontosCalc(x, tab) {
     const pi = x.pi || {}, cl = String(x.classe || '');
     if (cl === 'nao') return { venda: 0, impl: 0, regra: 'Não pontua' };
     if (cl.startsWith('p:')) { const t = (tab || []).find(r => norm(r.desc) === norm(cl.slice(2))); return { venda: t ? r3(nr(t.pts) * (t.porQtd ? Math.max(1, Math.round(nr(x.qty) || 1)) : 1)) : 0, impl: 0, regra: cl.slice(2) }; }
@@ -674,7 +682,13 @@
   setInterval(() => { if (carregado && argo() && !demo) publicarMeta(); }, 60000);
   // pontua: o item soma pontos na meta (Liberações esconde o que não pontua e não entra no repasse)
   const pontua = x => { const p = pontosDe(x, tabela()); return p.venda + p.impl > 0; };
-  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua }; // usado pelo Financeiro da revenda e por Liberações
+  // Para o detalhe do item em Liberações: os pontos que valem, os calculados pela tabela e onde entram, com os mesmos cortes de calcMeta
+  const pontosItem = x => {
+    const conf = dt(x.conferencia?.em), antes = !!conf && conf < CORTE;
+    const sit = x.carteira || x.legado ? 'fixo' : x.st === 'can' ? (conf && !antes ? 'perda' : 'fora') : x.st !== 'ok' ? 'previsao' : antes ? 'antes' : conf ? 'soma' : 'fora';
+    return { ...pontosDe(x, tabela()), calc: pontosCalc(x, tabela()), ajustado: ajustado(x), direta: direta(x), sit, cedo: new Date() < CORTE };
+  };
+  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
   window.sgRepDemo = (o = {}) => {
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
     revs = o.revs || {}; libs = o.libs || []; users = o.users || {}; param = o.param || null;
