@@ -54,7 +54,7 @@
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false, demo = false;
   let revs = {}, reps = {}, tris = {}, fechs = {}, metas = {}, param = null, libs = [], users = {};
   let unsubs = [], carregado = false, carregando = false, falha = '', msg = '';
-  let aba = 'mes', comp = compDe(new Date()), tri = triAdd(triDe(new Date()), -1), compMeta = compDe(new Date()), aberto = '', editPts = false;
+  let aba = 'mes', comp = compDe(new Date()), tri = triAdd(triDe(new Date()), -1), compMeta = compDe(new Date()), aberto = '', editPts = false, editDir = false;
   const argo = () => admin || fin;
   const minhaRev = () => perfil?.revenda || '';
   const quem = () => perfil?.nome || perfil?.email || '';
@@ -199,7 +199,8 @@
   const ITENS_PADRAO = [['Aplicativo Argo 360', 2], ['Módulo adicional app', 0.5], ['Conversão de Central', 0.5], ['Nota de Serviço Nacional', 0.5], ['Conciliação Argo', 0.5],
     ['Portal do Cliente', 0.25], ['Espelho de vendas', 0.25, true], ['PIX Verdecard', 0.25, true], ['MDF-e e CT-e', 0.25], ['MDF-e', 0.125], ['CT-e', 0.125], ['CIOT', 0.125], ['Comandas', 0.25]]
     .map(([desc, pts, porQtd]) => ({ desc, pts, porQtd: !!porQtd }));
-  // Venda direta da Argo: vendedor sem revenda ou marcado pelo ADM na Tabela de pontuação (ex.: Rodrigo Policastro, Alerio)
+  // Venda direta da Argo: vendedor sem revenda ou marcado pelo ADM em Meta nacional › Venda direta da Argo (regra geral, todos os meses).
+  // Prevalece sobre a revenda, também a sem repasse (CLT): a venda vai para '_argo' e vale pDiretaVenda + pDiretaImpl
   const diretos = () => Array.isArray(param?.diretos) ? param.diretos : [];
   const direta = x => !x.revenda || diretos().includes(x.vendedor);
   // nomes da Tabela de pontuação, para o de/para do catálogo (Parâmetros) e da tela Liberações
@@ -383,11 +384,13 @@
   /* Meta nacional */
   function telaMeta() {
     const m = metaDoMes(compMeta), fechada = metas[compMeta]?.st === 'fechada';
-    let h = `<div class="rpbar">${seta(-1, 'meta-')}<b class="rpper">${esc(compLongo(compMeta))}</b>${seta(1, 'meta+')}
+    let h = admin ? `<div class="rpbar rpgeral"><span class="rpgeralt">Valem para todos os meses:</span><button type="button" data-rp="tabPts" aria-expanded="${editPts}">Tabela de pontuação</button><button type="button" data-rp="tabDir" aria-expanded="${editDir}">Venda direta da Argo</button></div>` : '';
+    if (admin && editPts) h += telaPontos();
+    if (admin && editDir) h += telaDiretos();
+    h += `<div class="rpbar">${seta(-1, 'meta-')}<b class="rpper">${esc(compLongo(compMeta))}</b>${seta(1, 'meta+')}
       ${admin && !fechada && compIni(compAdd(compMeta, 1)) <= new Date() ? '<button type="button" class="primary" data-rp="fecharMeta">Fechar a meta do mês</button>' : ''}
       ${admin && fechada ? '<button type="button" data-rp="reabrirMeta">Reabrir a meta</button>' : ''}
-      ${admin ? `<button type="button" data-rp="premio">Prêmio${m ? ': ' + brl(m.premio) : ''}</button><button type="button" data-rp="tabPts" aria-expanded="${editPts}">Tabela de pontuação</button>` : ''}</div>`;
-    if (admin && editPts) h += telaPontos();
+      ${admin ? `<button type="button" data-rp="premio">Prêmio${m ? ': ' + brl(m.premio) : ''}</button>` : ''}</div>`;
     if (!m) return h + '<p class="lbvazio">Ainda não há pontos registrados neste mês.</p>';
     const p = Math.min(1, m.meta ? m.pontos / m.meta : 0), minhas = Object.entries(m.porRevenda || {}).filter(([k, r]) => k === minhaRev() || r.rev === minhaRev()).map(([, r]) => r);
     const minha = minhas.length ? { pontos: r3(minhas.reduce((a, r) => a + nr(r.pontos), 0)), valor: r2(minhas.reduce((a, r) => a + nr(r.valor), 0)) } : null;
@@ -417,6 +420,14 @@
     diretos().forEach(uid => { if (m.has(uid)) return; const l = libs.find(x => x.vendedor === uid); m.set(uid, users[uid] ? deUser(uid) : (l?.vendNome || 'Usuário removido') + (l?.revNome ? ' (' + l.revNome + ')' : '')); });
     return [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
   }
+  // 1.12.29.002 (pedido do Diego): a lista é uma regra geral, não do mês. Fica num painel próprio, fora da barra do mês, e salva sozinha
+  // (argoParam/pontuacao.diretos, o mesmo campo de antes). Mês fechado guarda o resultado em argoMetas e não muda.
+  function telaDiretos() {
+    return `<div class="lbdet rppts"><div class="lbdh"><div><h3>Venda direta da Argo</h3><p>Regra geral: vale para todos os meses que ainda não foram fechados. Os meses já fechados continuam como estão.</p></div></div>
+      <p class="lbdp">Marque quem vende pela diretoria ou pela Argo. As vendas dessas pessoas (e de quem não tem revenda) contam como venda direta, mesmo que estejam ligadas a uma revenda, inclusive revenda sem repasse (vendedores CLT).</p>
+      <div class="rpregras">${candidatosDiretos().map(([u, n]) => `<label class="lbchk"><input type="checkbox" data-dir="${esc(u)}"${diretos().includes(u) ? ' checked' : ''}> ${esc(n)}</label>`).join('') || '<p class="lbdp">Nenhum vendedor cadastrado ainda.</p>'}</div>
+      <div class="lbdacts"><button type="button" class="primary" data-rp="salvarDir">Salvar venda direta</button></div></div>`;
+  }
   function telaPontos() {
     const cat = window.CFG ? [...(CFG.catMen || []), ...(CFG.catLic || [])].map(c => String(c.desc || '').trim()).filter(d => d && !/sistema\s+argo/i.test(d)) : [];
     const ex = tabela(), todos = [...ex.map(x => x.desc), ...cat.filter(d => !ex.some(x => norm(x.desc) === norm(d)))];
@@ -424,8 +435,6 @@
       <label class="rpcampo">Meta do mês (pontos) <input type="number" min="1" step="1" id="rpMetaPts" value="${esc(metaPadrao())}"></label>
       <h4 class="rph">Mensalidade do Sistema Argo, por CNPJ (vale a maior faixa)</h4>
       <div class="rpregras">${REGRAS_UI.map(([k, rot]) => `<label class="rpcampo">${esc(rot)}<input type="number" min="0" step="any" data-rg="${k}" value="${esc(regras()[k])}"></label>`).join('')}</div>
-      <h4 class="rph">Venda direta da Argo</h4><p class="lbdp">Marque quem vende pela diretoria ou pela Argo. As vendas dessas pessoas (e de quem não tem revenda) contam como venda direta, mesmo que estejam ligadas a uma revenda.</p>
-      <div class="rpregras">${candidatosDiretos().map(([u, n]) => `<label class="lbchk"><input type="checkbox" data-dir="${esc(u)}"${diretos().includes(u) ? ' checked' : ''}> ${esc(n)}</label>`).join('') || '<p class="lbdp">Nenhum vendedor cadastrado ainda.</p>'}</div>
       <h4 class="rph">Outros produtos</h4><p class="lbdp">Vale a linha cujo nome aparece na descrição do item do contrato (a mais longa ganha). A mensalidade do Sistema Argo segue as faixas acima.</p>
       <div class="cttab"><table><thead><tr><th>Produto (como está no catálogo)</th><th class="r">Pontos</th><th>Vezes a quantidade</th></tr></thead><tbody id="rpPtsRows">${todos.map(d => { const x = ex.find(e => norm(e.desc) === norm(d)) || {}; return `<tr><td><input type="text" data-pt="desc" value="${esc(d)}" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" value="${esc(x.pts ?? '')}" placeholder="0" aria-label="Pontos de ${esc(d)}" class="rpnum"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"${x.porQtd ? ' checked' : ''}> por unidade</label></td></tr>`; }).join('')}</tbody></table></div>
       <div class="lbdacts"><button type="button" data-rp="maisPts">+ Produto</button><button type="button" class="primary" data-rp="salvarPts">Salvar tabela</button></div></div>`;
@@ -550,12 +559,16 @@
       case 'premio': { const m = metaDoMes(compMeta); return formulario('Prêmio da meta nacional', esc(compLongo(compMeta)), [{ id: 'premio', rot: 'Prêmio total do mês (R$)', tipo: 'number', val: m ? m.premio : nr(param?.premio), obrig: true }, { id: 'padrao', rot: 'Usar também como padrão dos próximos meses? (sim/não)', val: 'sim' }], 'Salvar',
         async v => { await salvar('argoMetas', compMeta, { comp: compMeta, premio: r2(nr(v.premio)) }); if (/^s/i.test(v.padrao)) await salvar('argoParam', 'pontuacao', { premio: r2(nr(v.premio)) }); }); }
       case 'tabPts': editPts = !editPts; break;
+      case 'tabDir': editDir = !editDir; break;
+      case 'salvarDir': {
+        el.disabled = true; const dir = [...document.querySelectorAll('[data-dir]:checked')].map(i => i.dataset.dir);
+        await salvar('argoParam', 'pontuacao', { diretos: dir, diretosPor: quem() }); editDir = false; msg = `Venda direta da Argo salva: ${dir.length} pessoa${dir.length === 1 ? '' : 's'} marcada${dir.length === 1 ? '' : 's'}.`; break;
+      }
       case 'maisPts': { const tb = $('rpPtsRows'); if (tb) tb.insertAdjacentHTML('beforeend', '<tr><td><input type="text" data-pt="desc" aria-label="Produto"></td><td class="r"><input type="number" min="0" step="0.5" data-pt="pts" placeholder="0" class="rpnum" aria-label="Pontos"></td><td><label class="lbchk"><input type="checkbox" data-pt="porQtd"> por unidade</label></td></tr>'); return; }
       case 'salvarPts': {
         const itens = [...document.querySelectorAll('#rpPtsRows tr')].map(tr => ({ desc: tr.querySelector('[data-pt="desc"]').value.trim(), pts: nr(tr.querySelector('[data-pt="pts"]').value), porQtd: tr.querySelector('[data-pt="porQtd"]').checked })).filter(x => x.desc && x.pts > 0);
         el.disabled = true; const rg = {}; document.querySelectorAll('[data-rg]').forEach(i => { rg[i.dataset.rg] = nr(i.value); });
-        const dir = [...document.querySelectorAll('[data-dir]:checked')].map(i => i.dataset.dir);
-        await salvar('argoParam', 'pontuacao', { itens, regras: rg, diretos: dir, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
+        await salvar('argoParam', 'pontuacao', { itens, regras: rg, meta: Math.max(1, Math.round(nr($('rpMetaPts').value)) || META_PADRAO), por: quem() }); editPts = false; msg = `Tabela salva: ${itens.length} produto${itens.length === 1 ? '' : 's'} com pontos.`; break;
       }
       case 'fecharMeta': {
         // Os pontos seguem a modalidade até aqui: acerta as últimas alterações antes de fechar. Se falhar, não fecha
@@ -666,7 +679,7 @@
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
     revs = o.revs || {}; libs = o.libs || []; users = o.users || {}; param = o.param || null;
     [[reps, o.reps], [tris, o.tris], [fechs, o.fechs], [metas, o.metas]].forEach(([a, b]) => { Object.keys(a).forEach(k => delete a[k]); Object.assign(a, b || {}); });
-    aba = o.aba || 'mes'; if (o.comp) comp = o.comp; if (o.tri) tri = o.tri; if (o.compMeta) compMeta = o.compMeta; aberto = o.aberto || ''; editPts = !!o.editPts;
+    aba = o.aba || 'mes'; if (o.comp) comp = o.comp; if (o.tri) tri = o.tri; if (o.compMeta) compMeta = o.compMeta; aberto = o.aberto || ''; editPts = !!o.editPts; editDir = !!o.editDir;
     carregado = true; mostrarAba(); desenhar();
   };
 })();
