@@ -29,6 +29,7 @@
   const dig = v => String(v || '').replace(/\D/g, '');
   const dt = ts => ts && ts.toDate ? ts.toDate() : ts && ts.seconds ? new Date(ts.seconds * 1000) : ts instanceof Date ? ts : typeof ts === 'string' && ts ? new Date(ts) : null;
   const fmtD = d => d ? d.toLocaleDateString('pt-BR') : '';
+  const fmtDH = d => d ? fmtD(d) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
   const fmtCnpj = v => { const d = dig(v); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
   const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -196,7 +197,7 @@
       ${c ? `<p class="lbdl">Cupom: ${selo(c)} ${c.cnpj ? 'emitente ' + esc(fmtCnpj(c.cnpj)) : ''}${c.data ? ' · emitido em ' + esc(fmtD(new Date(c.data + 'T12:00:00'))) : c.aamm ? ' · emitido em ' + esc(c.aamm.slice(2) + '/20' + c.aamm.slice(0, 2)) : ''}</p>` : ''}
       ${pontosHtml(x)}
       ${extra.length ? `<div class="lbdacts">${extra.join('')}</div>` : ''}
-      ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtD(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
+      ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtDH(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
     </div>`;
   }
   function desenhar() {
