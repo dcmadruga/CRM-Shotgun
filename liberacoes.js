@@ -291,6 +291,8 @@
     const lic = lics.find(l => /loja/i.test(String(l.desc || '')) === loja) || lics[0];
     const q = nr(lic && lic.qty) || 1, licTot = lic ? totalItem(lic) : 0;
     return { tipoCli: String(p.tipoCli || d.tipoCli || ''), licUnit: Math.round(licTot / q * 100) / 100, licArgo: !!(lic && licTot > 0 && !lic.cobRev),
+      // cobrada pela revenda: cobRev, ou só "Não constar em contrato" nas propostas de antes do campo (licArgo fica como sempre foi: decide a Remota sem escolha)
+      licRev: !!(lic && licTot > 0 && (lic.cobRev || lic.semContrato)),
       menUnit: Math.round(totalItem(r) / (nr(r.qty) || 1) * 100) / 100, light: /light/i.test(String(r.desc || '')), implQuem: implQuem(d, p) };
   }
   // O item acompanha a modalidade até o ADM fechar a meta do mês em que foi conferido (argoMetas/{AAAA-MM}.st 'fechada').
@@ -338,6 +340,9 @@
           if (tem.has(id)) {
             const o = {}; if (semPi.has(id)) o.pi = infoPontos(p, r);
             else { const mn = modalNova(tem.get(id), p, fechados); if (mn) Object.assign(o, mn.campos, { hist: F.arrayUnion(evento(mn.txt)) }); }
+            // Liberações de antes do licRev: a licença da revenda marcada só como fora do contrato. Mês fechado não muda
+            const at = tem.get(id), mc = mesDe(at.conferencia && at.conferencia.em);
+            if (!o.pi && at.pi && at.pi.licRev === undefined && at.pi.licArgo && at.st !== 'can' && !at.carteira && !at.legado && !(mc && fechados.has(mc)) && infoPontos(p, r).licRev) o.pi = { ...at.pi, licRev: true };
             const velho = semCl.get(id); if (velho && !velho.carteira) { const c = classificar(r); Object.assign(o, c, { pedeCupom: ehSistema(c.classe) }); }
             if (Object.keys(o).length) completar.push([id, o]); return;
           }
