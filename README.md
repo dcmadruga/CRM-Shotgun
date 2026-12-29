@@ -55,7 +55,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - O painel do contrato mostra os itens (`dados.men` / `dados.lic`), o aceite, a linha do tempo e atalhos: PDF do contrato (`window.sgContratoPdf`, o mesmo do passo 3 das Propostas), a proposta nas Propostas, o card do TASK e o lead no CRM.
 - Prévia sem Firebase: `window.sgContratosDemo({ props, usuarios, revendas, tasks, hoje, sel })`.
 
-- Contrato da Aprovei (o sistema antigo; `aprovei.js`, 1.12.29): só o ADM, nos passos 2 e 3 da proposta aprovada sem aceite. Vincula um contrato importado (`legado`) ou, se ele não veio na importação, um PDF anexado. Grava `ctAceite.externo = 'aprovei'` (sem hash: sem certificado nem `verificar.html`) e `ctAceitoEm` com a data da assinatura; o Pré-Contrato fica opcional.
+- Contrato da Aprovei (o sistema antigo; `aprovei.js`, 1.12.29): só o ADM, nos passos 2 e 3 da proposta aprovada sem aceite. Vincula um contrato importado (`legado`) ou, se ele não veio na importação, um PDF anexado. Grava `ctAceite.externo = 'aprovei'` (sem hash: sem certificado nem `verificar.html`) e `ctAceitoEm` com a data da assinatura; o Pré-Contrato fica opcional. A janela mostra o PDF e sugere data e signatário (`sgAprovei.lerAssinatura`: texto do PDF, OCR das últimas páginas escaneadas, selo digital ou data do fecho); só preenche campo vazio e a pessoa confere.
 - O contrato importado e vinculado passa a `status: 'substituida'` com `vinculadaA` = a proposta, e sai de Contratos, CRM, Painel e metas. Em Liberações é ele que continua contando, como carteira; a proposta vinculada não cria liberação. Com PDF anexado, a proposta segue como contrato novo. Excluir a proposta (ou corrigir o vínculo) devolve o contrato antigo às listas.
 
 ## Liberações

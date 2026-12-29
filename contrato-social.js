@@ -283,5 +283,13 @@
     return { texto: partes.join('\n'), ocr: usouOcr };
   }
 
-  window.ContratoSocial = { ler, extrair, cpfOk, miniatura, paginas, texto };
+  // textoPaginas(file) -> [texto da página 1, 2, ...]: só a camada de texto, sem OCR (rápido)
+  async function textoPaginas(file) { const pdf = await pdfDoc(file); try { return await textoPdf(pdf); } finally { pdf.destroy && pdf.destroy(); } }
+  // ocrPaginas(file, [2, 3]) -> textos dessas páginas por OCR (páginas escaneadas)
+  async function ocrPaginas(file, quais) {
+    const pdf = await pdfDoc(file), r = [];
+    try { for (const n of quais) r.push((await (await ocr()).recognize(await canvasDaPagina(pdf, n))).data.text); return r; } finally { pdf.destroy && pdf.destroy(); }
+  }
+
+  window.ContratoSocial = { ler, extrair, cpfOk, miniatura, paginas, texto, textoPaginas, ocrPaginas };
 })();
