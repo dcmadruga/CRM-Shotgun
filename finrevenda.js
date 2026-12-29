@@ -203,7 +203,7 @@
       for (let i = 0; i < uids.length; i += 30) {
         const s = await F.getDocs(F.query(F.collection(db, 'propostas'), F.where('owner', 'in', uids.slice(i, i + 30))));
         s.forEach(d => {
-          const p = d.data(); if (!p.ctAceitoEm || p.status === 'substituida' || p.excluida || p.legado) return;
+          const p = d.data(); if (!p.ctAceitoEm || p.status === 'substituida' || p.excluida || p.legado || (p.ctAceite && p.ctAceite.externo === 'aprovei' && p.ctAceite.legado)) return; // vinculado ao sistema antigo: mesma regra do legado
           const pg = (p.dados || {}).pagamento || {};
           ((p.dados || {}).lic || []).forEach((r, k) => {
             if (!r || !r.cobRev || r.oculto || !String(r.desc || '').trim()) return;

@@ -277,7 +277,9 @@
       rs.forEach(d => { R[d.id] = d.data().nome || ''; });
       const novos = [], quem = perfil.nome || perfil.email || 'Financeiro';
       ps.forEach(d => {
-        const p = d.data(); if (p.status === 'substituida' || p.excluida) return;
+        const p = d.data(); if ((p.status === 'substituida' && !p.vinculadaA) || p.excluida) return;
+        // Contrato da Aprovei vinculado a uma proposta (aprovei.js): quem conta é o contrato antigo, como carteira; a proposta não cria liberação
+        if (p.ctAceite && p.ctAceite.externo === 'aprovei' && p.ctAceite.legado) return;
         const men = ((p.dados || {}).men || []);
         men.forEach((r, i) => {
           if (!r || r.oculto || !String(r.desc || '').trim()) return;

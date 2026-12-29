@@ -630,6 +630,20 @@ button.lnk.loglimpar{color:var(--danger)}button.lnk.loglimpar:disabled{opacity:.
 .ctvmsg:empty{display:none}.ctvmsg.erro{color:var(--danger)}
 .ctvbtns{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.ctvbtns button{min-height:44px;padding:10px 18px;border-radius:8px;font-weight:600}
 @media (max-width:640px){.ctvbtns button{flex:1}}
+/* 1.12.29: vincular contrato da Aprovei (só ADM) */
+.pcard .aceitef.aprv button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;white-space:normal}
+.icoclipe{width:18px;height:18px;flex:none;color:var(--accent-text)}
+@media (max-width:600px){.pcard .aceitef.aprv button{width:100%}}
+.apvgr{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:520px){.apvgr{grid-template-columns:1fr}}
+.apvbloco{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:8px}
+.apvbloco[hidden],.apvgr[hidden]{display:none}.apvbloco .hint{margin:0}
+#apvRes{display:flex;flex-direction:column;gap:8px;max-height:min(300px,38vh);overflow:auto}#apvRes:empty{display:none}
+#apvRes .apvit{display:flex;flex-direction:row;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px}
+#apvRes .apvit:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}.apvit:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+#apvRes .apvit input{margin:3px 0 0;flex:none;width:18px;height:18px;min-height:0;padding:0;accent-color:var(--accent)}.apvit span{display:flex;flex-direction:column;gap:2px;min-width:0}.apvit b{color:var(--fg)}.apvit small{font-size:12.5px;font-weight:400;color:var(--muted)}
+.apvtroca{align-self:flex-start;min-height:32px;text-align:left}
+.ctvbody>.apvalerta{padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn-text);font-size:13px}.apvalerta[hidden]{display:none}
+.ctvcampo small{font-weight:400;font-size:12px}.ctvcampo input{width:100%;box-sizing:border-box;min-height:44px}
 /* 1.12.14.005: refazer aceite completo (só ADM) */
 .pcard .e2acts button.ctrefazbt{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .pcard .e2acts button.ctrefazbt .icook{width:20px;height:20px;flex:none;color:var(--accent-text)}
@@ -3320,6 +3334,34 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
   </div>
 </dialog>
 
+<dialog id="apvDlg" class="tkdlg ctvdlg" aria-labelledby="apvTit">
+  <div class="tkdlghead"><h3 id="apvTit">Vincular contrato da Aprovei</h3><button type="button" id="apvFecharX" aria-label="Fechar">✕</button></div>
+  <div class="ctvbody">
+    <p id="apvResumo" class="ctvres"></p>
+    <div class="apvbloco" id="apvBloLista">
+      <label class="ctvcampo"><span>Contrato no sistema antigo</span><input type="search" id="apvBusca" autocomplete="off" placeholder="Buscar por nome, CNPJ ou número"></label>
+      <p id="apvDica" class="hint" role="status"></p>
+      <div id="apvRes" role="radiogroup" aria-label="Contratos do sistema antigo"></div>
+    </div>
+    <div class="apvbloco" id="apvBloPdf" hidden>
+      <label class="ctvcampo"><span id="apvArqRot">PDF do contrato assinado</span><input type="file" id="apvArq" accept="application/pdf,.pdf"><small id="apvArqAtual"></small></label>
+      <div class="apvgr" id="apvBloDados">
+        <label class="ctvcampo"><span>Data da assinatura</span><input type="date" id="apvData"></label>
+        <label class="ctvcampo"><span>Quem assinou <i>(opcional)</i></span><input id="apvNome" autocomplete="off" maxlength="120"></label>
+      </div>
+    </div>
+    <button type="button" class="lnk apvtroca" id="apvTroca"></button>
+    <p id="apvAlerta" class="apvalerta" hidden></p>
+    <ul class="ctvlista">
+      <li>A proposta passa a ter contrato aceito e o Pré TASK é liberado, mesmo sem o Pré-Contrato.</li>
+      <li id="apvConta"></li>
+    </ul>
+    <label class="chk ctvchk"><input type="checkbox" id="apvCiente"> Conferi que este contrato é deste cliente e está assinado.</label>
+    <p id="apvMsg" class="hint ctvmsg" role="status" aria-live="polite"></p>
+    <div class="ctvbtns"><button type="button" id="apvCancelar">Cancelar</button><button type="button" class="primary" id="apvOk" disabled>Vincular contrato</button></div>
+  </div>
+</dialog>
+
 <dialog id="ctvDlg" class="tkdlg ctvdlg" aria-labelledby="ctvTit">
   <div class="tkdlghead"><h3 id="ctvTit">Aceitar o contrato pelo vendedor?</h3><button type="button" id="ctvFecharX" aria-label="Fechar">✕</button></div>
   <div class="ctvbody">
@@ -3956,6 +3998,7 @@ if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey) document.body.classLis
 <script src="etapa3-padrao.js"></script>
 <script src="etapa4-padrao.js"></script>
 <script src="contrato-pdf.js"></script>
+<script src="aprovei.js"></script>
 <script src="pagamento.js"></script>
 <script src="termo-pix.js"></script>
 <script>

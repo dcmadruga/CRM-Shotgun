@@ -415,6 +415,8 @@ function propostaDe(t) {
   const ps = aprovadas || [];
   return ps.find(p => p.id === (t.propostaId || t.propostaVinc || t.id)) || (dig(t.cnpj).length === 14 ? ps.filter(p => !p.legado && dig(p.cnpj) === dig(t.cnpj)).sort((a, b) => (b.aprovadoEm?.seconds || 0) - (a.aprovadoEm?.seconds || 0))[0] : null);
 }
+const apvDe = p => window.sgAprovei ? window.sgAprovei.de(p) : null; // contrato assinado na Aprovei (aprovei.js)
+const temCt = p => window.sgAprovei ? window.sgAprovei.temContrato(p) : !!(p && p.ctEm); // há contrato para mostrar
 function etapas(t) {
   const p = propostaDe(t);
   // 1.13.11: depois do Pré TASK completo, as etapas da venda viram uma linha só (o card destaca a implantação)
@@ -423,7 +425,7 @@ function etapas(t) {
   if (!p) return `<div class="tketapas"><span class="tke none">${t.propostaId ? 'Proposta ainda não aprovada' : 'Sem proposta vinculada'}</span></div>`;
   const e = (n, nome, ok, quando, pend) => `<span class="tke ${ok ? 'ok' : pend ? 'pend' : 'none'}" title="${esc(nome + (quando ? ' em ' + quando : ''))}"><b>${ok ? '✓' : n}</b>${esc(nome)}${ok && quando ? `<small>${esc(quando)}</small>` : pend ? `<small>${esc(pend)}</small>` : ''}</span>`;
   const d = ts => ts && ts.toDate ? ts.toDate().toLocaleDateString('pt-BR') : '';
-  return `<div class="tketapas">${e(1, 'Proposta', true, d(p.aprovadoEm)).replace('</span>', `<button type="button" class="tkver" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button></span>`)}${p.e2Em ? e(2, 'Pré-Contrato', true, d(p.e2Em)).replace('</span>', `<button type="button" class="tkver" data-tk="e2" data-pid="${esc(p.id)}">Ver dados</button></span>`) : e(2, 'Pré-Contrato', false, '', 'aguardando')}${(() => { const h = e(3, 'Contrato', !!p.ctAceitoEm, d(p.ctAceitoEm), p.ctAceitoEm ? '' : p.ctEm ? 'aguardando aceite' : p.e2Em ? 'a gerar' : ''); return p.ctEm ? h.replace('</span>', `<button type="button" class="tkver" data-tk="ct" data-pid="${esc(p.id)}">Ver contrato</button></span>`) : h; })()}${p.e4Em ? e(4, 'Pré TASK', true, d(p.e4Em)).replace('</span>', `<button type="button" class="tkver" data-tk="e4" data-pid="${esc(p.id)}">Ver dados</button></span>`) : e(4, 'Pré TASK', false, '', p.ctAceitoEm ? 'aguardando vendedor' : '')}</div>`;
+  return `<div class="tketapas">${e(1, 'Proposta', true, d(p.aprovadoEm)).replace('</span>', `<button type="button" class="tkver" data-tk="pdf" data-pid="${esc(p.id)}">Ver proposta</button></span>`)}${p.e2Em ? e(2, 'Pré-Contrato', true, d(p.e2Em)).replace('</span>', `<button type="button" class="tkver" data-tk="e2" data-pid="${esc(p.id)}">Ver dados</button></span>`) : e(2, 'Pré-Contrato', false, '', 'aguardando')}${(() => { const h = e(3, 'Contrato', !!p.ctAceitoEm, d(p.ctAceitoEm), p.ctAceitoEm ? '' : p.ctEm ? 'aguardando aceite' : p.e2Em ? 'a gerar' : ''); return temCt(p) ? h.replace('</span>', `<button type="button" class="tkver" data-tk="ct" data-pid="${esc(p.id)}">Ver contrato</button></span>`) : h; })()}${p.e4Em ? e(4, 'Pré TASK', true, d(p.e4Em)).replace('</span>', `<button type="button" class="tkver" data-tk="e4" data-pid="${esc(p.id)}">Ver dados</button></span>`) : e(4, 'Pré TASK', false, '', p.ctAceitoEm ? 'aguardando vendedor' : '')}</div>`;
 }
 // Pré TASK completo (salvar final com todos os obrigatórios): o botão do card passa de "Pré TASK" para "DADOS".
 // preOk é gravado pelo Pré TASK; cards antigos usam o passo 4 da proposta (e4Em só é marcado no salvar final).
@@ -1214,8 +1216,8 @@ async function mostrarCli(t, cli) {
     if (!p) { corpo.innerHTML = cab('Contratos e Termos', 'do cliente · todos os setores') + sem(direto(t) ? 'Cadastro direto no TASK: o contrato não se aplica.' : 'Sem proposta aprovada vinculada a este card.'); return; }
     corpo.innerHTML = cab('Contratos e Termos', 'contrato e termos aceitos ficam só para leitura · todos os setores') + `<div class="ptsec"><h5>Aceite do contrato</h5><div class="ptgrid">
       ${p.ctAceitoEm ? '' : `<p class="ptnote full">${p.ctEm ? 'Contrato enviado, aguardando o aceite do cliente.' : 'Contrato ainda não gerado.'}</p>`}
-      ${roCli('Aceito por', esc(p.ctAceitoNome))}${roCli('CPF', esc(p.ctAceitoCpf))}${roCli('Cargo', esc(p.ctAceitoCargo))}${roCli('Data do aceite', esc(tsTxt(p.ctAceitoEm)))}
-      ${p.ctEm ? `<div class="ptbtns full"><button type="button" class="verprop" data-mdcli="cver">${OLHO_SVG}Visualizar contrato</button><button type="button" data-mdcli="cpdf">Ver contrato (PDF)</button></div>` : ''}</div></div><div id="mdCliTermos"><p class="hint">Carregando os termos…</p></div>`;
+      ${roCli('Aceito por', esc(p.ctAceitoNome))}${roCli('CPF', esc(p.ctAceitoCpf))}${roCli('Cargo', esc(p.ctAceitoCargo))}${apvDe(p) ? roCli('Assinado na Aprovei em', esc(window.sgAprovei.dataBr(apvDe(p).assinadoEm))) : roCli('Data do aceite', esc(tsTxt(p.ctAceitoEm)))}
+      ${temCt(p) ? `<div class="ptbtns full"><button type="button" class="verprop" data-mdcli="cver">${OLHO_SVG}Visualizar contrato</button><button type="button" data-mdcli="cpdf">Ver contrato (PDF)</button></div>` : ''}</div></div><div id="mdCliTermos"><p class="hint">Carregando os termos…</p></div>`;
     let termos = [];
     corpo.onclick = ev => { const b = ev.target.closest('[data-mdcli],[data-mdtv],[data-mdtp]'); if (!b) return;
       if (b.dataset.mdcli === 'cpdf') return verContrato(p.id, b);
@@ -1988,6 +1990,11 @@ async function verContrato(pid, bt) {
   const janela = window.open('', '_blank'); const txt = bt.textContent; bt.disabled = true; bt.textContent = 'Abrindo…';
   try {
     const p = (aprovadas || []).find(x => x.id === pid) || (await F.getDoc(F.doc(db, 'propostas', pid))).data();
+    if (apvDe(p)) { // o PDF original da Aprovei
+      const url = URL.createObjectURL((await window.sgAprovei.ler(F, db, pid, p)).blob);
+      if (janela && !janela.closed) janela.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 120000); return;
+    }
     const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'));
     if (!snap.exists()) throw new Error('contrato não encontrado');
     const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
@@ -2098,7 +2105,7 @@ function textoPublicar(t, D, sel) {
   // Anexos
   const ax = [];
   if (sel.cs && D.cs) ax.push('Contrato social: ' + pubLink({ sga: 'anexo', r: D.cs.R[0] === 'tasks' ? 't' : 'p', id: D.cs.R[1], a: D.cs.id }));
-  if (sel.ct && p && p.ctEm) ax.push('Contrato Argo' + (p.ctAceitoEm ? '' : ' (aguardando aceite)') + ': ' + pubLink({ sga: 'contrato', p: p.id }));
+  if (sel.ct && temCt(p)) ax.push('Contrato Argo' + (apvDe(p) ? ' (assinado na Aprovei)' : p.ctAceitoEm ? '' : ' (aguardando aceite)') + ': ' + pubLink({ sga: 'contrato', p: p.id }));
   if (sel.pix) D.termos.forEach(x => ax.push((window.TermoPix ? window.TermoPix.nomeTermo({ tipo: /\|gpos$/.test(x.origem || '') ? 'gpos' : 'tef' }) : 'Termo do PIX') + (/\|f\d+__/.test(x.origem || '') ? ' (' + ((fs[+((x.origem || '').match(/\|f(\d+)__/) || [])[1]] || {}).cod || '') + ')' : '') + ': ' + (x.aceitoEm ? pubLink({ sga: 'termo', id: x.id }) : 'aguardando assinatura do cliente')));
   if (sel.logo && D.logo) ax.push('Logo: ' + pubLink({ sga: 'anexo', r: D.logo.R[0] === 'tasks' ? 't' : 'p', id: D.logo.R[1], a: D.logo.id }));
   if (sel.cert && D.cert) ax.push('Certificado digital: no card do TASK (acesso restrito) 🔒');
@@ -2118,7 +2125,7 @@ async function formPublicar(id) {
   const assin = D.termos.filter(x => x.aceitoEm).length;
   const itens = [
     { k: 'cs', nome: 'Contrato social', ok: !!D.cs, info: D.cs ? kb(D.cs) : 'não encontrado' },
-    { k: 'ct', nome: 'Contrato Argo', ok: !!(p && p.ctEm), info: !p ? 'cadastro direto: não se aplica' : p.ctAceitoEm ? 'aceito, PDF' : p.ctEm ? 'aguardando aceite' : 'não gerado' },
+    { k: 'ct', nome: 'Contrato Argo', ok: temCt(p), info: !p ? 'cadastro direto: não se aplica' : apvDe(p) ? 'assinado na Aprovei' + (temCt(p) ? ', PDF' : ', sem PDF') : p.ctAceitoEm ? 'aceito, PDF' : p.ctEm ? 'aguardando aceite' : 'não gerado' },
     { k: 'pix', nome: 'Termo do PIX', ok: D.termos.length > 0, info: D.termos.length ? (assin === D.termos.length ? 'assinado' : assin ? assin + ' de ' + D.termos.length + ' assinados' : 'aguardando assinatura') : 'não há termo' },
     { k: 'logo', nome: 'Logo', ok: !!D.logo, info: D.logo ? kb(D.logo) : 'não encontrado' }
   ];
@@ -2167,6 +2174,7 @@ function linkPublicado() {
 }
 async function contratoBlob(pid) {
   const p = (aprovadas || []).find(x => x.id === pid) || (await F.getDoc(F.doc(db, 'propostas', pid))).data() || {};
+  if (apvDe(p)) return (await window.sgAprovei.ler(F, db, pid, p)).blob;
   const snap = await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'));
   if (!snap.exists()) throw new Error('contrato não encontrado');
   const d = snap.data(), C = typeof CFG !== 'undefined' ? CFG : {};
