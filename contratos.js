@@ -39,6 +39,7 @@
 
   /* ---------- Dados de cada contrato ---------- */
   const aceiteEm = p => dt(p.ctAceitoEm);
+  const aprovei = p => window.sgAprovei ? window.sgAprovei.de(p) : null; // contrato assinado na Aprovei (aprovei.js)
   const revDe = p => usuarios[p.owner]?.revenda || '';
   const nomeRev = rid => rid ? revendas[rid]?.nome || 'Revenda' : 'Sem revenda';
   const vendDe = p => usuarios[p.owner]?.nome || p.vendedor || 'Sem vendedor';
@@ -113,7 +114,7 @@
   function linha(p) {
     const d = aceiteEm(p), por = p.legado ? 'Sistema antigo' : [p.ctAceitoNome, p.ctAceitoCargo ? `(${p.ctAceitoCargo})` : ''].filter(Boolean).join(' ');
     return `<tr data-id="${esc(p.id)}" tabindex="0"${p.id === sel ? ' class="sel"' : ''}>
-      <td><span class="ctnum">${esc(p.numero || '')}</span><br><span class="cttag${p.legado ? '' : ' sg'}">${p.legado ? 'Sistema antigo' : 'Shotgun'}</span></td>
+      <td><span class="ctnum">${esc(p.numero || '')}</span><br><span class="cttag${p.legado ? '' : ' sg'}">${p.legado ? 'Sistema antigo' : aprovei(p) ? 'Shotgun · Aprovei' : 'Shotgun'}</span></td>
       <td class="ctcli"><b title="${esc(p.cliente)}">${esc(p.cliente || '(sem nome)')}</b><small>${esc([fmtCnpj(p.cnpj), p.cidade].filter(Boolean).join(' · '))}</small>${tagRede(p)}</td>
       <td class="ctv">${esc(vendDe(p))}<small>${esc(nomeRev(revDe(p)))}</small></td>
       <td class="ctac">${esc(fmtD(d))}<small>${esc(por)}</small></td>
@@ -137,19 +138,19 @@
     if (p.legado) {
       meio = `<div class="ctds"><h4>Origem</h4><div class="ctaviso"><b>Importado do sistema antigo (Argo Sistemas).</b>${p.legadoTitulo ? ` Contrato "${esc(p.legadoTitulo)}",` : ''} assinado em ${esc(fmtD(aceiteEm(p)))}. Fica como registro: ${p.legadoPdf ? 'o PDF assinado está aqui, mas sem' : 'sem PDF,'} Pré TASK ou TASK no Shotgun. Selfies e documentos continuam no backup.</div><dl class="ctgr ctgr-m">${quem}</dl></div>`;
     } else {
-      const forma = p.ctAceite?.porVendedor ? 'Pelo vendedor' : p.aceiteForma === 'simples' ? 'Aceite simples' : 'Aceite completo';
-      const passos = [['Proposta enviada', dt(p.enviadaEm) || dt(p.criado)], ['Proposta aprovada', dt(p.aprovadoEm)], ['Contrato aceito', aceiteEm(p)], ['Pré TASK preenchido', dt(p.e4Em)]];
+      const apv = aprovei(p), forma = apv ? 'Na Aprovei (sistema antigo)' + (apv.legado ? ', contrato nº ' + apv.legado.numero : '') : p.ctAceite?.porVendedor ? 'Pelo vendedor' : p.aceiteForma === 'simples' ? 'Aceite simples' : 'Aceite completo';
+      const passos = [['Proposta enviada', dt(p.enviadaEm) || dt(p.criado)], ['Proposta aprovada', dt(p.aprovadoEm)], [apv ? 'Contrato assinado na Aprovei' : 'Contrato aceito', aceiteEm(p)], ['Pré TASK preenchido', dt(p.e4Em)]];
       const ult = k === 'ok' ? `<li><div>Implantado<small>${esc(fmtD(dt(t?.finalizadoEm) || dt(t?.finManual?.em)))}</small></div></li>`
         : k === 'sus' ? `<li class="and"><div>TASK suspenso</div></li>`
         : k === 'task' ? `<li class="and"><div>Implantação no TASK<small>em andamento</small></div></li><li class="fut"><div>Implantado</div></li>`
         : `<li class="fut"><div>Implantação no TASK</div></li>`;
-      meio = `<div class="ctds"><h4>Aceite</h4><dl class="ctgr"><div><dt>Aceito por</dt><dd>${esc(p.ctAceitoNome || '—')}</dd></div><div><dt>Cargo</dt><dd>${esc(p.ctAceitoCargo || '—')}</dd></div><div><dt>Data</dt><dd>${esc(fmtDH(aceiteEm(p)))}</dd></div><div><dt>Forma</dt><dd>${esc(forma)}</dd></div>${quem}</dl></div>
+      meio = `<div class="ctds"><h4>${apv ? 'Assinatura' : 'Aceite'}</h4><dl class="ctgr"><div><dt>${apv ? 'Assinado' : 'Aceito'} por</dt><dd>${esc(p.ctAceitoNome || '—')}</dd></div><div><dt>Cargo</dt><dd>${esc(p.ctAceitoCargo || '—')}</dd></div><div><dt>Data</dt><dd>${esc(apv ? fmtD(aceiteEm(p)) : fmtDH(aceiteEm(p)))}</dd></div><div><dt>Forma</dt><dd>${esc(forma)}</dd></div>${apv ? `<div><dt>Vinculado por</dt><dd>${esc(apv.porAdm?.nome || 'ADM')} em ${esc(fmtD(new Date(apv.vinculadoEm)))}</dd></div>` : ''}${quem}</dl></div>
         <div class="ctds"><h4>Linha do tempo</h4><ul class="ctline">${passos.map(([n, d]) => d ? `<li><div>${n}<small>${esc(fmtD(d))}</small></div></li>` : `<li class="fut"><div>${n}</div></li>`).join('')}${ult}</ul></div>`;
     }
     const temLead = !!(p.leadId || dig(p.cnpj).length === 14);
     const acts = p.legado
       ? `${p.legadoPdf ? '<button type="button" class="primary" data-ct="pdfleg">Ver contrato assinado (PDF)</button>' : ''}${temLead ? `<button type="button"${p.legadoPdf ? '' : ' class="primary"'} data-ct="lead">Abrir lead no CRM</button>` : ''}<button type="button" data-ct="prop">Ver nas Propostas</button>`
-      : `<button type="button" class="primary" data-ct="pdf">Ver contrato aceito (PDF)</button><button type="button" data-ct="prop">Ver nas Propostas</button>${t && window.TK_abrirProposta ? '<button type="button" data-ct="task">Card no TASK</button>' : ''}${temLead ? '<button type="button" data-ct="lead">Lead no CRM</button>' : ''}`;
+      : `${aprovei(p) && !window.sgAprovei.temPdf(aprovei(p)) ? '' : `<button type="button" class="primary" data-ct="pdf">${aprovei(p) ? 'Ver contrato assinado (PDF)' : 'Ver contrato aceito (PDF)'}</button>`}<button type="button" data-ct="prop">Ver nas Propostas</button>${t && window.TK_abrirProposta ? '<button type="button" data-ct="task">Card no TASK</button>' : ''}${temLead ? '<button type="button" data-ct="lead">Lead no CRM</button>' : ''}`;
     return `<div class="ctdh"><div class="av" aria-hidden="true">${esc(ini || '?')}</div><div class="ctdhn"><h3>${esc(p.cliente || '(sem nome)')}</h3>${fantasia(p) ? `<p class="ctfan">${esc(fantasia(p))}</p>` : ''}<p>${esc([p.numero, fmtCnpj(p.cnpj), p.cidade].filter(Boolean).join(' · '))}</p>${pill(k)}</div><button type="button" class="x" data-ct="fechar" aria-label="Fechar">✕</button></div>
       ${valores}${blocoRede(p)}${meio}<div class="ctds"><div class="ctacts">${acts}</div><p class="ctmsg" id="ctMsg" aria-live="polite"></p></div>`;
   }
@@ -238,7 +239,7 @@
   /* ---------- Carga ---------- */
   function parar() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; }
   function aplicar(lista) {
-    props = lista.filter(p => p.ctAceitoEm && !p.removido && !p.excluida);
+    props = lista.filter(p => p.ctAceitoEm && !p.removido && !p.excluida && p.status !== 'substituida'); // substituída: inclui o contrato antigo vinculado a uma proposta (aprovei.js)
     carregado = true; falha = ''; montarFiltros(); desenhar();
   }
   function erro(e) { carregando = false; falha = e && e.code || 'erro'; desenhar(); }

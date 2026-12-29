@@ -1416,6 +1416,15 @@ document.querySelectorAll('[data-verresumo]').forEach(b=>b.addEventListener('cli
     const snap=await F.getDoc(ref);
     if(!snap.exists()) return erro('Contrato não encontrado. Peça um novo link ao seu consultor Argo.');
     P=snap.data();
+    // 1.12.29: contrato assinado na Aprovei e vinculado pelo ADM: este link só avisa, sem certificado do Shotgun
+    if(P.ctAceitoEm&&P.ctAceite&&P.ctAceite.externo==='aprovei'){
+      $('sub').textContent=`Proposta nº ${P.numero} · consultor: ${P.vendedor}`; $('hTit').textContent=P.cliente||'Contrato Argo';
+      $('carregando').hidden=true; $('duv').hidden=false; $('assistente').hidden=true; $('fim').hidden=false;
+      $('fimTit').textContent='Contrato assinado na Aprovei';
+      $('fimSub').textContent=`Este contrato foi assinado${P.ctAceitoNome?' por '+P.ctAceitoNome:''} na Aprovei, o sistema anterior da Argo, em ${String(P.ctAceite.assinadoEm||'').split('-').reverse().join('/')}. Não é preciso aceitar por aqui.`;
+      $('fimHash').hidden=true; $('btnCert').hidden=true; $('btnVerCt').hidden=true; $('fimNota').textContent='';
+      return;
+    }
     if(!P.ctEm) return erro('O contrato desta proposta ainda não foi gerado. Fale com seu consultor Argo.');
     if(modoSelfie) return iniciarModoSelfie();
     const cs=await F.getDoc(F.doc(db,'propostas',id,'arquivo','contrato'));

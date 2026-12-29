@@ -19,7 +19,10 @@ service cloud.firestore {
       return admPerfil()
         || ((request.resource.data.get('aceiteForma', '') != 'simples' || resource.data.get('aceiteForma', '') == 'simples')
             && (!('ctAceite' in request.resource.data.diff(resource.data).affectedKeys())
-                || request.resource.data.get('ctAceite', {}).get('porVendedor', null) == null));
+                || (request.resource.data.get('ctAceite', {}).get('porVendedor', null) == null
+                    // Contrato assinado na Aprovei (1.12.29, aprovei.js): só o ADM vincula ou corrige
+                    && request.resource.data.get('ctAceite', {}).get('externo', null) == null
+                    && resource.data.get('ctAceite', {}).get('externo', null) == null)));
     }
     function task() { return ativo() && (perfil().papel == 'task' || 'task' in perfil().get('papeis', [])); }
     // Manutenção do app (1.12.11.026): proposta, lead e card do TASK novos levam appV, a versão do app que criou (log.js).
@@ -174,6 +177,7 @@ service cloud.firestore {
         || (resource.data.status == 'aprovada' && resource.data.get('ctEm', null) != null
             && resource.data.get('ctAceitoEm', null) == null
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite'])
+            && request.resource.data.get('ctAceite', {}).get('externo', null) == null // Aprovei: só o ADM
             && request.resource.data.ctAceitoEm == request.time)
         // Refazer aceite (1.12.14.005): o ADM pede de novo o aceite (ctRefazer) de um contrato aceito no modo simples.
         // O cliente faz o aceite completo pelo mesmo link: troca os campos do aceite, com documento/selfie, e apaga o pedido.
@@ -181,7 +185,8 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ctAceitoNome', 'ctAceitoCpf', 'ctAceitoCargo', 'ctAceitoEm', 'ctAceite', 'ctRefazer'])
             && request.resource.data.get('ctRefazer', null) == null
             && request.resource.data.ctAceitoEm == request.time
-            && request.resource.data.ctAceite.get('simples', false) != true)
+            && request.resource.data.ctAceite.get('simples', false) != true
+            && request.resource.data.ctAceite.get('externo', null) == null)
         // Dúvida do cliente pela página da proposta: só marca quando chegou
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['duvidaEm', 'duvidaN'])
             && request.resource.data.duvidaEm == request.time);

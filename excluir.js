@@ -37,7 +37,7 @@
     carregando = true; msg('Carregando as propostas…');
     try {
       const qs = await F.getDocs(F.query(F.collection(db, 'propostas'), F.orderBy('criado', 'desc')));
-      todas = qs.docs.map(d => { const x = d.data(); return { id: d.id, numero: x.numero || '', cliente: x.cliente || '', cnpj: x.cnpj || '', vendedor: x.vendedor || '', owner: x.owner || '', status: x.status || '', pendenteEnvio: x.pendenteEnvio, crmPerdida: x.crmPerdida, ctAceitoEm: x.ctAceitoEm || null, criado: x.criado || null, data: x.data || '', totLic: x.totLic, totMen: x.totMen, substitui: x.substitui || '', substituidaPor: x.substituidaPor || '', cidade: x.cidade || '' }; });
+      todas = qs.docs.map(d => { const x = d.data(); return { id: d.id, numero: x.numero || '', cliente: x.cliente || '', cnpj: x.cnpj || '', vendedor: x.vendedor || '', owner: x.owner || '', status: x.status || '', pendenteEnvio: x.pendenteEnvio, crmPerdida: x.crmPerdida, ctAceitoEm: x.ctAceitoEm || null, criado: x.criado || null, data: x.data || '', totLic: x.totLic, totMen: x.totMen, substitui: x.substitui || '', substituidaPor: x.vinculadaA ? '' : x.substituidaPor || '', /* contrato antigo vinculado (aprovei.js) não é versão: não vai junto na exclusão */ cidade: x.cidade || '' }; });
       const ids = new Set(todas.map(p => p.id)); sel.forEach(id => { if (!ids.has(id)) sel.delete(id); });
       carregado = true; msg('');
       const vs = $('delVend'), atual = vs.value, nomes = [...new Set(todas.map(p => p.vendedor).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -150,6 +150,8 @@
     const base = ['propostas', pid];
     const del = (...c) => F.deleteDoc(F.doc(db, ...c)).catch(() => {});
     const lista = (...c) => F.getDocs(F.collection(db, ...c)).then(s => s.docs).catch(() => []);
+    const prop = await F.getDoc(F.doc(db, ...base)).then(s => s.data()).catch(() => null);
+    if (window.sgAprovei) await Promise.all(window.sgAprovei.ids(prop).map(i => del(...base, 'arquivo', i))); // PDF da Aprovei
     for (const a of await lista(...base, 'anexos')) {
       const partes = await lista(...base, 'anexos', a.id, 'partes');
       await Promise.all(partes.map(x => del(...base, 'anexos', a.id, 'partes', x.id)));
@@ -159,6 +161,9 @@
     await Promise.all([...duvidas.map(d => del(...base, 'duvidas', d.id)),
       del(...base, 'etapa2', 'resposta'), del(...base, 'etapa4', 'dados'), del(...base, 'arquivo', 'pdf'), del(...base, 'arquivo', 'contrato')]);
     await F.deleteDoc(F.doc(db, ...base));
+    // Contrato do sistema antigo que estava vinculado a esta proposta (aprovei.js) volta a contar sozinho
+    const leg = prop && prop.ctAceite && prop.ctAceite.externo === 'aprovei' && prop.ctAceite.legado;
+    if (leg) await F.updateDoc(F.doc(db, 'propostas', leg.id), { status: 'aprovada', substituidaPor: F.deleteField(), substituidaEm: F.deleteField(), vinculadaA: F.deleteField() }).catch(() => {});
     // Cards do TASK desta proposta: o de id igual ao da proposta e os importados dela (propostaId) saem.
     // Card de cadastro direto só vinculado a ela (propostaVinc) fica, sem o vínculo: o trabalho dele é do card.
     const tids = new Set([pid]);

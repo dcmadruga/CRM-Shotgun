@@ -959,6 +959,7 @@ async function iniciar() {
   // Símbolo do WhatsApp (só nos botões que enviam pelo WhatsApp)
   const ICO_WA = '<svg class="icowa" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91C21.95 6.45 17.5 2 12.04 2Zm0 18.15h-.01a8.23 8.23 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.24-.64.8-.78.97-.14.17-.29.18-.54.06a6.77 6.77 0 0 1-1.99-1.23 7.47 7.47 0 0 1-1.38-1.72c-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.12-.56-1.35-.76-1.85-.2-.48-.41-.42-.56-.42h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.52.6.19 1.14.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.16-.48-.29Z"/></svg>';
   const ICO_EDIT = '<svg class="icoedit" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const ICO_CLIPE = '<svg class="icoclipe" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></svg>';
   const ICO_OK = '<svg class="icook" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg>';
   const foneBr = n => { const d = dig(n).replace(/^55(?=\d{10,11}$)/, ''); return d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3'); };
   // Nome do vendedor que assina as mensagens ao cliente, com a sigla do estado dele em "Argo Sistemas XX" (cidade-uf.js).
@@ -1468,6 +1469,15 @@ async function iniciar() {
     return `<div class="aceitef"><div class="aft">Forma de aceite do contrato<small>Só o ADM define. O cliente vai direto para o aceite escolhido aqui.</small></div>
       <div class="afseg" role="radiogroup" aria-label="Forma de aceite do contrato">${b('completo', 'Aceite completo', 'dados, documento, selfie e assinatura')}${b('simples', 'Aceite simples', 'só o nome e a confirmação')}</div></div>`;
   }
+  // 1.12.29: só o ADM vê o botão, nos passos 2 e 3, enquanto o contrato não foi aceito
+  const vincAproveiHtml = p => !fb.admin || !window.sgAprovei || p.status !== 'aprovada' || p.ctAceitoEm ? '' : `<div class="aceitef aprv"><div class="aft">Contrato já assinado na Aprovei (sistema antigo)?<small>Só o ADM vincula. Vale como contrato aceito e libera o Pré TASK, sem novo aceite do cliente.</small></div>
+      <button type="button" data-a="aprovei">${ICO_CLIPE}Vincular contrato da Aprovei</button></div>`;
+  function aproveiInfo(p) {
+    const a = aprovei(p), l = a.legado;
+    return `<div class="ctinfo">Assinado na Aprovei (sistema antigo)${p.ctAceitoNome ? ' por ' + esc(p.ctAceitoNome) : ''} em ${esc(window.sgAprovei.dataBr(a.assinadoEm))}</div>
+      <div class="meta">${l ? 'Contrato nº ' + esc(l.numero) + '. ' : ''}Vinculado por ${esc(a.porAdm?.nome || 'ADM')} em ${esc(fmtQuando(a.vinculadoEm))}. O aceite não foi feito pelo Shotgun.${window.sgAprovei.temPdf(a) ? '' : ' Sem PDF guardado.'}</div>`;
+  }
+  const aproveiBts = p => (window.sgAprovei.temPdf(aprovei(p)) ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato assinado (PDF)</button>' : '') + (fb.admin ? '<button type="button" data-a="aprovei">Corrigir vínculo</button>' : '');
   function statusDe(p) {
     if (p.status === 'aprovada') return { cls: 'ok', txt: p.envioDireto && !p.aprovadoNome ? 'APROVADA · ENVIO COM CONTRATO' : 'APROVADA' };
     if (ehPend(p)) return { cls: 'salva', txt: 'Pendente de envio' };
@@ -1482,7 +1492,9 @@ async function iniciar() {
   // Proposta legado (contrato importado do sistema antigo, Argo Sistemas): só registro, sem Pré-Contrato, Pré TASK nem TASK
   const libE4 = p => !p.legado && !!(p.ctAceitoEm || (p.e2Em && p.ctEm) || p.e4Em);
   const noTask = p => !!(p.e4Em && p.ctAceitoEm);
-  const feitosDe = p => p.legado ? (p.ctAceitoEm ? [true, true, true, true, true] : [false, false, false, false, false]) : [p.status === 'aprovada', !!p.e2Em, !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
+  const feitosDe = p => p.legado ? (p.ctAceitoEm ? [true, true, true, true, true] : [false, false, false, false, false]) : [p.status === 'aprovada', !!(p.e2Em || aprovei(p)), !!p.ctAceitoEm, !!p.e4Em, noTask(p)];
+  // 1.12.29: contrato assinado na Aprovei e vinculado pelo ADM (aprovei.js). Vale como contrato aceito, mesmo sem o Pré-Contrato
+  const aprovei = p => window.sgAprovei ? window.sgAprovei.de(p) : null;
   const passoAtual = p => { const i = feitosDe(p).indexOf(false); return i < 0 ? 4 : i; };
   const passoSel = {};
   // 1.12.50: passo em aberto da última vez que o card foi desenhado. Se a proposta avança (ex.: dados do Pré-Contrato chegam depois de
@@ -1612,12 +1624,12 @@ async function iniciar() {
     if (ehPend(p)) return { t: 'Enviar a proposta ao cliente', d: `Salva em ${fmtTs(p.criado) || fmtD(p.data)} e ainda não enviada.${ven ? ' A validade já passou: revise antes de enviar.' : ''}`, passo: 0, b: 'Enviar proposta' };
     if (p.status !== 'aprovada') return ven ? { t: 'Proposta vencida', d: `Válida até ${fmtD(p.validade)}. Revise e reenvie ao cliente.`, passo: 0, b: 'Abrir proposta' }
       : { t: 'Aguardando o cliente aprovar', d: `Enviada em ${fmtTs(p.criado) || fmtD(p.data)}. Se demorar, reenvie o link.`, passo: 0, b: 'Ver proposta', cli: true };
-    if (!p.e2Em) return { t: 'Enviar o formulário do Pré-Contrato', d: `${p.envioDireto && !p.aprovadoNome ? 'Enviada com o contrato' : 'Aprovada'} em ${fmtTs(p.aprovadoEm)}. Envie o link ao cliente ou preencha por ele.`, passo: 1, b: 'Enviar dados' };
-    if (!p.ctEm) return { t: 'Gerar e enviar o contrato', d: `Dados recebidos em ${fmtTs(p.e2Em)}.`, passo: 2, b: 'Gerar contrato' };
+    if (!p.e2Em && !p.ctAceitoEm) return { t: 'Enviar o formulário do Pré-Contrato', d: `${p.envioDireto && !p.aprovadoNome ? 'Enviada com o contrato' : 'Aprovada'} em ${fmtTs(p.aprovadoEm)}. Envie o link ao cliente ou preencha por ele.`, passo: 1, b: 'Enviar dados' };
+    if (!p.ctEm && !p.ctAceitoEm) return { t: 'Gerar e enviar o contrato', d: `Dados recebidos em ${fmtTs(p.e2Em)}.`, passo: 2, b: 'Gerar contrato' };
     if (!p.ctAceitoEm) return { t: 'Aguardando o aceite do contrato', d: `Contrato gerado em ${fmtTs(p.ctEm)}. Se demorar, reenvie o link.`, passo: 2, b: 'Ver contrato', cli: true };
     if (!p.e4Em && compRespondido(p)) { const c = compDe(p) || {}; return { t: 'Cliente respondeu: preencher o Pré TASK', d: `Informações complementares recebidas${c.respondidoEm || c.compEm ? ' em ' + fmtIso(c.respondidoEm || c.compEm) : ''}. Confira no Pré TASK e salve: o card vai para o TASK.`, passo: 3, b: 'Preencher Pré TASK Vendedor' }; }
     if (!p.e4Em && Array.isArray(p.e4Envios) && p.e4Envios.length) { const c = compDe(p) || {}, tot = Number(c.total) || 0; return { t: 'Aguardando o cliente: informações complementares', d: c.abertoEm ? `Aberto pelo cliente em ${fmtIso(c.abertoEm)}${tot ? ' · ' + Math.min(Number(c.preenchidos) || 0, tot) + ' de ' + tot + ' itens preenchidos' : ''}. Você também pode preencher o Pré TASK agora.` : 'Formulário enviado; o cliente ainda não abriu o link. Se demorar, envie de novo.', passo: 3, b: 'Ver andamento', cli: true }; }
-    if (!p.e4Em) return { t: 'Preencher o Pré TASK', d: `Contrato aceito em ${fmtTs(p.ctAceitoEm)}. Ao salvar, o card vai para o TASK.`, passo: 3, b: 'Preencher agora' };
+    if (!p.e4Em) return { t: 'Preencher o Pré TASK', d: `Contrato ${aprovei(p) ? 'assinado na Aprovei em ' + window.sgAprovei.dataBr(aprovei(p).assinadoEm) : 'aceito em ' + fmtTs(p.ctAceitoEm)}. Ao salvar, o card vai para o TASK.`, passo: 3, b: 'Preencher agora' };
     return null;
   }
   async function verDuvidas(p, card) {
@@ -1789,7 +1801,8 @@ async function iniciar() {
             ${p.duvidaEm ? `<button type="button" data-a="duvidas"${duvNova(p) ? ' class="primary"' : ''}>Dúvidas do cliente${p.duvidaN ? ' (' + p.duvidaN + ')' : ''}${duvNova(p) ? ' · nova' : ''}</button>` : ''}
             <span class="pill ${st.cls}">${st.txt}</span>
           </div><div class="duvbox" hidden></div></div>
-        <div class="etapa${ok ? '' : ' bloq'}" data-passo="1"${oc(1)}><div class="etit">Passo 2 · Pré-Contrato ${p.e2Em ? `<span class="pill ok">DADOS RECEBIDOS</span> <span class="meta">em ${esc(fmtTs(p.e2Em))}${p.e2Anexos ? ' · ' + p.e2Anexos + ' anexo' + (p.e2Anexos > 1 ? 's' : '') : ''}</span>` : ''}${p.e2Em && (p.e2Pendentes || []).length ? ' <span class="pill wait">DOCUMENTO PENDENTE</span>' : ''}</div>
+        <div class="etapa${ok ? '' : ' bloq'}" data-passo="1"${oc(1)}><div class="etit">Passo 2 · Pré-Contrato ${p.e2Em ? `<span class="pill ok">DADOS RECEBIDOS</span> <span class="meta">em ${esc(fmtTs(p.e2Em))}${p.e2Anexos ? ' · ' + p.e2Anexos + ' anexo' + (p.e2Anexos > 1 ? 's' : '') : ''}</span>` : ''}${p.e2Em && (p.e2Pendentes || []).length ? ' <span class="pill wait">DOCUMENTO PENDENTE</span>' : ''}${!p.e2Em && aprovei(p) ? '<span class="pill">OPCIONAL</span>' : ''}</div>
+          ${!p.e2Em && aprovei(p) ? '<div class="meta">O contrato já foi assinado na Aprovei. Se ainda precisar dos dados do cliente, dá para enviar o formulário mesmo assim.</div>' : ''}
           ${p.e2Em && (p.e2Pendentes || []).length ? `<div class="meta e2pend">Falta o cliente enviar: <b>${esc(p.e2Pendentes.join(', '))}</b>. Ele envia pelo mesmo link do Pré-Contrato.</div>` : ''}
           <div class="acts e2acts">
             ${p.e2Em ? '<button type="button" class="primary" data-a="e2ver">Ver dados e anexos</button>' : ''}
@@ -1798,17 +1811,19 @@ async function iniciar() {
                  : '<button type="button" disabled>Enviar Formulário no WhatsApp</button><button type="button" disabled>Copiar link do Pré-Contrato</button><span class="hint">Libera quando o cliente aprovar a proposta.</span>'}
           </div>
           ${ok && !p.ctAceitoEm ? aceiteFormaHtml(p) : ''}
+          ${vincAproveiHtml(p)}
           ${ok ? enviosHtml(p.e2Envios, ['form', 'simples']) : ''}
           <div class="e2dados" hidden></div></div>
-        <div class="etapa${p.e2Em ? '' : ' bloq'}" data-passo="2"${oc(2)}><div class="etit">Passo 3 · Contrato ${p.ctAceitoEm ? '<span class="pill ok">CONTRATO ACEITO</span>' : p.ctEm ? '<span class="pill wait">Aguardando aceite</span>' : ''}</div>
-          ${p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}${p.ctAceitoCpf || !p.ctAceite?.porVendedor ? ', CPF ' + esc(p.ctAceitoCpf || '') : ''}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite?.porVendedor ? `<br>Aceite simples registrado pelo vendedor${p.ctAceite.responsavelCliente ? `, combinado com ${esc(p.ctAceite.responsavelCliente)}` : ''}. O cliente não precisou abrir o link.` : p.ctAceite?.simples ? '<br>Aceite simples (provisório): sem documento, selfie e assinatura' + (p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : '') + '.' /* PROVISÓRIO aceite simples */ : p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))} · ${aceiteFormaDe(p) === 'simples' ? 'aceite simples' : 'aceite completo'} (definido no Pré-Contrato)</div>` : ''}
+        <div class="etapa${p.e2Em || aprovei(p) ? '' : ' bloq'}" data-passo="2"${oc(2)}><div class="etit">Passo 3 · Contrato ${aprovei(p) ? '<span class="pill ok">ASSINADO NA APROVEI</span>' : p.ctAceitoEm ? '<span class="pill ok">CONTRATO ACEITO</span>' : p.ctEm ? '<span class="pill wait">Aguardando aceite</span>' : ''}</div>
+          ${aprovei(p) ? aproveiInfo(p) : p.ctAceitoEm ? `<div class="ctinfo">Aceito por ${esc(p.ctAceitoNome)}${p.ctAceitoCargo ? ' (' + esc(p.ctAceitoCargo) + ')' : ''}${p.ctAceitoCpf || !p.ctAceite?.porVendedor ? ', CPF ' + esc(p.ctAceitoCpf || '') : ''}, em ${esc(fmtTs(p.ctAceitoEm))}${p.ctAceite?.porVendedor ? `<br>Aceite simples registrado pelo vendedor${p.ctAceite.responsavelCliente ? `, combinado com ${esc(p.ctAceite.responsavelCliente)}` : ''}. O cliente não precisou abrir o link.` : p.ctAceite?.simples ? '<br>Aceite simples (provisório): sem documento, selfie e assinatura' + (p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : '') + '.' /* PROVISÓRIO aceite simples */ : p.ctAceite ? `<br>Com ${esc(p.ctAceite.documento?.tipo || 'documento')}, selfie${p.ctAceite.selfie?.provaDeVida ? ' (prova de vida)' : ''} e assinatura digital${p.ctAceite.ip ? ` · IP ${esc(p.ctAceite.ip)}` : ''}${p.ctAceite.local ? ` · ${esc(p.ctAceite.local)}` : ''}. Arquivos em "Ver dados e anexos".` : ''}</div>` : p.ctEm ? `<div class="meta">Contrato gerado em ${esc(fmtTs(p.ctEm))} · ${aceiteFormaDe(p) === 'simples' ? 'aceite simples' : 'aceite completo'} (definido no Pré-Contrato)</div>` : ''}
           ${refazHtml(p)}
           <div class="acts e2acts">
-            ${!p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
+            ${aprovei(p) ? aproveiBts(p) : !p.e2Em ? '<button type="button" disabled>Gerar e enviar pelo WhatsApp</button><button type="button" disabled>Copiar link do contrato</button><span class="hint">Libera quando o cliente enviar o Pré-Contrato.</span>'
               : p.ctAceitoEm && p.ctRefazer ? `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}Enviar link do novo aceite pelo WhatsApp</button><button type="button" data-a="ctcopy">Copiar link do contrato</button><button type="button" data-a="ctpdf">Ver contrato aceito (PDF)</button>${fb.admin ? '<button type="button" data-a="ctrefazcanc">Cancelar novo aceite</button>' : ''}`
               : p.ctAceitoEm ? '<button type="button" class="primary" data-a="ctpdf">Ver contrato aceito (PDF)</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>' + (fb.admin && aceiteSimplesDe(p) ? `<button type="button" class="ctrefazbt" data-a="ctrefazer" title="Só ADM: o cliente faz um novo aceite, completo, pelo mesmo link">${ICO_OK}<span class="btxt">Refazer aceite completo<small>com documento, selfie e assinatura</small></span></button>` : '')
               : `<button type="button" class="wa primary" data-a="ctenviar">${ICO_WA}${p.ctEm ? 'Gerar de novo e enviar pelo WhatsApp' : 'Gerar e enviar pelo WhatsApp'}</button><button type="button" data-a="ctcopy">Copiar link do contrato</button>${p.ctEm ? '<button type="button" data-a="ctpdf">Ver contrato (PDF)</button>' : ''}${fb.admin && aceiteFormaDe(p) === 'simples' ? `<button type="button" class="ctvend" data-a="ctvend" title="Registra o aceite simples em seu nome e libera o próximo passo, sem esperar o cliente abrir o link">${ICO_OK}<span class="btxt">Aceitar pelo vendedor<small>e seguir para o Pré TASK</small></span></button>` : ''}`}
           </div>
+          ${vincAproveiHtml(p)}
           ${p.e2Em ? enviosHtml(p.ctEnvios, ['contrato']) : ''}</div>
         <div class="etapa${libE4(p) ? '' : ' bloq'}" data-passo="3"${oc(3)}><div class="etit">Passo 4 · Pré TASK ${p.e4Em ? `<span class="pill ok">PREENCHIDO</span> <span class="meta">em ${esc(fmtTs(p.e4Em))}${p.e4Por ? ' por ' + esc(p.e4Por) : ''}</span>` : libE4(p) && compResumo(p) ? (cr => `<span class="pill ${cr.cls}">${esc(cr.longo)}</span>`)(compResumo(p)) : ''}</div>
           <div class="acts e2acts">
@@ -2089,6 +2104,7 @@ async function iniciar() {
   window.sgAceitePdf = aceitePdf; // usado também pelo TASK (task.js)
   // PDF do contrato (com o aceite, quando aceito): botão do passo 3 nas Propostas e tela Contratos (contratos.js)
   async function contratoPdfAbrir(p) {
+    if (aprovei(p)) return aproveiAbrir(p);
     const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
     if (!d) throw new Error('contrato não encontrado');
     await window.contratoPdfLogo(logoAtual());
@@ -2099,6 +2115,12 @@ async function iniciar() {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   window.sgContratoPdf = p => contratoPdfAbrir(p);
+  // Contrato da Aprovei: o PDF original, sem nada do Shotgun
+  async function aproveiAbrir(p) {
+    const r = await window.sgAprovei.ler(F, db, p.id, p), url = URL.createObjectURL(r.blob);
+    const el = document.createElement('a'); el.href = url; el.download = r.nome; el.target = '_blank'; el.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
   let E2PUB = null; // formulário publicado (para a mensagem de envio)
   // Pré TASK: a mesma tela de validação final usada no card do TASK
   // equipe: proposta de outro usuário da mesma revenda (gerente ou vendedor): preenche o Pré TASK como o dono, até o lançamento
@@ -2108,6 +2130,7 @@ async function iniciar() {
       verContrato: async (pid, bt) => {
         bt.disabled = true;
         try {
+          if (aprovei(p)) { await aproveiAbrir(p); return; }
           const d = (await F.getDoc(F.doc(db, 'propostas', pid, 'arquivo', 'contrato'))).data();
           await window.contratoPdfLogo(logoAtual());
           const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
@@ -2145,7 +2168,7 @@ async function iniciar() {
         await Promise.all(pt.docs.map(x => del('anexos', a.id, 'partes', x.id)));
         await del('anexos', a.id);
       }
-      await Promise.all([del('etapa2', 'resposta'), del('etapa4', 'dados'), del('arquivo', 'pdf'), del('arquivo', 'contrato')]);
+      await Promise.all([del('etapa2', 'resposta'), del('etapa4', 'dados'), del('arquivo', 'pdf'), del('arquivo', 'contrato'), ...(window.sgAprovei ? window.sgAprovei.ids(p) : []).map(i => del('arquivo', i))]);
       await F.deleteDoc(F.doc(db, ...base));
       await F.deleteDoc(F.doc(db, 'tasks', p.id)).catch(() => {});
       pMsg(`Proposta nº ${p.numero} (${p.cliente}) excluída.`);
@@ -2306,6 +2329,7 @@ async function iniciar() {
       return;
     }
     if (a === 'ctvend') return aceiteVendedor(p);
+    if (a === 'aprovei') return vincularAprovei(p);
     if (a === 'ctrefazer') return refazerAceite(p);
     if (a === 'ctrefazcanc') {
       if (!fb.admin || !p.ctRefazer) return;
@@ -2503,6 +2527,107 @@ async function iniciar() {
     } catch (err) {
       ctvOcupado = false; $('ctvCancelar').disabled = false; b.disabled = !$('ctvCiente').checked;
       m.classList.add('erro'); m.textContent = 'Não foi possível registrar o aceite (' + (err.code || err.message || 'erro') + '). Tente de novo.';
+    }
+  });
+  /* 1.12.29: Vincular contrato da Aprovei, o sistema antigo (só ADM; regras em aprovei.js). Escolhe um contrato importado
+     (procura pelo CNPJ da proposta; busca por nome, CNPJ ou número) ou, se ele não veio na importação, anexa o PDF.
+     Depois de vincular dá para corrigir; o registro anterior fica em ctAceitesAnteriores. */
+  let apvP = null, apvOcupado = false, apvSel = '', apvPdf = false;
+  const apvHoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const apvData = p => { const d = p.ctAceitoEm && p.ctAceitoEm.toDate ? p.ctAceitoEm.toDate() : null; return d ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d) : ''; };
+  const apvNz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // o contrato já vinculado a esta proposta está como substituído e não vem em propsTodas: é lido ao abrir (apvAtual)
+  let apvAtual = null;
+  const apvTodos = () => [...(apvAtual ? [apvAtual] : []), ...propsTodas.filter(x => x.legado && x.ctAceitoEm && !x.excluida && !x.removido && (!apvAtual || x.id !== apvAtual.id))];
+  function apvLista() {
+    const p = apvP, q = apvNz($('apvBusca').value.trim()), qd = dig(q), c = dig(p.cnpj), todos = apvTodos();
+    const mesmo = x => c.length === 14 && dig(x.cnpj) === c, rede = x => c.length === 14 && dig(x.cnpj).slice(0, 8) === c.slice(0, 8);
+    let l = q ? todos.filter(x => apvNz([x.cliente, x.fantasia, x.numero, x.legadoTitulo, x.cidade].join(' ')).includes(q) || (qd.length >= 4 && dig(x.cnpj).includes(qd)))
+      : todos.filter(x => rede(x) || x.id === apvSel);
+    l.sort((x, y) => mesmo(y) - mesmo(x) || rede(y) - rede(x) || (y.ctAceitoEm.seconds || 0) - (x.ctAceitoEm.seconds || 0));
+    const n = l.length; l = l.slice(0, 30);
+    $('apvDica').textContent = n ? (q ? `${n} contrato${n > 1 ? 's' : ''} encontrado${n > 1 ? 's' : ''}${n > 30 ? ' (mostrando 30, detalhe mais a busca)' : ''}.` : l.some(mesmo) ? 'Encontrado pelo CNPJ da proposta.' : 'Da mesma rede (mesma raiz de CNPJ). Confira a filial.')
+      : q ? 'Nenhum contrato encontrado. Tente outro nome, CNPJ ou número.' : 'Nenhum contrato do sistema antigo com este CNPJ. Busque pelo nome ou número, ou anexe o PDF.';
+    $('apvRes').innerHTML = l.map(x => `<label class="apvit"><input type="radio" name="apvCt" value="${esc(x.id)}"${x.id === apvSel ? ' checked' : ''}><span><b>${esc(x.cliente || '(sem nome)')}</b><small>Nº ${esc(x.numero || '')} · ${esc(x.cnpj || 'sem CNPJ')}${x.cidade ? ' · ' + esc(x.cidade) : ''}</small><small>Assinado em ${esc(window.sgAprovei.dataBr(apvData(x)))} · mensalidade ${brl(x.totMen)} · ${x.legadoPdf ? 'com PDF' : 'sem PDF'}</small></span></label>`).join('');
+  }
+  function apvEstado() {
+    const p = apvP, x = apvPdf ? null : apvTodos().find(o => o.id === apvSel), av = [];
+    $('apvBloLista').hidden = apvPdf; $('apvBloPdf').hidden = !apvPdf && !(x && !x.legadoPdf); $('apvBloDados').hidden = !apvPdf;
+    $('apvTroca').textContent = apvPdf ? 'Voltar para a lista do sistema antigo' : 'Não achou? Anexar o PDF do contrato';
+    $('apvArqRot').innerHTML = apvPdf ? 'PDF do contrato assinado' : 'PDF do contrato assinado <i>(opcional: este contrato está sem PDF)</i>';
+    if (x) {
+      if (dig(x.cnpj) !== dig(p.cnpj)) av.push('O CNPJ deste contrato é diferente do CNPJ da proposta.');
+      if (Math.abs((Number(x.totMen) || 0) - (Number(p.totMen) || 0)) > 0.009) av.push(`Mensalidade no contrato antigo: ${brl(x.totMen)}. Na proposta: ${brl(p.totMen)}. No Shotgun passa a valer a da proposta.`);
+    }
+    $('apvAlerta').hidden = !av.length; $('apvAlerta').innerHTML = av.map(esc).join('<br>');
+    $('apvConta').textContent = apvPdf ? 'Entra em Liberações como contrato novo, como qualquer contrato aceito.' : 'O contrato antigo sai das listas e esta proposta fica no lugar dele, para não contar duas vezes. No repasse e na meta ele segue como carteira, sem gerar aumento.';
+    $('apvOk').disabled = apvOcupado || !$('apvCiente').checked || (!apvPdf && !x);
+  }
+  async function vincularAprovei(p) {
+    const a = aprovei(p);
+    if (!fb.admin || !window.sgAprovei || p.status !== 'aprovada' || (p.ctAceitoEm && !a)) return;
+    apvP = p; apvAtual = null; apvSel = a && a.legado ? a.legado.id : ''; apvPdf = !!(a && !a.legado);
+    if (apvSel) { try { const s = await F.getDoc(F.doc(db, 'propostas', apvSel)); if (s.exists()) apvAtual = { id: s.id, ...s.data() }; } catch (_) {} if (!apvAtual) apvSel = ''; }
+    $('apvTit').textContent = a ? 'Corrigir o contrato da Aprovei' : 'Vincular contrato da Aprovei';
+    $('apvResumo').innerHTML = `<b>Proposta nº ${esc(p.numero)}</b> · ${esc(p.cliente || '')}${p.cnpj ? '<br><small>CNPJ ' + esc(p.cnpj) + '</small>' : ''}`;
+    $('apvBusca').value = ''; $('apvArq').value = '';
+    $('apvArqAtual').textContent = a && a.arquivo ? `Guardado: ${a.arquivo.nome}. Escolha outro só se quiser trocar.` : 'Até 10 MB. É guardado como veio da Aprovei.';
+    $('apvNome').value = a && !a.legado ? p.ctAceitoNome || '' : ''; $('apvData').max = apvHoje(); $('apvData').value = a && !a.legado ? a.assinadoEm || '' : '';
+    $('apvOk').textContent = a ? 'Salvar correção' : 'Vincular contrato'; $('apvCiente').checked = false; $('apvMsg').textContent = ''; $('apvMsg').classList.remove('erro');
+    if (!apvSel) { const c = dig(p.cnpj), iguais = c.length === 14 ? apvTodos().filter(x => dig(x.cnpj) === c) : []; if (iguais.length === 1) apvSel = iguais[0].id; } // um só com o CNPJ: já vem marcado
+    apvLista(); apvEstado(); $('apvDlg').showModal();
+  }
+  const apvFechar = () => { if (!apvOcupado) $('apvDlg').close(); };
+  $('apvFecharX').addEventListener('click', apvFechar);
+  $('apvCancelar').addEventListener('click', apvFechar);
+  $('apvDlg').addEventListener('cancel', e => { if (apvOcupado) e.preventDefault(); });
+  $('apvCiente').addEventListener('change', apvEstado);
+  $('apvBusca').addEventListener('input', apvLista);
+  $('apvRes').addEventListener('change', e => { if (e.target.name !== 'apvCt') return; apvSel = e.target.value; $('apvCiente').checked = false; apvEstado(); });
+  $('apvTroca').addEventListener('click', () => { if (apvOcupado) return; apvPdf = !apvPdf; $('apvCiente').checked = false; $('apvMsg').textContent = ''; apvEstado(); });
+  $('apvOk').addEventListener('click', async () => {
+    const p = apvP; if (!p || apvOcupado || !$('apvCiente').checked) return;
+    const m = $('apvMsg'), b = $('apvOk'), ant = aprovei(p), x = apvPdf ? null : apvTodos().find(o => o.id === apvSel), arq = $('apvBloPdf').hidden ? null : $('apvArq').files[0] || null;
+    const erro = (t, el) => { m.classList.add('erro'); m.textContent = t; if (el) $(el).focus(); };
+    const nome = x ? '' : $('apvNome').value.replace(/\s+/g, ' ').trim(), data = x ? apvData(x) : $('apvData').value;
+    const guardado = ant && ant.arquivo && (x ? ant.legado && ant.legado.id === x.id : !ant.legado) ? ant.arquivo : null;
+    if (!apvPdf && !x) return erro('Escolha o contrato na lista ou anexe o PDF.');
+    if (!x && !arq && !guardado) return erro('Escolha o PDF do contrato assinado.', 'apvArq');
+    if (!x && (!data || data > apvHoje())) return erro(data ? 'A data da assinatura não pode ser no futuro.' : 'Informe a data da assinatura.', 'apvData');
+    apvOcupado = true; b.disabled = true; $('apvCancelar').disabled = true; m.classList.remove('erro'); m.textContent = 'Vinculando o contrato…';
+    try {
+      const doc = i => F.doc(db, 'propostas', i), agora = (await F.getDoc(doc(p.id))).data() || {};
+      if (agora.status !== 'aprovada') throw new Error('a proposta não está mais aprovada');
+      if (agora.ctAceitoEm && !aprovei(agora)) throw new Error('o cliente já aceitou o contrato pelo Shotgun');
+      const leg0 = agora.ctAceite && agora.ctAceite.externo === 'aprovei' && agora.ctAceite.legado ? agora.ctAceite.legado.id : '';
+      if (x) {
+        const L = (await F.getDoc(doc(x.id))).data();
+        if (!L || (L.status === 'substituida' && L.vinculadaA !== p.id)) throw new Error('este contrato já foi vinculado a outra proposta');
+        // proposta que já virou contrato novo em Liberações (PDF anexado antes): os dois contariam
+        const ls = await F.getDocs(F.query(F.collection(db, 'liberacoes'), F.where('proposta', '==', p.id)));
+        if (ls.docs.some(d => d.data().st !== 'can')) throw new Error('esta proposta já tem itens em Liberações. Cancele esses itens lá antes de trocar para um contrato do sistema antigo');
+      }
+      const arquivo = arq ? await window.sgAprovei.gravar(F, db, p.id, arq, (i, n) => { m.textContent = n > 1 ? `Enviando o PDF, parte ${i} de ${n}…` : 'Enviando o PDF…'; }) : guardado;
+      const quem = { uid: perfil.uid || '', nome: perfil.nome || perfil.email || 'ADM' };
+      const reg = { v: 2, externo: 'aprovei', caminho: 'aprovei', proposta: p.id, numero: p.numero || '', contratante: { nome: p.cliente || '', doc: p.cnpj || '' }, assinadoEm: data,
+        legado: x ? { id: x.id, numero: x.numero || '', titulo: x.legadoTitulo || '', partes: Number(x.legadoPdf && x.legadoPdf.partes) || 0, mensal: Number(x.totMen) || 0 } : null,
+        arquivo, porAdm: quem, vinculadoEm: new Date().toISOString() };
+      const up = { ctAceitoNome: nome, ctAceitoCpf: '', ctAceitoCargo: '', ctAceite: reg };
+      if (x) up.ctAceitoEm = x.ctAceitoEm; // a mesma data do contrato antigo: continua no mês em que foi assinado
+      else if (!ant || ant.legado || ant.assinadoEm !== data) up.ctAceitoEm = data === apvHoje() ? F.serverTimestamp() : F.Timestamp.fromDate(new Date(data + 'T12:00:00'));
+      if (ant) up.ctAceitesAnteriores = F.arrayUnion({ nome: agora.ctAceitoNome || '', em: agora.ctAceitoEm || null, aceite: agora.ctAceite || null, corrigidoPor: quem.nome, corrigidoEm: reg.vinculadoEm });
+      m.textContent = 'Registrando…';
+      const lote = F.writeBatch(db); lote.update(doc(p.id), up); // tudo junto: nunca fica contando os dois, nem nenhum
+      if (x) lote.update(doc(x.id), { status: 'substituida', substituidaPor: p.id, substituidaEm: F.serverTimestamp(), vinculadaA: p.id });
+      if (leg0 && (!x || leg0 !== x.id)) lote.update(doc(leg0), { status: 'aprovada', substituidaPor: F.deleteField(), substituidaEm: F.deleteField(), vinculadaA: F.deleteField() });
+      await prazoCt(lote.commit(), 40000, 'registrar o contrato');
+      if (!ant && p.e4Em && window.TK_criarDaProposta) { try { await window.TK_criarDaProposta(p.id); } catch (e) { console.warn('contrato da Aprovei: card do TASK', e); } }
+      apvOcupado = false; $('apvCancelar').disabled = false; $('apvDlg').close();
+      if (!ant) passoSel[p.id] = null; // vai para o próximo passo
+      pMsg(ant ? `Vínculo da proposta nº ${p.numero} corrigido.` : `Contrato da Aprovei vinculado à proposta nº ${p.numero}. ${p.e4Em ? 'O Pré TASK já estava salvo.' : 'Próximo passo: preencher o Pré TASK.'}`);
+    } catch (err) {
+      apvOcupado = false; $('apvCancelar').disabled = false; apvEstado();
+      erro('Não foi possível vincular: ' + (err.code || err.message || 'erro') + '.');
     }
   });
   /* 1.12.14.005: Refazer aceite completo (só ADM) */
