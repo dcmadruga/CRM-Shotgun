@@ -2378,10 +2378,12 @@ async function iniciar() {
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   function itensTexto(rows) {
     const ls = (rows || []).filter(r => !r.oculto && !r.semContrato && String(r.desc || '').trim()).map(r => {
-      const q = qtyNum(r.qty), pr = num(r.price), temp = isentoTemp(r);
+      const qt = qtyNum(r.qty), qi = isentosDe(r), q = qtyCobr(r), pr = num(r.price), temp = isentoTemp(r);
       // 1.12.71: no contrato vai só o valor final (com o desconto já aplicado); o desconto concedido aparece só na proposta
       const dsc = typeof descontoDe === 'function' ? descontoDe(r) : 0, tot = q === null ? 0 : q * pr - dsc, un = dsc > 0 && q > 0 ? tot / q : pr;
       let v = r.isento && !temp ? 'isento' : q === null ? brl(pr) + ' por unidade' : (q === 1 ? brl(un) : q + ' x ' + brl(un) + ' = ' + brl(tot));
+      // 1.12.29: aparelhos isentos do PDV Móvel, por tempo indeterminado; q já é só o que se cobra
+      if (qi && !(r.isento && !temp)) v = qt === null ? v + ', com ' + isentosTxt(r) : isentosTxt(r) + (q > 0 ? '; cobrança de ' + dec0(q) + ' x ' + brl(un) + ' = ' + brl(tot) : ', sem cobrança');
       if (temp) v += ` (isento por ${Math.round(num(r.diasIsento))} dias a contar da emissão do primeiro cupom ou nota pelo sistema; depois, ${dsc > 0 ? 'o valor acima' : 'valor integral'})`;
       return '- ' + String(r.desc).trim() + (Array.isArray(r.fil) && r.fil.length ? ' (' + r.fil.join(', ') + ')' : '') + (String(r.sub || '').trim() ? ' (' + String(r.sub).trim().replace(/\s*\n+\s*/g, '; ') + ')' : '') + ': ' + v;
     });

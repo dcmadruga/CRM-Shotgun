@@ -193,7 +193,7 @@
     if (podeVerCupom(x)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
     return `<div class="lbdet" role="region" aria-label="Liberação selecionada">
       <div class="lbdh"><div><h3>${esc(x.fantasia || x.cliente || '')}</h3><p>${esc([x.numero ? 'Contrato ' + x.numero : '', fmtCnpj(x.cnpj), x.cidade].filter(Boolean).join(' · '))}</p></div><button type="button" class="lbx" data-lb="fechar" aria-label="Fechar">✕</button></div>
-      <p class="lbdl"><b>${esc(x.desc || '')}</b>${nr(x.qty) > 1 ? ` · ${nr(x.qty)} × ${brl(x.price)}` : ''} · ${brl(x.valor)}/mês · aceite ${esc(fmtD(dt(x.aceiteEm)))}</p>
+      <p class="lbdl"><b>${esc(x.desc || '')}</b>${nr(x.qty) > 1 ? ` · ${nr(x.isentos) ? `${nr(x.qty)} aparelhos, ${nr(x.isentos)} isento${nr(x.isentos) > 1 ? 's' : ''}: ${nr(x.qty) - nr(x.isentos)}` : nr(x.qty)} × ${brl(x.price)}` : ''} · ${brl(x.valor)}/mês · aceite ${esc(fmtD(dt(x.aceiteEm)))}</p>
       ${c ? `<p class="lbdl">Cupom: ${selo(c)} ${c.cnpj ? 'emitente ' + esc(fmtCnpj(c.cnpj)) : ''}${c.data ? ' · emitido em ' + esc(fmtD(new Date(c.data + 'T12:00:00'))) : c.aamm ? ' · emitido em ' + esc(c.aamm.slice(2) + '/20' + c.aamm.slice(0, 2)) : ''}</p>` : ''}
       ${pontosHtml(x)}
       ${extra.length ? `<div class="lbdacts">${extra.join('')}</div>` : ''}
@@ -352,7 +352,7 @@
           novos.push([id, {
             proposta: d.id, numero: String(p.numero || ''), cliente: p.cliente || '', fantasia: p.fantasia || '', cnpj: dig(p.cnpj), cidade: p.cidade || '', uf: p.uf || '',
             revenda: rev, revNome: R[rev] || '', vendedor: p.owner || '', vendNome: u.nome || p.vendedor || '',
-            item: i, desc: String(r.desc).trim(), qty: nr(r.qty) || 1, price: nr(r.price), valor: Math.round(totalItem(r) * 100) / 100,
+            item: i, desc: String(r.desc).trim(), qty: nr(r.qty) || 1, price: nr(r.price), ...(typeof isentosDe === 'function' && isentosDe(r) ? { isentos: isentosDe(r) } : {}), valor: Math.round(totalItem(r) * 100) / 100,
             ...cl, pedeCupom: ehSistema(cl.classe), pi: infoPontos(p, r), legado: leg, carteira: leg, st: leg ? 'ok' : 'ag', aceiteEm: p.ctAceitoEm || null,
             ...(leg ? { conferencia: { em: agora, por: 'Shotgun' } } : {}),
             criado: F.serverTimestamp(), criadoPor: quem,
