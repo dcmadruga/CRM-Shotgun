@@ -166,7 +166,8 @@
     pDiretaVenda: 0.25, pDiretaImpl: 0.25, lojaLim: 600, pLojaAcima: 0.5, pLojaAbaixo: 0.25, divLim: 599, pLojaDiv: 0.1, pEmpAcima: 0.25, pEmpAbaixo: 0.1 };
   const regras = () => ({ ...REGRAS, ...(param?.regras || {}) });
   // Pontos de um item: { venda, impl, regra }. A mensalidade do Sistema Argo (Posto ou Loja) conta por CNPJ (× quantidade), pela faixa:
-  //   posto: licença ≥ R$ 5 mil = 3; ≥ R$ 2 mil = 2; senão mensalidade no padrão = 1, abaixo = 0,75, Argo Light = 0,5.
+  //   posto: só a licença cobrada pela Argo dá as faixas de 3 e 2 pontos; a cobrada pela revenda (licRev) não conta, e vale a mensalidade.
+  //     licença ≥ R$ 5 mil = 3; ≥ R$ 2 mil = 2; senão mensalidade no padrão = 1, abaixo = 0,75, Argo Light = 0,5.
   //     Implantação Remota feita pela Argo (Remoto Argo, na proposta): a venda perde 0,5 e a Implantação Remota ganha 0,5.
   //     Remoto Revenda, Presencial ou Só combustível: a venda fica com tudo. Remota sem a escolha (propostas antigas): vale a regra
   //     anterior, pela licença de implantação faturada pela Argo (pi.licArgo).
@@ -190,7 +191,7 @@
     if (cl.startsWith('p:')) { const t = (tab || []).find(r => norm(r.desc) === norm(cl.slice(2))); return { venda: t ? r3(nr(t.pts) * (t.porQtd ? Math.max(1, Math.round(nr(x.qty) || 1)) : 1)) : 0, impl: 0, regra: cl.slice(2) }; }
     const sist = ['posto', 'loja', 'light'].includes(cl) || (!cl && x.pedeCupom);
     if (!sist) return { venda: pontosTabela(x, tab), impl: 0, regra: '' };
-    const R = regras(), q = Math.max(1, Math.round(nr(x.qty) || 1)), men = nr(pi.menUnit), lic = nr(pi.licUnit), tc = pi.tipoCli || '';
+    const R = regras(), q = Math.max(1, Math.round(nr(x.qty) || 1)), men = nr(pi.menUnit), licRev = nr(pi.licUnit) > 0 && (pi.licRev === true || pi.licArgo === false), lic = licRev ? 0 : nr(pi.licUnit), tc = pi.tipoCli || '';
     let p, regra, impl = 0;
     // venda direta da Argo (sem revenda: diretoria, Argo): o sistema vale 0,5, metade para a venda e metade para quem implanta
     if (direta(x)) return { venda: r3(R.pDiretaVenda * q), impl: r3(R.pDiretaImpl * q), regra: 'Venda direta da Argo' };
@@ -203,6 +204,7 @@
       else if (cl === 'light' || pi.light) { p = R.pLight; regra = 'Posto Argo Light'; }
       else if (men >= R.menPadrao) { p = R.pPadrao; regra = 'Posto, mensalidade no padrão'; }
       else { p = R.pAbaixo; regra = 'Posto, mensalidade abaixo do padrão'; }
+      if (licRev) regra += ' (licença cobrada pela revenda)';
       const iq = pi.implQuem, argoImpl = iq ? iq === 'Argo' || (iq === '?' && pi.licArgo) : pi.licArgo;
       if (argoImpl) { impl = Math.min(p, R.pImpl); p = p - impl; regra += iq === 'Argo' ? ', Remoto Argo' : ', implantação faturada pela Argo'; }
     }
@@ -418,7 +420,7 @@
     } else h += `<p class="lbmsg">A meta é uma só para o país. Conta cada item conferido pela Argo no mês. ${m.atualizado ? 'Atualizado em ' + esc(fmtD(dt(m.atualizado))) + '.' : ''} Quem da equipe recebe a comissão por meta é você que decide, no Financeiro da revenda.</p>`;
     return h;
   }
-  const REGRAS_UI = [['lic1', 'Licença maior (R$)'], ['pLic1', 'Posto com a licença maior: pontos'], ['lic2', 'Licença menor (R$)'], ['pLic2', 'Posto com a licença menor: pontos'],
+  const REGRAS_UI = [['lic1', 'Licença maior, cobrada pela Argo (R$)'], ['pLic1', 'Posto com a licença maior: pontos'], ['lic2', 'Licença menor, cobrada pela Argo (R$)'], ['pLic2', 'Posto com a licença menor: pontos'],
     ['menPadrao', 'Mensalidade padrão do posto (R$)'], ['pPadrao', 'Posto isento, mensalidade no padrão'], ['pAbaixo', 'Posto, mensalidade abaixo do padrão'], ['pLight', 'Posto Argo Light abaixo do padrão'],
     ['pImpl', 'Remoto Argo: sai da venda e vai para a Implantação Remota'], ['pDiretaVenda', 'Venda direta da Argo: pontos da venda'], ['pDiretaImpl', 'Venda direta da Argo: pontos de quem implanta'], ['lojaLim', 'Loja: mensalidade de corte (R$)'], ['pLojaAcima', 'Loja a partir do corte'], ['pLojaAbaixo', 'Loja abaixo do corte'],
     ['divLim', 'Lojas e empresas diversas: corte (R$)'], ['pLojaDiv', 'Loja diversa abaixo do corte'], ['pEmpAcima', 'Empresa diversa, holding ou loja diversa acima do corte'], ['pEmpAbaixo', 'Empresa diversa ou holding abaixo do corte']];
