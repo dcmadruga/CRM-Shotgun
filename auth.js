@@ -2648,7 +2648,7 @@ async function iniciar() {
   }
   $('apvArq').addEventListener('change', apvArquivo);
   $('apvVerBt').addEventListener('click', () => { const g = apvGuardado(apvPdf ? null : apvTodos().find(o => o.id === apvSel)); if (g) apvMostrar(g, ++apvVez); });
-  $('apvZoom').addEventListener('click', () => { const z = $('apvPags').classList.toggle('zoom'); $('apvZoom').textContent = z ? 'Reduzir' : 'Ampliar'; $('apvZoom').setAttribute('aria-pressed', String(z)); });
+  $('apvZoom').addEventListener('click', () => { const bx = $('apvPags'), y = bx.scrollTop / bx.scrollHeight, z = bx.classList.toggle('zoom'); bx.scrollTop = y * bx.scrollHeight; /* fica no mesmo trecho */ $('apvZoom').textContent = z ? 'Reduzir' : 'Ampliar'; $('apvZoom').setAttribute('aria-pressed', String(z)); });
   $('apvLeu').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || apvOcupado) return;
     if (b.dataset.apvpag) { const im = $('apvPags').querySelector(`[data-pag="${b.dataset.apvpag}"]`); if (im) { $('apvVer').scrollIntoView({ block: 'nearest' }); $('apvPags').scrollTop = im.offsetTop - $('apvPags').offsetTop; } }
