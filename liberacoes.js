@@ -137,10 +137,10 @@
   const podePontos = x => admin && !document.body.classList.contains('is-dir') && !x.carteira && !x.legado && x.classe !== 'nao' && !!window.sgRepasse?.pontosItem;
   function pontosHtml(x) {
     if (!window.sgRepasse?.pontosItem) return '';
-    const p = window.sgRepasse.pontosItem(x), tot = p.venda + p.impl, zero = p.sit === 'fixo' || p.sit === 'fora' || p.sit === 'antes';
+    const p = window.sgRepasse.pontosItem(x), tot = p.venda + p.impl, zero = p.sit === 'fixo' || p.sit === 'mesmo' || p.sit === 'fora' || p.sit === 'antes';
     const rot = p.sit === 'previsao' ? 'Previsão para a meta' : 'Pontos na meta';
     const val = zero ? 'Não soma' : p.sit === 'perda' ? (p.venda ? '−' : '') + ptsTxt(p.venda) : ptsTxt(tot);
-    const onde = { fixo: 'Carteira, dentro do valor fixo do repasse.', fora: 'Cancelado antes de somar.', antes: 'Liberado antes de janeiro de 2027, quando a contagem começa.',
+    const onde = { fixo: 'Carteira, dentro do valor fixo do repasse.', fora: 'Cancelado antes de somar.', mesmo: `Liberado e cancelado em ${mesTxt(x.cancel?.em)}: não soma nem desconta.`, antes: 'Liberado antes de janeiro de 2027, quando a contagem começa.',
       perda: `Cancelado: desconta os pontos da venda em ${mesTxt(x.cancel?.em)}.`, soma: `Na meta de ${mesTxt(x.conferencia?.em)}.`, previsao: 'Só soma quando o item for liberado' + (p.cedo ? ', a partir de janeiro de 2027.' : '.') }[p.sit];
     const quem = p.direta ? 'Venda direta da Argo' : 'Venda', div = !zero && p.sit !== 'perda' && tot && (p.impl || p.direta) ? `${quem}: ${pts(p.venda)}${p.impl ? ` · Implantação Remota: ${pts(p.impl)}` : ''}` : '';
     const regra = zero ? '' : p.ajustado ? `Ajustado por ${x.ptsManual.por || 'ADM'}. Pela tabela seria ${ptsTxt(p.calc.venda + p.calc.impl)}.` : p.calc.regra && !p.direta ? 'Regra: ' + p.calc.regra + '.' : '';
