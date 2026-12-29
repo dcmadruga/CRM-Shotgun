@@ -141,7 +141,7 @@
     const rot = p.sit === 'previsao' ? 'Previsão para a meta' : 'Pontos na meta';
     const val = zero ? 'Não soma' : p.sit === 'perda' ? (p.venda ? '−' : '') + ptsTxt(p.venda) : ptsTxt(tot);
     const onde = { fixo: 'Carteira, dentro do valor fixo do repasse.', fora: 'Cancelado antes de somar.', mesmo: `Liberado e cancelado em ${mesTxt(x.cancel?.em)}: não soma nem desconta.`, antes: 'Liberado antes de janeiro de 2027, quando a contagem começa.',
-      perda: `Cancelado: desconta os pontos da venda em ${mesTxt(x.cancel?.em)}.`, soma: `Na meta de ${mesTxt(x.conferencia?.em)}.`, previsao: 'Só soma quando o item for liberado' + (p.cedo ? ', a partir de janeiro de 2027.' : '.') }[p.sit];
+      perda: `Somou em ${mesTxt(x.conferencia?.em)}. Cancelado: desconta os pontos da venda em ${mesTxt(x.cancel?.em)}.`, soma: `Na meta de ${mesTxt(x.conferencia?.em)}.`, previsao: 'Só soma quando o item for liberado' + (p.cedo ? ', a partir de janeiro de 2027.' : '.') }[p.sit];
     const quem = p.direta ? 'Venda direta da Argo' : 'Venda', div = !zero && p.sit !== 'perda' && tot && (p.impl || p.direta) ? `${quem}: ${pts(p.venda)}${p.impl ? ` · Implantação Remota: ${pts(p.impl)}` : ''}` : '';
     const regra = zero ? '' : p.ajustado ? `Ajustado por ${x.ptsManual.por || 'ADM'}. Pela tabela seria ${ptsTxt(p.calc.venda + p.calc.impl)}.` : p.calc.regra && !p.direta ? 'Regra: ' + p.calc.regra + '.' : '';
     return `<div class="lbpts"><div><small>${rot}</small><b>${val}</b></div><p>${[div, onde, regra].filter(Boolean).map(esc).join('<br>')}</p>${podePontos(x) ? `<button type="button" data-lb="pontos">${IC.lapis} Editar pontos</button>` : ''}</div>`;
