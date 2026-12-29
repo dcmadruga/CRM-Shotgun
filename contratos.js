@@ -126,7 +126,7 @@
 
   const itensDe = (p, k) => (((p.dados || {})[k]) || []).filter(r => r && !r.oculto && String(r.desc || '').trim());
   const totalItem = r => { try { if (typeof rowTotal === 'function') return rowTotal(r); } catch (e) {} return (r.isento ? 0 : nr(r.qty || 1) * nr(r.price)); };
-  const item = r => { const q = nr(r.qty) || 1, t = totalItem(r); return `<div class="ctit"><span>${esc(r.desc)}${q > 1 ? `<em>${num(q)} × ${brl(nr(r.price))}</em>` : ''}</span><b>${r.isento && !t ? '<small>isento</small>' : brl(t)}</b></div>`; };
+  const item = r => { const q = nr(r.qty) || 1, t = totalItem(r), qi = typeof isentosDe === 'function' ? isentosDe(r) : 0; return `<div class="ctit"><span>${esc(r.desc)}${q > 1 ? `<em>${qi ? `${num(q)} aparelhos, ${num(qi)} isento${qi > 1 ? 's' : ''}: ${num(q - qi)}` : num(q)} × ${brl(nr(r.price))}</em>` : ''}</span><b>${r.isento && !t ? '<small>isento</small>' : brl(t)}</b></div>`; };
 
   function detalhe(p) {
     const k = impDe(p), men = itensDe(p, 'men'), lic = itensDe(p, 'lic'), t = taskDe(p);

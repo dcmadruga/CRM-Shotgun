@@ -54,6 +54,7 @@ input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
 .item .iord{display:inline-flex;flex-direction:column;gap:2px}.item .iord button{width:26px;height:20px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--muted);cursor:pointer}.item .iord button:hover:not(:disabled){color:var(--accent-text);border-color:var(--accent)}.item .iord button:disabled{opacity:.35;cursor:default}
 .chk{flex-direction:row;align-items:center;gap:5px;font-weight:500;font-size:12.5px;color:var(--fg);white-space:nowrap}
 .chk input{width:auto}
+.chk.isenqtd input{width:64px;text-align:center}.chk[hidden]{display:none}
 .rowtot{grid-column:1/-1;font-size:12px;color:var(--muted);text-align:right;margin-top:-4px;font-variant-numeric:tabular-nums}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 /* Descrições travadas (readonly): hoje só no catálogo dos Parâmetros para quem não é ADM (na proposta todos editam desde 1.12.07.011) */
@@ -4161,11 +4162,17 @@ const save = () => lsSet(KEY,S);
 
 const brl = n => (Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/ /g,' ');
 const dec = n => (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dec0 = n => (Number(n)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const num = v => { const n = parseFloat(String(v??'').replace(',','.')); return isNaN(n)?0:n };
 const qtyNum = q => { const s=String(q??'').trim(); return s===''||s==='?' ? null : num(s) };
 const isentoTemp = r => r.isento && num(r.diasIsento)>0;
 // 1.12.67: desconto nas licenças (descTipo 'pct' | 'val', descVal) e isenção das mensalidades só por prazos fixos (Parâmetros)
-const integralDe = r => qtyNum(r.qty)===null ? 0 : qtyNum(r.qty)*num(r.price);
+// 1.12.29: aparelhos isentos do PDV Móvel (qtdIsenta), por tempo indeterminado. A quantidade continua sendo o total; cobra-se só a diferença
+const ehPdvMovel = r => { const d=String((r && (r.descBase ?? r.desc)) || ''); return /\bpdvs?\s+m[oó]ve(l|is)(?![a-zà-ú])/i.test(d) && !ehTef(r) && !ehPdvAdic(r) };
+const isentosDe = r => { const x=Math.max(0,Math.floor(num(r && r.qtdIsenta))), q=qtyNum(r && r.qty); return q===null ? x : Math.min(x,Math.max(0,q)) };
+const qtyCobr = r => { const q=qtyNum(r.qty); return q===null ? null : q-isentosDe(r) };
+const isentosTxt = r => { const n=isentosDe(r), q=qtyNum(r.qty); return !n ? '' : (q===null ? `${n} aparelho${n>1?'s':''} isento${n>1?'s':''}` : `${n} de ${String(r.qty).trim()} aparelhos isento${n>1?'s':''}`)+' por tempo indeterminado' };
+const integralDe = r => qtyNum(r.qty)===null ? 0 : qtyCobr(r)*num(r.price);
 // 1.12.69: desconto só em R$ e só na Licença Sistema Argo (descTipo 'pct' fica só para leitura de propostas antigas)
 // 1.12.70: nas mensalidades, só a do Sistema de Gestão Argo (ou "Mensalidade Sistema Argo") tem desconto, em R$ por mês; vale junto com a isenção por dias
 const temDesconto = r => /licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r && r.desc || ''));
@@ -4219,7 +4226,7 @@ function subAltura(t){ if(!SUB_AUTO || !t.scrollHeight) return; t.style.height='
 // no catálogo dos Parâmetros Proposta só o ADM muda (1.12.24). O Gerente segue mudando preço, quantidade e opções.
 function descTrava(L){ return !!L.cfg && !isAdmin() }
 // 1.12.68: valores travados para quem é só vendedor depois que o orçamento foi criado ou enviado (auth.js decide em sgValTravado)
-const VAL_F = ['qty','price','isento','isenDias','descVal','descTipo','novoPreco'];
+const VAL_F = ['qty','qtdIsenta','price','isento','isenDias','descVal','descTipo','novoPreco'];
 function valTravado(){ return !!(window.sgValTravado && window.sgValTravado()) }
 // 1.12.75: setas para mudar a ordem dos itens (licenças, mensalidades e catálogos). A ordem é a do PDF, da aprovação e do contrato
 const ITEM_SETA = d => `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="${d<0?'M2 8l4-4 4 4':'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -4243,7 +4250,7 @@ function renderItems(key){
       <label>Qtd.<input data-f="qty" id="${key}-q-${i}" inputmode="decimal" placeholder="?" value="${esc(r.qty)}" style="text-align:center"${!L.cfg&&(valTravado()||r.fil)?' readonly':''}${r.fil?' title="Vem das filiais (Valores da Central)"':''}></label>
       <label>Preço unit. (R$)<input data-f="price" id="${key}-p-${i}" type="number" step="0.01" min="0" value="${esc(r.price)}"${!L.cfg&&(valTravado()||r.fil)?' readonly':''}${r.fil?' title="Mude o preço em Valores da Central, na filial"':''}></label>
       <div class="acts">
-        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${opcoesIsencao(r)}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
+        ${(key==='men'||key==='catMen') ? `<label class="chk isensel" title="Isenção por prazo, a contar da emissão do primeiro cupom ou nota pelo sistema">Isenção <select data-f="isenDias" id="${key}-di-${i}" aria-label="Isenção da mensalidade"><option value="">Sem isenção</option>${opcoesIsencao(r)}${r.isento&&!(num(r.diasIsento)>0)?'<option value="total" selected>Isento (antigo)</option>':''}</select></label>${key==='men'&&!r.fil?`<label class="chk isenqtd"${ehPdvMovel(r)||isentosDe(r)?'':' hidden'} title="Quantos aparelhos do total não pagam, por tempo indeterminado">Aparelhos isentos <input data-f="qtdIsenta" id="${key}-qi-${i}" inputmode="numeric" placeholder="0" value="${esc(r.qtdIsenta??'')}"${valTravado()?' readonly':''}></label>`:''}${key==='men'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap" title="Desconto em reais por mês nesta mensalidade">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`
           : `<label class="chk"><input type="checkbox" data-f="isento" id="${key}-i-${i}" ${r.isento?'checked':''}>Isento</label>${key==='lic'&&temDesconto(r)&&!r.fil?`<label class="chk descwrap"${r.isento?' hidden':''} title="Desconto em reais no total desta licença">Novo valor R$ <input type="number" min="0" step="0.01" data-f="novoPreco" id="${key}-np-${i}" value="${esc(novoPrecoTela(r))}" placeholder="${esc(String(num(r.price)))}" style="width:104px;text-align:right"></label>`:''}`}
         ${r.oculto?`<label class="chk" title="Item ocultado numa versão anterior: não aparece no PDF e não entra no total. Desmarque para voltar a mostrar."><input type="checkbox" data-f="oculto" id="${key}-o-${i}" checked>Oculto</label>`:''}
         ${(key==='lic'||key==='catLic')?`<label class="chk cobsel" title="Revenda: cobrado direto pela revenda, fora do contrato (não entra na lista de itens nem no total do contrato). Aparece na proposta e na forma de pagamento da revenda.">Cobrado por <select data-f="cobRev" id="${key}-cb-${i}" aria-label="Quem cobra ${esc(r.desc||'esta licença')}"><option value=""${r.cobRev?'':' selected'}>Argo</option><option value="rev"${r.cobRev?' selected':''}>Revenda</option></select></label>`:''}
@@ -4279,6 +4286,8 @@ Object.keys(LISTS).forEach(key=>{
     if(row.fil && ['isento','oculto','semContrato','sub'].includes(f)){ vcIrmaos(key,row,[f]); if(f!=='sub') setTimeout(()=>{ vcResumo(); save(); renderItems(key); renderValCnpj() },0) }
     if(f==='descVal') row.descTipo='val';
     if(f==='novoPreco'){ delete row.descVal; delete row.descTipo }
+    if(f==='qtdIsenta'){ const v=row.qtdIsenta.replace(/\D/g,''); if(v!==row.qtdIsenta) e.target.value=v; if(Number(v)>0) row.qtdIsenta=v; else delete row.qtdIsenta }
+    if(f==='desc'){ const w=e.target.closest('.item').querySelector('.isenqtd'); if(w) w.hidden=!(ehPdvMovel(row)||isentosDe(row)) }
     if(f==='isento'){ const w=e.target.closest('.item').querySelector('.descwrap'); if(w) w.hidden=e.target.checked }
     if((f==='descVal'||f==='descTipo'||f==='qty'||f==='price') && (key==='lic'||key==='men') && !isAdmin()){ const mx=descMaxVend(); if(mx!==null && descPct(row)>mx+1e-9){ delete row.descVal; delete row.descTipo; row.novoPreco = (Math.ceil(num(row.price)*(100-mx))/100).toFixed(2); const inp=e.target.closest('.item').querySelector('[data-f="novoPreco"]'); if(inp && inp!==e.target) inp.value=row.novoPreco; else if(inp) setTimeout(()=>{ inp.value=row.novoPreco },0); msg(`O desconto máximo é de ${dec(mx)}%: o menor valor permitido é R$ ${dec(row.novoPreco)}. Para mais, fale com um ADM.`) } }
     if(f==='sub') subAltura(e.target);
@@ -4358,7 +4367,7 @@ function totals(){ try{ renderImpQuem() }catch(e){}
     const el=$(`${key}-t-${i}`); if(!el) return;
     const q=qtyNum(r.qty);
     el.closest('.item').classList.toggle('hid',!!r.oculto);
-    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (r.cobRev && !r.oculto ? ' · Cobrado pela revenda, fora do contrato' : r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
+    el.textContent = (r.oculto ? 'Oculto: não aparece no PDF e não soma' : isentoTemp(r) ? `Isento por ${Math.round(num(r.diasIsento))} dias, depois cobra: ${brl(rowTotal(r))} no total` : r.isento ? 'Isento (não soma)' : q===null ? `${brl(r.price)} por unidade (não soma)` : isentosDe(r) ? `Subtotal: ${dec0(qtyCobr(r))} × ${brl(r.price)} = ${brl(rowTotal(r))}` : descontoDe(r)>0 ? `Subtotal: de ${brl(integralDe(r))} por ${brl(rowTotal(r))} · desconto de ${brl(descontoDe(r))} (${dec(Math.round(descPct(r)*10)/10)}%)` : `Subtotal: ${brl(rowTotal(r))}`) + (isentosDe(r) && !r.oculto ? ` · ${isentosTxt(r)}` : '') + (r.cobRev && !r.oculto ? ' · Cobrado pela revenda, fora do contrato' : r.semContrato && !r.oculto ? ' · Não consta no contrato' : '');
     el.closest('.item').classList.toggle('semct',!!r.semContrato); el.closest('.item').classList.toggle('cobrev',!!r.cobRev);
     // 1.12.76: isento (total) risca o preço na hora e mostra o valor riscado no subtotal
     const isenTot = key==='lic' && !!r.isento && !isentoTemp(r) && !r.oculto; // só nas licenças el.closest('.item').classList.toggle('isen', isenTot);
@@ -5004,13 +5013,14 @@ function vcDistribuir(){
   return dist;
 }
 const vcTotal = x => rowTotal({...x.r, qty:x.qty, price:x.price});
+const vcIsentos = x => isentosDe({...x.r, qty:x.qty});
 // Refaz as linhas de S.lic e S.men pelas filiais (ou junta de volta, fora do Por CNPJ)
 // Resumo por unidade guardado na proposta (S.central.valores): o aceite, o contrato e o Pré TASK leem daqui, sem refazer a conta
 function vcResumo(){
   const C=S.central; if(!C) return;
   if(!vcOn() || !vcFiliaisTipo().length){ delete C.valores; return }
   const fs=C.filiais||[], dist=vcDistribuir(), IL=icOn()?icLinhas():null;
-  C.valores=fs.map((f,i)=>{ const it=[...dist[i].lic.map(x=>['lic',x]),...dist[i].men.map(x=>['men',x])].map(([k,x])=>({k, desc:String(x.r.desc||'').trim(), qty:x.qty, price:x.price, total:Math.round(vcTotal(x)*100)/100, isento:!!(x.r.isento&&!isentoTemp(x.r)), semContrato:!!x.r.semContrato}));
+  C.valores=fs.map((f,i)=>{ const it=[...dist[i].lic.map(x=>['lic',x]),...dist[i].men.map(x=>['men',x])].map(([k,x])=>({k, desc:String(x.r.desc||'').trim(), qty:x.qty, price:x.price, total:Math.round(vcTotal(x)*100)/100, isento:!!(x.r.isento&&!isentoTemp(x.r)), semContrato:!!x.r.semContrato, ...(vcIsentos(x)?{isentos:vcIsentos(x)}:{})}));
     const t=k=>Math.round(it.filter(y=>y.k===k).reduce((a,y)=>a+y.total,0)*100)/100;
     const im=IL&&IL[i], imp=im?{valor:im.valor, mod:im.mod, km:im.km, nota:im.nota||'', mesma:im.mesma||''}:null;
     return {cod:String(f.cod||('F'+(i+1))), tipo:f.tipo||'', cnpj:f.cnpj||'', razao:f.razao||'', cidade:cenCid(f), lic:t('lic'), men:t('men'), ...(imp?{imp}:{}), itens:it} }).filter(v=>v.itens.length);
@@ -5033,8 +5043,8 @@ function vcRepartir(){
   // Itens incluídos só em algumas filiais: uma linha por item e preço, com as filiais em r.fil (entram nos totais, no PDF e no contrato)
   if(vcFiliaisTipo().length){ const dist=vcDistribuir();
     ['lic','men'].forEach(k=>{ const grupos=new Map();
-      fs.forEach((f,i)=>dist[i][k].filter(x=>x.r.extra).forEach(x=>{ const gk=x.c+'|'+vcChave(x.r)+'|'+x.price+'|'+JSON.stringify(VC_AJF.map(c=>x.r[c]??null)), g=grupos.get(gk)||{x, fil:[], q:[]}; g.fil.push(String(f.cod||('F'+(i+1)))); g.q.push(qtyNum(x.qty)); grupos.set(gk,g) }));
-      grupos.forEach(({x,fil,q})=>{ const o={...x.r}; delete o.novoPreco; delete o.descVal; delete o.descTipo; o.precoBase=x.base; o.price=x.price; o.qty=q.some(v=>v===null)?String(x.qty):String(q.reduce((a,b)=>a+b,0)); o.fil=fil; o.extra=true; S[k].push(o) });
+      fs.forEach((f,i)=>dist[i][k].filter(x=>x.r.extra).forEach(x=>{ const gk=x.c+'|'+vcChave(x.r)+'|'+x.price+'|'+JSON.stringify(VC_AJF.map(c=>x.r[c]??null)), g=grupos.get(gk)||{x, fil:[], q:[], is:0}; g.is+=vcIsentos(x); g.fil.push(String(f.cod||('F'+(i+1)))); g.q.push(qtyNum(x.qty)); grupos.set(gk,g) }));
+      grupos.forEach(({x,fil,q,is})=>{ const o={...x.r}; if(is) o.qtdIsenta=String(is); else delete o.qtdIsenta; delete o.novoPreco; delete o.descVal; delete o.descTipo; o.precoBase=x.base; o.price=x.price; o.qty=q.some(v=>v===null)?String(x.qty):String(q.reduce((a,b)=>a+b,0)); o.fil=fil; o.extra=true; S[k].push(o) });
     });
   }
   vcResumo(); save(); renderItems('lic'); renderItems('men'); renderValCnpj();
@@ -5075,7 +5085,7 @@ function renderValCnpj(){
   // Isenção e "Não constar em contrato" do item só nesta filial
   const ajf=(k,i,x)=>{ const at=`data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}"`, ov=vcAjOv(fs[i],k,{desc:x.c});
     const isen = k==='lic' ? `<label class="chk"><input type="checkbox" data-vfaj="isento" ${at}${x.r.isento?' checked':''}${dis}>Isento</label>`
-      : `<select data-vfaj="isenDias" ${at} aria-label="Isenção de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${dis}><option value="">Sem isenção</option>${opcoesIsencao(x.r,'Isenção ')}</select>`;
+      : `<select data-vfaj="isenDias" ${at} aria-label="Isenção de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${dis}><option value="">Sem isenção</option>${opcoesIsencao(x.r,'Isenção ')}</select>${ehPdvMovel(x.r)||vcIsentos(x)?`<label class="chk isenqtd" title="Quantos aparelhos do total não pagam, por tempo indeterminado">Aparelhos isentos <input data-vfaj="qtdIsenta" ${at} inputmode="numeric" placeholder="0" value="${esc(x.r.qtdIsenta??'')}"${trav?' readonly':''}></label>`:''}`;
     return `<span class="vcfaj">${isen}<label class="chk"><input type="checkbox" data-vfaj="semContrato" ${at}${x.r.semContrato?' checked':''}${dis}>Não constar em contrato</label>${x.r.extra?'<em>incluído nesta filial</em>':ov?'<em>só nesta filial</em>':''}${!trav?`<button type="button" class="vcdel" data-vfdel="${k}" data-vi="${i}" data-vc="${esc(x.c)}"${x.r.extra?' data-ext="1"':''} aria-label="Excluir ${esc(x.r.desc)} da ${esc(fs[i].cod)}">Excluir</button>`:''}</span>` };
   // Adicionar do catálogo só nesta filial: lista os itens que a filial ainda não tem
   // Itens do template excluídos nesta filial, com Voltar
@@ -5083,7 +5093,7 @@ function renderValCnpj(){
   const fpick=(k,i,l)=>{ if(trav) return ''; const op=(CFG[k==='lic'?'catLic':'catMen']||[]).map((r,j)=>[r,j]).filter(([r])=>String(r&&r.desc||'').trim()); // inclui também item que a filial já tem
     return op.length?`<select class="vcpick" data-vfpick="${k}" data-vi="${i}" aria-label="Adicionar ${k==='lic'?'licença':'mensalidade'} do catálogo na ${esc(fs[i].cod)}"><option value="">+ Adicionar do catálogo…</option>${op.map(([r,j])=>`<option value="${j}">${esc(r.desc)} · ${brl(r.price)}</option>`).join('')}</select>`:'' };
   const linha=(k,i,x)=>{ const aj=x.price!==x.base, isen=x.r.isento&&!isentoTemp(x.r);
-    return `<div class="vci${x.r.semContrato?' semct':''}"><span><textarea rows="1" data-noditado class="vcdesc${x.r.descBase!==undefined?' aj':''}" data-vfdesc="${k}" data-vi="${i}" data-vc="${esc(x.c)}" placeholder="${esc(x.r.descBase??x.r.desc)}" title="${x.r.descBase!==undefined?'Descrição original: '+esc(x.r.descBase)+'. Apague o texto para voltar a ela.':'Toque para mudar a descrição só nesta filial'}" aria-label="Descrição de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${trav?' readonly':''}>${esc(x.r.desc)}</textarea>${ajf(k,i,x)}</span><span class="q"${qtyNum(x.qty)===null?' title="Quantidade a definir: cobrado por unidade"':''}>${x.r.extra?`<input class="vcq" inputmode="numeric" data-vfq="${k}" data-vi="${i}" data-vc="${esc(x.c)}" value="${esc(qtyNum(x.qty)===null?'':x.qty)}" placeholder="?" aria-label="Quantidade de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${trav?' readonly':''}>`:esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}${isentoTemp(x.r)?`<small>isento ${Math.round(num(x.r.diasIsento))} dias</small>`:''}${x.r.semContrato?'<small>fora do contrato</small>':''}</span></div>` };
+    return `<div class="vci${x.r.semContrato?' semct':''}"><span><textarea rows="1" data-noditado class="vcdesc${x.r.descBase!==undefined?' aj':''}" data-vfdesc="${k}" data-vi="${i}" data-vc="${esc(x.c)}" placeholder="${esc(x.r.descBase??x.r.desc)}" title="${x.r.descBase!==undefined?'Descrição original: '+esc(x.r.descBase)+'. Apague o texto para voltar a ela.':'Toque para mudar a descrição só nesta filial'}" aria-label="Descrição de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${trav?' readonly':''}>${esc(x.r.desc)}</textarea>${ajf(k,i,x)}</span><span class="q"${qtyNum(x.qty)===null?' title="Quantidade a definir: cobrado por unidade"':''}>${x.r.extra?`<input class="vcq" inputmode="numeric" data-vfq="${k}" data-vi="${i}" data-vc="${esc(x.c)}" value="${esc(qtyNum(x.qty)===null?'':x.qty)}" placeholder="?" aria-label="Quantidade de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${trav?' readonly':''}>`:esc(qtyNum(x.qty)===null?'?':x.qty)}</span><span><input type="number" min="0" step="0.01" inputmode="decimal" data-vk="${k}" data-vi="${i}" data-vc="${esc(x.c)}" value="${esc(String(x.price))}" aria-label="Preço unitário de ${esc(x.r.desc)} na ${esc(fs[i].cod)}"${aj?' class="aj"':''}${trav?' readonly':''}>${aj?`<span class="old">${brl(x.base)}</span>`:''}</span><span class="t">${isen?'Isento':qtyNum(x.qty)===null?brl(x.price)+' cada':brl(vcTotal(x))}${vcIsentos(x)?`<small>${vcIsentos(x)} isento${vcIsentos(x)>1?'s':''}</small>`:''}${isentoTemp(x.r)?`<small>isento ${Math.round(num(x.r.diasIsento))} dias</small>`:''}${x.r.semContrato?'<small>fora do contrato</small>':''}</span></div>` };
   box.innerHTML='<div class="vcl">'+fs.map((f,i)=>{
     const d=dist[i], tl=soma(d.lic), tm=soma(d.men), aj=[...d.lic,...d.men].some(x=>x.price!==x.base), ab=vcAberto.has(i);
     TL+=tl; TM+=tm;
@@ -5154,6 +5164,10 @@ $('secValCnpj').addEventListener('change',e=>{
     const fs=S.central.filiais||[], f=fs[+fa.dataset.vi], k=fa.dataset.vk, c=fa.dataset.vc; if(!f) return;
     const r=vcJuntarLista(S[k],false).find(y=>y&&vcChave(y)===c) || vcAdd(f,k).find(y=>vcCx(y)===c); if(!r) return;
     const cur={...vcAjRow(f,k,r,c)}, tp=fa.dataset.vfaj;
+    if(tp==='qtdIsenta'){ // o PDV Móvel fica numa filial só: a isenção é do próprio item (ou do item incluído na filial)
+      const n=Math.floor(num(String(fa.value).replace(/\D/g,''))), alvos=vcAdd(f,k).filter(y=>vcCx(y)===c);
+      if(!alvos.length) alvos.push(...(S[k]||[]).filter(y=>y&&!y.extra&&vcChave(y.descBase!==undefined?{desc:y.descBase}:y)===c));
+      alvos.forEach(y=>{ if(n>0) y.qtdIsenta=String(n); else delete y.qtdIsenta }); vcRepartir(); return }
     if(tp==='isenDias'){ const v=fa.value; if(!v){ cur.isento=false; cur.diasIsento='' } else { cur.isento=true; cur.diasIsento=Number(v) } }
     else if(tp==='isento'){ cur.isento=fa.checked; cur.diasIsento='' }
     else cur.semContrato=fa.checked;
@@ -5751,12 +5765,13 @@ function buildPdf(){
   const items = (rows, mensal) => rows.forEach((r,idx)=>{
     font('normal',8.5); const dl = doc.splitTextToSize(pdfSafe(r.desc+(Array.isArray(r.fil)&&r.fil.length?'  ('+r.fil.join(', ')+')':'')), QX-M-22);
     const dias = mensal && r.isento ? Math.round(num(r.diasIsento)) : 0;
-    const valIntegral = qtyNum(r.qty)===null ? num(r.price) : qtyNum(r.qty)*num(r.price);
+    const valIntegral = qtyNum(r.qty)===null ? num(r.price) : qtyCobr(r)*num(r.price);
+    const notaQi = isentosDe(r) ? `${isentosTxt(r)}.${qtyNum(r.qty)===null ? '' : ` Cobrança de ${dec0(qtyCobr(r))} × ${brl(r.price)} = ${brl(valIntegral)} por mês.`}` : '';
     const dsc = descontoDe(r);
     const notaIs = dias>0 ? `Isento por ${dias} dia${dias>1?'s':''}, a contar da emissão do primeiro cupom ou nota pelo sistema. Após, cobrado ${dsc>0?`o valor com desconto de ${brl(dsc)}: ${brl(valIntegral-dsc)}`:`o valor integral da mensalidade: ${brl(valIntegral)}`}.` : dsc>0 ? `Desconto de ${brl(dsc)}: de ${brl(valIntegral)} por ${brl(valIntegral-dsc)}.` : '';
     // 1.12.13.011: licença "Não constar em contrato" = cobrada pela revenda
     const notaRv = !mensal && r.cobRev ? `Cobrado pela ${window.sgPagamento?window.sgPagamento.quemRev(pagRevNome()):'revenda'}.` : '';
-    font('italic',7.8); const notaL = (notaIs||notaRv) ? doc.splitTextToSize([notaIs,notaRv].filter(Boolean).join(' '), QX-M-22) : [];
+    font('italic',7.8); const notaL = (notaQi||notaIs||notaRv) ? doc.splitTextToSize([notaQi,notaIs,notaRv].filter(Boolean).join(' '), QX-M-22) : [];
     font('bolditalic',8); const subL = String(r.sub??'').trim() ? String(r.sub).replace(/\r/g,'').trim().split('\n').flatMap(l=>l.trim()?doc.splitTextToSize(pdfSafe(l), QX-M-22):['']) : [];
     font('normal',8.5);
     const h = 5.2 + (dl.length-1)*3.6 + subL.length*3.6 + (subL.length?0.2:0) + notaL.length*3.4 + 3.4;
@@ -5815,7 +5830,7 @@ function buildPdf(){
       if(info){ font('normal',7.8); doc.setTextColor(95,95,95); doc.text(doc.splitTextToSize(info,XI-M-30)[0],M,ty+3.6); ty+=3.6 }
       font('normal',7.6); doc.setTextColor(80,80,80);
       its.forEach(([k,x])=>{ ty+=3.5; const q=qtyNum(x.qty), isen=x.r.isento&&!isentoTemp(x.r);
-        doc.text(doc.splitTextToSize(pdfSafe(`${x.r.desc}${q!==null&&q!==1?`  (${String(x.qty).trim()} × ${brl(x.price)})`:''}`),XI-M-34)[0],M+4,ty);
+        doc.text(doc.splitTextToSize(pdfSafe(`${x.r.desc}${q!==null&&q!==1?`  (${vcIsentos(x)?`${String(x.qty).trim()}, ${vcIsentos(x)} isento${vcIsentos(x)>1?'s':''}: ${dec0(q-vcIsentos(x))}`:String(x.qty).trim()} × ${brl(x.price)})`:vcIsentos(x)?`  (${vcIsentos(x)} isento${vcIsentos(x)>1?'s':''})`:''}`),XI-M-34)[0],M+4,ty);
         doc.text(isen?'Isento':q===null?brl(x.price)+' cada':brl(vcTotal(x)),k==='lic'?XL:R,ty,{align:'right'}) });
       y+=h; sep();
     });

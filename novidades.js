@@ -20,6 +20,7 @@
 //   4. Antes do merge, confira se a versão ainda vale: se outro PR já publicou com ela, ou se o dia virou, rode de novo
 //      node scripts/versao.mjs --aplicar (a partir do main atualizado) e ajuste a entrada. O PR confere com --conferir.
 window.SHOTGUN_NOVIDADES = [
+  { v: '1.12.29.018', data: '2026-12-29', titulo: 'PDV Móvel: aparelhos isentos', itens: ['Na mensalidade do PDV Móvel, o campo Aparelhos isentos diz quantos aparelhos não pagam, por tempo indeterminado. Em Qtd. vai o total: com 10 aparelhos e 3 isentos, a mensalidade cobra 7.', 'A isenção aparece na proposta em PDF, na aprovação do cliente e no contrato. Na Central por CNPJ, o campo fica no item, dentro da filial.'] },
   { v: '1.12.29.017', data: '2026-12-29', titulo: 'Espelho de venda: isenção de até 12 meses', itens: ['Na mensalidade do Espelho de venda, a lista Isenção vai de 30 dias até 365 dias (12 meses). As outras mensalidades continuam com os prazos dos Parâmetros.'] },
   { v: '1.12.29.016', data: '2026-12-29', titulo: 'Liberações: hora no histórico', itens: ['O histórico do item em Liberações mostra a hora e o minuto ao lado da data, também nos registros antigos.'] },
   { v: '1.12.29.015', data: '2026-12-29', titulo: 'Liberações: regra dos pontos mais curta', itens: ['O detalhe do item mostra só a regra dos pontos, sem dizer quem cobrou a licença. Os pontos não mudam.'] },

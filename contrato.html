@@ -1329,12 +1329,13 @@ function rMontarItens(D){
     rows=(rows||[]).filter(r=>r && !r.oculto && String(r.desc||'').trim());
     if(!rows.length) return '';
     const li=rows.map(r=>{
-      const q=qtyNum(r.qty), integral=(q===null?1:q)*num(r.price);
+      const q=qtyNum(r.qty), isQ=Math.max(0,Math.floor(num(r.qtdIsenta))), qi=q===null?isQ:Math.min(isQ,Math.max(0,q)), integral=(q===null?1:q-qi)*num(r.price); // qi: aparelhos isentos por tempo indeterminado (PDV Móvel)
       const dias=mensal&&r.isento?Math.round(num(r.diasIsento)):0;
-      const qtd=q===null?'Quantidade a definir':(q!==1?String(r.qty).trim()+' × '+brl(r.price):'');
+      const qtd=q===null?'Quantidade a definir':qi?km1(q-qi)+' × '+brl(r.price):(q!==1?String(r.qty).trim()+' × '+brl(r.price):'');
       const b0=q===null?0:q*num(r.price), dv=num(r.descVal), npD=(r.novoPreco!==undefined&&r.novoPreco!==null&&String(r.novoPreco).trim()!=='')?Math.max(0,(num(r.price)-num(r.novoPreco))*(q||0)):null, dsc=npD!==null?((!r.isento||(mensal&&num(r.diasIsento)>0))&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||''))?Math.min(b0,npD):0):((!r.isento||(mensal&&num(r.diasIsento)>0))&&dv>0&&b0>0&&/licen[cç]a\s+(do\s+)?sistema\s+argo|sistema\s+de\s+gest[aã]o\s+argo|mensalidade\s+(do\s+)?sistema\s+argo/i.test(String(r.desc||'')))?Math.min(b0,r.descTipo==='pct'?b0*dv/100:dv):0;
       const val=dsc>0&&!r.isento?`<s>${brl(integral)}</s> <strong>${brl(integral-dsc)}${mensal?'/mês':''}</strong>`:r.isento?`<s>${brl(integral)}</s> <strong>${dias>0?'Isento '+dias+' dias':'Isento'}</strong>`:q===null?`<strong>${brl(r.price)} cada</strong>`:`<strong>${brl(integral)}${mensal?'/mês':''}</strong>`;
-      const ni=dias>0?`<em>Após ${dias} dia${dias>1?'s':''}: ${brl(integral-dsc)}/mês${dsc>0?' (desconto de '+brl(dsc)+')':''}</em>`:dsc>0?`<em>Desconto de ${brl(dsc)}${mensal?' por mês':''}</em>`:'';
+      const nq=qi?`<em>${qi}${q===null?'':' de '+esc(String(r.qty).trim())} aparelho${q===null&&qi===1?'':'s'} isento${qi>1?'s':''} por tempo indeterminado</em>`:'';
+      const ni=nq+(dias>0?`<em>Após ${dias} dia${dias>1?'s':''}: ${brl(integral-dsc)}/mês${dsc>0?' (desconto de '+brl(dsc)+')':''}</em>`:dsc>0?`<em>Desconto de ${brl(dsc)}${mensal?' por mês':''}</em>`:'');
       return `<li><div class="d">${esc(r.desc)}${Array.isArray(r.fil)&&r.fil.length?` <span class="fil" style="font-weight:600;opacity:.75">(${esc(r.fil.join(', '))})</span>`:''}${r.sub?`<small>${esc(r.sub)}</small>`:''}${ni}${!mensal&&r.cobRev?`<em class="pgq-r" style="font-style:normal;font-weight:600;background:none">Cobrado pela ${esc(window.sgPagamento?window.sgPagamento.quemRev(((D||{}).pagamento||{}).revNome||''):'revenda')}</em>`:''}</div><div class="v">${qtd?`<small>${esc(qtd)}</small>`:''}${val}</div></li>`;
     }).join('');
     return bloco(titulo, nota, li, 'Total '+titulo.toLowerCase(), brl(total)+(mensal?'/mês':''));
