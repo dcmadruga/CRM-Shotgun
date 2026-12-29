@@ -49,7 +49,7 @@
   function impDe(p) {
     if (p.legado) return 'leg';
     const t = taskDe(p);
-    if (t) return t.suspenso ? 'sus' : (t.finManual && t.finManual.em) || t.finalizado || t.finalizadoEm || t.status === 'fin' ? 'ok' : 'task';
+    if (t) return t.suspenso ? 'sus' : (t.finManual && t.finManual.em) || t.finalizado || t.finalizadoEm || t.status === 'fin' ? 'ok' : t.preOk === false && !p.e4Em ? 'pre' : 'task';
     return p.e4Em ? 'task' : 'pre';
   }
   // Rede do cliente na base Argo (Administração › Clientes Argo), pelo CNPJ do contrato ou, na Central, pelos CNPJs das filiais

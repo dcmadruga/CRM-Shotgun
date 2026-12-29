@@ -1962,12 +1962,17 @@ function sincronizar() {
 // então quem é ADM ou TASK completa aqui, como na criação do card. Olha uma vez cada envio (e4Em). A transação confere de novo
 // que o Pré TASK não voltou a parcial e que ninguém já atualizou, para o aviso de TASK pronto sair uma vez só.
 const prontoVisto = {};
+// Pré TASK salvo parcial antes da 1.12.29.020: a proposta seguia marcada como lançada (e4Em) e o CRM mostrava "No TASK"
+const reabrirPasso4 = p => !(admin || p.owner === (perfil || {}).uid) ? null : F.runTransaction(db, async tx => {
+  const rp = F.doc(db, 'propostas', p.id), r4 = await tx.get(F.doc(db, 'propostas', p.id, 'etapa4', 'dados')), r = await tx.get(rp);
+  if (r4.exists() && r4.data().parcial && r.exists() && r.data().e4Em) tx.update(rp, { e4Em: null, e4PorUid: perfil.uid });
+});
 function voltarPronto() {
   tasks.filter(t => t.propostaId && t.origem !== 'direto' && t.preOk === false && !t.finalizado).forEach(t => {
     const p = aprovadas.find(x => x.id === t.propostaId), e4 = p && p.e4Em && p.e4Em.toMillis ? p.e4Em.toMillis() : 0;
     if (!e4 || prontoVisto[t.id] === e4) return; prontoVisto[t.id] = e4;
     (async () => {
-      const d = await datasE4(p.id); if (!d || !d.pre) return; // null = ainda parcial
+      const d = await datasE4(p.id); if (!d) await reabrirPasso4(p); if (!d || !d.pre) return; // null = ainda parcial
       const ficha = await fichaDaProposta(p.id), ref = F.doc(db, 'tasks', t.id);
       const ok = await F.runTransaction(db, async tx => {
         const r4 = await tx.get(F.doc(db, 'propostas', p.id, 'etapa4', 'dados')), rt = await tx.get(ref), at = rt.exists() ? rt.data() : null;

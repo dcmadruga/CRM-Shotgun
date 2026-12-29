@@ -2697,6 +2697,8 @@
       // Proposta: marca o passo 4 (o vendedor e o ADM podem; a equipe do TASK não altera a proposta)
       // Salvar parcial não conclui o passo nem mexe no card: fica como rascunho até o salvar final
       if (!parcial) try { await F.updateDoc(F.doc(db, 'propostas', pid), { e4Em: F.serverTimestamp(), e4Por: por, e4PorUid: perfil.uid }); } catch (e) {}
+      // Salvar parcial depois do final: o passo 4 volta a ficar em aberto e o CRM deixa de mostrar a proposta como "No TASK"
+      else if ((C.p && C.p.e4Em) || (C.e4 && C.e4.pre && !C.e4.parcial)) try { await F.updateDoc(F.doc(db, 'propostas', pid), { e4Em: null, e4PorUid: perfil.uid }); if (C.p) C.p.e4Em = null; } catch (e) { console.warn('Pré TASK: reabrir o passo 4', e); }
       // Modalidade diferente da que vale na proposta: registra lá também, para os pontos e o card seguirem a mesma (modalidade.js)
       let modFalhou = false;
       if (!parcial && SM && pre.modalidade) {
