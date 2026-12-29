@@ -2105,16 +2105,26 @@ async function iniciar() {
   // PDF do contrato (com o aceite, quando aceito): botão do passo 3 nas Propostas e tela Contratos (contratos.js)
   async function contratoPdfAbrir(p) {
     if (aprovei(p)) return aproveiAbrir(p);
+    const { blob, nome } = await contratoPdfBlob(p), url = URL.createObjectURL(blob);
+    const l = document.createElement('a'); l.href = url; l.download = nome; l.target = '_blank'; l.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  // O contrato da proposta em { blob, nome }: o gerado no Shotgun (com o aceite), o PDF da Aprovei ou o importado do sistema antigo
+  async function contratoPdfBlob(p) {
+    if (aprovei(p)) return window.sgAprovei.ler(F, db, p.id, p);
+    if (p.legado) {
+      if (!p.legadoPdf) throw new Error('contrato do sistema antigo sem PDF guardado');
+      return { blob: await window.sgAprovei.lerLegado(F, db, p), nome: `Contrato Argo ${p.numero || ''} - assinado.pdf` };
+    }
     const d = (await F.getDoc(F.doc(db, 'propostas', p.id, 'arquivo', 'contrato'))).data();
     if (!d) throw new Error('contrato não encontrado');
     await window.contratoPdfLogo(logoAtual());
     const doc = window.contratoPdf({ titulo: d.titulo, texto: d.texto, numero: p.numero, logo: logoAtual(), logoW: CFG.logoW, logoH: CFG.logoH, marca: marcaContrato(),
       aceite: await aceitePdf(p, d) });
-    const url = URL.createObjectURL(doc.output('blob'));
-    const l = document.createElement('a'); l.href = url; l.download = 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf'; l.target = '_blank'; l.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return { blob: doc.output('blob'), nome: 'Contrato Argo ' + p.numero + (p.ctAceitoEm ? ' - aceito' : '') + '.pdf' };
   }
   window.sgContratoPdf = p => contratoPdfAbrir(p);
+  window.sgContratoBlob = contratoPdfBlob; // Liberações: Ver contrato na própria tela
   // Contrato da Aprovei: o PDF original, sem nada do Shotgun
   async function aproveiAbrir(p) {
     const r = await window.sgAprovei.ler(F, db, p.id, p), url = URL.createObjectURL(r.blob);

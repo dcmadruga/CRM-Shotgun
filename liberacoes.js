@@ -36,7 +36,7 @@
   const COLS = [['ag', 'Aguardando entrega'], ['conf', 'A conferir'], ['ok', 'Liberado']];
   const PARADO = 10; // dias parado que acendem o aviso no card
   const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const IC = { ok: ic('<path d="M20 6 9 17l-5-5"/>'), cam: ic('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>'), desf: ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'), olho: ic('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') };
+  const IC = { ok: ic('<path d="M20 6 9 17l-5-5"/>'), cam: ic('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>'), desf: ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'), lapis: ic('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), doc: ic('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'), olho: ic('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') };
 
   let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false;
   let lista = [], unsubs = [], carregado = false, carregando = false, gerando = false, falha = '', msg = '';
@@ -102,6 +102,9 @@
   }
   // Quem abre a foto do cupom (as regras conferem): ADM, Financeiro Argo, Diretoria e o gerente da revenda
   const podeVerCupom = x => !!x.entrega?.cupom && (argo() || gerente);
+  // Contrato na tela: quem já vê o contrato em Contratos (Argo, gerente da revenda e o vendedor dono). Quem só tem a permissão do cupom
+  // vê os itens dos colegas, mas não o contrato deles (tem os dados do cliente e de quem assinou)
+  const podeVerContrato = x => !!x.proposta && !!window.sgVerArquivo && (argo() || gerente || x.vendedor === perfil?.uid);
   // Só o ADM desfaz uma liberação já feita (as regras conferem). Contrato do sistema antigo já nasce Liberado: não há o que desfazer
   const podeDesfazer = x => x.st === 'ok' && !x.legado && admin && !document.body.classList.contains('is-dir');
   // Volta para A conferir; quem foi marcado como carteira antes da entrega volta para Aguardando entrega
@@ -128,6 +131,52 @@
       <div class="lba">${acao}${podeVerCupom(x) ? `<button type="button" class="lbolho" data-lb="vercupom" title="Ver o cupom" aria-label="Ver o cupom de ${esc(x.fantasia || x.cliente || '')}">${IC.olho}</button>` : ''}${podeDesfazer(x) ? `<button type="button" class="lbolho" data-lb="desfazer" title="Desfazer a liberação" aria-label="Desfazer a liberação de ${esc(x.fantasia || x.cliente || '')}">${IC.desf}</button>` : ''}</div>
     </article>`;
   }
+  /* ---------- Pontos do item na Meta nacional (conta de repasse.js; aqui só mostra e, para o ADM, ajusta) ---------- */
+  const pts = n => nr(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 }), ptsTxt = n => `${pts(n)} ${nr(n) > 1 ? 'pontos' : 'ponto'}`;
+  const mesTxt = em => { const m = mesDe(em); return m ? `${MES[+m.slice(5) - 1]}/${m.slice(0, 4)}` : ''; };
+  const podePontos = x => admin && !document.body.classList.contains('is-dir') && !x.carteira && !x.legado && x.classe !== 'nao' && !!window.sgRepasse?.pontosItem;
+  function pontosHtml(x) {
+    if (!window.sgRepasse?.pontosItem) return '';
+    const p = window.sgRepasse.pontosItem(x), tot = p.venda + p.impl, zero = p.sit === 'fixo' || p.sit === 'fora' || p.sit === 'antes';
+    const rot = p.sit === 'previsao' ? 'Previsão para a meta' : 'Pontos na meta';
+    const val = zero ? 'Não soma' : p.sit === 'perda' ? (p.venda ? '−' : '') + ptsTxt(p.venda) : ptsTxt(tot);
+    const onde = { fixo: 'Carteira, dentro do valor fixo do repasse.', fora: 'Cancelado antes de somar.', antes: 'Liberado antes de janeiro de 2027, quando a contagem começa.',
+      perda: `Cancelado: desconta os pontos da venda em ${mesTxt(x.cancel?.em)}.`, soma: `Na meta de ${mesTxt(x.conferencia?.em)}.`, previsao: 'Só soma quando o item for liberado' + (p.cedo ? ', a partir de janeiro de 2027.' : '.') }[p.sit];
+    const quem = p.direta ? 'Venda direta da Argo' : 'Venda', div = !zero && p.sit !== 'perda' && tot && (p.impl || p.direta) ? `${quem}: ${pts(p.venda)}${p.impl ? ` · Implantação Remota: ${pts(p.impl)}` : ''}` : '';
+    const regra = zero ? '' : p.ajustado ? `Ajustado por ${x.ptsManual.por || 'ADM'}. Pela tabela seria ${ptsTxt(p.calc.venda + p.calc.impl)}.` : p.calc.regra && !p.direta ? 'Regra: ' + p.calc.regra + '.' : '';
+    return `<div class="lbpts"><div><small>${rot}</small><b>${val}</b></div><p>${[div, onde, regra].filter(Boolean).map(esc).join('<br>')}</p>${podePontos(x) ? `<button type="button" data-lb="pontos">${IC.lapis} Editar pontos</button>` : ''}</div>`;
+  }
+  // Mês já fechado guarda o resultado (argoMetas) e não muda: vale para o mês em que o item somou e para o do cancelamento
+  async function metaFechada(x) {
+    if (demo) return '';
+    for (const em of [x.conferencia?.em, x.st === 'can' ? x.cancel?.em : null]) {
+      const m = mesDe(em); if (!m) continue;
+      const s = await (F.getDocFromServer || F.getDoc)(F.doc(db, 'argoMetas', m));
+      if (s.exists() && s.data().st === 'fechada') return `A meta de ${mesTxt(em)} já foi fechada com este item. Os pontos não mudam mais, a não ser que você reabra o mês em Repasse, Meta nacional.`;
+    }
+    return '';
+  }
+  async function editarPontos(x) {
+    const f = await metaFechada(x); if (f) { avisar('Meta do mês fechada', f); return; }
+    const p = window.sgRepasse.pontosItem(x), atual = p.venda + p.impl, calc = p.calc.venda + p.calc.impl, d = dlg();
+    d.innerHTML = `<h3>Editar pontos</h3><p class="lbdp">${esc(x.fantasia || x.cliente)} · ${esc(x.desc)}</p>
+      <label class="lbdp" for="lbPts">Pontos deste item na meta</label><input id="lbPts" inputmode="decimal" autocomplete="off" value="${esc(pts(atual))}">
+      <p class="lbdp">Pela tabela: ${esc(ptsTxt(calc))}. Muda só este item. O repasse em reais continua igual.${p.calc.impl ? ` A Implantação Remota fica com ${esc(pts(p.calc.impl))} e o restante vai para a venda.` : ''}</p>
+      <div class="lbdacts"><button type="button" data-lbd="fechar">Voltar</button>${p.ajustado ? '<button type="button" data-lbd="calc">Usar o valor da tabela</button>' : ''}<button type="button" class="primary" data-lbd="ok">Salvar pontos</button></div><p class="lbdp" id="lbDlgMsg" role="status"></p>`;
+    if (!d.open) d.showModal(); setTimeout(() => $('lbPts')?.select());
+    const gravar = async (bt, campo, txt) => {
+      bt.disabled = true;
+      try { await mudar(x, { ptsManual: campo }, txt); d.close(); }
+      catch (err) { bt.disabled = false; $('lbDlgMsg').textContent = 'Não foi possível salvar (' + (err.code || err.message) + ').'; }
+    };
+    d.querySelector('[data-lbd="ok"]').onclick = e => {
+      const s = $('lbPts').value.trim().replace(',', '.'), n = Math.round(Number(s) * 1000) / 1000;
+      if (!/^\d+(\.\d+)?$/.test(s) || n > 100) { $('lbDlgMsg').textContent = 'Digite um número de 0 a 100, por exemplo 0,75.'; return; }
+      if (n === Math.round(atual * 1000) / 1000) { d.close(); return; }
+      gravar(e.target, { total: n, por: quemSou(), em: new Date() }, `Pontos na meta: de ${pts(atual)} para ${pts(n)}.`);
+    };
+    const c = d.querySelector('[data-lbd="calc"]'); if (c) c.onclick = e => gravar(e.target, null, `Pontos na meta: de ${pts(atual)} para ${pts(calc)}, de volta ao valor da tabela.`);
+  }
   function detalhe(x) {
     if (!x) return '';
     const h = (Array.isArray(x.hist) ? x.hist : []).slice().reverse();
@@ -139,11 +188,13 @@
     if (podeDesfazer(x)) extra.push(`<button type="button" data-lb="desfazer">${IC.desf} Desfazer liberação</button>`);
     if (argo() && x.st !== 'can') extra.push('<button type="button" class="danger" data-lb="cancelar">Cancelar</button>');
     if (argo() && x.st === 'can') extra.push('<button type="button" data-lb="reabrir">Reabrir</button>');
+    if (podeVerContrato(x)) extra.unshift(`<button type="button" data-lb="vercontrato">${IC.doc} Ver contrato</button>`);
     if (podeVerCupom(x)) extra.unshift(`<button type="button" data-lb="vercupom">${IC.olho} Ver cupom</button>`);
     return `<div class="lbdet" role="region" aria-label="Liberação selecionada">
       <div class="lbdh"><div><h3>${esc(x.fantasia || x.cliente || '')}</h3><p>${esc([x.numero ? 'Contrato ' + x.numero : '', fmtCnpj(x.cnpj), x.cidade].filter(Boolean).join(' · '))}</p></div><button type="button" class="lbx" data-lb="fechar" aria-label="Fechar">✕</button></div>
       <p class="lbdl"><b>${esc(x.desc || '')}</b>${nr(x.qty) > 1 ? ` · ${nr(x.qty)} × ${brl(x.price)}` : ''} · ${brl(x.valor)}/mês · aceite ${esc(fmtD(dt(x.aceiteEm)))}</p>
       ${c ? `<p class="lbdl">Cupom: ${selo(c)} ${c.cnpj ? 'emitente ' + esc(fmtCnpj(c.cnpj)) : ''}${c.data ? ' · emitido em ' + esc(fmtD(new Date(c.data + 'T12:00:00'))) : c.aamm ? ' · emitido em ' + esc(c.aamm.slice(2) + '/20' + c.aamm.slice(0, 2)) : ''}</p>` : ''}
+      ${pontosHtml(x)}
       ${extra.length ? `<div class="lbdacts">${extra.join('')}</div>` : ''}
       ${h.length ? `<ul class="lbhist">${h.slice(0, 30).map(e => `<li><time>${esc(fmtD(dt(e.em)))}</time><span>${e.por ? '<b>' + esc(e.por) + '</b> ' : ''}${esc(e.txt)}</span></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -336,6 +387,8 @@
       if (a === 'devolver' || a === 'cancelar') { pedirMotivo(x, a); return; }
       if (a === 'desfazer') { if (!podeDesfazer(x)) return; const f = await mesFechado(x); if (f) avisar('Não dá para desfazer', f); else pedirMotivo(x, a); return; }
       if (a === 'reabrir') { await mudar(x, { st: 'ag', cancel: null }, 'Reaberta.'); return; }
+      if (a === 'pontos') { await editarPontos(x); return; }
+      if (a === 'vercontrato') { verContrato(x); return; }
       if (a === 'vercupom') { verCupom(x); return; }
     } catch (e) { msg = 'Não foi possível salvar (' + (e.code || e.message) + ').'; desenhar(); }
   }
@@ -382,6 +435,16 @@
       } catch (e) { d.innerHTML = `<h3>Foto do cupom</h3><p class="lbdp">Não foi possível abrir a imagem (${esc(e.message)}).</p><div class="lbdacts"><button type="button" data-lbd="fechar">Fechar</button></div>`; }
     };
     inp.click();
+  }
+  // O mesmo visualizador do TASK (sgVerArquivo), com o contrato lido na hora
+  function verContrato(x) {
+    window.sgVerArquivo('Contrato' + (x.numero ? ' ' + x.numero : ''), x.fantasia || x.cliente || 'Contrato do cliente', async () => {
+      const ler = id => F.getDoc(F.doc(db, 'propostas', id));
+      let s = await ler(x.proposta); if (!s.exists()) throw new Error('a proposta deste contrato foi excluída');
+      // contrato importado sem PDF, mas vinculado a uma proposta: vale o PDF anexado nela
+      const v = s.data(); if (v.legado && !v.legadoPdf && v.substituidaPor) { const n = await ler(v.substituidaPor); if (n.exists()) s = n; }
+      return window.sgContratoBlob({ id: s.id, ...s.data() });
+    }, { direto: true });
   }
   async function verCupom(x) {
     const d = dlg(); d.innerHTML = '<h3>Cupom</h3><p class="lbdp">Carregando…</p>'; if (!d.open) d.showModal();

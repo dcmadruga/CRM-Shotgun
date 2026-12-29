@@ -688,6 +688,14 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     function lbArgo() { return lbTem('adm') || lbTem('fin'); }
     function lbCupomRev(l) { return lbTem('vendedor') && lbEu().get('enviaCupom', false) == true && lbEu().get('revenda', '') != '' && l.revenda == lbEu().get('revenda', ''); }
     function lbEnviaCupom(l) { return lbTem('vendedor') && lbEu().get('enviaCupom', false) == true && (l.vendedor == request.auth.uid || lbCupomRev(l)) && l.st == 'ag' && l.get('pedeCupom', false) == true; }
+    function lbMudaPts() { return request.resource.data.diff(resource.data).affectedKeys().hasAny(['ptsManual']); }
+    // mês (horário de Brasília) em que o item somou (conferencia) ou saiu (cancel): a meta desse mês está fechada?
+    function lbMesDoc(t) { return /databases/$(database)/documents/argoMetas/$(string(t.year()) + (t.month() < 10 ? '-0' : '-') + string(t.month())); }
+    function lbFechada(m) { return exists(m) && get(m).data.get('st', '') == 'fechada'; }
+    function lbMetaFechada(c) {
+      return resource.data.get(c, null) is map && resource.data[c].get('em', null) is timestamp
+        && lbFechada(lbMesDoc(resource.data[c].em - duration.value(3, 'h')));
+    }
     function lbSo(c) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(c); }
 
     // O Financeiro Argo lê os contratos, os usuários e as revendas para montar as liberações (só leitura)
@@ -704,9 +712,11 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
 
     match /liberacoes/{id} {
       allow read: if lbArgo() || rvGerente(resource.data.revenda) || resource.data.vendedor == request.auth.uid || lbCupomRev(resource.data);
-      allow create: if lbArgo() && request.resource.data.st in ['ag', 'ok'];
+      allow create: if lbArgo() && request.resource.data.st in ['ag', 'ok'] && (lbTem('adm') || !('ptsManual' in request.resource.data));
       // desfazer uma liberação já feita (de "ok" de volta para "conf" ou "ag"): só o ADM
-      allow update: if lbTem('adm') || (lbTem('fin') && !(resource.data.st == 'ok' && request.resource.data.st in ['conf', 'ag']));
+      // pontos do item na meta (ptsManual): só o ADM, e nunca de item que já entrou em meta de mês fechada
+      allow update: if (lbTem('adm') && (!lbMudaPts() || (!lbMetaFechada('conferencia') && !lbMetaFechada('cancel'))))
+        || (lbTem('fin') && !lbMudaPts() && !(resource.data.st == 'ok' && request.resource.data.st in ['conf', 'ag']));
       // gerente da revenda: confirma a entrega (de "ag" para "conf"); item do Sistema Argo só com o cupom
       allow update: if rvGerente(resource.data.revenda)
         && resource.data.st == 'ag' && request.resource.data.st == 'conf'
