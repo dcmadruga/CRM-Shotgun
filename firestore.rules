@@ -681,6 +681,7 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
     function lbEu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
     function lbTem(p) { return request.auth != null && lbEu().ativo == true && (lbEu().get('papel', '') == p || p in lbEu().get('papeis', [])); }
     function lbArgo() { return lbTem('adm') || lbTem('fin'); }
+    function lbEnviaCupom(l) { return lbTem('vendedor') && lbEu().get('enviaCupom', false) == true && l.vendedor == request.auth.uid && l.st == 'ag' && l.get('pedeCupom', false) == true; }
     function lbSo(c) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(c); }
 
     // O Financeiro Argo lê os contratos, os usuários e as revendas para montar as liberações (só leitura)
@@ -704,6 +705,11 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
         && resource.data.st == 'ag' && request.resource.data.st == 'conf'
         && lbSo(['st', 'entrega', 'hist', 'atualizado'])
         && (resource.data.get('pedeCupom', false) == false || request.resource.data.entrega.cupom is map);
+      // vendedor com a permissão "Enviar foto do cupom" (usuarios/{uid}.enviaCupom, só o ADM marca): envia o cupom dos próprios contratos
+      allow update: if lbEnviaCupom(resource.data)
+        && request.resource.data.st == 'conf'
+        && lbSo(['st', 'entrega', 'hist', 'atualizado'])
+        && request.resource.data.entrega.cupom is map;
       allow delete: if lbTem('adm');
 
       // foto do primeiro cupom emitido no Sistema Argo
@@ -713,6 +719,8 @@ function dono() { return adm() || task() || (ativo() && get(/databases/$(databas
           || (rvGerente(get(/databases/$(database)/documents/liberacoes/$(id)).data.revenda)
               && get(/databases/$(database)/documents/liberacoes/$(id)).data.st == 'ag'
               && request.resource.data.b64 is string && request.resource.data.b64.size() < 900000);
+        allow create, update: if lbEnviaCupom(get(/databases/$(database)/documents/liberacoes/$(id)).data)
+          && request.resource.data.b64 is string && request.resource.data.b64.size() < 900000;
       }
     }
 

@@ -420,7 +420,7 @@
     diretos().forEach(uid => { if (m.has(uid)) return; const l = libs.find(x => x.vendedor === uid); m.set(uid, users[uid] ? deUser(uid) : (l?.vendNome || 'Usuário removido') + (l?.revNome ? ' (' + l.revNome + ')' : '')); });
     return [...m].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
   }
-  // 1.12.28.010 (pedido do Diego): a lista é uma regra geral, não do mês. Fica num painel próprio, fora da barra do mês, e salva sozinha
+  // 1.12.29.002 (pedido do Diego): a lista é uma regra geral, não do mês. Fica num painel próprio, fora da barra do mês, e salva sozinha
   // (argoParam/pontuacao.diretos, o mesmo campo de antes). Mês fechado guarda o resultado em argoMetas e não muda.
   function telaDiretos() {
     return `<div class="lbdet rppts"><div class="lbdh"><div><h3>Venda direta da Argo</h3><p>Regra geral: vale para todos os meses que ainda não foram fechados. Os meses já fechados continuam como estão.</p></div></div>

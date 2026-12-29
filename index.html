@@ -1511,6 +1511,7 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 /* Liberações (liberacoes.js): quadro Aguardando entrega → A conferir → Liberado */
 #viewLib{display:grid;gap:16px}#viewLib[hidden]{display:none}
 .lbbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.lbbar .ctbusca{flex:1 1 280px}
+@media (max-width:760px){#viewLib .finfil select,#viewLib .finfil button{flex:1 1 calc(50% - 4px);min-width:0;min-height:44px}}
 .lbchk{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);min-height:44px;white-space:nowrap}#viewLib .lbchk{flex-direction:row}#viewLib .lbchk input{width:auto;min-height:0;margin:0}
 .lbmsg{margin:0;color:var(--muted);font-size:13px}.lbmsg:empty{display:none}
 .lbcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
@@ -3400,7 +3401,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewLib" hidden>
   <div class="finhead">
     <div><h2>Liberações</h2><p id="lbSub"></p></div>
-    <div class="finfil"><select id="lbRev" aria-label="Filtrar por revenda" hidden></select><select id="lbVend" aria-label="Filtrar por vendedor" hidden></select><button type="button" id="lbGerar" hidden title="Cria as liberações dos contratos aceitos que ainda não têm">Buscar contratos novos</button></div>
+    <div class="finfil"><select id="lbRev" aria-label="Filtrar por revenda" hidden></select><select id="lbVend" aria-label="Filtrar por usuário" hidden></select><select id="lbUf" aria-label="Filtrar por Estado" hidden></select><button type="button" id="lbGerar" hidden title="Cria as liberações dos contratos aceitos que ainda não têm">Buscar contratos novos</button></div>
   </div>
   <div class="lbbar">
     <label class="ctbusca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input type="search" id="lbBusca" placeholder="Buscar por cliente, CNPJ, produto ou número" aria-label="Buscar liberação"></label>
