@@ -218,6 +218,7 @@
   const PART = { _impl: 'Implantação Remota', _argo: 'Venda direta da Argo' };
   // Meta de um mês, calculada das liberações (Argo). Devolve o mesmo formato gravado em argoMetas/{AAAA-MM}.
   // Soma os itens conferidos no mês (fora carteira e legado) e desconta, no mês do cancelamento, os pontos de quem saiu.
+  const mesmoMes = x => { const a = dt(x.conferencia?.em), b = dt(x.cancel?.em); return x.st === 'can' && !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth(); };
   function calcMeta(c) {
     const ini = compIni(c), fim = compIni(compAdd(c, 1)), salvo = metas[c] || {};
     const porRevenda = {}; let pontos = 0;
@@ -229,7 +230,8 @@
       const k = direta(x) ? '_argo' : clt ? 'v:' + x.vendedor : x.revenda, nome = k === '_argo' ? PART._argo : clt ? `${x.vendNome || 'Vendedor'} (${x.revNome || nomeRev(x.revenda)})` : (x.revNome || nomeRev(x.revenda));
       if (x.st === 'ok' && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); somar(k, nome, p.venda, false, clt ? x.revenda : ''); somar('_impl', PART._impl, p.impl); }
       const can = x.st === 'can' && dt(x.cancel?.em);
-      if (can && can >= ini && can < fim) somar(k, nome, -pontosDe(x, tabela()).venda, true, clt ? x.revenda : ''); // serviço perdido: perde o mesmo da venda
+      // liberado e cancelado no mesmo mês: não somou, então não desconta (fica zero)
+      if (can && can >= ini && can < fim && !mesmoMes(x)) somar(k, nome, -pontosDe(x, tabela()).venda, true, clt ? x.revenda : ''); // serviço perdido: perde o mesmo da venda
     });
     const meta = nr(salvo.meta) || metaPadrao(), premio = salvo.premio !== undefined ? nr(salvo.premio) : param?.premio !== undefined ? nr(param.premio) : PREMIO_PADRAO;
     return fecharConta({ comp: c, meta, premio, pontos, porRevenda });
@@ -685,7 +687,7 @@
   // Para o detalhe do item em Liberações: os pontos que valem, os calculados pela tabela e onde entram, com os mesmos cortes de calcMeta
   const pontosItem = x => {
     const conf = dt(x.conferencia?.em), antes = !!conf && conf < CORTE;
-    const sit = x.carteira || x.legado ? 'fixo' : x.st === 'can' ? (conf && !antes ? 'perda' : 'fora') : x.st !== 'ok' ? 'previsao' : antes ? 'antes' : conf ? 'soma' : 'fora';
+    const sit = x.carteira || x.legado ? 'fixo' : x.st === 'can' ? (!conf || antes ? 'fora' : mesmoMes(x) ? 'mesmo' : 'perda') : x.st !== 'ok' ? 'previsao' : antes ? 'antes' : conf ? 'soma' : 'fora';
     return { ...pontosDe(x, tabela()), calc: pontosCalc(x, tabela()), ajustado: ajustado(x), direta: direta(x), sit, cedo: new Date() < CORTE };
   };
   window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
