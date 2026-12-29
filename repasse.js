@@ -115,17 +115,22 @@
     const base = Math.max(0, Math.round(nr(reps[rid]?.carteiraIni)));
     return { base, novos, saiu: saiu.size, total: Math.max(0, base + novos.size - saiu.size), cartK };
   }
+  // Liberado e cancelado: o ganho fica no mês da liberação e a perda no mês do cancelamento, na meta e no repasse, com o mês da liberação
+  // aberto ou fechado. No mesmo mês, não soma nem desconta. Carteira e legado estão no valor fixo: o cancelamento sempre desconta.
+  const mesmoMes = x => { const a = dt(x.conferencia?.em), b = dt(x.cancel?.em); return x.st === 'can' && !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth(); };
+  const somou = x => x.st === 'ok' || (x.st === 'can' && !!dt(x.cancel?.em) && !mesmoMes(x));
+  const anulou = x => !x.carteira && !x.legado && mesmoMes(x);
   function movimentoTri(rid, t) {
     const ini = triIni(t), fim = triFim(t), pct = nr(reps[rid]?.pctNovo);
     const dentro = d => d && d >= ini && d < fim && d >= CORTE;
     const min = minimoDe(rid), antes = min ? clientesAte(rid, ini) : null, vistos = new Set(antes ? antes.novos : []);
     let rodando = antes ? antes.total : 0;
     const base = x => ({ lib: x.id, cliente: x.fantasia || x.cliente || '', cnpj: x.cnpj || '', desc: x.desc || '', vendedor: x.vendedor || '', vendNome: x.vendNome || '', valor: r2(x.valor) });
-    const novosL = libs.filter(x => x.revenda === rid && x.st === 'ok' && sistema(x) && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em))).map(x => ({ t: 'n', x, d: dt(x.conferencia.em) }));
-    const saidasL = libs.filter(x => x.revenda === rid && x.st === 'can' && sistema(x) && x.conferencia && dentro(dt(x.cancel?.em))).map(x => ({ t: 's', x, d: dt(x.cancel.em) }));
+    const novosL = libs.filter(x => x.revenda === rid && somou(x) && sistema(x) && !x.carteira && !x.legado && dentro(dt(x.conferencia?.em))).map(x => ({ t: 'n', x, d: dt(x.conferencia.em) }));
+    const saidasL = libs.filter(x => x.revenda === rid && x.st === 'can' && sistema(x) && x.conferencia && !anulou(x) && dentro(dt(x.cancel?.em))).map(x => ({ t: 's', x, d: dt(x.cancel.em) }));
     // o CNPJ continua cliente se tiver outra mensalidade do Sistema Argo ativa depois desta data
     const ativaEm = (y, d) => (y.carteira || y.legado || (dt(y.conferencia?.em) && dt(y.conferencia.em) <= d)) && !(y.st === 'can' && dt(y.cancel?.em) && dt(y.cancel.em) <= d);
-    const outraAtiva = (x, k, d) => libs.some(y => y.id !== x.id && y.revenda === rid && sistema(y) && ativaEm(y, d) && chaves(y).includes(k));
+    const outraAtiva = (x, k, d) => libs.some(y => y.id !== x.id && y.revenda === rid && sistema(y) && !anulou(y) && ativaEm(y, d) && chaves(y).includes(k));
     // valor de uma unidade da mensalidade (a Central com 3 filiais divide o valor por 3)
     const porUn = x => r2(nr(x.valor) / Math.max(1, Math.round(nr(x.qty) || 1)) * pct / 100);
     const novos = [], saidas = [];
@@ -218,7 +223,6 @@
   const PART = { _impl: 'Implantação Remota', _argo: 'Venda direta da Argo' };
   // Meta de um mês, calculada das liberações (Argo). Devolve o mesmo formato gravado em argoMetas/{AAAA-MM}.
   // Soma os itens conferidos no mês (fora carteira e legado) e desconta, no mês do cancelamento, os pontos de quem saiu.
-  const mesmoMes = x => { const a = dt(x.conferencia?.em), b = dt(x.cancel?.em); return x.st === 'can' && !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth(); };
   function calcMeta(c) {
     const ini = compIni(c), fim = compIni(compAdd(c, 1)), salvo = metas[c] || {};
     const porRevenda = {}; let pontos = 0;
@@ -228,7 +232,7 @@
       const conf = dt(x.conferencia?.em); if (!conf || conf < CORTE) return;
       const clt = !direta(x) && semRepasse(x.revenda) && x.vendedor;
       const k = direta(x) ? '_argo' : clt ? 'v:' + x.vendedor : x.revenda, nome = k === '_argo' ? PART._argo : clt ? `${x.vendNome || 'Vendedor'} (${x.revNome || nomeRev(x.revenda)})` : (x.revNome || nomeRev(x.revenda));
-      if (x.st === 'ok' && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); somar(k, nome, p.venda, false, clt ? x.revenda : ''); somar('_impl', PART._impl, p.impl); }
+      if (somou(x) && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); somar(k, nome, p.venda, false, clt ? x.revenda : ''); somar('_impl', PART._impl, p.impl); }
       const can = x.st === 'can' && dt(x.cancel?.em);
       // liberado e cancelado no mesmo mês: não somou, então não desconta (fica zero)
       if (can && can >= ini && can < fim && !mesmoMes(x)) somar(k, nome, -pontosDe(x, tabela()).venda, true, clt ? x.revenda : ''); // serviço perdido: perde o mesmo da venda
