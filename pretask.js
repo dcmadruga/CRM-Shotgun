@@ -774,7 +774,7 @@
   const ehSecBase = s => /convers[aã]o/i.test(s.titulo || '');
   // Blocos da aba Base e posto vindos dos Parâmetros: Bandeira (pelos campos) e as seções acima
   const blocosBase = () => { const cfg = (C && C.cfg4 && C.cfg4.secoes) || [], b = [];
-    cfg.filter(ehSecBase).forEach(s => { const cs = (s.campos || []).filter(c => c.show !== false && !ehDup(c)).flatMap(c => { const ou = c.tipo === 'opcoes' && /legado/i.test(c.label || '') && opsDe(c).find(ehOutro); return ou ? [c, { k: c.k + '__arq', label: 'Arquivos da base para conversão (.csv, .txt, Excel)', tipo: 'anexo', accept: ARQ_CONV, seOpcao: [c.k, ou], arqConv: true }] : [c]; }); if (cs.length) b.push({ titulo: String(s.titulo || '').replace(/:\s*$/, ''), campos: cs }); });
+    cfg.filter(ehSecBase).forEach(s => { const cs = (s.campos || []).filter(c => c.show !== false && !ehDup(c)).flatMap(c => { const ou = c.tipo === 'opcoes' && /legado/i.test(c.label || '') && opsDe(c).find(ehOutro); return ou ? [c, { k: c.k + '__arq', label: 'Arquivos da base para conversão (.csv, .txt, Excel, .zip, .rar, .7z)', tipo: 'anexo', accept: ARQ_CONV, seOpcao: [c.k, ou], arqConv: true }] : [c]; }); if (cs.length) b.push({ titulo: String(s.titulo || '').replace(/:\s*$/, ''), campos: cs }); });
     return b; };
   // Seção de anexos (Certificado Digital, Logo da Filial) aparece dentro da aba Base e posto, por posto ou por filial
   const ehSecAnx = s => /anexo/i.test(s.titulo || '') || (s.campos || []).some(c => c.tipo === 'anexo' && /certificad|pfx|logo/i.test(c.label || ''));
@@ -793,7 +793,7 @@
   const setorBruto = s => s.setor || (ehSecAnx(s) ? 'base' : 'proprio');
   const setorSec = (ps, i) => alvoSetor(setorBruto(ps[i]), ps, i);
   const injeta = (html, extra) => extra ? html.replace(/<\/section>\s*$/, extra + '</section>') : html;
-  const ARQ_CONV = '.csv,.txt,.xls,.xlsx,.xlsm,.xlsb,.xltx,.ods';
+  const ARQ_CONV = '.csv,.txt,.xls,.xlsx,.xlsm,.xlsb,.xltx,.ods,.zip,.rar,.7z';
   const camposBase = () => blocosBase().flatMap(x => x.campos);
   const secoesParam = cfg => integSetorTem(((cfg && cfg.secoes) || []).filter(s => !ehSecBase(s)).map(s => ({ ...s, campos: comPerguntasBand(cfg, (s.campos || []).filter(c => c.show !== false && !ehDup(c))) })).filter(s => s.campos.length));
   // 1.12.10.018: "Vai ter integração de terceiros?" vale para o item Integração inteiro (pedido do Diego). Com Não, todas as
