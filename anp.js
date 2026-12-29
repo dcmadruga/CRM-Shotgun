@@ -75,6 +75,7 @@
 
   // Pesquisar na ANP (sem o CNPJ): painel com filtros Nome, Estado, Cidade e Bandeira.
   // Usado no Novo lead (CRM) e na Nova proposta. escolher(cnpj) recebe o posto clicado.
+  // Posto que já está na base de clientes Argo mostra o selo Aqui tem Argo (window.sgArgo, clientes-argo.js).
   const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
   // quem não é administrador pesquisa só nos Estados de atuação da revenda (perfil.estados vem de revendas/{id}.estados, a mesma regra do CRM)
   let meus = null; // null = todos (administrador ou antes do login)
@@ -114,7 +115,7 @@
       res.innerHTML = ach.length ? `<p class="hint">${ach.length} posto${ach.length === 1 ? '' : 's'}${ach.length > MAX ? ` (mostrando ${MAX}; use os filtros para refinar)` : ''}. Clique no posto para usar.</p>
         <ul>${ach.slice(0, MAX).map(x => `<li><button type="button" data-anp="usar" data-cnpj="${x[0]}">
           <span><b>${esc(x[1])}</b><small>${esc(titulo(x[2]))}/${uf} · ${fmtC(x[0])}</small></span>
-          <span class="anpbband">${window.anpSeloBandeira(x[3], false, true)}<small>${esc(x[3])}</small></span></button></li>`).join('')}</ul>`
+          <span class="anpbband">${window.sgArgo ? window.sgArgo.tag(x[0], 'selo') : ''}${window.anpSeloBandeira(x[3], false, true)}<small>${esc(x[3])}</small></span></button></li>`).join('')}</ul>`
         : '<p class="hint">Nenhum posto encontrado com esses filtros.</p>';
     };
     // Cidade: digita parte do nome (sem acento e sem maiúscula) e a lista abaixo do campo mostra as cidades do estado
