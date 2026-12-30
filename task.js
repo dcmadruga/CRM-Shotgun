@@ -2112,11 +2112,11 @@ function textoPublicar(t, D, sel) {
   const [art, ...un] = String(UF_NOME[uf] || '').split(' ');
   const onde = [cid ? `na cidade de *${cid}*` : '', uf ? `no estado ${art} *${un.join(' ')} (${uf})*` : ''].filter(Boolean).join(', ');
   const L = [`${saudacao()}! Venho por meio desta informar mais um cliente${onde ? ' ' + onde : ''}, segue dados e informações:`];
-  // Cliente
+  // Cliente. Central: a quantidade, o código e o tipo das filiais já vêm na seção Central, mais abaixo (1.12.30.005)
   const fs = (t.central && t.central.filiais) || [], f = fs.find(x => x.f100) || fs[0] || {}, inf = f.info || {};
   const razao = f.razao || inf.razao || t.razao || (p && p.cliente) || '', cnpj = fmtCnpj(f.cnpj || t.cnpj || (p && p.cnpj) || '');
   const end = [[inf.endereco || inf.rua, inf.numero].filter(Boolean).join(', '), inf.bairro].filter(Boolean).join(' · ');
-  const cli = [nc.nome, razao && razao !== nc.nome ? 'Razão social: ' + razao : '', cnpj ? 'CNPJ: ' + cnpj : '', t.central ? (t.central.tipo === 'simples' ? 'Posto simples' : nc.sub) : '', end ? 'Endereço: ' + end : '', cid || uf ? 'Cidade: ' + [cid, uf].filter(Boolean).join('/') : ''].filter(Boolean);
+  const cli = [nc.nome, razao && razao !== nc.nome ? 'Razão social: ' + razao : '', cnpj ? 'CNPJ: ' + cnpj : '', t.central && t.central.tipo === 'simples' ? 'Posto simples' : '', end ? 'Endereço: ' + end : '', cid || uf ? 'Cidade: ' + [cid, uf].filter(Boolean).join('/') : ''].filter(Boolean);
   L.push('', '*🏢 CLIENTE*', ...cli);
   // Dados do Pré TASK, na ordem das seções. Fora: senhas, anexos (nomes de arquivo) e o que já foi no bloco do cliente
   const campos = e4.campos || {}, anxLab = new Set(D.anexos.map(a => String(a.campo || '').trim()).filter(Boolean));
