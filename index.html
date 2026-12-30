@@ -1052,8 +1052,8 @@ html:has(dialog.cheia[open]){overflow:hidden}
 .tkimp{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .tkimp li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .tkimp small{display:block;color:var(--muted);font-size:12px}
-/* Perfil TASK: só o módulo TASK */
-body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewMapa,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLib,body.is-task #viewRep,body.is-task #viewFR,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
+/* Perfil TASK: TASK, Despesas e a meta parcial (Repasse) */
+body.is-task .tabs [role=tab]:not(#tabTask):not(#tabDesp):not(#tabRep),body.is-task .subtabs,body.is-task #viewProp,body.is-task #viewCfg,body.is-task #viewList,body.is-task #viewCrm,body.is-task #viewAgenda,body.is-task #viewRot,body.is-task #viewMapa,body.is-task #viewTele,body.is-task #viewFin,body.is-task #viewCt,body.is-task #viewLib,body.is-task #viewFR,body.is-task #viewLeadP,body.is-task .bar{display:none!important}
 header.top .wrap>div{flex:1;min-width:0}
 #btnInstall{background:var(--accent);color:var(--accent-fg);border:0;border-radius:4px;padding:8px 12px;font-weight:600;white-space:nowrap}
 .team{border-left:4px solid var(--purple)}
@@ -1604,6 +1604,9 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 .rppgs li{display:flex;gap:14px;align-items:center;padding:9px 16px;border-top:1px solid var(--line);font-size:13.5px}.rppgs li>span:nth-child(2){flex:1;min-width:0}.rppgs li small{display:block}
 @media (max-width:760px){:is(#viewRep,#lbMetaBox) .cttab.rpptab{display:none}.rppcards{display:grid}.rppfil select{flex:1 1 100%;max-width:none}.rpseg{width:100%}.rpseg button{flex:1;padding:0 6px;font-size:13px}.rppgs summary{grid-template-columns:minmax(0,1fr) auto 64px 12px}.rppbar{display:none}}
 .rpbarra{display:block;height:8px;border-radius:var(--raio-pill);background:var(--surface-2);overflow:hidden;margin:4px 0 6px}.rpbarra i{display:block;height:100%;background:var(--accent);border-radius:inherit}
+/* Meta parcial (1.12.30): diálogo de publicar, com a imagem do WhatsApp, e a tela que todos veem */
+.lbdlg.rppubd{width:min(760px,94vw)}.rppub{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;align-items:start;margin-top:12px}.rppub img{display:block;width:100%;border-radius:var(--raio);border:1px solid var(--line)}.rppub b{font-weight:600}.rppub ul{margin:8px 0 20px;padding-left:18px;display:grid;gap:8px;color:var(--muted);font-size:14px}.rppubbt{display:grid;gap:8px}.rppubbt button{min-height:44px}
+.cttab.rpparc tbody tr{cursor:default}@media (min-width:901px){.rpkpis.rpkparc{display:flex}.rpkparc .finkpi{flex:1}.rpkparc .finkpi.hero{flex:1.5}}@media (max-width:900px){.rpkparc .finkpi:not(.hero):last-child:nth-child(even){grid-column:span 2}}@media (max-width:760px){.rppub{grid-template-columns:minmax(0,1fr);gap:16px}.rppub img{width:200px;margin:auto}.rppub ul{margin-bottom:12px}}
 .rplst{list-style:none;margin:8px 0 0;padding:0}.rplst li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.rplst li:first-child{border-top:0}.rplst li>span:first-child{min-width:0}.rplst .ctnum{text-align:right}
 .rph{margin:14px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
 .rptot{text-align:right}.rptot small{display:block;font-size:12px;color:var(--muted)}

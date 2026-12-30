@@ -29,7 +29,7 @@
     { id: 'tabFin', nome: 'Painel', obs: 'inclui Painel de Leads', usa: 'vgfd', junto: ['tabLeadP'] },
     { id: 'tabCt', nome: 'Contratos', usa: 'vgfd' },
     { id: 'tabLib', nome: 'Liberações', usa: 'vgfd' },
-    { id: 'tabRep', nome: 'Repasse', usa: 'gfd', junto: ['lbMeta', 'lbMetaBox'] },
+    { id: 'tabRep', nome: 'Repasse', obs: 'vendedor e TASK: só a meta parcial publicada', usa: 'vgtfd', junto: ['lbMeta', 'lbMetaBox'] },
     { id: 'tabFR', nome: 'Fin. revenda / Minha comissão', usa: 'vg' },
     { id: 'tabEquipe', nome: 'Administração › Equipe da revenda', usa: 'g' },
     { id: 'tabRev', nome: 'Administração › Revendas', usa: 'g' },
