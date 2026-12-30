@@ -77,6 +77,7 @@ Shotgun é o app (PWA) para a equipes Proposta Comercial em PDF, no celular e no
 - Criação: ao abrir a tela, o ADM ou o Financeiro Argo cria as liberações que faltam a partir das propostas com `ctAceitoEm` (botão Buscar contratos novos faz o mesmo na hora). Uma por item de `dados.men` (fora os ocultos), com id fixo `{propostaId}_{índice}`, então nunca duplica. Contrato do sistema antigo (`legado`) já nasce Liberado, como carteira.
 - Dados: `liberacoes/{id}` (`proposta`, `numero`, `cliente`, `fantasia`, `cnpj`, `cidade`, `revenda`, `revNome`, `vendedor`, `vendNome`, `item`, `desc`, `qty`, `price`, `valor`, `pedeCupom`, `legado`, `carteira`, `st`, `aceiteEm`, `taskIni`, `entrega` {em, por, cupom}, `conferencia` {em, por}, `cancel`, `hist`) e a foto em `liberacoes/{id}/cupom/img`. Regras no bloco "Liberações" do `firestore.rules` (explicadas em `docs/liberacoes-firestore.rules`).
 - Aviso no sino ao enviar o cupom (setor `fin`; o ADM vê todos os avisos).
+- Atalho Meta nacional (1.12.30.003): botão ao lado dos filtros que abre Repasse › Meta nacional (`sgRepasse.abrirMeta`). Aparece para quem tem o menu Repasse (ADM, Financeiro Argo, Diretoria e gerente) e some junto com ele em Perfis de acesso.
 - Prévia sem Firebase: `window.sgLibDemo({ lista, perfil, admin, fin, gerente, sel, canc, pre })`.
 
 ## Criar cadastro no TASK

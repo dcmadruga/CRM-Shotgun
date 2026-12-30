@@ -249,6 +249,7 @@
     $('lbVend').hidden = !(argo() || gerente || enviaCupom()); $('lbVend').innerHTML = op(vends, fVend, 'Todos os usuários');
     $('lbUf').hidden = false; $('lbUf').innerHTML = op(ufs, fUf, 'Todos os Estados');
     $('lbGerar').hidden = !argo();
+    $('lbMeta').hidden = !(argo() || gerente); // quem tem o menu Repasse; Perfis de acesso esconde junto (acessos.js)
   }
 
   /* ---------- Leitura ---------- */
@@ -529,6 +530,7 @@
     $('lbCanc').addEventListener('change', e => { verCanc = e.target.checked; desenhar(); });
     $('lbNP').firstChild.addEventListener('change', e => { verNP = e.target.checked; desenhar(); });
     $('lbGerar').addEventListener('click', () => gerar(true));
+    $('lbMeta').addEventListener('click', () => window.sgRepasse?.abrirMeta());
     const clique = e => {
       const b = e.target.closest('[data-lb]'), c = e.target.closest('[data-id]');
       if (b) { const id = c ? c.dataset.id : sel; acao(b.dataset.lb, lista.find(x => x.id === id), b); return; }

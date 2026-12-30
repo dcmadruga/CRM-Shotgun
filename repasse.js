@@ -776,7 +776,9 @@
     const sit = x.carteira || x.legado ? 'fixo' : x.st === 'can' ? (!conf || antes ? 'fora' : mesmoMes(x) ? 'mesmo' : 'perda') : x.st !== 'ok' ? 'previsao' : antes ? 'antes' : conf ? 'soma' : 'fora';
     return { ...pontosDe(x, tabela()), calc: pontosCalc(x, tabela()), ajustado: ajustado(x), direta: direta(x), sit, cedo: new Date() < CORTE };
   };
-  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
+  // Atalho de Liberações: abre o menu Repasse já na aba Meta nacional
+  const abrirMeta = () => { aba = 'meta'; aberto = ''; msg = ''; $('tabRep').click(); };
+  window.sgRepasse = { abrirMeta, valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
   window.sgRepDemo = (o = {}) => {
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
     revs = o.revs || {}; libs = o.libs || []; users = o.users || {}; param = o.param || null;
