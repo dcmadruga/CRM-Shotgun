@@ -2106,6 +2106,14 @@ async function dadosPublicar(t) {
   const anexos = an1.concat(an2), ult = tp => anexos.filter(a => tipoAnexo(a) === tp).sort((a, b) => tsMs(b.em) - tsMs(a.em))[0] || null;
   return { p, e4: e4 || {}, anexos, cs: ult('cs'), logo: ult('logo'), cert: ult('cert'), termos: tp1.concat(tp2) };
 }
+// 1.12.30.005: Filial Nova em Central mostra qual filial entra e o tipo ("Central · Filial 8 · Loja"), não a quantidade:
+// "1 filial" parecia ser a filial 1 ou o tamanho da Central. Base Nova segue com a quantidade.
+function linhaCentral(t, sub) {
+  const c = t.central || {}, fs = (c.filiais || []).map(f => rotFil(t, f)).filter(r => r.cod);
+  if (c.inclusao !== 'Filial Nova em Central' || !fs.length) return sub;
+  const num = r => String(r.cod).trim().replace(/^F(?=\d+$)/i, '');
+  return 'Central · ' + (fs.length === 1 ? ['Filial ' + num(fs[0]), fs[0].tipo].filter(Boolean).join(' · ') : 'Filiais ' + fs.map(r => num(r) + (r.tipo ? ' (' + r.tipo + ')' : '')).join(', '));
+}
 // Texto da mensagem (negrito do WhatsApp: *texto*)
 function textoPublicar(t, D, sel) {
   const { p, e4 } = D, nc = nomeCard(t), { cid, uf } = cidadeUf(t, p);
@@ -2116,7 +2124,7 @@ function textoPublicar(t, D, sel) {
   const fs = (t.central && t.central.filiais) || [], f = fs.find(x => x.f100) || fs[0] || {}, inf = f.info || {};
   const razao = f.razao || inf.razao || t.razao || (p && p.cliente) || '', cnpj = fmtCnpj(f.cnpj || t.cnpj || (p && p.cnpj) || '');
   const end = [[inf.endereco || inf.rua, inf.numero].filter(Boolean).join(', '), inf.bairro].filter(Boolean).join(' · ');
-  const cli = [nc.nome, razao && razao !== nc.nome ? 'Razão social: ' + razao : '', cnpj ? 'CNPJ: ' + cnpj : '', t.central ? (t.central.tipo === 'simples' ? 'Posto simples' : nc.sub) : '', end ? 'Endereço: ' + end : '', cid || uf ? 'Cidade: ' + [cid, uf].filter(Boolean).join('/') : ''].filter(Boolean);
+  const cli = [nc.nome, razao && razao !== nc.nome ? 'Razão social: ' + razao : '', cnpj ? 'CNPJ: ' + cnpj : '', t.central ? (t.central.tipo === 'simples' ? 'Posto simples' : linhaCentral(t, nc.sub)) : '', end ? 'Endereço: ' + end : '', cid || uf ? 'Cidade: ' + [cid, uf].filter(Boolean).join('/') : ''].filter(Boolean);
   L.push('', '*🏢 CLIENTE*', ...cli);
   // Dados do Pré TASK, na ordem das seções. Fora: senhas, anexos (nomes de arquivo) e o que já foi no bloco do cliente
   const campos = e4.campos || {}, anxLab = new Set(D.anexos.map(a => String(a.campo || '').trim()).filter(Boolean));
