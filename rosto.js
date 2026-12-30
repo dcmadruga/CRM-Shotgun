@@ -2,17 +2,26 @@
 // A foto é tirada sozinha com exatamente um rosto centralizado no oval, de frente, de olhos abertos e parado. Não há prova de
 // vida (a piscada saiu a pedido em 1.12.23.001): uma foto de outra foto pode passar. Bibliotecas e modelo ficam em lib/mediapipe (sem custo, sem CDN).
 const BASE = new URL('lib/mediapipe/', import.meta.url).href;
-let carga = null;
+let carga = null, emCpu = false;
+
+async function criar(delegate) {
+  const { FilesetResolver, FaceLandmarker } = await import(BASE + 'vision_bundle.mjs');
+  const fs = await FilesetResolver.forVisionTasks(BASE);
+  return FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: BASE + 'face_landmarker.task', delegate }, runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.6, minFacePresenceConfidence: 0.6 });
+}
 
 // Carrega uma vez e reaproveita. GPU quando dá; senão CPU.
 export function carregar() {
-  if (!carga) carga = (async () => {
-    const { FilesetResolver, FaceLandmarker } = await import(BASE + 'vision_bundle.mjs');
-    const fs = await FilesetResolver.forVisionTasks(BASE);
-    const opt = d => ({ baseOptions: { modelAssetPath: BASE + 'face_landmarker.task', delegate: d }, runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.6, minFacePresenceConfidence: 0.6 });
-    try { return await FaceLandmarker.createFromOptions(fs, opt('GPU')); } catch (e) { return FaceLandmarker.createFromOptions(fs, opt('CPU')); }
-  })().catch(e => { carga = null; throw e; });
+  if (!carga) carga = criar('GPU').catch(() => { emCpu = true; return criar('CPU'); }).catch(e => { carga = null; emCpu = false; throw e; });
   return carga;
+}
+
+// Em alguns aparelhos a GPU carrega sem erro, mas nunca acha o rosto. Troca para a CPU, que vale até a página fechar.
+async function trocarParaCpu() {
+  const antes = await carregar(); if (emCpu) return antes;
+  const novo = await criar('CPU');
+  if (emCpu) { novo.close(); return carga; } // outra chamada já trocou
+  emCpu = true; carga = Promise.resolve(novo); return novo;
 }
 
 // Lê um resultado do Face Landmarker. w,h = tamanho da imagem; a área visível é o quadrado central (como na tela e na foto salva).
@@ -45,22 +54,32 @@ function ler(res, w, h, arquivo) {
 // faltam) e onConta(null) quando ela é cancelada. Sair do lugar volta a contagem ao início; piscar ou uma falha curta (FOLGA) não.
 // onFoto() é chamado uma única vez, no fim da contagem, com os olhos abertos e o rosto parado por SEGURA ms (foto sem tremer).
 // Quem chama copia o quadro do vídeo ali mesmo. Devolve { parar }.
-const CONTA = 3000, SEGURA = 300, FOLGA = 350;
+// Se em TROCA ms nenhum rosto ficou bom, passa a detectar na CPU.
+const CONTA = 3000, SEGURA = 300, FOLGA = 350, TROCA = 3000;
 export async function vigiar(video, onEstado, onFoto, onConta = () => {}) {
-  const fl = await carregar();
+  let fl = await carregar(), quadro = null, inicio = 0, tentou = false, erro = false;
   let vivo = true, ultimo = -1, est = null, lo = 1, bom = null, conta = 0, visto = 0;
   // 'lo' é o nível de olhos abertos da pessoa (sorriso e olhos puxados já dão uns 0,3): o fechado é medido em relação a ele
   const fechado = () => Math.min(0.65, Math.max(0.45, lo + 0.25));
   const avisa = e => { if (!est || est.fase !== e.fase || est.txt !== e.txt) { est = e; onEstado(e); } };
+  // Na CPU o quadro passa por um canvas comum, em vez de ir direto do vídeo para a placa de vídeo
+  const imagem = () => {
+    if (!emCpu) return video;
+    if (!quadro) quadro = document.createElement('canvas');
+    const k = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight)), w = Math.round(video.videoWidth * k), h = Math.round(video.videoHeight * k);
+    if (quadro.width !== w || quadro.height !== h) { quadro.width = w; quadro.height = h; }
+    quadro.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, w, h); return quadro;
+  };
   const passo = () => {
     if (!vivo) return;
     const t = performance.now();
     if (video.readyState >= 2 && video.videoWidth && t - ultimo > 66) {
-      ultimo = t;
-      let r; try { r = ler(fl.detectForVideo(video, t), video.videoWidth, video.videoHeight, false); } catch (e) { r = { ok: false, cod: 'sem', txt: 'Posicione o rosto dentro do oval.' }; }
+      ultimo = t; if (!inicio) inicio = t;
+      let r; try { r = ler(fl.detectForVideo(imagem(), t), video.videoWidth, video.videoHeight, false); } catch (e) { if (!erro) { erro = true; console.error('rosto', e); } r = { ok: false, cod: 'sem', txt: 'Posicione o rosto dentro do oval.' }; }
       if (r.cod === 'sem' || r.cod === 'varios') lo = 1; else lo = Math.min(lo + 0.002, r.olhos);
       if (!r.ok) {
         bom = null;
+        if (!emCpu && !tentou && !visto && t - inicio > TROCA) { tentou = true; trocarParaCpu().then(n => { fl = n; }, e => console.error('rosto cpu', e)); }
         if (!conta || t - visto > FOLGA) { if (conta) { conta = 0; onConta(null); } avisa({ fase: 'ajuste', txt: r.txt }); }
       } else {
         visto = t; if (!conta) conta = t;
@@ -102,8 +121,11 @@ export function anel(oval, caixa) {
 
 // Confere uma foto enviada (sem câmera): um rosto só, inteiro, grande o bastante e de frente. Devolve { ok, txt }.
 export async function conferirFoto(img) {
-  const fl = await carregar();
-  await fl.setOptions({ runningMode: 'IMAGE' });
-  try { return ler(fl.detect(img), img.naturalWidth || img.width, img.naturalHeight || img.height, true); }
-  finally { await fl.setOptions({ runningMode: 'VIDEO' }); }
+  const conferir = async fl => {
+    await fl.setOptions({ runningMode: 'IMAGE' });
+    try { return ler(fl.detect(img), img.naturalWidth || img.width, img.naturalHeight || img.height, true); }
+    finally { await fl.setOptions({ runningMode: 'VIDEO' }); }
+  };
+  let r = null; try { r = await conferir(await carregar()); } catch (e) { if (emCpu) throw e; }
+  return (r && r.cod !== 'sem') || emCpu ? r : conferir(await trocarParaCpu());
 }
