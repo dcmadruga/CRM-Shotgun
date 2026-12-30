@@ -55,6 +55,7 @@
   let revs = {}, reps = {}, tris = {}, fechs = {}, metas = {}, param = null, libs = [], users = {};
   let unsubs = [], carregado = false, carregando = false, falha = '', msg = '';
   let aba = 'mes', comp = compDe(new Date()), tri = triAdd(triDe(new Date()), -1), compMeta = compDe(new Date()), aberto = '', editPts = false, editDir = false;
+  let verPts = 'cliente', buscaPts = '', quemPts = ''; const gruposPts = new Set(); // lista de pontos da Meta nacional
   const argo = () => admin || fin;
   const minhaRev = () => perfil?.revenda || '';
   const quem = () => perfil?.nome || perfil?.email || '';
@@ -224,20 +225,27 @@
   const PART = { _impl: 'Implantação Remota', _argo: 'Venda direta da Argo' };
   // Meta de um mês, calculada das liberações (Argo). Devolve o mesmo formato gravado em argoMetas/{AAAA-MM}.
   // Soma os itens conferidos no mês (fora carteira e legado) e desconta, no mês do cancelamento, os pontos de quem saiu.
-  function calcMeta(c) {
-    const ini = compIni(c), fim = compIni(compAdd(c, 1)), salvo = metas[c] || {};
-    const porRevenda = {}; let pontos = 0;
-    const somar = (k, nome, v, perda, rev) => { if (!v) return; const r = porRevenda[k] = porRevenda[k] || { nome, pontos: 0, itens: 0, perdas: 0, ...(rev ? { rev } : {}) }; r.pontos = r3(r.pontos + v); if (perda) r.perdas++; else r.itens++; pontos = r3(pontos + v); };
+  // Movimentos de pontos de um mês, um por item e por quem recebe: { x, k, nome, rev, tipo: 'venda' | 'impl' | 'perda', pts, em }.
+  // A meta (calcMeta) e a lista por cliente (listaPontos) usam os mesmos, para nunca darem totais diferentes.
+  function movimentos(c) {
+    const ini = compIni(c), fim = compIni(compAdd(c, 1)); const L = [];
+    const mov = (x, tipo, k, nome, pts, em, rev) => { if (pts) L.push({ x, tipo, k, nome, pts, em, rev: rev || '' }); };
     libs.forEach(x => {
       if (x.carteira || x.legado) return;
       const conf = dt(x.conferencia?.em); if (!conf || conf < CORTE) return;
       const clt = !direta(x) && semRepasse(x.revenda) && x.vendedor;
       const k = direta(x) ? '_argo' : clt ? 'v:' + x.vendedor : x.revenda, nome = k === '_argo' ? PART._argo : clt ? `${x.vendNome || 'Vendedor'} (${x.revNome || nomeRev(x.revenda)})` : (x.revNome || nomeRev(x.revenda));
-      if (somou(x) && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); somar(k, nome, p.venda, false, clt ? x.revenda : ''); somar('_impl', PART._impl, p.impl); }
+      if (somou(x) && conf >= ini && conf < fim) { const p = pontosDe(x, tabela()); mov(x, 'venda', k, nome, p.venda, conf, clt ? x.revenda : ''); mov(x, 'impl', '_impl', PART._impl, p.impl, conf); }
       const can = x.st === 'can' && dt(x.cancel?.em);
       // liberado e cancelado no mesmo mês: não somou, então não desconta (fica zero)
-      if (can && can >= ini && can < fim && !mesmoMes(x)) somar(k, nome, -pontosDe(x, tabela()).venda, true, clt ? x.revenda : ''); // serviço perdido: perde o mesmo da venda
+      if (can && can >= ini && can < fim && !mesmoMes(x)) mov(x, 'perda', k, nome, -pontosDe(x, tabela()).venda, can, clt ? x.revenda : ''); // serviço perdido: perde o mesmo da venda
     });
+    return L;
+  }
+  function calcMeta(c) {
+    const salvo = metas[c] || {}, porRevenda = {}; let pontos = 0;
+    const somar = (k, nome, v, perda, rev) => { if (!v) return; const r = porRevenda[k] = porRevenda[k] || { nome, pontos: 0, itens: 0, perdas: 0, ...(rev ? { rev } : {}) }; r.pontos = r3(r.pontos + v); if (perda) r.perdas++; else r.itens++; pontos = r3(pontos + v); };
+    movimentos(c).forEach(m => somar(m.k, m.nome, m.pts, m.tipo === 'perda', m.rev));
     const meta = nr(salvo.meta) || metaPadrao(), premio = salvo.premio !== undefined ? nr(salvo.premio) : param?.premio !== undefined ? nr(param.premio) : PREMIO_PADRAO;
     return fecharConta({ comp: c, meta, premio, pontos, porRevenda });
   }
@@ -259,7 +267,9 @@
     $('rpAbas').innerHTML = abas.map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${aba === k}">${n}</button>`).join('');
     $('rpMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('rpBody').innerHTML = '<p class="lbvazio">Carregando…</p>'; return; }
+    const at = document.activeElement, foco = at && at.id === 'rpBuscaPts' ? [at.selectionStart, at.selectionEnd] : null; // dado novo chegando não tira o cursor da busca
     $('rpBody').innerHTML = aba === 'mes' ? telaMes() : aba === 'tri' ? telaTri() : aba === 'rep' ? telaRep() : telaMeta();
+    if (foco && $('rpBuscaPts')) { $('rpBuscaPts').focus(); $('rpBuscaPts').setSelectionRange(...foco); }
   }
   // Revendas que entram no repasse (as do contrato de repasse; o ADM vê também as que ainda não têm valor)
   const ridsArgo = () => [...new Set([...Object.keys(revs), ...Object.keys(reps)])].sort((a, b) => nomeRev(a).localeCompare(nomeRev(b), 'pt-BR'));
@@ -396,6 +406,73 @@
     return `<ul class="rplst rptl">${linhaDoTempo(rep).map(e => `<li><span><b>${esc(compTxt(e.aPartir))}</b> · ${esc(e.txt)}${e.por ? ' · ' + esc(e.por) : ''}</span><span class="ctnum">${e.delta >= 0 ? '+' : ''}${brl(e.delta)} = <b>${brl(e.valor)}</b></span></li>`).join('')}</ul>`;
   }
 
+  /* Meta nacional: lista dos pontos do mês (1.12.30, pedido do Diego; era uma planilha). Só a Argo, que lê todas as liberações.
+     Por cliente (uma linha por cliente, com os pontos + e −), por vendedor (soma de cada pessoa) ou por revenda (a comissão por meta). */
+  const ptsTxt = n => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  const ptsSin = n => !n ? '<span class="rpnd">—</span>' : `<b class="${n > 0 ? 'rppos' : 'rpneg'}">${n > 0 ? '+' : '−'}${ptsTxt(Math.abs(n))}</b>`;
+  const soma3 = (L, f = () => true) => r3(L.reduce((a, m) => a + (f(m) ? m.pts : 0), 0));
+  const ddmm = d => d ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}` : '';
+  const cliDe = x => x.fantasia || x.cliente || 'Cliente sem nome';
+  const itemDe = x => String(x.desc || '').replace(/^mensalidade\s+(d[oea]\s+)?/i, '') || 'Item sem nome';
+  // Quem recebe os pontos do movimento: a pessoa que vendeu, ou a Implantação Remota (o app não guarda quem implantou)
+  const pessoaDe = m => m.tipo === 'impl' ? ['_impl', PART._impl] : [m.x.vendedor || 'n:' + (m.x.vendNome || ''), m.x.vendNome || users[m.x.vendedor]?.nome || 'Sem vendedor'];
+  const chaveCli = x => norm(cliDe(x)) + '|' + String(x.cnpj || '').replace(/\D/g, '');
+  function kpisPontos(L) {
+    const g = L.filter(m => m.pts > 0), p = L.filter(m => m.pts < 0), n = a => new Set(a.map(m => chaveCli(m.x))).size;
+    const cli = q => `${q} cliente${q === 1 ? '' : 's'}`;
+    return kpi('Pontos ganhos', g.length ? `<span class="rppos">+${ptsTxt(soma3(g))}</span>` : '0', cli(n(g))) + kpi('Pontos perdidos', p.length ? `<span class="rpneg">−${ptsTxt(-soma3(p))}</span>` : '0', p.length ? cli(n(p)) + ' com cancelamento' : 'nenhum cancelamento');
+  }
+  function porCliente(L) {
+    const G = {};
+    L.forEach(m => {
+      const perda = m.tipo === 'perda', k = chaveCli(m.x) + (perda ? '|-' : ''), g = G[k] = G[k] || { nome: cliDe(m.x), perda, em: m.em, itens: [], v: {}, i: 0, pts: 0 };
+      if (m.em > g.em) g.em = m.em;
+      const it = itemDe(m.x); if (!g.itens.includes(it)) g.itens.push(it);
+      if (m.tipo === 'impl') g.i = r3(g.i + m.pts); else { const [pk, pn] = pessoaDe(m), o = g.v[pk] = g.v[pk] || { nome: pn, pts: 0 }; o.pts = r3(o.pts + m.pts); }
+      g.pts = r3(g.pts + m.pts);
+    });
+    const rows = Object.values(G).sort((a, b) => b.em - a.em || a.nome.localeCompare(b.nome, 'pt-BR'));
+    const gan = soma3(L, m => m.pts > 0), per = soma3(L, m => m.pts < 0), nd = '<span class="rpnd">—</span>';
+    const vend = g => Object.values(g.v).map(o => `${esc(o.nome)}${g.perda ? '' : ` <small>${ptsTxt(o.pts)}</small>`}`).join(', ');
+    const oque = g => (g.perda ? '<span class="lbselo erro">Cancelamento</span> ' : '') + esc(g.itens.join(', '));
+    return `<div class="cttab rpptab"><table><thead><tr><th>Data</th><th>Cliente</th><th>O que pontuou</th><th>Vendedor</th><th>Implantação</th><th class="r">Pontos +</th><th class="r">Pontos −</th></tr></thead>
+      <tbody>${rows.map(g => `<tr${g.perda ? ' class="rpperda"' : ''}><td class="rpdt">${ddmm(g.em)}</td><td><b>${esc(g.nome)}</b></td><td>${oque(g)}</td><td>${vend(g) || nd}</td><td>${g.i ? `Remota <small>${ptsTxt(g.i)}</small>` : nd}</td><td class="r">${g.perda ? nd : ptsSin(g.pts)}</td><td class="r">${g.perda ? ptsSin(g.pts) : nd}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="5">Total · saldo de ${ptsTxt(r3(gan + per))}</td><td class="r">${ptsSin(gan)}</td><td class="r">${ptsSin(per)}</td></tr></tfoot></table></div>
+      <ul class="rppcards">${rows.map(g => `<li${g.perda ? ' class="rpperda"' : ''}><div><b>${esc(g.nome)}</b><span>${oque(g)}</span><span>${ddmm(g.em)}${vend(g) ? ' · Vendedor: ' + vend(g) : ''}${g.i ? ` · Implantação Remota <small>${ptsTxt(g.i)}</small>` : ''}</span></div>${ptsSin(g.pts)}</li>`).join('')}
+      <li class="rpptot"><div><b>Total</b><span>${ptsTxt(gan)} ganhos, ${ptsTxt(-per)} perdidos</span></div><b>${ptsTxt(r3(gan + per))}</b></li></ul>`;
+  }
+  function porVendedor(L) {
+    const G = {};
+    L.forEach(m => { const [k, nome] = pessoaDe(m), g = G[k] = G[k] || { k, nome, L: [], pts: 0 }; g.L.push(m); g.pts = r3(g.pts + m.pts); });
+    const rows = Object.values(G).sort((a, b) => b.pts - a.pts || a.nome.localeCompare(b.nome, 'pt-BR')), mx = Math.max(...rows.map(g => Math.abs(g.pts)), 0.001);
+    return `<div class="rppgs">${rows.map(g => `<details data-gp="${esc(g.k)}"${gruposPts.has(g.k) ? ' open' : ''}><summary><b>${esc(g.nome)}</b><span class="rppbar"><i${g.pts < 0 ? ' class="n"' : ''} style="width:${Math.round(Math.abs(g.pts) / mx * 100)}%"></i></span><span class="rppq">${g.L.length} ${g.L.length === 1 ? 'item' : 'itens'}</span>${g.pts ? ptsSin(g.pts) : '<b>0</b>'}</summary>
+      <ul>${g.L.slice().sort((a, b) => b.em - a.em).map(m => `<li><span class="rpdt">${ddmm(m.em)}</span><span><b>${esc(cliDe(m.x))}</b><small>${m.tipo === 'perda' ? 'Cancelamento · ' : ''}${esc(itemDe(m.x))}</small></span>${ptsSin(m.pts)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+  }
+  function porRev(m) {
+    const rows = Object.entries(m.porRevenda || {}).sort((a, b) => b[1].pontos - a[1].pontos);
+    return rows.length ? `<div class="cttab"><table><thead><tr><th>Quem pontuou</th><th class="r">Itens</th><th class="r">Perdas</th><th class="r">Pontos</th><th class="r">Comissão por meta</th></tr></thead><tbody>${rows.map(([rid, r]) => `<tr><td>${esc(r.nome || nomeRev(rid))}</td><td class="r">${num(r.itens)}</td><td class="r">${num(r.perdas || 0)}</td><td class="r ctnum">${ptsTxt(r.pontos)}</td><td class="r ctnum">${m.batida ? brl(r.valor) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lbvazio">Nenhum item conferido neste mês pontuou. Confira a tabela de pontuação.</p>';
+  }
+  // Só a parte que muda com a busca e o filtro (o campo de busca não é redesenhado enquanto a pessoa digita)
+  function corpoPontos(L) {
+    const q = norm(buscaPts), dig = buscaPts.replace(/\D/g, '');
+    const f = L.filter(m => (!quemPts || pessoaDe(m)[0] === quemPts) && (!q || norm(`${m.x.fantasia || ''} ${m.x.cliente || ''}`).includes(q) || (dig.length > 3 && String(m.x.cnpj || '').replace(/\D/g, '').includes(dig))));
+    if (!f.length) return '<p class="lbvazio">Nenhum cliente com essa busca neste mês.</p>';
+    return verPts === 'vendedor' ? porVendedor(f) : porCliente(f);
+  }
+  function listaPontos(L, m, fechada) {
+    const temRev = Object.keys(m.porRevenda || {}).length;
+    if (!L.length && !temRev) return porRev(m);
+    const pess = [...new Map(L.map(pessoaDe))].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    if (quemPts && !pess.some(p => p[0] === quemPts)) quemPts = '';
+    const vis = [['cliente', 'Por cliente'], ['vendedor', 'Por vendedor'], ['revenda', 'Por revenda']], rev = verPts === 'revenda';
+    // mês fechado guarda só os totais: se a tabela de pontuação ou um item mudou depois, avisa em vez de mostrar uma soma que não bate em silêncio
+    const difere = fechada && r3(soma3(L) - nr(m.pontos)) !== 0;
+    return `<div class="rppfil">${rev ? '' : `<input type="search" id="rpBuscaPts" placeholder="Buscar cliente ou CNPJ" aria-label="Buscar cliente ou CNPJ" value="${esc(buscaPts)}"><select id="rpQuemPts" aria-label="Filtrar por vendedor"><option value="">Todos os vendedores</option>${pess.map(([k, n]) => `<option value="${esc(k)}"${k === quemPts ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
+      <div class="rpseg" role="group" aria-label="Como ver os pontos">${vis.map(([k, n]) => `<button type="button" data-rp="verPts" data-v="${k}" aria-pressed="${verPts === k}">${n}</button>`).join('')}</div></div>
+      ${difere && !rev ? `<p class="lbmsg">O mês foi fechado com ${ptsTxt(m.pontos)} pontos, e vale esse total. A lista usa a tabela de pontuação de hoje e soma ${ptsTxt(soma3(L))}.</p>` : ''}
+      ${rev ? porRev(m) : `<div id="rpListaPts">${L.length ? corpoPontos(L) : '<p class="lbvazio">Nenhum item pontuou neste mês.</p>'}</div>`}`;
+  }
+
   /* Meta nacional */
   function telaMeta() {
     const m = metaDoMes(compMeta), fechada = metas[compMeta]?.st === 'fechada';
@@ -409,12 +486,12 @@
     if (!m) return h + '<p class="lbvazio">Ainda não há pontos registrados neste mês.</p>';
     const p = Math.min(1, m.meta ? m.pontos / m.meta : 0), minhas = Object.entries(m.porRevenda || {}).filter(([k, r]) => k === minhaRev() || r.rev === minhaRev()).map(([, r]) => r);
     const minha = minhas.length ? { pontos: r3(minhas.reduce((a, r) => a + nr(r.pontos), 0)), valor: r2(minhas.reduce((a, r) => a + nr(r.valor), 0)) } : null;
-    h += `<div class="finkpis rpkpis">${kpi('Pontos no país', `${num(m.pontos)} <small>de ${num(m.meta)}</small>`, `<span class="rpbarra"><i style="width:${Math.round(p * 100)}%"></i></span>${m.batida ? 'Meta batida' : `Faltam ${num(Math.max(0, m.meta - m.pontos))} pontos`}${fechada ? ' · mês fechado' : ''}`, true)}
+    const L = argo() ? movimentos(compMeta) : [];
+    h += `<div class="finkpis rpkpis">${kpi('Pontos no país', `${ptsTxt(m.pontos)} <small>de ${num(m.meta)}</small>`, `<span class="rpbarra"><i style="width:${Math.round(p * 100)}%"></i></span>${m.batida ? 'Meta batida' : `Faltam ${ptsTxt(Math.max(0, m.meta - m.pontos))} pontos`}${fechada ? ' · mês fechado' : ''}`, true)}${argo() ? kpisPontos(L) : ''}
       ${kpi('Prêmio total', brl(m.premio))}${kpi('Valor do ponto', m.batida ? brl(m.valorPonto) : '—', m.batida ? 'prêmio ÷ pontos feitos' : 'só se a meta for batida')}
-      ${!argo() ? kpi('Sua revenda', `${num(minha?.pontos || 0)} pts`, m.batida ? brl(minha?.valor || 0) : '') : kpi('Quem pontuou', String(Object.keys(m.porRevenda || {}).length), 'revendas e vendedores CLT')}</div>`;
+      ${!argo() ? kpi('Sua revenda', `${num(minha?.pontos || 0)} pts`, m.batida ? brl(minha?.valor || 0) : '') : ''}</div>`;
     if (argo()) {
-      const rows = Object.entries(m.porRevenda || {}).sort((a, b) => b[1].pontos - a[1].pontos);
-      h += rows.length ? `<div class="cttab"><table><thead><tr><th>Quem pontuou</th><th class="r">Itens</th><th class="r">Perdas</th><th class="r">Pontos</th><th class="r">Comissão por meta</th></tr></thead><tbody>${rows.map(([rid, r]) => `<tr><td>${esc(r.nome || nomeRev(rid))}</td><td class="r">${num(r.itens)}</td><td class="r">${num(r.perdas || 0)}</td><td class="r ctnum">${num(r.pontos)}</td><td class="r ctnum">${m.batida ? brl(r.valor) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lbvazio">Nenhum item conferido neste mês pontuou. Confira a tabela de pontuação.</p>';
+      h += listaPontos(L, m, fechada);
       if (!tabela().length) h += '<p class="lbmsg">A tabela de pontuação está vazia: nenhum produto vale pontos ainda.</p>';
     } else h += `<p class="lbmsg">A meta é uma só para o país. Conta cada item conferido pela Argo no mês. ${m.atualizado ? 'Atualizado em ' + esc(fmtD(dt(m.atualizado))) + '.' : ''} Quem da equipe recebe a comissão por meta é você que decide, no Financeiro da revenda.</p>`;
     return h;
@@ -589,6 +666,7 @@
         // Os pontos seguem a modalidade até aqui: acerta as últimas alterações antes de fechar. Se falhar, não fecha
         const mudou = window.sgLibModalidade ? await window.sgLibModalidade() : {}; libs.forEach(x => { if (mudou[x.id]) x.pi = mudou[x.id]; });
         const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
+      case 'verPts': verPts = el.dataset.v; break;
       case 'reabrirMeta': await salvar('argoMetas', compMeta, { st: 'aberta' }); break;
       default: return;
     }
@@ -666,6 +744,9 @@
       if (b) { msg = ''; try { await acao(b.dataset.rp, b); } catch (err) { msg = 'Não foi possível salvar (' + (err.code || err.message) + ').'; b.disabled = false; desenhar(); } return; }
       const tr = e.target.closest('[data-abre]'); if (tr && argo()) { aberto = aberto === tr.dataset.abre ? '' : tr.dataset.abre; desenhar(); }
     });
+    const filtrar = e => { if (e.target.id === 'rpBuscaPts') buscaPts = e.target.value; else if (e.target.id === 'rpQuemPts') quemPts = e.target.value; else return; const l = $('rpListaPts'); if (l) l.innerHTML = corpoPontos(movimentos(compMeta)); };
+    $('rpBody').addEventListener('input', filtrar);
+    $('rpBody').addEventListener('toggle', e => { const k = e.target.dataset?.gp; if (k === undefined) return; if (e.target.open) gruposPts.add(k); else gruposPts.delete(k); }, true);
     $('rpBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-abre]')) e.target.click(); });
   }
   function mostrarAba() {
@@ -679,7 +760,7 @@
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; users = {}; param = null; ultMeta = '';
-    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes';
+    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes'; verPts = 'cliente'; buscaPts = quemPts = ''; gruposPts.clear();
     ligar(); mostrarAba(); if (!$('viewRep').hidden) carregar();
     if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) { param = s.data(); window.dispatchEvent(new Event('sg-pontuacao')); } }).catch(() => {});
   });
