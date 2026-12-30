@@ -261,7 +261,7 @@
   const selo = (cls, t) => `<span class="lbselo ${cls}">${esc(t)}</span>`;
   const kpi = (rot, val, sub, hero) => `<div class="finkpi${hero ? ' hero' : ''}"><small>${esc(rot)}</small><b class="ctnum">${val}</b>${sub ? `<span class="rpksub">${sub}</span>` : ''}</div>`;
   function desenhar() {
-    const v = $('viewRep'); if (!v || (v.hidden && !demo)) return;
+    if (!naTela() && !demo) return;
     $('rpSub').textContent = argo() ? 'O que a Argo paga a cada revenda: valor fixo, correção anual, aumento mensal, fechamento do mês e a meta nacional.' : 'O repasse da Argo para a sua revenda e a meta nacional.';
     const abas = [['mes', 'Fechamento do mês'], ['tri', 'Aumento mensal'], ['rep', argo() ? 'Valores fixos' : 'Meu repasse'], ['meta', 'Meta nacional']];
     $('rpAbas').innerHTML = abas.map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${aba === k}">${n}</button>`).join('');
@@ -736,9 +736,27 @@
   }
 
   /* ---------- Ligação com a tela ---------- */
+  // Meta nacional dentro de Liberações: o botão abre ali mesmo a aba Meta nacional. É a mesma tela (#rpMsg e #rpBody mudam de lugar),
+  // então tudo funciona igual. Fica aberta ou fechada como a pessoa deixou neste aparelho.
+  const LS_META = 'sgLbMeta';
+  let emLib = false, abaRep = 'mes', metaAberta = false; try { metaAberta = localStorage.getItem(LS_META) === '1'; } catch (e) {}
+  const podeRep = () => demo || argo() || gerente;
+  const naTela = () => emLib ? !$('viewLib').hidden : !$('viewRep').hidden;
+  function lugar(lib) {
+    const abre = metaAberta && podeRep();
+    $('lbMeta').hidden = !podeRep(); $('lbMeta').setAttribute('aria-expanded', String(abre)); $('lbMetaBox').hidden = !abre;
+    lib = lib && abre; if (lib === emLib) return;
+    if (lib) { abaRep = aba; aba = 'meta'; } else aba = abaRep;
+    emLib = lib; aberto = ''; msg = ''; $(lib ? 'lbMetaBox' : 'viewRep').append($('rpMsg'), $('rpBody'));
+  }
+  function mostrar() {
+    ligar(); lugar(!$('viewLib').hidden); if (!naTela()) return;
+    carregar(); desenhar(); if (argo() && !demo && window.sgLibModalidade) window.sgLibModalidade().catch(er => console.warn('pontos: modalidade', er));
+  }
   function ligar() {
     const v = $('viewRep'); if (v.dataset.ok) return; v.dataset.ok = '1';
     $('rpAbas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; aberto = ''; msg = ''; desenhar(); });
+    $('lbMeta').addEventListener('click', () => { metaAberta = !metaAberta; try { localStorage.setItem(LS_META, metaAberta ? '1' : '0'); } catch (e) {} mostrar(); });
     $('rpBody').addEventListener('click', async e => {
       const b = e.target.closest('[data-rp]');
       if (b) { msg = ''; try { await acao(b.dataset.rp, b); } catch (err) { msg = 'Não foi possível salvar (' + (err.code || err.message) + ').'; b.disabled = false; desenhar(); } return; }
@@ -751,7 +769,7 @@
   }
   function mostrarAba() {
     const t = $('tabRep'); if (!t) return;
-    const pode = demo || argo() || gerente;
+    const pode = podeRep();
     t.hidden = !pode; t.style.display = pode ? '' : 'none';
   }
   window.addEventListener('shotgun-crm', e => {
@@ -760,12 +778,12 @@
     fin = !admin && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; users = {}; param = null; ultMeta = '';
-    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = 'mes'; verPts = 'cliente'; buscaPts = quemPts = ''; gruposPts.clear();
-    ligar(); mostrarAba(); if (!$('viewRep').hidden) carregar();
+    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = emLib ? 'meta' : 'mes'; abaRep = 'mes'; verPts = 'cliente'; buscaPts = quemPts = ''; gruposPts.clear();
+    ligar(); mostrarAba(); lugar(!$('viewLib').hidden); if (naTela()) carregar();
     if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) { param = s.data(); window.dispatchEvent(new Event('sg-pontuacao')); } }).catch(() => {});
   });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; carregado = carregando = false; });
-  document.addEventListener('click', e => { if (e.target.closest('#tabRep')) setTimeout(() => { ligar(); carregar(); desenhar(); if (argo() && !demo && window.sgLibModalidade) window.sgLibModalidade().catch(er => console.warn('pontos: modalidade', er)); }); });
+  document.addEventListener('click', e => { if (e.target.closest('#tabRep,#tabLib')) setTimeout(mostrar); });
   // Quando o Financeiro confere um cupom, a meta do mês se atualiza sozinha (a lista de liberações chega pelo onSnapshot)
   setInterval(() => { if (carregado && argo() && !demo) publicarMeta(); }, 60000);
   // pontua: o item soma pontos na meta (Liberações esconde o que não pontua e não entra no repasse)
@@ -776,9 +794,7 @@
     const sit = x.carteira || x.legado ? 'fixo' : x.st === 'can' ? (!conf || antes ? 'fora' : mesmoMes(x) ? 'mesmo' : 'perda') : x.st !== 'ok' ? 'previsao' : antes ? 'antes' : conf ? 'soma' : 'fora';
     return { ...pontosDe(x, tabela()), calc: pontosCalc(x, tabela()), ajustado: ajustado(x), direta: direta(x), sit, cedo: new Date() < CORTE };
   };
-  // Atalho de Liberações: abre o menu Repasse já na aba Meta nacional
-  const abrirMeta = () => { aba = 'meta'; aberto = ''; msg = ''; $('tabRep').click(); };
-  window.sgRepasse = { abrirMeta, valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
+  window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
   window.sgRepDemo = (o = {}) => {
     demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
     revs = o.revs || {}; libs = o.libs || []; users = o.users || {}; param = o.param || null;
