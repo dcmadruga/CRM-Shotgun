@@ -1584,6 +1584,9 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 /* Repasse (repasse.js) e Financeiro da revenda (finrevenda.js): usam o cabeçalho do Painel, a tabela de Contratos e os cards de Liberações */
 #viewRep,#viewFR{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.rpbody{grid-template-columns:minmax(0,1fr)}#viewRep[hidden],#viewFR[hidden]{display:none}
 .rpbody{display:grid;gap:16px}
+/* Meta nacional aberta dentro de Liberações (repasse.js muda o #rpBody de lugar) */
+#lbMeta{display:inline-flex;gap:8px;align-items:center;justify-content:center}#lbMeta[hidden]{display:none}#lbMeta svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#lbMeta[aria-expanded=true] svg{transform:rotate(180deg)}
+#lbMetaBox{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:var(--raio);background:var(--surface-2);padding:16px}#lbMetaBox[hidden]{display:none}@media (max-width:760px){#lbMetaBox{padding:12px}#lbMetaBox .rpkpis .finkpi{padding-left:10px;padding-right:10px}#lbMetaBox .rpkpis .finkpi:not(.hero) b{font-size:17px}}
 .rpbar{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center}.rpbar button{min-height:40px}.rpgeral{margin-bottom:12px}.rpgeralt{font-size:13px;color:var(--muted);font-weight:600}.rpgrow{flex:1 1 320px}
 .rpper{font-weight:600;font-size:16px;min-width:150px;text-align:center}.rpper small{font-weight:400;color:var(--muted);font-size:13px}
 .rpnav{min-width:44px;min-height:44px;border-radius:var(--raio-pill);font-size:20px;line-height:1;padding:0}
@@ -1599,19 +1602,19 @@ body:not(.nf-pode) .nftabbtn,body:not(.nf-pode) #viewNf{display:none!important}
 .rppgs{display:grid;gap:8px}.rppgs details{background:var(--surface);border:1px solid var(--line);border-radius:var(--raio);overflow:hidden}.rppgs summary{display:grid;grid-template-columns:minmax(0,220px) 1fr 64px 72px 12px;gap:14px;align-items:center;padding:12px 16px;min-height:44px;cursor:pointer;list-style:none}.rppgs summary::-webkit-details-marker{display:none}.rppgs summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.rppgs summary>b:last-child{text-align:right}.rppgs summary::after{content:'';width:7px;height:7px;border:solid var(--muted);border-width:0 1.75px 1.75px 0;transform:rotate(45deg);transition:transform var(--mov) var(--ease)}.rppgs details[open] summary::after{transform:rotate(-135deg)}.rppq{font-size:12.5px;color:var(--muted)}
 .rppbar{height:8px;border-radius:var(--raio-pill);background:var(--surface-2);overflow:hidden}.rppbar i{display:block;height:100%;background:var(--accent);border-radius:inherit}.rppbar i.n{background:var(--danger)}
 .rppgs li{display:flex;gap:14px;align-items:center;padding:9px 16px;border-top:1px solid var(--line);font-size:13.5px}.rppgs li>span:nth-child(2){flex:1;min-width:0}.rppgs li small{display:block}
-@media (max-width:760px){#viewRep .cttab.rpptab{display:none}.rppcards{display:grid}.rppfil select{flex:1 1 100%;max-width:none}.rpseg{width:100%}.rpseg button{flex:1;padding:0 6px;font-size:13px}.rppgs summary{grid-template-columns:minmax(0,1fr) auto 64px 12px}.rppbar{display:none}}
+@media (max-width:760px){:is(#viewRep,#lbMetaBox) .cttab.rpptab{display:none}.rppcards{display:grid}.rppfil select{flex:1 1 100%;max-width:none}.rpseg{width:100%}.rpseg button{flex:1;padding:0 6px;font-size:13px}.rppgs summary{grid-template-columns:minmax(0,1fr) auto 64px 12px}.rppbar{display:none}}
 .rpbarra{display:block;height:8px;border-radius:var(--raio-pill);background:var(--surface-2);overflow:hidden;margin:4px 0 6px}.rpbarra i{display:block;height:100%;background:var(--accent);border-radius:inherit}
 .rplst{list-style:none;margin:8px 0 0;padding:0}.rplst li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.rplst li:first-child{border-top:0}.rplst li>span:first-child{min-width:0}.rplst .ctnum{text-align:right}
 .rph{margin:14px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
 .rptot{text-align:right}.rptot small{display:block;font-size:12px;color:var(--muted)}
 .rpcampo{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted);margin-top:12px}.rpcampo input,.rpcampo select,.rpcampo textarea{font-size:16px;font-weight:400}
 .cttab input.rpnum{width:96px;text-align:right}.cttab td input[type=text]{width:100%;min-width:220px}
-#viewRep .lbchk,#viewFR .lbchk{flex-direction:row}#viewRep .lbchk input,#viewFR .lbchk input{width:auto;min-height:0;margin:0}
+:is(#viewRep,#lbMetaBox) .lbchk,#viewFR .lbchk{flex-direction:row}:is(#viewRep,#lbMetaBox) .lbchk input,#viewFR .lbchk input{width:auto;min-height:0;margin:0}
 /* 1.12.21.007: na lista Venda direta da Argo (Repasse › Meta nacional › Tabela de pontuação) o nome com a revenda não cabia na coluna e o quadradinho de marcar sumia */
-#viewRep .lbchk input,#viewFR .lbchk input{flex:none}.rpregras .lbchk{white-space:normal;min-width:0}
+:is(#viewRep,#lbMetaBox) .lbchk input,#viewFR .lbchk input{flex:none}.rpregras .lbchk{white-space:normal;min-width:0}
 .frcols{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.frcols{grid-template-columns:minmax(0,1fr)}}
 .lbselo.neutro{background:var(--chip-bg);color:var(--chip-fg)}.lbcl{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}.lbcl select{min-height:44px;max-width:260px}.lbcard .lbselo+.lbselo{margin-left:6px}
-#viewRep .cttab,#viewFR .cttab{display:block;border-radius:var(--raio)}#viewRep .finhead>div,#viewFR .finhead>div{min-width:0;max-width:100%}#viewRep .finfil,#viewFR .finfil{max-width:100%;min-width:0}
+:is(#viewRep,#lbMetaBox) .cttab,#viewFR .cttab{display:block;border-radius:var(--raio)}#viewRep .finhead>div,#viewFR .finhead>div{min-width:0;max-width:100%}#viewRep .finfil,#viewFR .finfil{max-width:100%;min-width:0}
 .rpobs{display:block;font-size:12px;color:var(--muted)}.rpemis{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 12px}.rpemis input{text-align:right}.rppts .rpcampo input{max-width:160px;text-align:right}.rpregras{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 16px}.rpregras .rpcampo{font-weight:500}#tipoCliBox .impseg{flex-wrap:wrap;border-radius:var(--raio)}.rplst li .lbx{min-width:36px;min-height:36px}
 .rpabaixo .ctnum{color:var(--muted)}.rpmin{border-left:3px solid var(--warn,#d97706);padding-left:10px}
 /* Contratos (contratos.js): usa o cabeçalho e os indicadores do Painel Financeiro */
@@ -3477,8 +3480,9 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
 <main id="viewLib" hidden>
   <div class="finhead">
     <div><h2>Liberações</h2><p id="lbSub"></p></div>
-    <div class="finfil"><select id="lbRev" aria-label="Filtrar por revenda" hidden></select><select id="lbVend" aria-label="Filtrar por usuário" hidden></select><select id="lbUf" aria-label="Filtrar por Estado" hidden></select><button type="button" id="lbGerar" hidden title="Cria as liberações dos contratos aceitos que ainda não têm">Buscar contratos novos</button></div>
+    <div class="finfil"><select id="lbRev" aria-label="Filtrar por revenda" hidden></select><select id="lbVend" aria-label="Filtrar por usuário" hidden></select><select id="lbUf" aria-label="Filtrar por Estado" hidden></select><button type="button" id="lbGerar" hidden title="Cria as liberações dos contratos aceitos que ainda não têm">Buscar contratos novos</button><button type="button" class="primary" id="lbMeta" hidden aria-expanded="false" aria-controls="lbMetaBox">Meta nacional <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
   </div>
+  <section id="lbMetaBox" aria-label="Meta nacional" hidden></section>
   <div class="lbbar">
     <label class="ctbusca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input type="search" id="lbBusca" placeholder="Buscar por cliente, CNPJ, produto ou número" aria-label="Buscar liberação"></label>
     <label class="lbchk"><input type="checkbox" id="lbCanc"> Ver canceladas</label>
