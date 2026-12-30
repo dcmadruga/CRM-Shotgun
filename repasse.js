@@ -16,7 +16,7 @@
 //     prêmio total ÷ os pontos feitos no país, e cada revenda recebe os pontos dela × esse valor. Quem da equipe recebe é o gerente
 //     que decide, no Financeiro da revenda.
 // Quem vê o quê: ADM e Financeiro Argo, tudo (o ADM é quem muda valor fixo, percentual, correção, tabela de pontos e prêmio);
-//   gerente da revenda, só o da própria revenda (e a meta nacional).
+//   gerente da revenda, só o da própria revenda (e a meta nacional); os demais usuários, só a meta parcial que o ADM publicou.
 // Dados: argoRepasse/{rid}, argoTrimestres/{AAAA-MM}_{rid} (aumento mensal), argoFechamentos/{AAAA-MM}_{rid}, argoMetas/{AAAA-MM},
 //   argoParam/pontuacao. Regras: firestore.rules, bloco "Repasse" (explicado em docs/financeiro-firestore.rules).
 // Prévia sem Firebase: window.sgRepDemo({ ... }).
@@ -51,7 +51,7 @@
   const triTxt = t => { const s = String(t || ''); if (s.includes('-T')) { const [a, q] = s.split('-T'); return `${q}º trimestre de ${a}`; } const l = compLongo(s); return l.charAt(0).toUpperCase() + l.slice(1); };
   const ST_FECH = { conferencia: ['aten', 'Com a revenda para o de acordo'], contestado: ['erro', 'Contestado pela revenda'], aprovado: ['ok', 'De acordo: aguardando a NFS-e'], nf: ['ok', 'NFS-e recebida: a pagar'], pago: ['ok', 'Pago'] };
 
-  let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false, demo = false;
+  let F = null, db = null, perfil = null, admin = false, fin = false, gerente = false, demo = false, demoSo = false;
   let revs = {}, reps = {}, tris = {}, fechs = {}, metas = {}, param = null, libs = [], users = {};
   let unsubs = [], carregado = false, carregando = false, falha = '', msg = '';
   let aba = 'mes', comp = compDe(new Date()), tri = triAdd(triDe(new Date()), -1), compMeta = compDe(new Date()), aberto = '', editPts = false, editDir = false;
@@ -254,6 +254,15 @@
     Object.values(m.porRevenda || {}).forEach(r => { r.valor = r2(Math.max(0, r.pontos) * vp); });
     return { ...m, batida, valorPonto: Math.round(vp * 10000) / 10000 };
   }
+  /* Meta parcial (1.12.30, pedido do Diego): o ADM publica uma foto dos pontos do mês, por revenda, para todos os usuários e para o WhatsApp.
+     Fica em argoMetas/{mês}.parcial = { em, por, pontos, meta, premio, linhas: [{ rev, nome, pontos }] } e só muda ao publicar de novo.
+     Sem nome de cliente nem de vendedor: os vendedores CLT (chave 'v:<uid>') somam na revenda deles. */
+  function parcialDe(c) {
+    const m = calcMeta(c), G = {};
+    Object.entries(m.porRevenda).forEach(([k, x]) => { const id = x.rev || k, g = G[id] = G[id] || { rev: id, nome: x.rev ? nomeRev(x.rev) : x.nome || nomeRev(k), pontos: 0 }; g.pontos = r3(g.pontos + x.pontos); });
+    return { em: new Date(), por: quem(), pontos: m.pontos, meta: m.meta, premio: m.premio, linhas: Object.values(G).filter(g => g.pontos).sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, 'pt-BR')) };
+  }
+  const podePublicar = () => admin && !document.body.classList.contains('is-dir'); // Diretoria só consulta
   const metaDoMes = c => argo() && !(metas[c]?.st === 'fechada') ? calcMeta(c) : metas[c] ? fecharConta(metas[c]) : null;
 
   /* ---------- Desenho ---------- */
@@ -263,7 +272,8 @@
   function desenhar() {
     if (!naTela() && !demo) return;
     $('rpSub').textContent = argo() ? 'O que a Argo paga a cada revenda: valor fixo, correção anual, aumento mensal, fechamento do mês e a meta nacional.' : 'O repasse da Argo para a sua revenda e a meta nacional.';
-    const abas = [['mes', 'Fechamento do mês'], ['tri', 'Aumento mensal'], ['rep', argo() ? 'Valores fixos' : 'Meu repasse'], ['meta', 'Meta nacional']];
+    if (soMeta()) { aba = 'meta'; $('rpSub').textContent = 'A meta nacional do mês, publicada pela Argo.'; }
+    const abas = soMeta() ? [['meta', 'Meta nacional']] : [['mes', 'Fechamento do mês'], ['tri', 'Aumento mensal'], ['rep', argo() ? 'Valores fixos' : 'Meu repasse'], ['meta', 'Meta nacional']];
     $('rpAbas').innerHTML = abas.map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${aba === k}">${n}</button>`).join('');
     $('rpMsg').textContent = falha || msg;
     if (!carregado && !demo) { $('rpBody').innerHTML = '<p class="lbvazio">Carregando…</p>'; return; }
@@ -473,8 +483,84 @@
       ${rev ? porRev(m) : `<div id="rpListaPts">${L.length ? corpoPontos(L) : '<p class="lbvazio">Nenhum item pontuou neste mês.</p>'}</div>`}`;
   }
 
+  /* Meta parcial publicada: o que todos veem */
+  const diaHora = d => d ? `${ddmm(d)} às ${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+  // Dias que faltam para acabar o mês, contados do dia dado: [valor, legenda]
+  function resta(c, hoje) {
+    const fim = new Date(compIni(compAdd(c, 1)) - 1), n = fim.getDate() - hoje.getDate();
+    if (compDe(hoje) !== c) return [hoje > fim ? 'Encerrado' : '—', hoje > fim ? 'o mês acabou' : ''];
+    return [n > 0 ? `${n} dia${n === 1 ? '' : 's'}` : 'Último dia', `até ${ddmm(fim)}`];
+  }
+  const faltaTxt = p => nr(p.pontos) >= nr(p.meta) ? 'Meta batida' : `Faltam ${ptsTxt(r3(p.meta - p.pontos))} pontos`;
+  function tabelaParcial(p) {
+    const eu = minhaRev();
+    return p.linhas?.length ? `<div class="cttab rpparc"><table><thead><tr><th>Revenda</th><th class="r">Pontos</th></tr></thead><tbody>${p.linhas.map((l, i) => `<tr><td>${i + 1}º ${eu && l.rev === eu ? `<b>${esc(l.nome)}</b> <span class="lbselo neutro">Sua revenda</span>` : esc(l.nome)}</td><td class="r ctnum"><b>${ptsTxt(l.pontos)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="lbvazio">Nenhuma revenda pontuou até a publicação.</p>';
+  }
+  function telaParcial() {
+    const m = metas[compMeta], p = m?.parcial, nav = `<div class="rpbar">${seta(-1, 'meta-')}<b class="rpper">${esc(compLongo(compMeta))}</b>${seta(1, 'meta+')}`;
+    if (!p) return nav + '</div><p class="lbvazio">A Argo ainda não publicou a parcial deste mês.</p>';
+    const [dias, ate] = resta(compMeta, new Date()), minha = (p.linhas || []).find(l => l.rev === minhaRev());
+    return `${nav}${selo('aten', 'Parcial de ' + diaHora(dt(p.em)))}</div>
+      <div class="finkpis rpkpis rpkparc">${kpi('Pontos no país', `${ptsTxt(p.pontos)} <small>de ${num(p.meta)}</small>`, `<span class="rpbarra"><i style="width:${pctMeta(p)}%"></i></span>${faltaTxt(p)}`, true)}${minhaRev() ? kpi('Sua revenda', `${ptsTxt(minha?.pontos || 0)} pts`, minha ? esc(minha.nome) : 'ainda não pontuou') : ''}${kpi('Prêmio total', brl(p.premio), 'só se a meta for batida')}${kpi('Tempo que resta', dias, ate)}</div>
+      ${tabelaParcial(p)}
+      <p class="lbmsg">${m.st === 'fechada' ? 'O mês já foi fechado. Esta é a última parcial publicada.' : 'Resultado parcial: pode mudar até o fechamento do mês.'}</p>`;
+  }
+  const pctMeta = p => p.meta > 0 ? Math.round(Math.max(0, Math.min(1, p.pontos / p.meta)) * 100) : 0;
+  // Imagem da parcial para o WhatsApp (PNG, 1080 px de largura, sempre no tema escuro da marca)
+  async function imagemParcial(c, p) {
+    const W = 1080, X = 64, L = p.linhas || [], RH = 72, H = 1022 + (L.length ? 146 + L.length * RH : 0), em = dt(p.em) || new Date();
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const fam = 'Montserrat, system-ui, sans-serif', fo = (peso, tam) => { g.font = `${peso} ${tam}px ${fam}`; };
+    if (document.fonts?.load) await Promise.all([400, 600, 700].map(w => document.fonts.load(`${w} 40px Montserrat`))).catch(() => {});
+    const logo = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'icons/shotgun-logo-negativo.png'; });
+    const txt = (t, x, y, peso, tam, cor, al = 'left', max) => {
+      fo(peso, tam); g.fillStyle = cor; g.textAlign = al; t = String(t);
+      if (max && g.measureText(t).width > max) { while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); t = t.trimEnd() + '…'; }
+      g.fillText(t, x, y); return g.measureText(t).width;
+    };
+    const ret = (x, y, w, h, r, cor, borda) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fillStyle = cor; g.fill(); if (borda) { g.strokeStyle = borda; g.lineWidth = 2; g.stroke(); } };
+    const GELO = '#F5F5F5', CINZA = '#BDBDBD', ROXO = '#8B55B8', LILAS = '#C29BE0', CARD = '#1C1C1C', LINHA = '#333333';
+    g.fillStyle = '#101010'; g.fillRect(0, 0, W, H);
+    const gr = g.createLinearGradient(W, 0, W - 260, 260); gr.addColorStop(0, 'rgba(139,85,184,.65)'); gr.addColorStop(1, 'rgba(139,85,184,0)');
+    g.strokeStyle = gr; g.lineWidth = 3; for (let x = 700; x < W + 160; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x - 140, 300); g.stroke(); }
+    if (logo) g.drawImage(logo, X, 64, 76 * logo.width / logo.height, 76);
+    txt('Meta nacional', X, 238, 600, 60, GELO); txt(`Parcial de ${compLongo(c)}, até ${ddmm(em)}`, X, 290, 400, 30, CINZA);
+    ret(X, 334, W - 2 * X, 366, 24, CARD, LINHA);
+    const w = txt(ptsTxt(p.pontos), 108, 500, 700, 150, GELO); txt(`de ${num(p.meta)} pontos`, 108 + w + 26, 500, 400, 48, CINZA);
+    const pc = pctMeta(p); ret(108, 556, 864, 28, 14, LINHA); if (pc) ret(108, 556, Math.max(28, 864 * pc / 100), 28, 14, ROXO);
+    txt(`${pc}% da meta`, 108, 642, 600, 34, GELO); txt(faltaTxt(p), 972, 642, 600, 34, LILAS, 'right');
+    [['Prêmio se bater a meta', brl(p.premio)], ['Tempo que resta', resta(c, em)[0]]].forEach(([a, b], i) => { const x = X + i * 488; ret(x, 744, 464, 156, 24, CARD, LINHA); txt(a, x + 36, 800, 400, 26, CINZA); txt(b, x + 36, 862, 700, 46, GELO, 'left', 392); });
+    if (L.length) {
+      const mx = Math.max(...L.map(l => l.pontos), 0.001); ret(X, 944, W - 2 * X, 102 + L.length * RH, 24, CARD, LINHA); txt('Pontos por revenda', 108, 1006, 600, 32, GELO);
+      L.forEach((l, i) => { const y = 1074 + i * RH; txt(`${i + 1}º`, 108, y, 700, 32, LILAS); txt(l.nome, 178, y, 400, 32, GELO, 'left', 390); if (l.pontos > 0) ret(590, y - 18, Math.max(14, 240 * l.pontos / mx), 14, 7, ROXO); txt(ptsTxt(l.pontos), 972, y, 700, 32, GELO, 'right'); });
+    }
+    txt(`Publicado em ${fmtD(em)} às ${pad(em.getHours())}:${pad(em.getMinutes())}.`, X, H - 72, 400, 24, CINZA); txt('Resultado parcial, pode mudar até o fechamento do mês.', X, H - 38, 400, 24, CINZA);
+    return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('imagem')), 'image/png'));
+  }
+  async function dlgParcial(c) {
+    const p = parcialDe(c), nome = `meta-parcial-${c}.png`, blob = await imagemParcial(c, p), url = URL.createObjectURL(blob), arq = new File([blob], nome, { type: 'image/png' });
+    const partilha = matchMedia('(pointer:coarse)').matches && !!navigator.canShare && navigator.canShare({ files: [arq] });
+    const mes = compLongo(c), d = dlg(`<h3>Publicar meta parcial</h3><p class="lbdp">${esc(mes.charAt(0).toUpperCase() + mes.slice(1))}, com os pontos de agora: ${ptsTxt(p.pontos)} de ${num(p.meta)}.</p>
+      <div class="rppub"><img src="${url}" alt="Imagem da meta parcial: ${ptsTxt(p.pontos)} de ${num(p.meta)} pontos"><div><b>Ao publicar, todos os usuários veem em Repasse, Meta nacional:</b><ul><li>Total de pontos, quanto falta e o prêmio</li><li>Pontos de cada revenda</li><li>Os nomes dos clientes não aparecem</li></ul>
+      <div class="rppubbt"><button type="button" class="primary" data-pub="ok">Publicar para todos</button><button type="button" data-pub="zap">${partilha ? 'Enviar imagem no WhatsApp' : 'Copiar imagem para o WhatsApp'}</button><button type="button" data-pub="baixar">Baixar imagem</button><button type="button" data-rpd="fechar">Voltar</button></div></div></div>`);
+    d.classList.add('rppubd'); d.addEventListener('close', () => { d.classList.remove('rppubd'); setTimeout(() => URL.revokeObjectURL(url), 60000); }, { once: true });
+    const diz = t => { $('rpDlgMsg').textContent = t; }, baixar = () => { const a = document.createElement('a'); a.href = url; a.download = nome; document.body.append(a); a.click(); a.remove(); };
+    d.querySelector('[data-pub="ok"]').onclick = async e => {
+      e.target.disabled = true;
+      try { await salvar('argoMetas', c, { comp: c, parcial: p }); e.target.textContent = 'Publicada'; diz('Parcial publicada para todos os usuários.'); desenhar(); }
+      catch (err) { e.target.disabled = false; diz('Não foi possível publicar (' + (err.code || err.message) + ').'); }
+    };
+    d.querySelector('[data-pub="baixar"]').onclick = () => { baixar(); diz('Imagem baixada.'); };
+    d.querySelector('[data-pub="zap"]').onclick = async () => {
+      if (partilha) { try { await navigator.share({ files: [arq] }); } catch (err) { if (err.name !== 'AbortError') { baixar(); diz('Não deu para compartilhar. A imagem foi baixada.'); } } return; }
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); diz('Imagem copiada. Na conversa do WhatsApp, cole com Ctrl+V.'); }
+      catch (err) { baixar(); diz('Não deu para copiar. A imagem foi baixada: anexe na conversa.'); }
+    };
+  }
+
   /* Meta nacional */
   function telaMeta() {
+    if (soMeta()) return telaParcial();
     const m = metaDoMes(compMeta), fechada = metas[compMeta]?.st === 'fechada';
     let h = admin ? `<div class="rpbar rpgeral"><span class="rpgeralt">Valem para todos os meses:</span><button type="button" data-rp="tabPts" aria-expanded="${editPts}">Tabela de pontuação</button><button type="button" data-rp="tabDir" aria-expanded="${editDir}">Venda direta da Argo</button></div>` : '';
     if (admin && editPts) h += telaPontos();
@@ -482,7 +568,11 @@
     h += `<div class="rpbar">${seta(-1, 'meta-')}<b class="rpper">${esc(compLongo(compMeta))}</b>${seta(1, 'meta+')}
       ${admin && !fechada && compIni(compAdd(compMeta, 1)) <= new Date() ? '<button type="button" class="primary" data-rp="fecharMeta">Fechar a meta do mês</button>' : ''}
       ${admin && fechada ? '<button type="button" data-rp="reabrirMeta">Reabrir a meta</button>' : ''}
-      ${admin ? `<button type="button" data-rp="premio">Prêmio${m ? ': ' + brl(m.premio) : ''}</button>` : ''}</div>`;
+      ${admin ? `<button type="button" data-rp="premio">Prêmio${m ? ': ' + brl(m.premio) : ''}</button>` : ''}
+      ${podePublicar() && !fechada && compMeta >= compDe(CORTE) ? `<button type="button" class="primary" data-rp="parcial"${compMeta > compDe(new Date()) ? ' disabled' : ''}>Publicar meta parcial</button>` : ''}</div>`;
+    const parc = metas[compMeta]?.parcial;
+    if (podePublicar() && !fechada && compMeta > compDe(new Date())) h += `<p class="lbmsg">A parcial deste mês pode ser publicada a partir de ${ddmm(compIni(compMeta))}.</p>`;
+    else if (argo() && parc) h += `<p class="lbmsg">Última parcial publicada em ${diaHora(dt(parc.em))} por ${esc(parc.por)}, com ${ptsTxt(parc.pontos)} pontos.</p>`;
     if (!m) return h + '<p class="lbvazio">Ainda não há pontos registrados neste mês.</p>';
     const p = Math.min(1, m.meta ? m.pontos / m.meta : 0), minhas = Object.entries(m.porRevenda || {}).filter(([k, r]) => k === minhaRev() || r.rev === minhaRev()).map(([, r]) => r);
     const minha = minhas.length ? { pontos: r3(minhas.reduce((a, r) => a + nr(r.pontos), 0)), valor: r2(minhas.reduce((a, r) => a + nr(r.valor), 0)) } : null;
@@ -493,7 +583,7 @@
     if (argo()) {
       h += listaPontos(L, m, fechada);
       if (!tabela().length) h += '<p class="lbmsg">A tabela de pontuação está vazia: nenhum produto vale pontos ainda.</p>';
-    } else h += `<p class="lbmsg">A meta é uma só para o país. Conta cada item conferido pela Argo no mês. ${m.atualizado ? 'Atualizado em ' + esc(fmtD(dt(m.atualizado))) + '.' : ''} Quem da equipe recebe a comissão por meta é você que decide, no Financeiro da revenda.</p>`;
+    } else h += `<p class="lbmsg">A meta é uma só para o país. Conta cada item conferido pela Argo no mês. ${m.atualizado ? 'Atualizado em ' + esc(fmtD(dt(m.atualizado))) + '.' : ''} Quem da equipe recebe a comissão por meta é você que decide, no Financeiro da revenda.</p>${parc ? `<h3 class="rph">Parcial publicada em ${diaHora(dt(parc.em))}: ${ptsTxt(parc.pontos)} pontos</h3>${tabelaParcial(parc)}` : ''}`;
     return h;
   }
   const REGRAS_UI = [['lic1', 'Licença maior, cobrada pela Argo (R$)'], ['pLic1', 'Posto com a licença maior: pontos'], ['lic2', 'Licença menor, cobrada pela Argo (R$)'], ['pLic2', 'Posto com a licença menor: pontos'],
@@ -665,7 +755,8 @@
       case 'fecharMeta': {
         // Os pontos seguem a modalidade até aqui: acerta as últimas alterações antes de fechar. Se falhar, não fecha
         const mudou = window.sgLibModalidade ? await window.sgLibModalidade() : {}; libs.forEach(x => { if (mudou[x.id]) x.pi = mudou[x.id]; });
-        const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
+        const m = calcMeta(compMeta); await salvar('argoMetas', compMeta, { ...m, ...(metas[compMeta]?.parcial ? { parcial: metas[compMeta].parcial } : {}), st: 'fechada', fechada: { em: agora(), por: quem() } }, false); msg = 'Meta do mês fechada.'; break; }
+      case 'parcial': el.disabled = true; try { await dlgParcial(compMeta); } finally { el.disabled = false; } return;
       case 'verPts': verPts = el.dataset.v; break;
       case 'reabrirMeta': await salvar('argoMetas', compMeta, { st: 'aberta' }); break;
       default: return;
@@ -725,7 +816,7 @@
       ouvir('fechs', F.collection(db, 'argoFechamentos'), s => porId(fechs, s));
       ouvir('libs', F.collection(db, 'liberacoes'), s => { libs = s.docs.map(d => ({ id: d.id, ...d.data() })); });
       ouvir('users', F.collection(db, 'usuarios'), s => { users = {}; s.docs.forEach(d => { users[d.id] = d.data(); }); }); // só para a lista Venda direta da Argo
-    } else {
+    } else if (gerente) {
       const rid = minhaRev();
       revs = { [rid]: { nome: '' } }; F.getDoc(F.doc(db, 'revendas', rid)).then(s => { if (s.exists()) revs[rid].nome = s.data().nome || ''; desenhar(); }).catch(() => {});
       ouvir('reps', F.doc(db, 'argoRepasse', rid), s => { Object.keys(reps).forEach(k => delete reps[k]); if (s.exists()) reps[rid] = { id: rid, ...s.data() }; });
@@ -740,7 +831,8 @@
   // então tudo funciona igual. Fica aberta ou fechada como a pessoa deixou neste aparelho.
   const LS_META = 'sgLbMeta';
   let emLib = false, abaRep = 'mes', metaAberta = false; try { metaAberta = localStorage.getItem(LS_META) === '1'; } catch (e) {}
-  const podeRep = () => demo || argo() || gerente;
+  const podeRep = () => demo || argo() || gerente; // telas inteiras e o atalho em Liberações
+  const soMeta = () => !argo() && !gerente && (!demo || demoSo); // os demais usuários: só a parcial publicada
   const naTela = () => emLib ? !$('viewLib').hidden : !$('viewRep').hidden;
   function lugar(lib) {
     const abre = metaAberta && podeRep();
@@ -769,19 +861,22 @@
   }
   function mostrarAba() {
     const t = $('tabRep'); if (!t) return;
-    const pode = podeRep();
+    const pode = podeRep() || !!perfil; // todos os usuários: a meta parcial (1.12.30)
     t.hidden = !pode; t.style.display = pode ? '' : 'none';
   }
-  window.addEventListener('shotgun-crm', e => {
-    ({ F, db, perfil } = e.detail || {}); admin = !!e.detail?.admin;
+  function entrou(e, soTask) {
+    ({ F, db, perfil } = e.detail || {}); admin = !soTask && !!e.detail?.admin;
     const ps = Array.isArray(perfil?.papeis) ? perfil.papeis : [perfil?.papel];
-    fin = !admin && ps.includes('fin');
+    fin = !admin && !soTask && ps.includes('fin');
     gerente = !argo() && document.body.classList.contains('is-gerente') && !!perfil?.revenda;
     parar(); revs = {}; [reps, tris, fechs, metas].forEach(o => Object.keys(o).forEach(k => delete o[k])); libs = []; users = {}; param = null; ultMeta = '';
-    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = emLib ? 'meta' : 'mes'; abaRep = 'mes'; verPts = 'cliente'; buscaPts = quemPts = ''; gruposPts.clear();
+    carregado = carregando = false; msg = falha = aberto = ''; demo = false; aba = emLib || soMeta() ? 'meta' : 'mes'; abaRep = soMeta() ? 'meta' : 'mes'; verPts = 'cliente'; buscaPts = quemPts = ''; gruposPts.clear();
     ligar(); mostrarAba(); lugar(!$('viewLib').hidden); if (naTela()) carregar();
     if (F && perfil) F.getDoc(F.doc(db, 'argoParam', 'pontuacao')).then(s => { if (!param && s.exists()) { param = s.data(); window.dispatchEvent(new Event('sg-pontuacao')); } }).catch(() => {});
-  });
+  }
+  window.addEventListener('shotgun-crm', e => entrou(e));
+  // Perfil só TASK não recebe o shotgun-crm: entra por aqui, só para ver a meta parcial
+  window.addEventListener('argo-perfil', e => { if (document.body.classList.contains('is-task')) entrou(e, true); });
   window.addEventListener('argo-sair', () => { parar(); F = db = perfil = null; carregado = carregando = false; });
   document.addEventListener('click', e => { if (e.target.closest('#tabRep,#tabLib')) setTimeout(mostrar); });
   // Quando o Financeiro confere um cupom, a meta do mês se atualiza sozinha (a lista de liberações chega pelo onSnapshot)
@@ -796,7 +891,7 @@
   };
   window.sgRepasse = { valorEm, linhaDoTempo, triAPartir, compAdd, compDe, pontosDe, pontua, pontosItem }; // usado pelo Financeiro da revenda e por Liberações
   window.sgRepDemo = (o = {}) => {
-    demo = true; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
+    demo = true; demoSo = !!o.soMeta; ligar(); perfil = o.perfil || { uid: 'demo', nome: 'Demo', revenda: 'r1' }; admin = !!o.admin; fin = !!o.fin; gerente = !!o.gerente;
     revs = o.revs || {}; libs = o.libs || []; users = o.users || {}; param = o.param || null;
     [[reps, o.reps], [tris, o.tris], [fechs, o.fechs], [metas, o.metas]].forEach(([a, b]) => { Object.keys(a).forEach(k => delete a[k]); Object.assign(a, b || {}); });
     aba = o.aba || 'mes'; if (o.comp) comp = o.comp; if (o.tri) tri = o.tri; if (o.compMeta) compMeta = o.compMeta; aberto = o.aberto || ''; editPts = !!o.editPts; editDir = !!o.editDir;

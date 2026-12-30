@@ -10,7 +10,7 @@
 //   argoFechamentos/{id}    lê: Argo e o gerente da revenda. Cria e apaga: Argo. Atualiza: Argo; o gerente só
 //                           conferencia → aprovado ou contestado (st, deAcordo, contestacao, hist) e aprovado → nf (st, nf, hist).
 //                           Não muda valor nem ajustes, e não marca pago.
-//   argoMetas/{AAAA-MM}     lê: todo usuário ativo (a meta é nacional). Grava: Argo.
+//   argoMetas/{AAAA-MM}     lê: todo usuário ativo (a meta é nacional). Grava: Argo. O campo parcial é o que o ADM publicou para todos.
 //   argoParam/{doc}         lê: todo usuário ativo. Grava: ADM (tabela de pontuação e prêmio padrão).
 //
 // Mundo da revenda (só os gerentes dela; a Argo, nem o ADM, não entra):
