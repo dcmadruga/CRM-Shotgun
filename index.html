@@ -2257,6 +2257,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .ufiltros select.ativo,.ufiltros select.ativo+.sgselb .sgselbtn{border-color:var(--accent)}
 .ufiltros .sgselb{width:100%}.ufiltros .sgselbtn{max-width:none;min-height:35px;font-weight:500}.ufiltros .sgsellista{left:0;right:auto}
 .ufiltros .lnk{margin-bottom:10px;font-size:13px}
+.ufiltros .ufbusca{flex:1 1 240px;max-width:360px}.ufbusca input{width:100%;font-weight:500;color:var(--fg)}.ufbusca input.ativo{border-color:var(--accent)}
 .uplan{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;background:var(--field)}
 .uplantx{display:flex;flex-direction:column;gap:2px;min-width:0}.uplantx b{font-weight:600;font-size:14px}.uplantx .hint{font-size:12.5px}
 .uplanbt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.uplanbt button:not(.lnk){display:inline-flex;align-items:center;gap:8px;min-height:44px}
@@ -2275,7 +2276,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .uimpbtns{justify-content:flex-end;margin:0}
 @media (max-width:560px){.uplanbt{width:100%}.mpmod{width:100%}.mpmod select{flex:1;max-width:none;min-width:0}.uplanbt button:not(.lnk){flex:1 1 auto;justify-content:center}.uimprow{grid-template-columns:minmax(0,1fr) auto}.uimprow .uln{grid-column:1/-1}}
 .uvazio{color:var(--muted);font-size:14px;padding:14px 2px}
-@media (max-width:560px){.ufiltros label{max-width:none;flex-basis:100%}}
+@media (max-width:560px){.ufiltros label,.ufiltros .ufbusca{max-width:none;flex-basis:100%}}
 /* Revendas (ADM) */
 .rvlogo{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .rvlogo .logoprev{width:112px;height:56px;border:1px solid var(--line);border-radius:8px;background:#2E2E2E;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
@@ -3766,6 +3767,7 @@ header.top .wrap>.sgnotif{position:relative;align-self:center;flex:none;min-widt
     </div>
     <div id="uInat" class="uaviso" hidden></div>
     <div class="ufiltros" role="search" aria-label="Filtrar usuários">
+      <label class="ufbusca">Pesquisar por nome<input id="ufBusca" type="search" autocomplete="off" placeholder="Nome do usuário"></label>
       <label>Situação<select id="ufSit"><option value="">Ativos e bloqueados</option><option value="des">Desativados</option><option value="todos">Todos</option></select></label>
       <label>Revenda<select id="ufRev"><option value="">Todas</option></select></label>
       <label>Estado de atuação<select id="ufUf"><option value="">Todos</option></select></label>
