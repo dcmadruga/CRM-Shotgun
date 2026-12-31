@@ -7,9 +7,13 @@ const BASE = {
   restrita: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
   producao: 'https://sefin.nfse.gov.br/SefinNacional'
 };
+// NT 009 (leiaute 1.02): em Produção tem endereço próprio desde 08/12/2026, junto com o antigo (só 1.01, sem data para sair).
+// A Produção Restrita tem um endereço só, que recebe o 1.02.
+const BASE_NT009 = { producao: 'https://sefin.nfse.gov.br/v2' };
+const baseDe = (ambiente, leiaute) => (leiaute === 'nt009' && BASE_NT009[ambiente]) || BASE[ambiente];
 
-function chamar(ambiente, metodo, rota, corpo, { keyPem, certPem, cadeiaPem }) {
-  const base = BASE[ambiente]; if (!base) throw new Error('Ambiente desconhecido: ' + ambiente);
+function chamar(ambiente, metodo, rota, corpo, { keyPem, certPem, cadeiaPem }, leiaute) {
+  const base = baseDe(ambiente, leiaute); if (!base) throw new Error('Ambiente desconhecido: ' + ambiente);
   const url = new URL(base + rota);
   const dados = corpo ? Buffer.from(JSON.stringify(corpo), 'utf8') : null;
   return new Promise((resolve, reject) => {
@@ -56,9 +60,18 @@ function errosDe(r) {
   return achados;
 }
 
-const enviarDps = (amb, dpsXmlGZipB64, cert) => chamar(amb, 'POST', '/nfse', { dpsXmlGZipB64 }, cert);
-const consultarDps = (amb, idDps, cert) => chamar(amb, 'GET', '/dps/' + encodeURIComponent(idDps), null, cert);
-const consultarNfse = (amb, chave, cert) => chamar(amb, 'GET', '/nfse/' + encodeURIComponent(chave), null, cert);
-const registrarEvento = (amb, chave, pedidoRegistroEventoXmlGZipB64, cert) => chamar(amb, 'POST', '/nfse/' + encodeURIComponent(chave) + '/eventos', { pedidoRegistroEventoXmlGZipB64 }, cert);
+const enviarDps = (amb, dpsXmlGZipB64, cert, leiaute) => chamar(amb, 'POST', '/nfse', { dpsXmlGZipB64 }, cert, leiaute);
+// A Sefin atual só aceita os 42 números do Id, sem o prefixo "DPS" (com ele responde 400 E2400); versões anteriores aceitavam o Id
+// inteiro. Vai a forma curta; se ela não achar, confirma com a inteira. Se a inteira for recusada (400), vale a resposta da curta:
+// "não existe" (404) libera emitir de novo, então só conta quando a Sefin entendeu a pergunta.
+async function consultarDps(amb, idDps, cert, leiaute, pedir = chamar) {
+  const get = id => pedir(amb, 'GET', '/dps/' + encodeURIComponent(id), null, cert, leiaute);
+  const curta = await get(String(idDps).replace(/^DPS/, ''));
+  if (curta.status !== 400 && curta.status !== 404) return curta;
+  const inteira = await get(idDps);
+  return inteira.status === 400 ? curta : inteira;
+}
+const consultarNfse = (amb, chave, cert, leiaute) => chamar(amb, 'GET', '/nfse/' + encodeURIComponent(chave), null, cert, leiaute);
+const registrarEvento = (amb, chave, pedidoRegistroEventoXmlGZipB64, cert, leiaute) => chamar(amb, 'POST', '/nfse/' + encodeURIComponent(chave) + '/eventos', { pedidoRegistroEventoXmlGZipB64 }, cert, leiaute);
 
-module.exports = { BASE, chamar, errosDe, enviarDps, consultarDps, consultarNfse, registrarEvento };
+module.exports = { BASE, baseDe, chamar, errosDe, enviarDps, consultarDps, consultarNfse, registrarEvento };

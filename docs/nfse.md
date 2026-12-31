@@ -15,10 +15,18 @@ O gerente da revenda (ou o ADM) faz isso na aba **Notas fiscais** do Shotgun: co
   consulta a API antes de deixar emitir de novo (evita nota em dobro).
 - **Ambientes:** cada revenda começa em **Teste (Produção Restrita)**, o ambiente oficial de testes, onde a nota não tem valor fiscal.
   O ADM muda para **Produção** no cadastro da revenda depois que a nota de teste sair autorizada.
-- **Leiaute:** o atributo `versao` da DPS é sempre `1.01` (os XSD só aceitam 1.00 e 1.01). A Produção Restrita usa a NT 009
-  (pacote de 24/11/2026: `finNFSe`, `indDest` logo depois do tomador, `cNBS` antes do `xDescServ`) e a Produção segue no leiaute atual.
-  Quando a Produção mudar, grave no Firestore `config/nfse` o campo `leiauteDps` = `{ producao: "nt009" }` (sem novo deploy).
-  Até 1.12.06.028 a Produção Restrita recebia `versao="1.02"` e sem `indDest`, e o Emissor recusava com E1235.
+- **Leiaute:** desde 1.12.31.002, a Produção Restrita (teste) usa a NT 009 (`nt009`, `versao="1.02"`: `finNFSe`, `indDest` logo depois do tomador, `cNBS` antes do `xDescServ`).
+  Ela só aceita o 1.02. Em Produção o 1.02 tem endereço próprio desde 08/12/2026 (`https://sefin.nfse.gov.br/v2`), junto com o antigo
+  (`/SefinNacional`, só 1.01, sem data para sair). Leiaute no endereço errado volta E1235.
+  O Shotgun mantém a Produção no 1.01 (`nt004`): o 1.02 traz a regra E0855 (Anexo I de 10/12/2026: IBS/CBS obrigatórios desde a competência
+  10/2026), escrita sem ressalva para o Simples, embora o próprio leiaute diga que para o Simples só vale a partir de 2027. Quando uma nota de teste
+  do Simples sair autorizada, troque sem novo deploy: `config/nfse.leiauteDps` = `{ producao: "nt009" }`.
+  A nota guarda o `leiaute` com que saiu; Verificar e Cancelar usam o mesmo (nota de Produção sem o campo = `nt004`).
+- **Chave de acesso:** no 1.02 o código aleatório pode ter letras. Nunca filtrar só os números.
+- **Consulta da DPS:** `GET /dps/{id}` com os 42 números, sem o prefixo `DPS` (com ele a Sefin responde E2400).
+- **IBS e CBS:** a DPS ainda não leva o grupo `IBSCBS`. Simples Nacional com IBS e CBS no DAS: obrigatório a partir de 01/03/2027 (Ato Conjunto RFB/CGIBS nº 27/2026).
+  Falta incluir antes disso `regApIBSCBSSN` e `cAtvSN` (NT 009, item 2.4, release 4, ainda em desenvolvimento em 24/12/2026). PIS/COFINS seguem iguais até 28/02/2027.
+  Não optante: já segue o cronograma geral e também precisa de `vTotTrib` ou `pTotTrib` (com `indTotTrib` a Sefin recusa, E0713). Não implementado: a conferência avisa.
 - **Tomadora:** Argo Sistemas (CNPJ 24.961.335/0001-34, Caxias do Sul/RS). Para trocar o endereço ou os dados, grave
   `config/nfse.tomador` = `{ cnpj, nome, cMun, cep, xLgr, nro, xCpl, xBairro }`.
 
@@ -57,14 +65,14 @@ Console do Firebase > Uso e faturamento > Detalhes e configurações > Criar ale
 ```
 cd functions && npm ci && npm run teste
 ```
-Gera um certificado de teste, monta a DPS e o pedido de cancelamento, assina e confere a assinatura. Com `XSD_NFSE=<esquemas de produção>` e `XSD_NFSE_NT009=<esquemas da Produção Restrita>`
-também valida os dois XML contra os XSD oficiais.
+Gera um certificado de teste, monta a DPS e o pedido de cancelamento, assina e confere a assinatura. Com `XSD_NFSE=<esquemas v1.01>` e `XSD_NFSE_NT009=<esquemas v1.02>`
+também valida os dois XML contra os XSD oficiais. No pacote v1.01 de 09/02/2026, tire o `^` e o `$` do `TSSerieDPS` antes: em XSD eles são literais e nenhuma série passa.
 
 ## Referências
 
 - Documentação técnica do Sistema Nacional NFS-e: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
 - Manual dos contribuintes, Emissor Público e API (v1.2): rotas `POST /nfse`, `GET /dps/{id}`, `GET /nfse/{chave}`, `POST /nfse/{chave}/eventos`
-- Produção: `https://sefin.nfse.gov.br/SefinNacional` · Produção Restrita: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional`
+- Produção: `https://sefin.nfse.gov.br/v2` (1.02) e `https://sefin.nfse.gov.br/SefinNacional` (1.01) · Produção Restrita: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional`
 
 
 ## Notas para clientes (1.12.06.027)
