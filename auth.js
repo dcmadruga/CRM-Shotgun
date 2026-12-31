@@ -3780,7 +3780,7 @@ async function iniciar() {
     $('tabUsers').click();
     const u = lista.find(x => x.uid === deUid);
     let onde = 'card';
-    if (u) { ['ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); $('ufSit').value = 'todos'; }
+    if (u) { ['ufBusca', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); $('ufSit').value = 'todos'; }
     else { onde = 'aviso'; if (!inatCont[deUid]) inatCont[deUid] = { prop: 0, ct: 0, lead: 0, demo: 0, rev: [] }; }
     trf = null; await abrirTrf(deUid, onde);
     if (paraUid && trf && destinos(deUid).some(d => d.uid === paraUid)) { trf.dest = paraUid; redesenharTrf(); }
@@ -3813,9 +3813,12 @@ async function iniciar() {
   const internoU = u => (!precisaRev(u) && !revOk(u)) || eqArgoU(u);
   const semRevU = u => precisaRev(u) && !revOk(u);
   window.sgEquipeInterna = internoU;
-  const filtroU = () => ({ rev: $('ufRev').value, uf: $('ufUf').value, perfil: $('ufPerfil').value, sit: $('ufSit') ? $('ufSit').value : '' });
+  // Pesquisa por nome: sem diferença de acento ou maiúscula; cada palavra digitada precisa aparecer no nome, em qualquer ordem
+  const nzU = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const filtroU = () => ({ q: nzU($('ufBusca').value), rev: $('ufRev').value, uf: $('ufUf').value, perfil: $('ufPerfil').value, sit: $('ufSit') ? $('ufSit').value : '' });
   function passaFiltro(u, f) {
     if (f.sit === 'des' ? !u.desativado : f.sit !== 'todos' && u.desativado) return false;
+    if (f.q) { const n = nzU(u.nome); if (!f.q.split(/\s+/).every(p => n.includes(p))) return false; }
     if (f.rev === '-' ? !semRevU(u) : f.rev === 'int' ? !internoU(u) : f.rev && u.revenda !== f.rev) return false;
     if (f.uf && !estadosU(u).includes(f.uf)) return false;
     if (f.perfil === 'gerente') return revendas.some(r => ehGerente(r, u.uid));
@@ -3824,7 +3827,7 @@ async function iniciar() {
   }
   function opcoesFiltro() {
     const sel = $('ufRev'), v = sel.value;
-    const f0 = filtroU(), base = lista.filter(u => passaFiltro(u, { ...f0, rev: '', uf: '', perfil: '' })); // contagens dentro da Situação escolhida
+    const f0 = filtroU(), base = lista.filter(u => passaFiltro(u, { ...f0, q: '', rev: '', uf: '', perfil: '' })); // contagens dentro da Situação escolhida
     const nSem = base.filter(semRevU).length, nInt = base.filter(internoU).length;
     // 1.12.13.004: cada revenda leva os Estados de atuação (data-ufs) para a lista mostrar bandeira + sigla na frente (sel-bandeiras.js)
     sel.innerHTML = `<option value="">Todas</option><option value="-" data-ico="sem">Vendedor sem revenda (${nSem})</option><option value="int" data-ico="argo">Equipe interna Argo (${nInt})</option>` + revendas.map(r => `<option value="${esc(r.id)}" data-ufs="${esc(estadosDaRevenda(r).join(','))}">${esc(r.nome)} (${base.filter(u => u.revenda === r.id).length})</option>`).join('');
@@ -3833,7 +3836,8 @@ async function iniciar() {
     const su = $('ufUf'); if (su.options.length < 2) su.innerHTML = '<option value="">Todos</option>' + UFS.map(uf => `<option value="${uf}">${uf} · ${UF_NOMES[uf]}</option>`).join('');
   }
   ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).addEventListener('change', () => desenharUsuarios()));
-  $('ufLimpar').addEventListener('click', () => { ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
+  $('ufBusca').addEventListener('input', () => desenharUsuarios());
+  $('ufLimpar').addEventListener('click', () => { ['ufBusca', 'ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => { $(id).value = ''; }); desenharUsuarios(); });
   /* 1.12.60: senha temporária definida pelo ADM. Desde 1.12.14.003 o servidor aplica na hora (functions/index.js: senhaTemporaria).
      Reserva: sem o servidor, o app grava o pedido em senhasTemp/{uid} (só ADM lê e grava) e marca trocarSenha; o robô do GitHub Actions
      (scripts/contas/senhas-temporarias.mjs) aplica a senha no Firebase Authentication e apaga o pedido — o agendamento do GitHub atrasa horas. No próximo acesso, com a senha temporária, a pessoa cria a própria senha (tela Crie a sua senha). */
@@ -3844,13 +3848,15 @@ async function iniciar() {
     <small class="hint">Passe esta senha para a pessoa. Ela vale assim que você salvar. No próximo acesso, com essa senha, a pessoa cria a própria senha.</small></div>`;
   function desenharUsuarios() {
     opcoesFiltro();
-    const f = filtroU(), ativo = !!(f.rev || f.uf || f.perfil || f.sit);
-    ['ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).classList.toggle('ativo', !!$(id).value));
+    const f = filtroU(), ativo = !!(f.q || f.rev || f.uf || f.perfil || f.sit);
+    ['ufBusca', 'ufSit', 'ufRev', 'ufUf', 'ufPerfil'].forEach(id => $(id).classList.toggle('ativo', !!$(id).value.trim()));
     $('ufLimpar').hidden = !ativo;
     const vis = lista.filter(u => passaFiltro(u, f));
     const np = lista.filter(pend).length, nd = lista.filter(u => u.desativado).length;
     $('uCount').textContent = (ativo ? vis.length + ' de ' : '') + lista.length + (lista.length === 1 ? ' usuário' : ' usuários') + (np ? ` · ${np} aguardando liberação` : '') + (nd ? ` · ${nd} desativado${nd === 1 ? '' : 's'}` : '');
-    if (!vis.length) { $('usersBody').innerHTML = `<p class="uvazio">${lista.length ? f.sit === 'des' ? 'Nenhum usuário desativado.' : 'Nenhum usuário com esses filtros.' : 'Nenhum usuário cadastrado.'}</p>`; return; }
+    // A pesquisa só achou gente desativada, que a Situação padrão esconde: avisa onde ver
+    const nDes = !vis.length && f.q && !f.sit ? lista.filter(u => passaFiltro(u, { ...f, sit: 'des' })).length : 0;
+    if (!vis.length) { $('usersBody').innerHTML = `<p class="uvazio">${lista.length ? f.sit === 'des' ? f.q ? 'Nenhum usuário desativado com esses filtros.' : 'Nenhum usuário desativado.' : nDes ? `Nenhum usuário ativo ou bloqueado com esse nome. ${nDes === 1 ? 'Há 1 desativado' : 'Há ' + nDes + ' desativados'}: veja em Situação › Desativados.` : 'Nenhum usuário com esses filtros.' : 'Nenhum usuário cadastrado.'}</p>`; return; }
     vis.filter(u => u.desativado && !vinc[u.uid] && !lendoV.has(u.uid)).forEach(u => { lendoV.add(u.uid); lerVinculos(u.uid).then(() => desenharUsuarios()).catch(() => {}).finally(() => lendoV.delete(u.uid)); });
     $('usersBody').innerHTML = vis.map(u => {
       const eu = perfil && u.uid === perfil.uid, des = !!u.desativado;
