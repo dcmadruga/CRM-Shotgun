@@ -1,11 +1,16 @@
 // Montagem da DPS (Declaração de Prestação de Serviço) e do pedido de cancelamento, no leiaute do Sistema Nacional NFS-e.
-// Referências: manual dos contribuintes (Emissor Público e API, v1.2) e esquemas XSD v1.01 (gov.br/nfse > Documentação técnica).
+// Referências: manual dos contribuintes (Emissor Público e API, v1.2) e esquemas XSD v1.01 e v1.02 (gov.br/nfse > Documentação técnica).
 // Nota de serviço da revenda (prestador, CNPJ) para a Argo (nota mensal) ou para um cliente (CNPJ ou CPF), com um serviço.
 'use strict';
 
 const NS = 'http://www.sped.fazenda.gov.br/nfse';
 const VER_APLIC = 'Shotgun-NFSe-1.0';
+// Atributo versao de cada leiaute: a NT 009 é a versão 1.02 (o endereço dela recusa 1.01, e o antigo recusa 1.02)
+const VERSAO = { nt004: '1.01', nt009: '1.02' };
+const versaoDe = leiaute => VERSAO[leiaute] || VERSAO.nt004;
 const dig = v => String(v ?? '').replace(/\D/g, '');
+// Chave de acesso: 50 posições. Desde a NT 009 (item 2.17) o código aleatório pode ter letras: não dá para deixar só os números.
+const chaveLimpa = v => String(v ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 const x = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
 const el = (tag, v) => (v === undefined || v === null || v === '' ? '' : `<${tag}>${x(v)}</${tag}>`);
 const dinheiro = n => (Math.round(Number(n) * 100) / 100).toFixed(2);
@@ -43,7 +48,7 @@ function idDps({ cMun, cnpj, serie, nDPS }) {
  *  pisCofins: { cst: '00'..'99', tpRet: '0'..'9' } — só vai <tribFed> quando difere do padrão (CST 00 e retenção 0)
  *  serv:  { cTribNac, cTribMun, cNBS, descricao }
  *  valor
- *  leiaute: 'nt004' (produção atual) ou 'nt009' (NT 009, pacote de 24/11/2026: finNFSe, indDest e cNBS antes do xDescServ). Padrão nt004.
+ *  leiaute: 'nt009' (versão 1.02: finNFSe, indDest e cNBS antes do xDescServ) ou 'nt004' (versão 1.01, endereço antigo da Produção). Padrão nt004.
  */
 // Códigos de situação tributária do PIS/COFINS aceitos pelo leiaute (TSTipoCST)
 const CST_PISCOFINS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '49', '50', '51', '52', '53', '54', '55', '56',
@@ -64,7 +69,7 @@ function montarDps(p) {
   const nt009 = p.leiaute === 'nt009';
   const descServ = el('xDescServ', String(sv.descricao || '').slice(0, 2000)), nbs = el('cNBS', dig(sv.cNBS));
   const xml =
-    `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">` +
+    `<DPS xmlns="${NS}" versao="${versaoDe(p.leiaute)}"><infDPS Id="${id}">` +
     `<tpAmb>${p.ambiente === 'producao' ? 1 : 2}</tpAmb>` +
     `<dhEmi>${dhEmi}</dhEmi>` +
     `<verAplic>${VER_APLIC}</verAplic>` +
@@ -87,12 +92,12 @@ function montarDps(p) {
 }
 
 // Pedido de registro do evento de cancelamento (e101101). cMotivo: 1 erro na emissão, 2 serviço não prestado, 9 outros
-function montarCancelamento({ ambiente, chave, cnpj, cMotivo, motivo, agora }) {
-  const id = 'PRE' + dig(chave) + '101101';
+function montarCancelamento({ ambiente, leiaute, chave, cnpj, cMotivo, motivo, agora }) {
+  const id = 'PRE' + chaveLimpa(chave) + '101101';
   const xml =
-    `<pedRegEvento xmlns="${NS}" versao="1.01"><infPedReg Id="${id}">` +
+    `<pedRegEvento xmlns="${NS}" versao="${versaoDe(leiaute)}"><infPedReg Id="${id}">` +
     `<tpAmb>${ambiente === 'producao' ? 1 : 2}</tpAmb><verAplic>${VER_APLIC}</verAplic><dhEvento>${horaBrasilia(new Date(agora.getTime() - 60e3))}</dhEvento>` +
-    `<CNPJAutor>${dig(cnpj)}</CNPJAutor><chNFSe>${dig(chave)}</chNFSe>` +
+    `<CNPJAutor>${dig(cnpj)}</CNPJAutor><chNFSe>${chaveLimpa(chave)}</chNFSe>` +
     `<e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>${dig(cMotivo) || '1'}</cMotivo><xMotivo>${x(String(motivo || '').slice(0, 255))}</xMotivo></e101101>` +
     `</infPedReg></pedRegEvento>`;
   return { xml, id };

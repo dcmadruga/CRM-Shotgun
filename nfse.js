@@ -92,6 +92,17 @@
     if (String(n.opSimpNac) === '3' && !(Number(n.pTotTribSN) > 0)) f.push('alíquota do Simples Nacional');
     return f;
   }
+  // IBS e CBS na nota (Ato Conjunto RFB/CGIBS nº 4/2026, com os atos 7 e 27): o Simples, com IBS e CBS no DAS, começa em 01/03/2027;
+  // quem não é optante já segue o cronograma geral. A DPS do Shotgun ainda não leva esse grupo (functions/nfse/dps.js).
+  function avisoRegime(n) {
+    const op = String((n && n.opSimpNac) || ''), hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    const aviso = (forte, t) => `<div class="nfaviso${forte ? ' forte' : ''}">${ic('alerta')}<span>${t}</span></div>`;
+    if (op === '1') return aviso(true, '<b>Não optante do Simples.</b> Esta nota precisa de IBS, CBS e do total aproximado de tributos, que o Shotgun ainda não envia. O Emissor Nacional pode recusar.');
+    if (op !== '3') return '';
+    return hoje >= '2027-03-01'
+      ? aviso(true, '<b>IBS e CBS obrigatórios desde 01/03/2027.</b> O Shotgun ainda não envia esses campos do Simples Nacional. Confira com o contador antes de emitir.')
+      : aviso(false, '<b>Simples Nacional.</b> A nota sai sem IBS e CBS, que passam a ser obrigatórios em 01/03/2027. Quem optou por recolher os dois fora do DAS segue outro prazo.');
+  }
   const faltasCli = n => faltas(n).filter(x => x !== 'valor mensal da nota');
   const amb = n => (n && n.ambiente === 'producao' ? 'producao' : 'restrita');
   const ambPill = a => a === 'producao' ? '<span class="nfpill ok">Produção</span>' : '<span class="nfpill warn">Teste · sem valor fiscal</span>';
@@ -335,6 +346,7 @@
       ${a === 'producao'
         ? `<div class="nfaviso forte">${ic('alerta')}<span><b>Nota real.</b> Ao confirmar, a NFS-e é emitida no Emissor Nacional e vale para a Receita e a prefeitura. Para corrigir depois, só cancelando.</span></div>`
         : `<div class="nfaviso">${ic('alerta')}<span><b>Teste (Produção Restrita).</b> A nota é emitida no ambiente de testes do Emissor Nacional e não tem valor fiscal.</span></div>`}
+      ${avisoRegime(n)}
       <p class="hint" id="nfDlgMsg" role="status"></p>
       <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="fechar">Cancelar</button><button type="button" class="primary" data-nf-dlg="emitir" data-eid="${esc(r.id)}" data-comp="${comp}" data-valor="${Number(n.valor)}">${ic('nota')} ${a === 'producao' ? 'Emitir nota' : 'Emitir nota de teste'}</button></div>`);
   }
@@ -467,6 +479,7 @@
       ${a === 'producao'
         ? `<div class="nfaviso forte">${ic('alerta')}<span><b>Nota real.</b> Ao confirmar, a NFS-e é emitida no Emissor Nacional e vale para a Receita e a prefeitura. Para corrigir depois, só cancelando.</span></div>`
         : `<div class="nfaviso">${ic('alerta')}<span><b>Teste (Produção Restrita).</b> A nota é emitida no ambiente de testes do Emissor Nacional e não tem valor fiscal.</span></div>`}
+      ${avisoRegime(n)}
       <p class="hint" id="nfDlgMsg" role="status"></p>
       <div class="tools nfdlgacts"><span style="flex:1"></span><button type="button" data-nf-dlg="voltarCli">Voltar e editar</button><button type="button" class="primary" data-nf-dlg="emitirCli">${ic('nota')} ${a === 'producao' ? 'Emitir nota' : 'Emitir nota de teste'}</button></div>`);
   }

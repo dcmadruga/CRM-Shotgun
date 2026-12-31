@@ -62,12 +62,12 @@ const { xml, id } = montarDps({
   serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Suporte técnico em informática & bancos de dados <dez/2026>' }, valor: 20000
 });
 const assinado = assinar(xml, c);
-// leiaute: versao sempre 1.01; nt004 sem finNFSe/indDest e xDescServ antes do cNBS; nt009 com finNFSe, indDest e cNBS antes
+// leiaute: nt004 = 1.01, sem finNFSe/indDest e xDescServ antes do cNBS; nt009 = 1.02, com finNFSe, indDest e cNBS antes
 assert.ok(assinado.includes('versao="1.01"') && !assinado.includes('<finNFSe>') && !assinado.includes('<indDest>') && /<xDescServ>.*<\/xDescServ><cNBS>/.test(assinado), 'leiaute nt004');
 const dps009 = assinar(montarDps({ ambiente: 'restrita', leiaute: 'nt009', agora: ag, competencia: '2026-12', serie: '900', nDPS: 1,
   prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '1' }, toma: { cnpj: '24961335000134', nome: 'ARGO SISTEMAS LTDA' },
   serv: { cTribNac: '010701', cNBS: '115011000', descricao: 'Suporte' }, valor: 20000 }).xml, c);
-assert.ok(dps009.includes('versao="1.01"') && dps009.includes('<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>') && dps009.includes('</toma><indDest>0</indDest><serv>') && dps009.includes('</cNBS><xDescServ>'), 'leiaute nt009');
+assert.ok(dps009.includes('versao="1.02"') && dps009.includes('<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>') && dps009.includes('</toma><indDest>0</indDest><serv>') && dps009.includes('</cNBS><xDescServ>'), 'leiaute nt009');
 assert.ok(assinado.includes(`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">`), 'Signature sem prefixo');
 assert.ok(/<\/infDPS><Signature/.test(assinado), 'Signature logo depois de infDPS');
 assert.ok(assinado.includes('&amp;') && assinado.includes('&lt;dez/2026&gt;'), 'texto escapado');
@@ -87,6 +87,11 @@ const ev = assinar(montarCancelamento({ ambiente: 'restrita', chave: '5106224221
   assert.ok(ve.checkSignature(ev), 'assinatura do evento válida');
   assert.ok(ev.includes('REC-xml-c14n-20010315') && !ev.includes('xml-exc-c14n'), 'evento com C14N inclusiva');
   assert.ok(/<\/infPedReg><Signature/.test(ev), 'Signature logo depois de infPedReg'); }
+// Chave da NT 009: o código aleatório tem letras, que precisam chegar inteiras ao pedido de cancelamento
+const CHAVE9 = '51062242211222333000181000000000000126120090' + '0AB7X9';
+const ev9 = assinar(montarCancelamento({ ambiente: 'restrita', leiaute: 'nt009', chave: CHAVE9, cnpj: CNPJ, cMotivo: '1', motivo: 'Erro no valor da nota emitida', agora: ag }).xml, c);
+assert.strictEqual(CHAVE9.length, 50);
+assert.ok(ev9.includes('versao="1.02"') && ev9.includes(`Id="PRE${CHAVE9}101101"`) && ev9.includes(`<chNFSe>${CHAVE9}</chNFSe>`), 'cancelamento 1.02 com chave alfanumérica');
 console.log('ok  evento de cancelamento assinado (C14N inclusiva) e conferido');
 
 // 4b) Nota para cliente: tomador com CPF, sem endereço, ISS retido, prestador ME/EPP optante
@@ -109,17 +114,34 @@ const semBairro = montarDps({ ambiente: 'restrita', agora: ag, competencia: '202
 assert.ok(!semBairro.includes('<end>'));
 console.log('ok  nota para cliente (CPF, ISS retido, Simples ME/EPP)');
 
-// 5) XSD oficiais (opcional): XSD_NFSE = pacote em produção (nt004), XSD_NFSE_NT009 = pacote da Produção Restrita (NT 009)
+// 5) XSD oficiais (opcional): XSD_NFSE = esquemas v1.01 (nt004), XSD_NFSE_NT009 = esquemas v1.02 (NT 009)
 const dir = process.env.XSD_NFSE, dir9 = process.env.XSD_NFSE_NT009;
 if (dir || dir9) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nfse-'));
   const casos = [];
   const add = (d, nome, xmlStr, xsd) => { if (!d) return; const f = path.join(tmp, nome); fs.writeFileSync(f, xmlStr); casos.push(d, f, xsd); };
+  const sn4 = assinar(montarDps({ ambiente: 'producao', leiaute: 'nt004', agora: ag, competencia: '2026-12', serie: '1', nDPS: 1, prest: { cnpj: CNPJ, cMun: '5106224', opSimpNac: '3', pTotTribSN: 6 },
+    toma: { cnpj: '24961335000134', nome: 'ARGO SISTEMAS LTDA', cMun: '4305108', cep: '95012320', xLgr: 'DOMINGOS OLIVA DOS SANTOS', nro: '90', xBairro: 'SANVITTO' }, serv: { cTribNac: '080201', cNBS: '122051900', descricao: 'Nota Competência 12/2026' }, valor: 20000 }).xml, c);
+  add(dir, 'sn4.xml', sn4, 'DPS_v1.01.xsd');
   add(dir, 'dps.xml', assinado, 'DPS_v1.01.xsd'); add(dir, 'ev.xml', ev, 'pedRegEvento_v1.01.xsd');
-  add(dir9, 'dps9.xml', dps009, 'DPS_v1.01.xsd'); add(dir9, 'cli9.xml', cli, 'DPS_v1.01.xsd'); add(dir9, 'ev9.xml', ev, 'pedRegEvento_v1.01.xsd');
+  add(dir9, 'dps9.xml', dps009, 'DPS_v1.02.xsd'); add(dir9, 'cli9.xml', cli, 'DPS_v1.02.xsd'); add(dir9, 'ev9.xml', ev9, 'pedRegEvento_v1.02.xsd');
   const py = `import sys\nfrom lxml import etree\na=sys.argv[1:]\nfor i in range(0,len(a),3):\n  d,x,s=a[i],a[i+1],a[i+2]\n  sc=etree.XMLSchema(etree.parse(d+'/'+s)); doc=etree.parse(x)\n  if not sc.validate(doc): print(x, s, sc.error_log); sys.exit(1)\nprint('xsd ok')`;
   fs.writeFileSync(path.join(tmp, 'v.py'), py);
   execFileSync('python3', ['-I', path.join(tmp, 'v.py'), ...casos], { stdio: 'inherit' });
-  console.log('ok  DPS e evento válidos nos XSD' + (dir ? ' de produção' : '') + (dir9 ? ' e da Produção Restrita (NT 009)' : ''));
+  console.log('ok  DPS e evento válidos nos XSD' + (dir ? ' v1.01' : '') + (dir9 ? ' v1.02 (NT 009)' : ''));
 } else console.log('--  XSD não conferido (defina XSD_NFSE com a pasta dos esquemas v1.01)');
-console.log('\nTudo certo.');
+// 6) Endereços e consulta da DPS
+(async () => {
+  const api = require('../nfse/api');
+  assert.strictEqual(api.baseDe('producao', 'nt009'), 'https://sefin.nfse.gov.br/v2');
+  assert.strictEqual(api.baseDe('producao', 'nt004'), 'https://sefin.nfse.gov.br/SefinNacional');
+  assert.strictEqual(api.baseDe('restrita', 'nt009'), 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional');
+  const st = async (curta, inteira) => { let n = 0; const r = await api.consultarDps('restrita', id, {}, 'nt009', async (a, m, rota) => { n++; return { status: rota.includes('DPS') ? inteira : curta }; }); return [r.status, n]; };
+  assert.deepStrictEqual(await st(200, 400), [200, 1], 'achou pelos 42 números');
+  assert.deepStrictEqual(await st(404, 400), [404, 2], 'não existe na Sefin atual');
+  assert.deepStrictEqual(await st(400, 200), [200, 2], 'Sefin que só conhece o Id inteiro');
+  assert.deepStrictEqual(await st(500, 404), [500, 1], 'erro da Sefin não vira "não existe"');
+  assert.deepStrictEqual(await st(404, 500), [500, 2], 'dúvida na confirmação não vira "não existe"');
+  console.log('ok  endereços por leiaute e consulta da DPS');
+  console.log('\nTudo certo.');
+})().catch(e => { console.error(e); process.exit(1); });

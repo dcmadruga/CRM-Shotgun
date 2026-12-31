@@ -77,11 +77,15 @@ const descricaoDe = (n, comp) => {
   const [a, m] = comp.split('-');
   return String(n.descricao || DESCRICAO_PADRAO).replace(/\{mes\}/g, m).replace(/\{mesNome\}/g, MESES[Number(m) - 1]).replace(/\{ano\}/g, a).replace(/\{competencia\}/g, `${m}/${a}`).slice(0, 2000);
 };
-// Leiaute da DPS por ambiente (o atributo versao é sempre 1.01; os dois pacotes de XSD só aceitam 1.00 e 1.01).
-//  nt004: leiaute em produção (sem finNFSe, xDescServ antes do cNBS).
-//  nt009: NT 009 com o pacote de 24/11/2026 (finNFSe, cNBS antes do xDescServ, indDest depois do tomador). Na Produção Restrita desde 20/10/2026.
-// Quando a Produção mudar para a NT 009, basta gravar config/nfse.leiauteDps = { producao: 'nt009' } (sem novo deploy).
+// Leiaute da DPS por ambiente (define também o atributo versao e o endereço da API, em nfse/api.js).
+//  nt009: NT 009, versão 1.02. A Produção Restrita só aceita este; em Produção vale desde 08/12/2026 em sefin.nfse.gov.br/v2.
+//  nt004: versão 1.01, endereço antigo da Produção, que segue no ar sem data para sair.
+// A Produção segue no 1.01 porque o 1.02 traz a regra E0855 (IBS/CBS obrigatórios desde a competência 10/2026), escrita sem ressalva
+// para o Simples Nacional. Quando uma nota de teste do Simples sair autorizada no 1.02, dá para trocar sem novo deploy:
+// config/nfse.leiauteDps = { producao: 'nt009' }.
 const LEIAUTE_PADRAO = { restrita: 'nt009', producao: 'nt004' };
+// Verificar e cancelar usam o leiaute com que a nota saiu. Notas sem o campo: as de Produção saíram no 1.01.
+const leiauteDaNota = nota => (nota.ambiente !== 'producao' ? 'nt009' : nota.leiaute || 'nt004');
 async function configNfse() {
   let d = {}; try { const s = await db.doc('config/nfse').get(); if (s.exists) d = s.data() || {}; } catch (e) { /* usa o padrão */ }
   const t = d.tomador && dig(d.tomador.cnpj).length === 14 && d.tomador.nome ? { ...TOMADOR_PADRAO, ...d.tomador } : TOMADOR_PADRAO;
@@ -206,7 +210,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
       tomador: cli ? { cnpj: toma.cnpj || toma.cpf, doc: toma.cnpj || toma.cpf, nome: toma.nome, cMun: toma.cMun, cep: toma.cep, endereco: [toma.xLgr, toma.nro, toma.xCpl, toma.xBairro].filter(Boolean).join(', '), municipio: String(req.data.tomador.municipio || '').slice(0, 80), email: toma.email, clienteId: cli.clienteId }
         : { cnpj: toma.cnpj, doc: toma.cnpj, nome: toma.nome },
       servico: { cTribNac: dig(serv.cTribNac), cNBS: dig(serv.cNBS), descricao, aliquota: cli ? cli.aliquota : Number(n.aliquota) || null, retido: cli ? cli.tpRetISSQN === '2' : false, pisCofins: pisCofins },
-      serie, nDPS: num, emitidoPor: { uid: q.uid, nome: q.nome }, criado: FieldValue.serverTimestamp(),
+      serie, nDPS: num, leiaute: conf.leiaute[amb], emitidoPor: { uid: q.uid, nome: q.nome }, criado: FieldValue.serverTimestamp(),
       ...(despNota.length ? { despesas: despNota } : {})
     });
     despNota.forEach(x => t.update(db.doc('despesas/' + x.id), { nfse: { notaId: notaRef.id, status: 'processando' } }));
@@ -226,7 +230,7 @@ exports.nfseEmitir = onCall(OPC, async req => {
       toma, serv, valor, tpRetISSQN: cli ? cli.tpRetISSQN : '1', pisCofins });
     const assinado = assinar(dps.xml, cert);
     await notaRef.update({ idDps: dps.id, dpsXml: assinado });
-    const r = await api.enviarDps(amb, gzipB64(assinado), cert);
+    const r = await api.enviarDps(amb, gzipB64(assinado), cert, conf.leiaute[amb]);
     if (r.status >= 200 && r.status < 300 && r.json && r.json.chaveAcesso) {
       const xml = r.json.nfseXmlGZipB64 ? deGzipB64(r.json.nfseXmlGZipB64) : '';
       const res = resumoNfse(xml);
@@ -269,10 +273,10 @@ exports.nfseVerificar = onCall(OPC, async req => {
   const nota = ns.data(), q = await quem(req, alvoDaNota(nota));
   if (nota.status !== 'verificar' || !nota.idDps) return { status: nota.status };
   const cert = await certDa(q.cofreId), cofre = db.doc('nfseCofre/' + q.cofreId), chaveComp = nota.ambiente + '_' + nota.competencia;
-  const r = await api.consultarDps(nota.ambiente, nota.idDps, cert);
+  const r = await api.consultarDps(nota.ambiente, nota.idDps, cert, leiauteDaNota(nota));
   const chave = r.json && (r.json.chaveAcesso || r.json.chNFSe);
   if (r.status === 200 && chave) {
-    const rn = await api.consultarNfse(nota.ambiente, chave, cert);
+    const rn = await api.consultarNfse(nota.ambiente, chave, cert, leiauteDaNota(nota));
     const xml = rn.json && rn.json.nfseXmlGZipB64 ? deGzipB64(rn.json.nfseXmlGZipB64) : '';
     const res = resumoNfse(xml);
     await ns.ref.update({ status: 'autorizada', chave, numero: res.nNFSe, resumo: res, xml, autorizadaEm: FieldValue.serverTimestamp(), erros: FieldValue.delete() });
@@ -298,8 +302,8 @@ exports.nfseCancelar = onCall(OPC, async req => {
   if (nota.status !== 'autorizada' || !nota.chave) throw erro('failed-precondition', 'Só dá para cancelar uma nota autorizada.');
   if (String(motivo || '').trim().length < 15) throw erro('invalid-argument', 'Escreva o motivo do cancelamento (pelo menos 15 caracteres).');
   const cert = await certDa(q.cofreId);
-  const ev = montarCancelamento({ ambiente: nota.ambiente, chave: nota.chave, cnpj: nota.prestador.cnpj, cMotivo: ['1', '2', '9'].includes(String(cMotivo)) ? String(cMotivo) : '1', motivo, agora: new Date() });
-  const r = await api.registrarEvento(nota.ambiente, nota.chave, gzipB64(assinar(ev.xml, cert)), cert);
+  const ev = montarCancelamento({ ambiente: nota.ambiente, leiaute: leiauteDaNota(nota), chave: nota.chave, cnpj: nota.prestador.cnpj, cMotivo: ['1', '2', '9'].includes(String(cMotivo)) ? String(cMotivo) : '1', motivo, agora: new Date() });
+  const r = await api.registrarEvento(nota.ambiente, nota.chave, gzipB64(assinar(ev.xml, cert)), cert, leiauteDaNota(nota));
   if (r.status >= 200 && r.status < 300) {
     await ns.ref.update({ status: 'cancelada', cancelamento: { motivo: String(motivo).slice(0, 255), em: FieldValue.serverTimestamp() }, atualizado: FieldValue.serverTimestamp() });
     await marcarDespesas((nota.despesas || []).map(x => x.id), ns.id, 'cancelada');
